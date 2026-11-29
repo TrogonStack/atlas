@@ -96,7 +96,8 @@ pub fn classify(desired: &pb::Entity, current: Option<&pb::Entity>) -> Action {
 #[derive(Debug)]
 pub struct PlannedChange {
     /// The declared manifest. For `Action::Prune` there is none: this holds
-    /// the live entity instead, with `source` set to [`PRUNE_SOURCE`].
+    /// the live entity instead, with `source` set to
+    /// `<live, not declared by the manifest set>`.
     pub manifest: LoadedManifest,
     pub action: Action,
     pub current: Option<pb::Entity>,
