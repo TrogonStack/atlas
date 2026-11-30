@@ -40,6 +40,11 @@ deny = [
   # by id, so these two bans are what keep the exception to 4.1.3 alone.
   { name = "curve25519-dalek", version = "<4.1.3", reason = "RUSTSEC-2026-0620 (affects 1.1.0 through 5.0.0) is ignored only for the unpatched 4.1.3 nkeys needs" },
   { name = "curve25519-dalek", version = ">4.1.3, <5.1.0", reason = "RUSTSEC-2026-0620 (affects 1.1.0 through 5.0.0) is ignored only for 4.1.3; anything newer must be the patched 5.1.0+" },
+  # A semver range skips prereleases unless a bound names their version, so
+  # the affected prerelease series need their own bans.
+  { name = "curve25519-dalek", version = ">=4.0.0-0, <4.0.0", reason = "RUSTSEC-2026-0620 affects the 4.0.0 prereleases" },
+  { name = "curve25519-dalek", version = ">=5.0.0-0, <5.0.0", reason = "RUSTSEC-2026-0620 affects the 5.0.0 prereleases" },
+  { name = "curve25519-dalek", version = ">=5.1.0-0, <5.1.0", reason = "only the released, patched 5.1.0+ may replace 4.1.3" },
 ]
 # Benign duplicate crate versions pulled in by different versions of
 # third-party dependencies. These are not security concerns; skip them
