@@ -422,3 +422,55 @@ async fn prune_reads_back_more_entities_than_one_batch_get_allows() {
     assert!(!exists(&mut client, pb::EntityKind::Event, "bulk", "leftover-519").await);
     assert!(exists(&mut client, pb::EntityKind::Event, "bulk", "kept").await);
 }
+
+/// `count` events named `leftover-NNNN` in `ns`, written in batches the
+/// server accepts.
+async fn seed_leftovers(client: &mut client::Client, ns: &str, count: usize) {
+    let ops: Vec<pb::BatchMutateOp> = (0..count)
+        .map(|i| pb::BatchMutateOp {
+            op: Some(pb::batch_mutate_op::Op::Put(pb::PutEntityRequest {
+                entity: Some(pb::Entity {
+                    system: None,
+                    kind: Some(pb::entity::Kind::Event(pb::Event {
+                        id: Some(pb::Id {
+                            namespace: ns.into(),
+                            slug: format!("leftover-{i:04}"),
+                            version: 1,
+                        }),
+                        title: format!("leftover {i}"),
+                        ..Default::default()
+                    })),
+                }),
+                ..Default::default()
+            })),
+        })
+        .collect();
+    for chunk in ops.chunks(500) {
+        client
+            .batch_mutate(pb::BatchMutateRequest {
+                ops: chunk.to_vec(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn prune_past_one_batch_is_refused_before_anything_is_sent() {
+    let endpoint = start_server().await;
+    let mut client = client::connect(&endpoint, None, 30).await.unwrap();
+    // One more leftover than a single BatchMutate may carry (1024).
+    seed_leftovers(&mut client, "huge", 1025).await;
+
+    let Err(err) = apply_str(&mut client, &event("huge", "kept"), true, false).await else {
+        panic!("a plan past one atomic batch must be refused");
+    };
+    assert!(
+        err.downcast_ref::<trogon_atlas_client::failure::InvalidInput>()
+            .is_some(),
+        "{err:#}"
+    );
+    assert!(exists(&mut client, pb::EntityKind::Event, "huge", "leftover-1024").await);
+    assert!(!exists(&mut client, pb::EntityKind::Event, "huge", "kept").await);
+}

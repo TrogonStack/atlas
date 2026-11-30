@@ -174,6 +174,10 @@ pub async fn plan(
 /// `max_batch_get_keys`).
 const MAX_BATCH_GET_KEYS: usize = 500;
 
+/// Most ops one `BatchMutate` call may carry (the server's `MAX_BATCH_OPS`).
+/// A plan is one atomic batch, so a larger one is refused before it is sent.
+const MAX_BATCH_OPS: usize = 1024;
+
 /// What the server holds for one key.
 struct Live {
     current: Option<pb::Entity>,
@@ -635,6 +639,19 @@ pub async fn apply(
     let mut operation_receipt = None;
     let mut coverage = None;
     let mut consequence_delta = None;
+    if changed.len() > MAX_BATCH_OPS {
+        let prunes = changed.iter().filter(|c| c.action == Action::Prune).count();
+        crate::invalid_input!(
+            "the plan has {} changes ({} writes, {prunes} prunes), more than the {MAX_BATCH_OPS} one atomic batch may carry; apply the manifest set in smaller parts{}",
+            changed.len(),
+            changed.len() - prunes,
+            if prunes > 0 {
+                ", or remove the undeclared entities in a namespace the set covers in steps"
+            } else {
+                ""
+            }
+        );
+    }
     if !changed.is_empty() {
         let ops = changed
             .iter()
