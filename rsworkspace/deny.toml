@@ -36,7 +36,10 @@ allow-wildcard-paths = true
 deny = [
   { name = "webpki-roots", version = "<0.26.11", reason = "certificate data must exclude distrusted emSign roots" },
   { name = "webpki-roots", version = ">0.26.11, <1.0.10", reason = "only the data-free 0.26.11 shim may precede patched certificate data" },
-  { name = "curve25519-dalek", version = ">=5.0.0, <5.1.0", reason = "RUSTSEC-2026-0620 is ignored by id for the unpatched 4.1.3 only; 5.x must stay on the patched 5.1.0+" },
+  # RUSTSEC-2026-0620 covers curve25519-dalek 1.1.0 through 5.0.0, and the ignore above matches it
+  # by id, so these two bans are what keep the exception to 4.1.3 alone.
+  { name = "curve25519-dalek", version = "<4.1.3", reason = "RUSTSEC-2026-0620 (affects 1.1.0 through 5.0.0) is ignored only for the unpatched 4.1.3 nkeys needs" },
+  { name = "curve25519-dalek", version = ">4.1.3, <5.1.0", reason = "RUSTSEC-2026-0620 (affects 1.1.0 through 5.0.0) is ignored only for 4.1.3; anything newer must be the patched 5.1.0+" },
 ]
 # Benign duplicate crate versions pulled in by different versions of
 # third-party dependencies. These are not security concerns; skip them
