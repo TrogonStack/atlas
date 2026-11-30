@@ -229,12 +229,17 @@ The checker now applies two rules on an automation link:
 - **Decision fields.** A source read-model field counts as consumed when the
   slice's scenarios depend on it. The field's value in `given` must differ
   between at least one scenario that issues the command (`then`) and one
-  that does not (`no_command`). A scenario with no `given` row for the
-  read model differs from one that has a row, so every field of that read
-  model counts. The checker compares only top-level fields of
-  `google.protobuf.Struct` payloads, and only values that the scenarios
-  state. A field that never varies, or a slice with no `no_command`
-  scenario, still reports `DANGLING_INPUT`.
+  that does not (`no_command`). A scenario with several rows for the read
+  model contributes the set of values they state, so two scenarios with the
+  same values in any order do not differ. A scenario with no `given` row
+  for the read model differs from one that has a row, so every field of
+  that read model counts, even when the other scenario's rows are
+  generated messages whose values are never read. Otherwise the checker
+  compares only top-level fields of `google.protobuf.Struct` payloads, and
+  only values that the scenarios state. A field that never varies, or a
+  slice with no `no_command` scenario, gets no credit from this rule. It
+  still reports `DANGLING_INPUT` unless another rule consumes it, such as a
+  same-name match with a command field.
 - **Join keys.** When every upstream match for a command field is a field
   named in the `key` of its own read model, the matches are one source. The
   field reports no `AMBIGUOUS_SOURCE`, counts as traced and marks every
@@ -256,7 +261,9 @@ confidence values do not change.
 ### Completeness rule limits
 
 - A `given` payload that is a generated message, not a `Struct`, is not
-  compared, so its fields stay dangling.
+  compared. When both scenarios have rows for the read model, its fields
+  stay dangling. When only one of them has a row, the missing row still
+  marks every field decisive, as described above.
 - A field nested inside a payload value is not compared.
 - `InferDataFlow` still lists every same-name match with its ambiguity
   confidence. Only the completeness check applies the join-key rule.

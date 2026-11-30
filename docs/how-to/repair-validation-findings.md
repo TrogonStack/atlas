@@ -176,7 +176,9 @@ For `DANGLING_INPUT` or `AMBIGUOUS_SOURCE` from
 scenarios and the read model keys before you change the command. A guard
 field is consumed when its value differs between a scenario that issues the
 command and one that does not, or when only one of the two has a row for
-the read model. A shared name is one source when it is a
+the read model. Values are compared only in top-level fields of
+`google.protobuf.Struct` payloads, so a guard in generated-message rows on
+both sides still reports `DANGLING_INPUT`. A shared name is one source when it is a
 `key` field in every read model that has it. The
 [automation inputs pattern](../explanation/validation-repair-patterns.md#automation-inputs-reported-as-dangling-or-ambiguous)
 records both rules.

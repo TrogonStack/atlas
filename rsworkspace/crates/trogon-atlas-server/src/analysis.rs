@@ -868,11 +868,13 @@ fn slice_to_flow(
     }
 }
 
-/// Fields of `endpoint` whose value in the scenarios' `given` rows differs
-/// between a scenario that issues the command and one that does not. A
-/// scenario with no row for the read model differs from one that has a row.
-/// Only top-level fields of a `google.protobuf.Struct` payload are compared;
-/// a generated-message payload cannot be read without its descriptor.
+/// Fields of `endpoint` whose values in the scenarios' `given` rows differ
+/// between a scenario that issues the command and one that does not. Each
+/// scenario contributes the set of values its rows state for a field, so two
+/// scenarios holding the same rows in any order do not differ. A scenario
+/// with no row for the read model differs from one that has a row. Only
+/// top-level fields of a `google.protobuf.Struct` payload are compared; a
+/// generated-message payload cannot be read without its descriptor.
 fn decision_fields(
     scenarios: &[pb::AutomationScenario],
     endpoint: &FlowEndpoint,
@@ -917,12 +919,16 @@ fn decision_fields(
                 }
                 (Some(a), Some(b)) => {
                     for f in &endpoint.fields {
-                        let differs = a.iter().any(|a| {
-                            a.fields.get(&f.name).is_some_and(|av| {
-                                b.iter()
-                                    .any(|b| b.fields.get(&f.name).is_some_and(|bv| av != bv))
-                            })
-                        });
+                        let values = |rows: &'_ [prost_types::Struct]| -> Vec<prost_types::Value> {
+                            rows.iter()
+                                .filter_map(|row| row.fields.get(&f.name).cloned())
+                                .collect()
+                        };
+                        let (av, bv) = (values(a), values(b));
+                        let differs = !av.is_empty()
+                            && !bv.is_empty()
+                            && (av.iter().any(|v| !bv.contains(v))
+                                || bv.iter().any(|v| !av.contains(v)));
                         if differs {
                             decisive.insert(f.name.clone());
                         }
@@ -2331,6 +2337,26 @@ mod tests {
         // The idle scenario matches one of the firing values, but the other
         // firing value differs from it, so the field still decides the outcome.
         assert!(gaps.is_empty(), "{gaps:?}");
+    }
+
+    #[test]
+    fn automation_field_with_the_same_rows_in_both_outcomes_stays_dangling() {
+        // Both scenarios hold an approved and a pending review, so `status`
+        // does not tell firing from idle even though the rows differ pairwise.
+        let rows = |first: &str, second: &str| {
+            vec![
+                struct_example("reviews", &[("review_id", "r1"), ("status", first)]),
+                struct_example("reviews", &[("review_id", "r1"), ("status", second)]),
+            ]
+        };
+        let scenarios = vec![
+            fires(rows("approved", "pending")),
+            stays_idle(rows("pending", "approved")),
+        ];
+        let all = publish_review(reviews_read_model(), scenarios);
+        let (gaps, _) = check_completeness(&automation_scope(), &all);
+        assert_eq!(count(&gaps, pb::completeness_gap::Kind::DanglingInput), 1);
+        assert_eq!(gaps[0].field_path, "status");
     }
 
     #[test]
