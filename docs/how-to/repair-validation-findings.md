@@ -177,7 +177,9 @@ scenarios and the read model keys before you change the command. A guard
 field is consumed when the set of values it takes differs between a
 scenario that issues the command and one that does not, or when only one of
 the two has a row for the read model. Rows that differ one by one do not
-count when both scenarios hold the same set of values. Values are compared only in top-level fields of
+count when both scenarios hold the same set of values, and neither does a
+field that has a value on one side but is missing from every row on the
+other: both sides need a value for the comparison to count. Values are compared only in top-level fields of
 `google.protobuf.Struct` payloads, so a guard in generated-message rows on
 both sides still reports `DANGLING_INPUT`. A shared name is one source when it is a
 `key` field in every read model that has it. The
