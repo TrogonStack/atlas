@@ -319,6 +319,27 @@ async fn broader_terms_navigate_exact_versions_without_inheriting_parent_review(
     assert_eq!(missing.code(), Code::InvalidArgument);
 }
 
+async fn diff_term_versions(client: &mut Client, slug: &str, a: u64, b: u64) -> Vec<pb::DiffOp> {
+    let reference = |version| {
+        Some(pb::EntityRef {
+            kind: pb::EntityKind::Term as i32,
+            id: Some(id(slug, version)),
+        })
+    };
+    client
+        .diff_entities(request(
+            pb::DiffEntitiesRequest {
+                a: reference(a),
+                b: reference(b),
+            },
+            "glossary-fixture-reader",
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .ops
+}
+
 #[tokio::test]
 async fn diff_term_versions_preserves_label_order_and_exact_broader_targets() {
     let mut client = client().await;
@@ -355,12 +376,6 @@ async fn diff_term_versions_preserves_label_order_and_exact_broader_targets() {
         )
         .await;
     }
-    let reference = |version| {
-        Some(pb::EntityRef {
-            kind: pb::EntityKind::Term as i32,
-            id: Some(id("order", version)),
-        })
-    };
     for (a, b, path, before, after) in [
         (
             1,
@@ -391,18 +406,7 @@ async fn diff_term_versions_preserves_label_order_and_exact_broader_targets() {
             "shop/transaction@1",
         ),
     ] {
-        let diff = client
-            .diff_entities(request(
-                pb::DiffEntitiesRequest {
-                    a: reference(a),
-                    b: reference(b),
-                },
-                "glossary-fixture-reader",
-            ))
-            .await
-            .unwrap()
-            .into_inner()
-            .ops;
+        let diff = diff_term_versions(&mut client, "order", a, b).await;
         assert_eq!(diff.len(), 1, "versions {a} to {b}: {diff:?}");
         assert_eq!(diff[0].kind(), pb::DiffOpKind::Changed);
         assert_eq!(
@@ -414,6 +418,131 @@ async fn diff_term_versions_preserves_label_order_and_exact_broader_targets() {
             (path, before, after)
         );
     }
+}
+
+#[tokio::test]
+async fn diff_term_versions_reports_property_bindings() {
+    use pb::DiffOpKind::{Added, Changed, Removed};
+
+    let mut client = client().await;
+    let mut bindings = Vec::new();
+    for version in [1, 2] {
+        let fields = ["net", "tax"].map(|name| pb::FieldSpec {
+            name: name.into(),
+            r#type: Some(pb::FieldType {
+                kind: Some(pb::field_type::Kind::Int(pb::field_type::IntType {})),
+            }),
+            ..Default::default()
+        });
+        let owner = put(
+            &mut client,
+            pb::Entity {
+                kind: Some(pb::entity::Kind::Schema(pb::Schema {
+                    id: Some(id("totals", version)),
+                    fields: fields.to_vec(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            "",
+        )
+        .await
+        .entity
+        .unwrap();
+        for field in fields {
+            bindings.push(
+                trogon_atlas_core::term_properties::bind(
+                    &owner,
+                    pb::PropertyPath {
+                        segments: vec![pb::PropertySegment {
+                            name: field.name,
+                            repeated: false,
+                        }],
+                    },
+                    true,
+                    None,
+                )
+                .unwrap(),
+            );
+        }
+    }
+    let net = &bindings[0];
+    let tax = &bindings[1];
+    let next_net = &bindings[2];
+    let unpinned = pb::TermPropertyBinding {
+        field_shape: None,
+        ..net.clone()
+    };
+    for (version, properties) in [
+        (1, vec![net.clone()]),
+        (2, vec![tax.clone(), net.clone()]),
+        (3, vec![tax.clone(), unpinned.clone()]),
+        (4, vec![tax.clone(), next_net.clone()]),
+        (5, vec![next_net.clone(), tax.clone()]),
+        (6, vec![tax.clone()]),
+    ] {
+        put(
+            &mut client,
+            pb::Entity {
+                kind: Some(pb::entity::Kind::Term(pb::Term {
+                    id: Some(id("charge", version)),
+                    properties,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+    }
+    let json = |binding: &pb::TermPropertyBinding| {
+        trogon_atlas_core::transcode::message_json_value(
+            "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding",
+            binding,
+        )
+        .unwrap()
+    };
+    for (a, b, expected) in [
+        (1, 2, vec![(Added, 0, None, Some(tax))]),
+        (2, 1, vec![(Removed, 0, Some(tax), None)]),
+        (2, 3, vec![(Changed, 1, Some(net), Some(&unpinned))]),
+        (
+            3,
+            4,
+            vec![
+                (Removed, 1, Some(&unpinned), None),
+                (Added, 1, None, Some(next_net)),
+            ],
+        ),
+        (4, 4, vec![]),
+        (
+            1,
+            6,
+            vec![(Removed, 0, Some(net), None), (Added, 0, None, Some(tax))],
+        ),
+    ] {
+        let ops = diff_term_versions(&mut client, "charge", a, b).await;
+        assert_eq!(ops.len(), expected.len(), "versions {a} to {b}: {ops:?}");
+        let decode = |s: &str| {
+            (!s.is_empty()).then(|| serde_json::from_str::<serde_json::Value>(s).unwrap())
+        };
+        for (kind, index, old, new) in expected {
+            assert!(
+                ops.iter().any(|op| op.kind() == kind
+                    && op.path == format!("properties[{index}]")
+                    && decode(&op.before) == old.map(json)
+                    && decode(&op.after) == new.map(json)),
+                "{ops:?}"
+            );
+        }
+    }
+    let reordered = diff_term_versions(&mut client, "charge", 4, 5).await;
+    assert_eq!(reordered.len(), 1, "{reordered:?}");
+    let order = &reordered[0];
+    assert_eq!(order.kind(), Changed);
+    assert_eq!(order.path, "properties.order");
+    assert_eq!(order.before, "[0,1]");
+    assert_eq!(order.after, "[1,0]");
 }
 
 #[tokio::test]

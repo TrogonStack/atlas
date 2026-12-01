@@ -2127,7 +2127,7 @@ mod specification_validation_tests {
             }
             .encode_to_vec(),
         };
-        let preview = async |members, metadata| {
+        let put_model = async |members, metadata, validate_only| {
             service
                 .put_entity(Request::new(pb::PutEntityRequest {
                     entity: Some(pb::Entity {
@@ -2138,26 +2138,24 @@ mod specification_validation_tests {
                         })),
                         ..Default::default()
                     }),
-                    validate_only: true,
+                    validate_only,
                     ..Default::default()
                 }))
                 .await
         };
-        let report = preview(
-            gated.members.clone(),
-            vec![
-                annotation(
-                    &["TERM_PROPERTY_INVALID", "TERM_PROPERTY_UNEVALUABLE"],
-                    true,
-                ),
-                annotation(&["MEMBER_NOT_FOUND"], false),
-            ],
-        )
-        .await
-        .expect("an outage confined to an advisory check must allow the write")
-        .into_inner()
-        .invariant_check
-        .unwrap();
+        let advisory_rules = vec![
+            annotation(
+                &["TERM_PROPERTY_INVALID", "TERM_PROPERTY_UNEVALUABLE"],
+                true,
+            ),
+            annotation(&["MEMBER_NOT_FOUND"], false),
+        ];
+        let report = put_model(gated.members.clone(), advisory_rules.clone(), true)
+            .await
+            .unwrap()
+            .into_inner()
+            .invariant_check
+            .unwrap();
         assert!(!report.complete);
         let affected = report.outcomes.iter().find(|o| o.advisory).unwrap();
         assert_eq!(
@@ -2177,9 +2175,10 @@ mod specification_validation_tests {
                 .status(),
             pb::invariant_outcome::Status::Holds
         );
-        let error = preview(
+        let error = put_model(
             gated.members.clone(),
             vec![annotation(&["TERM_PROPERTY_STALE"], true)],
+            true,
         )
         .await
         .unwrap_err();
@@ -2193,12 +2192,27 @@ mod specification_validation_tests {
             kind: pb::EntityKind::Term as i32,
             id: Some(successor),
         });
-        let error = preview(members, vec![annotation(&["TERM_PROPERTY_UNEVALUABLE"], true)]).await
+        let error = put_model(members, vec![annotation(&["TERM_PROPERTY_UNEVALUABLE"], true)], true).await
             .expect_err("an unevaluable built-in field on another Term version is independent of the tenant compiler");
         assert_eq!(
             error.get_error_details().error_info().unwrap().reason,
             "INVARIANT_VIOLATED"
         );
+        let applied = put_model(gated.members.clone(), advisory_rules, false)
+            .await
+            .expect("an outage confined to an advisory check must allow the write")
+            .into_inner();
+        assert_eq!(applied.invariant_check.unwrap().outcomes, report.outcomes);
+        let persisted = service
+            .get_entity(Request::new(pb::GetEntityRequest {
+                kind: pb::EntityKind::EventModel as i32,
+                id: gated.id,
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(persisted.entity, applied.entity);
+        assert_eq!(persisted.etag, applied.etag);
     }
 
     #[tokio::test]

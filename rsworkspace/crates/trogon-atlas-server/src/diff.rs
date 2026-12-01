@@ -429,6 +429,7 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
             );
         }
         (Some(K::Term(x)), Some(K::Term(y))) => {
+            diff_term_properties(ops, &x.properties, &y.properties);
             if x.alternate_labels != y.alternate_labels {
                 scalar(
                     ops,
@@ -936,6 +937,67 @@ fn scalar(ops: &mut Vec<pb::DiffOp>, path: &str, a: &str, b: &str) {
             before: a.into(),
             after: b.into(),
             doc: String::new(),
+        });
+    }
+}
+
+fn diff_term_properties(
+    ops: &mut Vec<pb::DiffOp>,
+    before: &[pb::TermPropertyBinding],
+    after: &[pb::TermPropertyBinding],
+) {
+    if before == after {
+        return;
+    }
+    let render = |binding: &pb::TermPropertyBinding| {
+        trogon_atlas_core::transcode::message_json_value(
+            "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding",
+            binding,
+        )
+        .map_or_else(|_| format!("{binding:?}"), sorted_json)
+    };
+    let mut retained = Vec::new();
+    for (index, binding) in after.iter().enumerate() {
+        let path = format!("properties[{index}]");
+        // The owner and full path identify a binding. Its incarnation and shape pins can change.
+        let matched = before
+            .iter()
+            .enumerate()
+            .find(|(_, old)| old.owner == binding.owner && old.path == binding.path);
+        if let Some((old_index, old)) = matched {
+            retained.push(old_index);
+            if old != binding {
+                scalar(ops, &path, &render(old), &render(binding));
+            }
+        } else {
+            ops.push(pb::DiffOp {
+                kind: pb::DiffOpKind::Added as i32,
+                path,
+                after: render(binding),
+                ..Default::default()
+            });
+        }
+    }
+    for (index, binding) in before.iter().enumerate() {
+        if !retained.contains(&index) {
+            ops.push(pb::DiffOp {
+                kind: pb::DiffOpKind::Removed as i32,
+                path: format!("properties[{index}]"),
+                before: render(binding),
+                ..Default::default()
+            });
+        }
+    }
+    if !retained.is_sorted() {
+        let new_order = serde_json::json!(retained).to_string();
+        retained.sort_unstable();
+        ops.push(pb::DiffOp {
+            kind: pb::DiffOpKind::Changed as i32,
+            path: "properties.order".into(),
+            before: serde_json::json!(retained).to_string(),
+            after: new_order,
+            doc: "Order of retained bindings by their indices in the original Term.".into(),
+            ..Default::default()
         });
     }
 }
