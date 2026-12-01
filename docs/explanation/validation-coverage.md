@@ -224,8 +224,48 @@ See [snapshot identity](snapshot-identity.md#failure-mode-an-entity-with-no-cont
 `TERM_PROPERTY_UNEVALUABLE` reports insufficient information to check a
 binding. Model and project reads also report this code for tenant fields
 when the type compiler is unavailable. They continue checking native
-fields. An invariant gate that needs the compiler refuses the write during
-an outage. Owners can forbid each code independently.
+fields. A strict binding gate that needs the compiler refuses the write
+during an outage. An advisory gate reports an unevaluable outcome when
+the outage prevents a verdict. A confirmed violation on another binding
+can still block the write. Owners can forbid each code independently.
+
+### Observe field drift before enforcing it
+
+The `shipping-address@1` Term in the [native validation test](../../rsworkspace/crates/trogon-atlas-server/tests/type_library_entity.rs)
+pins the `shipping` field of `order-placed@1`. On baseline the address
+contains `city`. Adding `country` to the address in the type library on a
+branch changes the pinned object shape even though the event and Term
+were untouched. `ValidateProject` reports `TERM_PROPERTY_STALE` at
+warning severity on that branch. Baseline stays clean.
+
+A writer authorized to edit the `shipping@1` event model can include
+the exact Term version in its members and add this entry to the model's
+`metadata`:
+
+```json
+{
+  "@type": "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation",
+  "name": "shipping vocabulary",
+  "forbiddenCodes": ["TERM_PROPERTY_STALE"]
+}
+```
+
+With the gate in place, both previewing and applying that same library
+edit to the clean baseline return `FAILED_PRECONDITION` with reason
+`INVARIANT_VIOLATED`. The library history remains unchanged. On the
+branch where the warning already exists, the writer removes `country`
+and reserves its protobuf field number and name so the correction
+passes the type library's wire-compatibility check. Restoring the pinned
+shape clears the warning and returns `STATUS_HOLDS` with the gate still
+enabled. Each model chooses its own [invariant gate](invariant-gates.md).
+
+Run the scenario against an isolated test store from the repository root.
+
+```sh
+cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server \
+  --test type_library_entity \
+  term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_gates -- --exact
+```
 
 ## Where the code lives
 

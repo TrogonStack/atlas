@@ -112,7 +112,7 @@ impl Default for TypeLibraryGate {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum CompilerOutage {
     ReportUnchecked,
     Refuse,
@@ -733,7 +733,7 @@ impl TypeLibraryGate {
         namespace: &str,
         libraries: Vec<&pb::TypeLibrary>,
         branch: Option<&str>,
-        on_outage: CompilerOutage,
+        on_outage: impl FnOnce(Status),
     ) -> Result<Option<trogon_atlas_core::transcode::TranscodePool>, Status> {
         let pool = match self
             .registered_pool(namespace, branch, libraries.into_iter())
@@ -741,10 +741,9 @@ impl TypeLibraryGate {
         {
             Ok((pool, _)) => pool,
             Err(PoolLookup::DidNotCompile(_)) => return Ok(None),
-            Err(PoolLookup::CompilerUnavailable(_))
-                if matches!(on_outage, CompilerOutage::ReportUnchecked) =>
-            {
-                return Ok(None)
+            Err(PoolLookup::CompilerUnavailable(status)) => {
+                on_outage(status);
+                return Ok(None);
             }
             Err(error) => return Err(error.status()),
         };

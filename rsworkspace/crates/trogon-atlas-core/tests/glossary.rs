@@ -106,6 +106,46 @@ fn generated_entries_require_bounded_evidence_and_a_contextual_definition() {
 }
 
 #[test]
+fn alternate_labels_are_bounded_reviewed_content_but_do_not_apply_the_primary_policy() {
+    let mut purchase = term();
+    purchase.glossary.as_mut().unwrap().policy = Some(policy());
+    let previous = glossary::candidate_digest(&purchase).unwrap();
+    purchase.alternate_labels = vec!["Acquisition".into()];
+    assert_ne!(glossary::candidate_digest(&purchase).unwrap(), previous);
+    for check in [glossary::check_usage, glossary::check_code_usage] {
+        let findings = check(
+            std::slice::from_ref(&purchase),
+            "customer",
+            &date("2026-11-13"),
+            "Acquisition purchase",
+            &[],
+            false,
+        )
+        .unwrap();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].matched, "purchase");
+    }
+
+    let maximum = "a".repeat(glossary::MAX_LABEL_BYTES);
+    purchase.alternate_labels = vec![maximum.clone()];
+    glossary::validate_term(&purchase).unwrap();
+    for invalid in [
+        vec![String::new()],
+        vec!["  ".into()],
+        vec![" Alias ".into()],
+        vec![maximum + "a"],
+        vec!["duplicate".into(), "duplicate".into()],
+        vec!["Purchase".into()],
+        (0..=glossary::MAX_ALTERNATE_LABELS)
+            .map(|i| format!("Alias {i}"))
+            .collect(),
+    ] {
+        purchase.alternate_labels = invalid;
+        assert!(glossary::validate_term(&purchase).is_err());
+    }
+}
+
+#[test]
 fn evidence_resolves_exact_document_content_and_incarnation() {
     let source = document();
     assert_eq!(
@@ -1982,4 +2022,46 @@ fn model_usage_preserves_policy_and_usage_period_date_boundaries() {
             "{on}"
         );
     }
+}
+
+#[test]
+fn broader_terms_use_exact_local_ids_and_change_the_candidate_digest() {
+    let mut child = term();
+    let original = glossary::candidate_digest(&child).unwrap();
+    let parent = id("store", "transaction");
+    let reference = |id| Some(pb::TermRef { id: Some(id) });
+    child.broader_term = reference(parent.clone());
+    assert_ne!(original, glossary::candidate_digest(&child).unwrap());
+    let mut entity = pb::Entity {
+        kind: Some(pb::entity::Kind::Term(child.clone())),
+        ..Default::default()
+    };
+    let refs = trogon_atlas_core::outbound_refs(&entity);
+    assert!(refs.iter().any(|r| r.from_field == "broader_term"
+        && r.to_kind == Some(pb::EntityKind::Term)
+        && r.to_id == parent));
+    let next = pb::Id {
+        version: 2,
+        ..parent.clone()
+    };
+    assert_eq!(
+        trogon_atlas_core::retarget_refs(&mut entity, pb::EntityKind::Term, &parent, &next),
+        ["broader_term"]
+    );
+    assert!(trogon_atlas_core::outbound_refs(&entity)
+        .iter()
+        .any(|r| r.from_field == "broader_term" && r.to_id == next));
+    for invalid in [
+        child.id.clone().unwrap(),
+        id("other", "transaction"),
+        pb::Id {
+            version: 0,
+            ..parent
+        },
+    ] {
+        child.broader_term = reference(invalid);
+        assert!(glossary::validate_term(&child).is_err());
+    }
+    child.broader_term = Some(pb::TermRef { id: None });
+    assert!(glossary::validate_term(&child).is_err());
 }

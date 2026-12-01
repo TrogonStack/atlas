@@ -179,6 +179,29 @@ When an owner moves to a new version, `retarget_references` moves its bindings
 with other references and pins the new version. It refuses when that version
 lacks the bound field.
 
+## Find a Term by another name
+
+When people in the same context use two names for the same meaning, put
+the additional name in the Term's `alternateLabels` array. For example,
+give the Term titled `Parcel` the alternate label `Shipping parcel` and
+look it up in the published internal vocabulary:
+
+```sh
+trogon-atlas glossary list --request '{
+  "selection": {"namespaces": ["glossary-fulfillment"], "audience": "internal"},
+  "exactLabel": "Shipping parcel"
+}'
+```
+
+Use the same request in `list_glossary_entries` or `list_glossary_pointers`,
+or enter the full label in Studio's **Exact label** field. Matching is
+case-sensitive. Use separate Terms when names need different usage policies.
+
+To link a narrower concept to a broader one, set `broaderTerm.id` on the
+narrower Term to the broader Term's namespace, slug and version. Both must
+belong to the same context. Open **Broader term** in Studio to inspect that
+version's definition and review.
+
 ## Inspect and record expert correction
 
 List candidates explicitly when reviewing:

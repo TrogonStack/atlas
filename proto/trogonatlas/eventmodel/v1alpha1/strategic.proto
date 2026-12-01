@@ -108,6 +108,10 @@ message Term {
   GlossaryEntry glossary = 8;
   optional string summary = 9;
   repeated TermPropertyBinding properties = 10;
+  // Other labels for this meaning in the Term's context. Discovery only.
+  repeated string alternate_labels = 11;
+  // Navigation to an exact Term in this context. Definitions and policies are independent.
+  TermRef broader_term = 12;
 }
 
 message Ambiguity {

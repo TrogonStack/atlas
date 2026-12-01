@@ -356,13 +356,13 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     },
     ToolPolicy {
         tool: "list_glossary_entries",
-        rpcs: &["ListGlossaryEntries"],
+        rpcs: &["ListGlossaryEntries", "GetServerInfo"],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "list_glossary_pointers",
-        rpcs: &["ListGlossaryPointers"],
+        rpcs: &["ListGlossaryPointers", "GetServerInfo"],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
     },
@@ -3409,7 +3409,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "List compact glossary entries for explicit contexts and audience. Default selection retains the highest accepted review-current version per identity, with freshness state. Drafts require includeUnreviewed. Incomplete pages never prove absence.",
+        description = "List compact glossary entries for explicit contexts and audience. Default selection retains the highest accepted review-current version per identity, with freshness state. Drafts require includeUnreviewed. Set exactLabel to match a title or alternate label exactly. Incomplete pages never prove absence.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -3428,7 +3428,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Load lean published glossary pointers for selected contexts and audience: exact Term references, titles, audience and state, with cursor, incomplete flag and snapshot revision. Definitions and review metadata are omitted. includeUnreviewed is refused; follow exact references with get_glossary_definition only as needed.",
+        description = "Load lean published glossary pointers for selected contexts and audience: exact Term references, titles, audience and state, with cursor, incomplete flag and snapshot revision. Set exactLabel to match a title or alternate label exactly. Definitions and review metadata are omitted. includeUnreviewed is refused; follow exact references with get_glossary_definition only as needed.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

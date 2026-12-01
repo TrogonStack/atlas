@@ -1118,14 +1118,8 @@ fn term(ns: &str, slug: &str, embodies: Vec<pb::EntityRef>) -> pb::Entity {
         kind: Some(pb::entity::Kind::Term(pb::Term {
             id: Some(id(ns, slug, 1)),
             title: slug.into(),
-            doc: String::new(),
             embodied_by: embodies,
-            metadata: vec![],
-            supersedes: None,
-            owning_domain: None,
-            glossary: None,
-            summary: None,
-            properties: vec![],
+            ..Default::default()
         })),
     }
 }

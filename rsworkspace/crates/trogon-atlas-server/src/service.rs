@@ -898,10 +898,13 @@ impl EventModelServiceImpl {
         validation::BindingIssues::for_snapshot(
             &self.type_libraries,
             all,
-            |id| members.contains(&pb::IdKey::new(id)),
+            |id| {
+                members
+                    .contains(&pb::IdKey::new(id))
+                    .then_some(crate::type_libraries::CompilerOutage::ReportUnchecked)
+            },
             branch,
             truncated,
-            crate::type_libraries::CompilerOutage::ReportUnchecked,
         )
         .await
     }
@@ -10870,15 +10873,15 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             &self.type_libraries,
             &all,
             |id| {
-                lens.admits(&id.namespace)
+                (lens.admits(&id.namespace)
                     && (scoped_namespaces.contains(&id.namespace)
                         || bc_domain
                             .get(&id.namespace)
-                            .is_some_and(|domain| scoped_domains.contains(domain)))
+                            .is_some_and(|domain| scoped_domains.contains(domain))))
+                .then_some(crate::type_libraries::CompilerOutage::ReportUnchecked)
             },
             branch.as_deref(),
             snapshot_truncated,
-            crate::type_libraries::CompilerOutage::ReportUnchecked,
         )
         .await?;
         let scenario_index = validation::ScenarioIndex::new(all.as_ref());
@@ -12361,6 +12364,8 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 })
             })
             .collect();
+        self.validate_broader_terms_on_rebase(&business_metas, &req.name, &vis)
+            .await?;
         self.validate_business_writes(&business_metas, Some(req.name.as_str()), &vis)
             .await?;
 
@@ -12514,7 +12519,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             pb::resolve_branch_entry_request::Resolution::TakeMerged
         ) {
             if let Err(status) = self
-                .validate_claim_resolution(&req.name, kind, &id, take_theirs, &vis)
+                .validate_native_resolution(&req.name, kind, &id, take_theirs, &vis)
                 .await
             {
                 if let Some(key) = &claim_key {

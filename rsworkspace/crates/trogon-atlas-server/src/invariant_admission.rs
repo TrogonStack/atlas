@@ -303,19 +303,17 @@ impl EventModelServiceImpl {
         let before_bindings = crate::validation::BindingIssues::for_snapshot(
             &self.type_libraries,
             &before,
-            |id| before_terms.contains(&pb::IdKey::new(id)),
+            |id| before_terms.get(&pb::IdKey::new(id)).copied(),
             scope.world(),
             truncated,
-            crate::type_libraries::CompilerOutage::Refuse,
         )
         .await?;
         let after_bindings = crate::validation::BindingIssues::for_snapshot(
             &self.type_libraries,
             &after,
-            |id| after_terms.contains(&pb::IdKey::new(id)),
+            |id| after_terms.get(&pb::IdKey::new(id)).copied(),
             scope.world(),
             truncated,
-            crate::type_libraries::CompilerOutage::Refuse,
         )
         .await?;
         let mut outcomes = invariants::evaluate_with_bindings(

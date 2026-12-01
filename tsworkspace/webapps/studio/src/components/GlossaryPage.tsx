@@ -22,6 +22,7 @@ import { isSafeNamespace } from '../../shared/safe-namespace.mjs';
 interface LocationSelection {
   namespace: string;
   audience: string;
+  exactLabel: string;
   includeUnreviewed: boolean;
   term?: EntityId;
   branch?: string;
@@ -37,6 +38,7 @@ function readLocation(): LocationSelection {
   return {
     namespace,
     audience: params.get('audience') ?? '',
+    exactLabel: params.get('exactLabel') ?? '',
     includeUnreviewed: params.get('unreviewed') !== 'false',
     term,
     branch: readBranchFromUrl(),
@@ -61,7 +63,7 @@ export function GlossaryPage() {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
-  const { namespace, audience, includeUnreviewed, branch, historical, term } = location;
+  const { namespace, audience, exactLabel, includeUnreviewed, branch, historical, term } = location;
   const selection = useMemo<GlossarySelection>(
     () => ({ namespaces: [namespace], ...(audience ? { audience } : {}), includeUnreviewed }),
     [namespace, audience, includeUnreviewed],
@@ -70,11 +72,14 @@ export function GlossaryPage() {
   const directory = useGlossaryRead(historical ? null : JSON.stringify(['namespaces', branch]), loadNamespaces);
   const loadCatalog = useCallback(
     (signal: AbortSignal) =>
-      listGlossaryEntries({ selection, pageSize: 100, ...(pageToken ? { pageToken } : {}) }, { signal, branch }),
-    [selection, pageToken, branch],
+      listGlossaryEntries(
+        { selection, pageSize: 100, ...(pageToken ? { pageToken } : {}), ...(exactLabel ? { exactLabel } : {}) },
+        { signal, branch },
+      ),
+    [selection, pageToken, exactLabel, branch],
   );
   const catalog = useGlossaryRead(
-    namespace && !historical ? JSON.stringify([selection, pageToken, branch]) : null,
+    namespace && !historical ? JSON.stringify([selection, pageToken, exactLabel, branch]) : null,
     loadCatalog,
   );
   const loadDetail = useCallback(
@@ -88,9 +93,10 @@ export function GlossaryPage() {
   const updateLocation = (patch: Partial<LocationSelection>, selected?: EntityId) => {
     const next = { ...location, ...patch, term: selected, error: undefined };
     const params = new URLSearchParams(window.location.search);
-    for (const key of ['namespace', 'audience', 'unreviewed', 'slug', 'version']) params.delete(key);
+    for (const key of ['namespace', 'audience', 'exactLabel', 'unreviewed', 'slug', 'version']) params.delete(key);
     if (next.namespace) params.set('namespace', next.namespace);
     if (next.audience) params.set('audience', next.audience);
+    if (next.exactLabel) params.set('exactLabel', next.exactLabel);
     if (!next.includeUnreviewed) params.set('unreviewed', 'false');
     if (selected) {
       params.set('slug', selected.slug);
@@ -147,6 +153,15 @@ export function GlossaryPage() {
                   placeholder="Any audience"
                   value={audience}
                   onChange={(event) => updateLocation({ audience: event.target.value })}
+                />
+              </label>
+              <label htmlFor="glossary-label" className="flex min-w-48 flex-col gap-2 text-sm">
+                Exact label
+                <Input
+                  id="glossary-label"
+                  placeholder="Title or alternate label"
+                  value={exactLabel}
+                  onChange={(event) => updateLocation({ exactLabel: event.target.value })}
                 />
               </label>
               <label className="flex h-9 items-center gap-2 text-xs">

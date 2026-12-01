@@ -6,8 +6,8 @@ controlled vocabulary at the bottom (taxonomy), a semantic model above it
 all of it (guardrails). This page groups Atlas concepts into those layers so
 the grouping stays visible as Atlas grows, and records where Atlas
 deliberately departs from the usual shape. The
-[information hierarchy roadmap](information-hierarchy-roadmap.md) tracks the
-proposed work that would strengthen the links between layers.
+[information hierarchy roadmap](information-hierarchy-roadmap.md) documents
+these links and the paid-order handoff used to exercise them.
 
 ## Event Modeling stays the spine
 
@@ -33,10 +33,11 @@ it?".
 | `Ambiguity` | A ruling over Terms that collide: a homonym (same word, different meanings) or a synonym (different words, same meaning), ruled deliberate, rename or merge | [strategic.proto](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto) |
 | Glossary RPCs | Listing, lookup, source inspection, User review, comparison, usage checks on supplied text and model scopes, and refresh inspection | [Generated glossary contracts](../reference/generated-glossary-contracts.md) |
 
-Synonyms are expressed today in two ways: a usage policy that marks one Term
-deprecated or prohibited and names its `preferred_term`, and an
-`Ambiguity` with the synonym kind when the overlap crosses contexts or needs
-a recorded ruling.
+A Term can carry alternate labels for discovering the same meaning inside
+its context. A separate Term can have its own usage policy and preferred
+replacement. An `Ambiguity` with the synonym kind records a ruling when
+meanings overlap across Terms. A Term can also point to a broader Term for
+navigation within its context. Each keeps its own definition and review.
 
 **Departure: the vocabulary is scoped to a bounded context.** A Term's
 namespace is its bounded context, so the same word can mean different things
@@ -134,11 +135,12 @@ alone.
 | Taxonomy | Knowledge graph | `Term.embodied_by` points at the entities that carry the meaning |
 | Taxonomy | Ontology | `Term.properties` binds a reviewed meaning to a field on an exact owner |
 | Taxonomy | Ontology | `Term.owning_domain` ties vocabulary to the strategic model |
+| Taxonomy | Taxonomy within a context | `Term.broader_term` points to the exact version of a broader concept |
 | Taxonomy | Taxonomy across contexts | `Ambiguity.terms` rules on collisions between contexts |
 | Ontology | Knowledge graph | Every entity kind and slice edge is a typed reference in the graph |
 | Guardrails | Every layer | Authorization, protection, validation and gates apply to every write, including glossary writes |
 
 The [storyboard vocabulary procedure](../../rsworkspace/crates/trogon-atlas-mcp/prompts/read-storyboard-vocabulary.md)
 traces the declared links back to reviewed Terms. The
-[roadmap](information-hierarchy-roadmap.md) describes the domain review
-needed to assess the quality of those links.
+[paid-order pilot](information-hierarchy-roadmap.md#domain-review-pilot)
+records how far those links can establish the meaning of an order identifier.

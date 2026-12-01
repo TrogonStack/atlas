@@ -4281,6 +4281,12 @@ pub struct Term {
     pub summary: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, repeated, tag="10")]
     pub properties: ::prost::alloc::vec::Vec<TermPropertyBinding>,
+    /// Other labels for this meaning in the Term's context. Discovery only.
+    #[prost(string, repeated, tag="11")]
+    pub alternate_labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Navigation to an exact Term in this context. Definitions and policies are independent.
+    #[prost(message, optional, tag="12")]
+    pub broader_term: ::core::option::Option<TermRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Ambiguity {

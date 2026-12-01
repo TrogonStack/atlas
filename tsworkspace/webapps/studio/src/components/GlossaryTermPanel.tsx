@@ -251,6 +251,10 @@ export function GlossaryTermPanel({
   if (!sameGlossaryId(id, selected) || !sameGlossaryId(exactGlossaryId(detail.entry?.term?.id), selected))
     return <div role="alert">The response does not match the selected exact term.</div>;
   const preferred = exactGlossaryId(glossaryRecord(policy.preferredTerm).id);
+  const broader = exactGlossaryId(glossaryRecord(term.broaderTerm).id);
+  const alternateLabels = Array.isArray(term.alternateLabels)
+    ? term.alternateLabels.map(glossaryText).filter(Boolean)
+    : [];
   const usages = Array.isArray(term.embodiedBy) ? term.embodiedBy.map(glossaryRecord) : [];
   const properties = Array.isArray(term.properties) ? term.properties : [];
   const usageLabels: Record<string, string> = {
@@ -284,6 +288,22 @@ export function GlossaryTermPanel({
           <p className="wrap-anywhere whitespace-pre-wrap text-sm font-medium">{summary}</p>
         ) : null}
         <p className="whitespace-pre-wrap text-sm leading-relaxed">{definition || 'No definition recorded.'}</p>
+        {alternateLabels.length > 0 ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <h3 className="font-medium">Alternate labels</h3>
+            <ul className="flex flex-wrap gap-2">
+              {alternateLabels.map((label) => (
+                <li key={label}>{label}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {broader ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <h3 className="font-medium">Broader term</h3>
+            <GlossaryTermLink id={broader} branch={branch} />
+          </div>
+        ) : null}
       </div>
       {glossary.usagePeriod ? (
         <section aria-label="Permitted term use" className="flex flex-col gap-2">

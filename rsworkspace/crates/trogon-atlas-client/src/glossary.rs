@@ -43,10 +43,34 @@ fn term_json(pool: &TranscodePool, message: &pb::GetGlossaryTermResponse) -> Res
     .context("encode GetGlossaryTermResponse")
 }
 
+async fn check_list_filter(
+    client: &mut Client,
+    request: &pb::ListGlossaryEntriesRequest,
+) -> Result<()> {
+    if request.exact_label.is_some() {
+        // Older servers silently ignore unknown protobuf request fields.
+        const EXACT_LABEL_REVISION: u32 = 30;
+        let info = client
+            .get_server_info(pb::GetServerInfoRequest {})
+            .await
+            .map_err(|status| crate::compat::CompatibilityError::Discovery(Box::new(status)))?
+            .into_inner();
+        if info.contract_revision < EXACT_LABEL_REVISION {
+            return Err(crate::compat::CompatibilityError::ServerTooOld {
+                server: info.contract_revision,
+                minimum: EXACT_LABEL_REVISION,
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
 pub async fn list_glossary_entries(
     client: &mut Client,
     request: pb::ListGlossaryEntriesRequest,
 ) -> Result<Value> {
+    check_list_filter(client, &request).await?;
     let value = client
         .list_glossary_entries(request)
         .await
@@ -59,6 +83,7 @@ pub async fn list_glossary_pointers(
     client: &mut Client,
     request: pb::ListGlossaryEntriesRequest,
 ) -> Result<Value> {
+    check_list_filter(client, &request).await?;
     let value = client
         .list_glossary_pointers(request)
         .await

@@ -39,42 +39,68 @@ compares findings before and after a write.
 
 ## Domain review pilot
 
-- [ ] Have a Fulfillment reviewer walk a paid-order handoff with the person
-  responsible for the Storefront event. Record which meanings they confirm,
-  which fields lack a binding, and where the procedure gives an incomplete
-  answer. Obtain an actual review decision before using it as evidence of
-  business meaning.
+In the [fictional Acme model](../../examples/manifests/README.md), `order_id`
+identifies the **placed order** through payment capture, dispatch and delivery
+tracking. Storefront's `captured` scenario starts with `order.placed@1`
+and emits `order.paid@1` after `capture-payment@1`. The paid event carries
+a UUID `order_id`, separate buyer and seller IDs, and the capture time.
+Fulfillment's queue names that exact event as its source and uses
+`order_id` as its sole row key. Both contexts use the stream ID pattern
+`order-{order_id}`. The handoff models neither shipment splits nor duplicate
+deliveries. See the [payment scenario](../../examples/manifests/acme-storefront/command-slice.yaml),
+[event fields](../../examples/manifests/acme-storefront/event.yaml) and
+[queue and tracking keys](../../examples/manifests/acme-fulfillment/read-model.yaml).
 
-Rehearse with the [Fulfillment storyboard](../../examples/manifests/acme-fulfillment/storyboard.yaml).
-Its [queue](../../examples/manifests/acme-fulfillment/read-model.yaml) names
-Storefront's [paid order event](../../examples/manifests/acme-storefront/event.yaml).
-Trace `order_id` from the paid event into the queue and inspect each
-context's vocabulary. An absent Term is a useful pilot result. Record the
-exact storyboard, scope, repeated occurrences, Term versions, field paths,
-health and reviewer corrections. The connected [MCP test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_mcp_integration.rs)
-exercises the procedure with controlled data and a fixture review.
+The [storyboard](../../examples/manifests/acme-fulfillment/storyboard.yaml)
+`acme-fulfillment/fulfillment-flow@1` opens with the carrier worker and a
+populated queue. Its authored slices, all at version 1, are
+`mark-fulfilled-auto`, `mark-fulfilled-slice`, `order-status-fulfilled-rms`
+and `order-tracking-ui-slice`, in that order. Each occurs once.
+The outcome is `order.fulfilled@1`.
 
-## Alternate labels (demand-gated)
+On an isolated baseline, a scenario walk starting from a placed order
+reached payment capture. Starting from a queue row, a second walk emitted
+`order.fulfilled@1` and retained the row's order, buyer and seller IDs in
+the tracking view. Given only the paid event, the walker left the queue
+empty (`WALK_READ_MODEL_MISMATCH`). The queue declares an upstream
+subscription. The storyboard begins after that projection, so its field
+inference starts at the queue. It matches `order_id` by name and field kind
+through the command, event and tracking view.
 
-- [ ] Record other labels for the same meaning in the same context directly
-  on the Term, for discovery only.
+The reference walk began and ended on the same complete snapshot. It found
+no Term references on the paid event or queue and no published internal
+Terms in `acme-storefront` or `acme-fulfillment`. Both `order_id` fields
+are unbound, so neither has a Term version, field-binding health or review
+decision to report. In the [maintainer discussion](https://github.com/TrogonStack/atlas/pull/224#discussion_r4352673740),
+`yordis` confirmed that Storefront projections precede the storyboard.
+The example identifies neither a Storefront event owner nor a Fulfillment
+reviewer who approved the two fields as equivalent. No owner exception or
+correction was recorded. The same-order interpretation comes from the model.
 
-A label that needs its own usage policy, or that belongs to another context,
-stays a separate Term linked by a synonym `Ambiguity`.
+## Alternate labels
 
-## Broader terms (demand-gated)
+Use a Term's `alternateLabels` for other names for the same meaning in its
+context. The glossary list and pointer reads match the title or an alternate
+label exactly within the selected audience and publication scope. Usage checks
+continue to use the Term's own wording. When a label needs its own policy or
+belongs to another context, model a separate Term and record the synonym
+ruling in an `Ambiguity`. See [glossary discovery](../how-to/generate-and-maintain-a-glossary.md#find-a-term-by-another-name).
 
-- [ ] Let a Term name a broader Term in the same context, for navigation
-  only, with cycles rejected and nothing inherited.
+## Broader terms
+
+A Term can point to a single broader Term version in its own context.
+Follow the link from the definition or use incoming references to find
+narrower Terms. Each Term retains its own definition, policy, bindings and
+review. Atlas rejects loops in this navigation path. See the
+[glossary contract](../reference/generated-glossary-contracts.md#alternate-labels-and-broader-terms).
 
 ## Policy as specific rules
 
-- [ ] Add one specific built-in validation rule per real governance failure,
-  observe it as a warning, then let the owner forbid it through an invariant
-  gate.
-
-Rules must run in the model validation pass so gates can compare them before
-and after each write.
+When a type-library update changes a field shape under a reviewed binding,
+model validation reports `TERM_PROPERTY_STALE`. A model owner can promote
+that warning to a gate. Both preview and apply then reject a write that
+introduces the finding. A wire-compatible correction passes the same gate.
+See the [field-drift scenario](validation-coverage.md#observe-field-drift-before-enforcing-it).
 
 ## Not planned
 

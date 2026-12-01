@@ -153,6 +153,41 @@ fn term(entity: &pb::Entity) -> Option<&pb::Term> {
     }
 }
 
+struct GlossaryProposal<'a> {
+    metas: &'a [OpMetaLike],
+    branch: Option<&'a str>,
+    visibility: &'a Visibility,
+    landing: bool,
+}
+
+#[derive(Clone, Copy)]
+enum TermRelation {
+    Preferred,
+    Broader,
+}
+
+impl TermRelation {
+    fn next(self, value: &pb::Term) -> Option<&pb::TermRef> {
+        match self {
+            Self::Preferred => value
+                .glossary
+                .as_ref()?
+                .policy
+                .as_ref()?
+                .preferred_term
+                .as_ref(),
+            Self::Broader => value.broader_term.as_ref(),
+        }
+    }
+
+    fn cycle(self) -> Status {
+        Status::invalid_argument(match self {
+            Self::Preferred => "glossary preferred-term cycle",
+            Self::Broader => "glossary broader-term cycle",
+        })
+    }
+}
+
 fn uid(entity: &pb::Entity) -> &str {
     entity
         .system
@@ -606,8 +641,15 @@ impl EventModelServiceImpl {
         if request.page_size > 500 || request.page_token.len() > 128 {
             return Err(Status::invalid_argument("invalid glossary page"));
         }
+        if request
+            .exact_label
+            .as_ref()
+            .is_some_and(|label| label.trim().is_empty() || label.len() > core::MAX_LABEL_BYTES)
+        {
+            return Err(Status::invalid_argument("invalid glossary exact_label"));
+        }
         let mut budget = Budget::default();
-        let catalog = self
+        let mut catalog = self
             .glossary_catalog(
                 request
                     .selection
@@ -617,6 +659,20 @@ impl EventModelServiceImpl {
                 &mut budget,
             )
             .await?;
+        if let Some(label) = request.exact_label {
+            // Select published versions first so an old label cannot resurrect a superseded Term.
+            catalog.entries.retain(|entry| {
+                term(&entry.stored.entity).is_some_and(|value| {
+                    value.title == label || value.alternate_labels.contains(&label)
+                })
+            });
+            catalog.incomplete = catalog.entries.iter().any(|entry| entry.incomplete);
+            let mut hash = Sha256::new();
+            hash.update(b"atlas.glossary.exact-label.v1\0");
+            hash.update(catalog.revision.as_bytes());
+            hash.update(label.as_bytes());
+            catalog.revision = hex(&hash.finalize());
+        }
         let offset = if request.page_token.is_empty() {
             0
         } else {
@@ -870,6 +926,7 @@ impl EventModelServiceImpl {
                 etag: entry.stored.etag.clone(),
                 snapshot_revision: hex(&entry.provenance),
                 definition: term.doc.clone(),
+                broader_term: term.broader_term.clone(),
                 policy: term
                     .glossary
                     .as_ref()
@@ -1404,13 +1461,12 @@ impl EventModelServiceImpl {
         &self,
         kind: pb::EntityKind,
         id: &pb::Id,
-        metas: &[OpMetaLike],
-        branch: Option<&str>,
-        visibility: &Visibility,
-        landing: bool,
+        proposal: &GlossaryProposal<'_>,
     ) -> Result<StoredEntity, Status> {
-        self.require_visible(visibility, &id.namespace).await?;
-        if let Some(meta) = metas
+        self.require_visible(proposal.visibility, &id.namespace)
+            .await?;
+        if let Some(meta) = proposal
+            .metas
             .iter()
             .rev()
             .find(|meta| meta.kind == kind && &meta.id == id)
@@ -1418,8 +1474,8 @@ impl EventModelServiceImpl {
             let mut entity = meta.entity.clone().filter(|_| meta.is_put).ok_or_else(|| {
                 Status::invalid_argument("glossary target is unavailable in the proposed view")
             })?;
-            if !landing {
-                entity.system = match self.store.get(kind, id, branch).await {
+            if !proposal.landing {
+                entity.system = match self.store.get(kind, id, proposal.branch).await {
                     Ok(current) => current.entity.system,
                     Err(trogon_atlas_store::error::StoreError::NotFound) => None,
                     Err(error) => return Err(store_err(error)),
@@ -1430,7 +1486,7 @@ impl EventModelServiceImpl {
                 etag: String::new(),
             });
         }
-        self.glossary_row(kind, id, branch, visibility)
+        self.glossary_row(kind, id, proposal.branch, proposal.visibility)
             .await
             .map_err(|error| {
                 if error.code() == tonic::Code::NotFound {
@@ -1518,16 +1574,12 @@ impl EventModelServiceImpl {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn admit_term_property(
         &self,
         index: usize,
         binding: &pb::TermPropertyBinding,
         accepting: bool,
-        metas: &[OpMetaLike],
-        branch: Option<&str>,
-        visibility: &Visibility,
-        landing: bool,
+        proposal: &GlossaryProposal<'_>,
         library_changes: &crate::type_libraries::TypeLibraryChanges,
         budget: &mut Budget,
     ) -> Result<(), Status> {
@@ -1541,11 +1593,15 @@ impl EventModelServiceImpl {
         };
         let id = exact(id)?;
         budget.attempt()?;
-        let row = self
-            .glossary_proposed_target(kind, id, metas, branch, visibility, landing)
-            .await?;
+        let row = self.glossary_proposed_target(kind, id, proposal).await?;
         let health = self
-            .term_property_health(binding, &row.entity, branch, library_changes, budget)
+            .term_property_health(
+                binding,
+                &row.entity,
+                proposal.branch,
+                library_changes,
+                budget,
+            )
             .await?;
         use pb::GlossaryBindingState as State;
         match health.state() {
@@ -1563,6 +1619,12 @@ impl EventModelServiceImpl {
         landing: Option<&[BranchLandOp]>,
     ) -> Result<(), Status> {
         let mut budget = Budget::default();
+        let proposal = GlossaryProposal {
+            metas,
+            branch,
+            visibility,
+            landing: landing.is_some(),
+        };
         let mut library_changes = crate::type_libraries::TypeLibraryChanges::default();
         for meta in metas {
             if let Some(entity) = meta.entity.as_ref().filter(|_| meta.is_put) {
@@ -1691,19 +1753,13 @@ impl EventModelServiceImpl {
                     new_review.is_some_and(|review| {
                         review.disposition == pb::GlossaryReviewDisposition::Accepted as i32
                     }),
-                    metas,
-                    branch,
-                    visibility,
-                    landing.is_some(),
+                    &proposal,
                     &library_changes,
                     &mut budget,
                 )
                 .await?;
             }
-            let Some(glossary) = &value.glossary else {
-                continue;
-            };
-            for evidence in &glossary.evidence {
+            for evidence in value.glossary.iter().flat_map(|entry| &entry.evidence) {
                 let unchanged = old
                     .and_then(|term| term.glossary.as_ref())
                     .is_some_and(|old| old.evidence.contains(evidence));
@@ -1718,54 +1774,83 @@ impl EventModelServiceImpl {
                 )?;
                 budget.attempt()?;
                 let row = self
-                    .glossary_proposed_target(
-                        pb::EntityKind::Document,
-                        id,
-                        metas,
-                        branch,
-                        visibility,
-                        landing.is_some(),
-                    )
+                    .glossary_proposed_target(pb::EntityKind::Document, id, &proposal)
                     .await?;
                 budget.source(&row.entity)?;
                 core::verify_evidence(evidence, &row.entity).map_err(invalid)?;
             }
-            let mut current = glossary
-                .policy
-                .as_ref()
-                .and_then(|policy| policy.preferred_term.clone());
-            let mut visited = HashSet::new();
-            visited.insert(pb::EntityKey::new(pb::EntityKind::Term, &meta.id));
-            while let Some(reference) = current {
-                let id = exact(reference.id.as_ref())?;
-                if visited.len() > 1000 {
-                    return Err(Status::resource_exhausted(
-                        "glossary replacement traversal exceeds its budget",
-                    ));
-                }
-                if !visited.insert(pb::EntityKey::new(pb::EntityKind::Term, id)) {
-                    return Err(Status::invalid_argument("glossary preferred-term cycle"));
-                }
-                budget.attempt()?;
-                let row = self
-                    .glossary_proposed_target(
-                        pb::EntityKind::Term,
-                        id,
-                        metas,
-                        branch,
-                        visibility,
-                        landing.is_some(),
-                    )
+            for relation in [TermRelation::Preferred, TermRelation::Broader] {
+                self.validate_term_relation(value, relation, &proposal, &mut budget)
                     .await?;
-                budget.source(&row.entity)?;
-                let target = term(&row.entity)
-                    .ok_or_else(|| Status::invalid_argument("preferred term is unavailable"))?;
-                current = target
-                    .glossary
-                    .as_ref()
-                    .and_then(|entry| entry.policy.as_ref())
-                    .and_then(|policy| policy.preferred_term.clone());
             }
+        }
+        Ok(())
+    }
+
+    async fn validate_term_relation(
+        &self,
+        value: &pb::Term,
+        relation: TermRelation,
+        proposal: &GlossaryProposal<'_>,
+        budget: &mut Budget,
+    ) -> Result<(), Status> {
+        let mut current = relation.next(value).cloned();
+        if current.is_none() {
+            return Ok(());
+        }
+        let source = exact(value.id.as_ref())?;
+        let mut visited = HashSet::from([source.clone()]);
+        while let Some(reference) = current {
+            let id = exact(reference.id.as_ref())?;
+            if matches!(relation, TermRelation::Broader) && id.namespace != source.namespace {
+                return Err(Status::invalid_argument(
+                    "broader Term must be in the same context",
+                ));
+            }
+            if visited.len() > 1000 {
+                return Err(Status::resource_exhausted(match relation {
+                    TermRelation::Preferred => "glossary replacement traversal exceeds its budget",
+                    TermRelation::Broader => "glossary broader-term traversal exceeds its budget",
+                }));
+            }
+            if !visited.insert(id.clone()) {
+                return Err(relation.cycle());
+            }
+            budget.attempt()?;
+            let row = self
+                .glossary_proposed_target(pb::EntityKind::Term, id, proposal)
+                .await?;
+            budget.source(&row.entity)?;
+            let target = term(&row.entity).ok_or_else(|| {
+                Status::invalid_argument(match relation {
+                    TermRelation::Preferred => "preferred term is unavailable",
+                    TermRelation::Broader => "broader term is unavailable",
+                })
+            })?;
+            current = relation.next(target).cloned();
+        }
+        Ok(())
+    }
+
+    pub(super) async fn validate_broader_terms_on_rebase(
+        &self,
+        metas: &[OpMetaLike],
+        branch: &str,
+        visibility: &Visibility,
+    ) -> Result<(), Status> {
+        let proposal = GlossaryProposal {
+            metas: &[],
+            branch: Some(branch),
+            visibility,
+            landing: false,
+        };
+        let mut budget = Budget::default();
+        for value in metas
+            .iter()
+            .filter_map(|meta| meta.entity.as_ref().and_then(term))
+        {
+            self.validate_term_relation(value, TermRelation::Broader, &proposal, &mut budget)
+                .await?;
         }
         Ok(())
     }

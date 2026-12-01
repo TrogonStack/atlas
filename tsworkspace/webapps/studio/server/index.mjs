@@ -1991,7 +1991,7 @@ const GLOSSARY_QUERIES = new Map([
   ["usage", "getEntity"],
 ]);
 
-app.get("/api/glossary/:query", branchHandler((req) => {
+app.get("/api/glossary/:query", branchHandler(async (req) => {
   const method = GLOSSARY_QUERIES.get(String(req.params.query));
   const reject = () => { throw Object.assign(new TypeError("invalid glossary inspection request"), { status: 400 }); };
   if (!method || req.query.asOf !== undefined) return reject();
@@ -2001,6 +2001,12 @@ app.get("/api/glossary/:query", branchHandler((req) => {
   const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
   try { validateSourceRequest(requestType, input); } catch { return reject(); }
   if (method === "getEntity" && (!/^[1-9][0-9]*$/.test(String(input.id?.version ?? "")) || input.kind === "ENTITY_KIND_UNSPECIFIED" || input.kind === 0)) return reject();
+  if (method === "listGlossaryEntries" && input.exactLabel !== undefined) {
+    const info = await call("getServerInfo", {});
+    if (!(info.contractRevision >= 30)) {
+      throw Object.assign(new Error("Exact label search requires Atlas contract revision 30 or newer."), { status: 409 });
+    }
+  }
   return call(method, input);
 }));
 

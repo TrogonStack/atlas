@@ -1,7 +1,7 @@
 # Generated glossary contracts
 
 Atlas implements the native profile and agent procedures for extraction and
-maintenance. Contract revision and mutation compatibility floors are 29.
+maintenance. Contract revision and mutation compatibility floors are 30.
 [Delivery coverage](generated-glossary-gaps.md) maps the original gaps to the
 implementation; [acceptance](generated-glossary-acceptance.md) identifies the
 executable checks. Semantic definition quality remains subject to expert review.
@@ -38,16 +38,35 @@ a definition. The controlled
 [source corpus](../../examples/manifests/generated-glossary/sources.yaml)
 includes organizational and code snapshots for exercising the procedure.
 
-Source-control ownership cannot supply the native glossary field or property
-bindings on create, or own a Term carrying either as a whole. Supported field-specific updates retain
+Source-control ownership cannot supply the native glossary, property bindings,
+alternate labels or broader Term on create, or own a Term carrying any of these
+as a whole. Supported field-specific updates retain
 local glossary state under the existing [source isolation](source-integration-contracts.md)
 boundary.
+
+## Alternate labels and broader Terms
+
+`alternateLabels` holds other names for the same Term. Each label must be
+nonblank, trimmed, distinct from the title and unique within the Term. The
+limit is 32 labels of up to 256 UTF-8 bytes each. ListGlossaryEntries and
+ListGlossaryPointers accept an optional `exactLabel`. A match requires the
+entire title or alternate label, with case preserved. Atlas selects the
+visible context, audience and eligible versions before applying the label
+filter. Page tokens bind the selection and filter. Labels serve discovery
+only. Giving a name its own usage policy requires a separate Term.
+
+`broaderTerm.id` identifies one exact Term version in the same namespace.
+The target must exist and the chain must be acyclic. Exact rich reads and
+GetGlossaryDefinition carry the reference. Incoming graph references expose
+the narrower Terms. Following the reference is a separate read. Definitions,
+audiences, usage policies, bindings and review receipts belong to the Term on
+which they were recorded.
 
 ## Candidate meaning and review authority
 
 The candidate digest uses shared canonical content with glossary domain
 separation. It includes exact Term identity, definition, any authored summary,
-modeled references, property bindings, metadata, owning Domain, source evidence,
+alternate labels, a broader Term if supplied, modeled references, property bindings, metadata, owning Domain, source evidence,
 generation revision, audience, policy and permitted use period. Review and next-review date
 are excluded. Equivalent supported metadata encodings preserve the digest.
 Unrenderable metadata has no canonical review identity.

@@ -188,6 +188,426 @@ async fn candidate(client: &mut Client, version: u64) -> pb::PutEntityResponse {
     put(client, entity, "").await
 }
 
+fn navigation_term(id: pb::Id, broader: Option<pb::Id>) -> pb::Entity {
+    pb::Entity {
+        kind: Some(pb::entity::Kind::Term(pb::Term {
+            title: id.slug.clone(),
+            id: Some(id),
+            doc: "A local definition.".into(),
+            broader_term: broader.map(|id| pb::TermRef { id: Some(id) }),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }
+}
+
+fn navigation_batch(entities: [pb::Entity; 2], validate_only: bool) -> pb::BatchMutateRequest {
+    pb::BatchMutateRequest {
+        ops: entities
+            .into_iter()
+            .map(|entity| pb::BatchMutateOp {
+                op: Some(pb::batch_mutate_op::Op::Put(pb::PutEntityRequest {
+                    entity: Some(entity),
+                    create_only: true,
+                    ..Default::default()
+                })),
+            })
+            .collect(),
+        validate_only,
+        ..Default::default()
+    }
+}
+
+fn on_navigation_branch<T>(body: T, branch: &str) -> Request<T> {
+    let mut req = request(body, "glossary-fixture-expert");
+    req.metadata_mut()
+        .insert("x-trogon-atlas-branch", branch.parse().unwrap());
+    req
+}
+
+#[tokio::test]
+async fn broader_terms_navigate_exact_versions_without_inheriting_parent_review() {
+    let mut client = client().await;
+    let parent = id("purchase", 1);
+    let accepted = reviewed(&mut client).await;
+    assert_eq!(accepted.evidence.len(), 1);
+    let child = id("direct-purchase", 2);
+    let leaf = id("online-direct-purchase", 1);
+    let batch = client
+        .batch_mutate(request(
+            navigation_batch(
+                [
+                    navigation_term(leaf.clone(), Some(child.clone())),
+                    navigation_term(child.clone(), Some(parent.clone())),
+                ],
+                false,
+            ),
+            "glossary-fixture-expert",
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        batch.status,
+        pb::batch_mutate_response::Status::Applied as i32
+    );
+
+    let definition = client
+        .get_glossary_definition(request(
+            pb::GetGlossaryTermRequest {
+                term: Some(pb::TermRef {
+                    id: Some(child.clone()),
+                }),
+            },
+            "glossary-fixture-reader",
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        definition.broader_term,
+        Some(pb::TermRef { id: Some(parent) })
+    );
+    assert_eq!(definition.definition, "A local definition.");
+    assert!(definition.policy.is_none());
+    assert_eq!(
+        definition.evidence,
+        Vec::<pb::GlossaryEvidenceResolution>::new()
+    );
+    assert_eq!(
+        definition.entry.unwrap().state(),
+        pb::GlossaryEntryState::Draft
+    );
+
+    let incoming = client
+        .get_incoming_references(request(
+            pb::GetReferencesRequest {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(child.clone()),
+                ..Default::default()
+            },
+            "glossary-fixture-reader",
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .references;
+    assert_eq!(incoming.len(), 1);
+    assert_eq!(incoming[0].from_field, "broader_term");
+    let cycle = client
+        .put_entity(request(
+            pb::PutEntityRequest {
+                entity: Some(navigation_term(child.clone(), Some(leaf.clone()))),
+                ..Default::default()
+            },
+            "glossary-fixture-expert",
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(cycle.code(), Code::InvalidArgument);
+    assert!(cycle.message().contains("broader-term cycle"), "{cycle}");
+    let missing = client
+        .put_entity(request(
+            pb::PutEntityRequest {
+                entity: Some(navigation_term(leaf, Some(id("direct-purchase", 1)))),
+                ..Default::default()
+            },
+            "glossary-fixture-expert",
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(missing.code(), Code::InvalidArgument);
+}
+
+#[tokio::test]
+async fn diff_term_versions_preserves_label_order_and_exact_broader_targets() {
+    let mut client = client().await;
+    for version in [1, 2] {
+        put(
+            &mut client,
+            navigation_term(id("transaction", version), None),
+            "",
+        )
+        .await;
+    }
+    for (version, labels, target_version) in [
+        (1, ["Sale", "Web order"], 1),
+        (2, ["Sale", "Online order"], 1),
+        (3, ["Online order", "Sale"], 1),
+        (4, ["Online order", "Sale"], 2),
+    ] {
+        let native = pb::Term {
+            id: Some(id("order", version)),
+            title: "Order".into(),
+            alternate_labels: labels.into_iter().map(str::to_owned).collect(),
+            broader_term: Some(pb::TermRef {
+                id: Some(id("transaction", target_version)),
+            }),
+            ..Default::default()
+        };
+        put(
+            &mut client,
+            pb::Entity {
+                kind: Some(pb::entity::Kind::Term(native)),
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+    }
+    let reference = |version| {
+        Some(pb::EntityRef {
+            kind: pb::EntityKind::Term as i32,
+            id: Some(id("order", version)),
+        })
+    };
+    for (a, b, path, before, after) in [
+        (
+            1,
+            2,
+            "alternate_labels",
+            r#"["Sale","Web order"]"#,
+            r#"["Sale","Online order"]"#,
+        ),
+        (
+            2,
+            3,
+            "alternate_labels",
+            r#"["Sale","Online order"]"#,
+            r#"["Online order","Sale"]"#,
+        ),
+        (
+            3,
+            4,
+            "broader_term",
+            "shop/transaction@1",
+            "shop/transaction@2",
+        ),
+        (
+            4,
+            3,
+            "broader_term",
+            "shop/transaction@2",
+            "shop/transaction@1",
+        ),
+    ] {
+        let diff = client
+            .diff_entities(request(
+                pb::DiffEntitiesRequest {
+                    a: reference(a),
+                    b: reference(b),
+                },
+                "glossary-fixture-reader",
+            ))
+            .await
+            .unwrap()
+            .into_inner()
+            .ops;
+        assert_eq!(diff.len(), 1, "versions {a} to {b}: {diff:?}");
+        assert_eq!(diff[0].kind(), pb::DiffOpKind::Changed);
+        assert_eq!(
+            (
+                diff[0].path.as_str(),
+                diff[0].before.as_str(),
+                diff[0].after.as_str()
+            ),
+            (path, before, after)
+        );
+    }
+}
+
+#[tokio::test]
+async fn broader_cycles_in_a_new_batch_are_rejected_atomically() {
+    const EXPERT: &str = "glossary-fixture-expert";
+    let mut client = client().await;
+    let left = id("sale", 1);
+    let right = id("order", 1);
+    for validate_only in [true, false] {
+        let refused = client
+            .batch_mutate(request(
+                navigation_batch(
+                    [
+                        navigation_term(left.clone(), Some(right.clone())),
+                        navigation_term(right.clone(), Some(left.clone())),
+                    ],
+                    validate_only,
+                ),
+                EXPERT,
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument);
+        assert!(
+            refused.message().contains("broader-term cycle"),
+            "{refused}"
+        );
+    }
+    for id in [left, right] {
+        let missing = client
+            .get_entity(request(
+                pb::GetEntityRequest {
+                    kind: pb::EntityKind::Term as i32,
+                    id: Some(id),
+                },
+                EXPERT,
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(missing.code(), Code::NotFound);
+    }
+}
+
+#[tokio::test]
+async fn taking_the_baseline_term_rejects_a_cycle_in_the_branch_view() {
+    const BRANCH: &str = "resolve-broader";
+    const EXPERT: &str = "glossary-fixture-expert";
+    let mut client = client().await;
+    let a = id("order", 1);
+    let b = id("retail-order", 1);
+    let c = id("purchase", 1);
+    let original = put(&mut client, navigation_term(a.clone(), None), "").await;
+    put(&mut client, navigation_term(b.clone(), None), "").await;
+    put(&mut client, navigation_term(c.clone(), None), "").await;
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            EXPERT,
+        ))
+        .await
+        .unwrap();
+    for entity in [
+        navigation_term(a.clone(), Some(c)),
+        navigation_term(b.clone(), Some(a.clone())),
+    ] {
+        client
+            .put_entity(on_navigation_branch(
+                pb::PutEntityRequest {
+                    entity: Some(entity),
+                    ..Default::default()
+                },
+                BRANCH,
+            ))
+            .await
+            .unwrap();
+    }
+    put(
+        &mut client,
+        navigation_term(a.clone(), Some(b)),
+        &original.etag,
+    )
+    .await;
+    let refused = client
+        .resolve_branch_entry(request(
+            pb::ResolveBranchEntryRequest {
+                name: BRANCH.into(),
+                r#ref: Some(pb::EntityRef {
+                    kind: pb::EntityKind::Term as i32,
+                    id: Some(a),
+                }),
+                resolution: pb::resolve_branch_entry_request::Resolution::TakeTheirs as i32,
+                ..Default::default()
+            },
+            EXPERT,
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert!(
+        refused.message().contains("broader-term cycle"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn branch_update_and_landing_reject_a_broader_cycle_from_an_independent_baseline_edit() {
+    const BRANCH: &str = "broader-navigation";
+    const EXPERT: &str = "glossary-fixture-expert";
+    let mut client = client().await;
+    let a = id("commercial-order", 1);
+    let b = id("retail-order", 1);
+    let initial_a = put(&mut client, navigation_term(a.clone(), None), "").await;
+    let initial_b = put(&mut client, navigation_term(b.clone(), None), "").await;
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            EXPERT,
+        ))
+        .await
+        .unwrap();
+    client
+        .put_entity(on_navigation_branch(
+            pb::PutEntityRequest {
+                entity: Some(navigation_term(a.clone(), Some(b.clone()))),
+                if_match: initial_a.etag,
+                ..Default::default()
+            },
+            BRANCH,
+        ))
+        .await
+        .unwrap();
+    put(
+        &mut client,
+        navigation_term(b, Some(a.clone())),
+        &initial_b.etag,
+    )
+    .await;
+    let refused = client
+        .update_branch(request(
+            pb::UpdateBranchRequest {
+                name: BRANCH.into(),
+            },
+            EXPERT,
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert!(
+        refused.message().contains("broader-term cycle"),
+        "{refused}"
+    );
+    for dry_run in [true, false] {
+        let refused = client
+            .merge_branch(request(
+                pb::MergeBranchRequest {
+                    name: BRANCH.into(),
+                    dry_run,
+                    ..Default::default()
+                },
+                EXPERT,
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument);
+        assert!(
+            refused.message().contains("broader-term cycle"),
+            "{refused}"
+        );
+    }
+    let entity = client
+        .get_entity(request(
+            pb::GetEntityRequest {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(a),
+            },
+            EXPERT,
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .entity
+        .unwrap();
+    let Some(pb::entity::Kind::Term(baseline)) = entity.kind else {
+        panic!("expected Term")
+    };
+    assert_eq!(baseline.broader_term, None);
+}
+
 fn selection(unreviewed: bool) -> pb::GlossarySelection {
     pb::GlossarySelection {
         namespaces: vec!["shop".into()],
@@ -583,6 +1003,7 @@ async fn glossary_native_fixture() {
     let Some(pb::entity::Kind::Term(term)) = &mut with_period.kind else {
         panic!("fixture term");
     };
+    term.alternate_labels = vec!["Customer purchase".into()];
     let owner = put(
         &mut client,
         pb::Entity {
@@ -675,7 +1096,11 @@ async fn glossary_native_fixture() {
     stale.system = None;
     if let Some(pb::entity::Kind::Term(term)) = &mut stale.kind {
         term.id = Some(id("stale", 1));
-        term.title = "Archived vocabulary".into();
+        term.title = "Archived purchase".into();
+        term.alternate_labels = vec!["Historical purchase".into()];
+        term.broader_term = Some(pb::TermRef {
+            id: Some(id("purchase", 1)),
+        });
         term.glossary.as_mut().unwrap().review = None;
         let evidence = &mut term.glossary.as_mut().unwrap().evidence[0];
         evidence.document = Some(pb::DocumentRef {

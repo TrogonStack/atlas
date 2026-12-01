@@ -497,7 +497,7 @@ function catalogQuery(query: string, request: unknown, opts: FetchOptions): Prom
 }
 
 export function listGlossaryEntries(
-  request: { selection: GlossarySelection; pageSize?: number; pageToken?: string },
+  request: { selection: GlossarySelection; pageSize?: number; pageToken?: string; exactLabel?: string },
   opts: FetchOptions = {},
 ): Promise<GlossaryIndex> {
   return getJson(`/api/glossary/entries?request=${encodeURIComponent(JSON.stringify(request))}`, opts);

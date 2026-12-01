@@ -15,7 +15,7 @@ use trogon_atlas_store::{
     StoredEntity,
 };
 
-use crate::validation;
+use crate::{type_libraries::CompilerOutage, validation};
 
 /// Invariants one evaluation checks before the rest are reported as
 /// unevaluable.
@@ -139,6 +139,21 @@ pub fn declared_names(entity: &pb::Entity) -> Vec<(String, bool)> {
 
 fn advisory(annotation: &pb::InvariantAnnotation) -> bool {
     annotation.on_unevaluable() == Unevaluable::Advise
+}
+
+fn binding_code(code: &str) -> bool {
+    matches!(
+        code,
+        "TERM_PROPERTY_INVALID" | "TERM_PROPERTY_STALE" | "TERM_PROPERTY_UNEVALUABLE"
+    )
+}
+
+fn checks_bindings(annotation: &pb::InvariantAnnotation) -> bool {
+    annotation.forbidden_severity() != ForbiddenSeverity::Unspecified
+        || annotation
+            .forbidden_codes
+            .iter()
+            .any(|code| binding_code(code))
 }
 
 fn forbids(annotation: &pb::InvariantAnnotation, issue: &pb::ValidationIssue) -> bool {
@@ -282,27 +297,44 @@ impl<'a> Worlds<'a> {
 pub(crate) fn binding_members(
     carriers: &[Carrier<'_>],
     mut budget: usize,
-) -> (HashSet<pb::IdKey>, HashSet<pb::IdKey>) {
-    let (mut before, mut after) = (HashSet::new(), HashSet::new());
+) -> (
+    HashMap<pb::IdKey, CompilerOutage>,
+    HashMap<pb::IdKey, CompilerOutage>,
+) {
+    let (mut before, mut after) = (HashMap::new(), HashMap::new());
     for carrier in carriers {
         if budget == 0 {
             break;
         }
-        let valid = carrier
+        let mut policy = None;
+        for annotation in carrier
             .declarations
             .iter()
-            .filter(|d| d.annotation.is_ok())
-            .count();
-        if valid > 0 {
-            budget = budget.saturating_sub(valid);
-            before.extend(
-                carrier
-                    .previous
-                    .into_iter()
-                    .flat_map(validation::member_terms)
-                    .map(pb::IdKey::new),
-            );
-            after.extend(validation::member_terms(carrier.model).map(pb::IdKey::new));
+            .filter_map(|d| d.annotation.as_ref().ok())
+            .take(budget)
+        {
+            budget -= 1;
+            if checks_bindings(annotation) {
+                let on_outage = if advisory(annotation) {
+                    CompilerOutage::ReportUnchecked
+                } else {
+                    CompilerOutage::Refuse
+                };
+                policy = policy.max(Some(on_outage));
+            }
+        }
+        if let Some(policy) = policy {
+            for (members, model) in [
+                (&mut before, carrier.previous),
+                (&mut after, Some(carrier.model)),
+            ] {
+                for id in model.into_iter().flat_map(validation::member_terms) {
+                    members
+                        .entry(pb::IdKey::new(id))
+                        .and_modify(|old| *old = policy.max(*old))
+                        .or_insert(policy);
+                }
+            }
         }
     }
     (before, after)
@@ -384,13 +416,38 @@ pub(crate) fn evaluate_with_bindings(
                     })
                     .unwrap_or_default()
             });
-            classify(&mut outcome, &annotation, before, after);
+            let mut unchecked = HashSet::new();
+            if let Some((before_bindings, after_bindings)) =
+                bindings.filter(|_| checks_bindings(&annotation))
+            {
+                for (issues, bindings) in [(&*before, before_bindings), (&*after, after_bindings)] {
+                    unchecked.extend(
+                        issues
+                            .iter()
+                            .filter(|issue| bindings.compiler_outage(issue).is_some())
+                            .filter_map(binding_site),
+                    );
+                }
+            }
+            let checked = |issue: &&pb::ValidationIssue| {
+                unchecked.is_empty()
+                    || !binding_site(issue).is_some_and(|site| unchecked.contains(&site))
+            };
+            classify(
+                &mut outcome,
+                &annotation,
+                before.iter().filter(checked),
+                after.iter().filter(checked),
+            );
             if outcome.status() != Status::Violated {
                 let missing: Vec<pb::EntityRef> = missing_members(model, &known);
                 if !missing.is_empty() {
                     outcome.set_status(Status::Unevaluable);
                     outcome.set_reason(Reason::MissingInputs);
                     outcome.missing = missing;
+                } else if !unchecked.is_empty() {
+                    outcome.set_status(Status::Unevaluable);
+                    outcome.set_reason(Reason::TypeCompilerUnavailable);
                 }
             }
             outcomes.push(outcome);
@@ -487,13 +544,18 @@ pub(crate) fn merge_hygiene(
     (issues, new_error)
 }
 
-fn classify(
+fn binding_site(issue: &pb::ValidationIssue) -> Option<(&pb::Id, &str)> {
+    let id = issue.subject.as_ref()?.id.as_ref()?;
+    binding_code(&issue.code).then_some((id, &issue.subject_field))
+}
+
+fn classify<'a>(
     outcome: &mut pb::InvariantOutcome,
     annotation: &pb::InvariantAnnotation,
-    before: &[pb::ValidationIssue],
-    after: &[pb::ValidationIssue],
+    before: impl Iterator<Item = &'a pb::ValidationIssue>,
+    after: impl Iterator<Item = &'a pb::ValidationIssue>,
 ) {
-    let mut budget = LineageBudget::new(before.iter().filter(|i| forbids(annotation, i)));
+    let mut budget = LineageBudget::new(before.filter(|i| forbids(annotation, i)));
     for issue in after {
         if !forbids(annotation, issue) {
             continue;

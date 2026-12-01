@@ -15,10 +15,12 @@ The queue referenced Storefront's exact paid event and both owners exposed
 The internal published glossary selection for those two namespaces was empty.
 The scoped model content stayed stable during the reads.
 
-That result identifies the missing input for the domain review: a proposed
-meaning with evidence from each owning context. The [pilot](../explanation/information-hierarchy-roadmap.md#domain-review-pilot)
-records who should review the handoff. The connected test below supplies a
-controlled reviewed meaning to exercise retrieval when vocabulary is present.
+Separate scenario walks traced the placed order through payment capture and a
+seeded queue row through delivery tracking. A walk seeded only with the paid
+event produced no queue row. The [domain pilot](../explanation/information-hierarchy-roadmap.md#domain-review-pilot)
+records the modeled meaning, the upstream projection boundary and the absence
+of a joint owner decision. The connected MCP test below exercises retrieval
+with a controlled reviewed Term.
 
 ## Executable assertion map
 
@@ -41,7 +43,7 @@ controlled reviewed meaning to exercise retrieval when vocabulary is present.
 | MCP | [connected MCP test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_mcp_integration.rs) | Real HTTP MCP authoring, NEEDS_CHANGES correction, stale receipt, explicit acceptance, compact retrieval, scoped policy, tenant metadata receipts and lean reads in baseline and branch, context comparison and changed-source refresh. Reader discovery excludes review mutation. |
 | MCP discovery | [scope tests](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_scope_mcp_integration.rs), [prompt test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_prompt.rs), [lean reader metadata](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_lean_reader_metadata.rs) | Namespace-filtered search, opt-in latest versions, lean tool profiles and read annotations, and discoverable source/review/refresh procedure. |
 | Studio | [page tests](../../tsworkspace/webapps/studio/src/components/GlossaryPage.test.tsx), [HTTP tests](../../tsworkspace/webapps/studio/src/lib/glossary-api.test.ts), [bridge tests](../../tsworkspace/webapps/studio/server/glossary-bridge.test.mjs) | Explicit context, exact identity, stale-request isolation, independent comparison audiences in the same or different contexts, separate permitted-use/rule dates, source status distinct from review, modeled-usage substitution refusal, branch forwarding and correction handoff. Field binding inspection preserves the recorded path, checks the returned owner incarnation and displays unavailable health when the reported pin differs. |
-| Authenticated browser | [native Playwright test](../../tsworkspace/webapps/studio/e2e/glossary.native.spec.ts) | Real Rust/NATS, bridge and Chromium; anonymous refusal, read-only model boundary, exact published/draft/source/usage inspection, separate term-use dates, same-context code/human comparison, published-only filtering and credential-free correction context. A reviewed and published Term shows a changed bound field and opens its exact Schema owner. |
+| Authenticated browser | [native Playwright test](../../tsworkspace/webapps/studio/e2e/glossary.native.spec.ts) | Real Rust/NATS, bridge and Chromium cover anonymous refusal, read-only access, exact published/draft/source/usage inspection, term-use dates, same-context audience comparison, published-only filtering and credential-free correction context. A reviewed Term shows field drift and opens the exact Schema owner. Alternate-label discovery finds the published entry, and a broader-Term link opens its pinned version. |
 
 Core and transport bounds are described in the contract. Limit tests assert
 explicit refusal rather than silent truncation or an unchecked clean result.

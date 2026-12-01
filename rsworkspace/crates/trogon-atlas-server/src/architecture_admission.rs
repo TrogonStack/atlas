@@ -235,7 +235,7 @@ fn is_catalog(entity: &pb::Entity) -> bool {
 }
 
 impl EventModelServiceImpl {
-    pub(super) async fn validate_claim_resolution(
+    pub(super) async fn validate_native_resolution(
         &self,
         branch: &str,
         kind: pb::EntityKind,
@@ -245,7 +245,10 @@ impl EventModelServiceImpl {
     ) -> Result<(), Status> {
         if !matches!(
             kind,
-            pb::EntityKind::Component | pb::EntityKind::ExternalSystem | pb::EntityKind::Domain
+            pb::EntityKind::Component
+                | pb::EntityKind::ExternalSystem
+                | pb::EntityKind::Domain
+                | pb::EntityKind::Term
         ) {
             return Ok(());
         }
@@ -271,7 +274,11 @@ impl EventModelServiceImpl {
             return Ok(());
         };
         let has_hostings = matches!(&selected.kind, Some(pb::entity::Kind::Component(value)) if !value.ui_hostings.is_empty());
-        if trogon_atlas_core::message_claims::declarations(selected).is_none() && !has_hostings {
+        let has_broader_term = matches!(&selected.kind, Some(pb::entity::Kind::Term(value)) if value.broader_term.is_some());
+        if trogon_atlas_core::message_claims::declarations(selected).is_none()
+            && !has_hostings
+            && !has_broader_term
+        {
             return Ok(());
         }
         let restored = trogon_atlas_core::connection_persistence::prepare_resolution(
@@ -2026,6 +2033,36 @@ mod specification_validation_tests {
         }))
         .await;
         put(native(true)).await;
+        let mut wide_id = order.clone();
+        wide_id.slug = "recursive-value".into();
+        let wide = put(pb::entity::Kind::Event(pb::Event {
+            id: Some(wide_id),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/google.protobuf.Struct".into(),
+                value: vec![],
+            }),
+            ..Default::default()
+        }))
+        .await;
+        let mut successor = order.clone();
+        successor.version = 2;
+        put(pb::entity::Kind::Term(pb::Term {
+            id: Some(successor.clone()),
+            properties: vec![bind(
+                &wide,
+                pb::PropertyPath {
+                    segments: vec![pb::PropertySegment {
+                        name: "fields".into(),
+                        repeated: true,
+                    }],
+                },
+                false,
+                None,
+            )
+            .unwrap()],
+            ..Default::default()
+        }))
+        .await;
         service.type_libraries =
             TypeLibraryGate::with_compile_runner(CompileRunner::new(0, Duration::from_millis(1)));
         let response = validate(&service).await.unwrap().into_inner();
@@ -2041,6 +2078,7 @@ mod specification_validation_tests {
             [
                 ("TERM_PROPERTY_UNEVALUABLE", "properties[0]"),
                 ("TERM_PROPERTY_STALE", "properties[1]"),
+                ("TERM_PROPERTY_UNEVALUABLE", "properties[0]"),
             ]
         );
         let gated = pb::EventModel {
@@ -2065,7 +2103,7 @@ mod specification_validation_tests {
         let error = service
             .put_entity(Request::new(pb::PutEntityRequest {
                 entity: Some(pb::Entity {
-                    kind: Some(pb::entity::Kind::EventModel(gated)),
+                    kind: Some(pb::entity::Kind::EventModel(gated.clone())),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -2073,6 +2111,94 @@ mod specification_validation_tests {
             .await
             .unwrap_err();
         assert_eq!(error.code(), Code::DeadlineExceeded);
+
+        let annotation = |codes: &[&str], advisory| prost_types::Any {
+            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                .into(),
+            value: pb::InvariantAnnotation {
+                name: codes[0].into(),
+                forbidden_codes: codes.iter().map(|code| (*code).into()).collect(),
+                on_unevaluable: if advisory {
+                    pb::invariant_annotation::Unevaluable::Advise as i32
+                } else {
+                    0
+                },
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        };
+        let preview = async |members, metadata| {
+            service
+                .put_entity(Request::new(pb::PutEntityRequest {
+                    entity: Some(pb::Entity {
+                        kind: Some(pb::entity::Kind::EventModel(pb::EventModel {
+                            members,
+                            metadata,
+                            ..gated.clone()
+                        })),
+                        ..Default::default()
+                    }),
+                    validate_only: true,
+                    ..Default::default()
+                }))
+                .await
+        };
+        let report = preview(
+            gated.members.clone(),
+            vec![
+                annotation(
+                    &["TERM_PROPERTY_INVALID", "TERM_PROPERTY_UNEVALUABLE"],
+                    true,
+                ),
+                annotation(&["MEMBER_NOT_FOUND"], false),
+            ],
+        )
+        .await
+        .expect("an outage confined to an advisory check must allow the write")
+        .into_inner()
+        .invariant_check
+        .unwrap();
+        assert!(!report.complete);
+        let affected = report.outcomes.iter().find(|o| o.advisory).unwrap();
+        assert_eq!(
+            affected.status(),
+            pb::invariant_outcome::Status::Unevaluable
+        );
+        assert_eq!(
+            affected.reason().as_str_name(),
+            "REASON_TYPE_COMPILER_UNAVAILABLE"
+        );
+        assert_eq!(
+            report
+                .outcomes
+                .iter()
+                .find(|o| !o.advisory)
+                .unwrap()
+                .status(),
+            pb::invariant_outcome::Status::Holds
+        );
+        let error = preview(
+            gated.members.clone(),
+            vec![annotation(&["TERM_PROPERTY_STALE"], true)],
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), Code::FailedPrecondition);
+        assert_eq!(
+            error.get_error_details().error_info().unwrap().reason,
+            "INVARIANT_VIOLATED"
+        );
+        let mut members = gated.members.clone();
+        members.push(pb::EntityRef {
+            kind: pb::EntityKind::Term as i32,
+            id: Some(successor),
+        });
+        let error = preview(members, vec![annotation(&["TERM_PROPERTY_UNEVALUABLE"], true)]).await
+            .expect_err("an unevaluable built-in field on another Term version is independent of the tenant compiler");
+        assert_eq!(
+            error.get_error_details().error_info().unwrap().reason,
+            "INVARIANT_VIOLATED"
+        );
     }
 
     #[tokio::test]

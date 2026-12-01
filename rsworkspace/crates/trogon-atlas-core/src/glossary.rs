@@ -17,6 +17,8 @@ pub struct GlossaryError(pub String);
 pub type Result<T> = std::result::Result<T, GlossaryError>;
 
 pub const MAX_EVIDENCE: usize = 32;
+pub const MAX_ALTERNATE_LABELS: usize = 32;
+pub const MAX_LABEL_BYTES: usize = 256;
 pub const MAX_TERMS: usize = 1_000;
 pub const MAX_TEXT_BYTES: usize = 262_144;
 pub const MAX_FINDINGS: usize = 1_024;
@@ -219,8 +221,29 @@ pub fn validate_values(entity: &pb::Entity) -> Result<()> {
 }
 
 pub fn validate_term(term: &pb::Term) -> Result<()> {
+    if let Some(broader) = &term.broader_term {
+        exact(term.id.as_ref(), "term.id")?;
+        exact(broader.id.as_ref(), "term.broader_term.id")?;
+        require(
+            term.id.as_ref().map(|id| &id.namespace) == broader.id.as_ref().map(|id| &id.namespace),
+            "term.broader_term.namespace",
+        )?;
+        require(term.id != broader.id, "term.broader_term.cycle")?;
+    }
     if let Some(summary) = &term.summary {
         text(summary, 512, "term.summary")?;
+    }
+    require(
+        term.alternate_labels.len() <= MAX_ALTERNATE_LABELS,
+        "term.alternate_labels.count",
+    )?;
+    let mut labels = HashSet::new();
+    for label in &term.alternate_labels {
+        text(label, MAX_LABEL_BYTES, "term.alternate_labels")?;
+        require(
+            label.trim() == label && label != &term.title && labels.insert(label),
+            "term.alternate_labels",
+        )?;
     }
     crate::term_properties::validate_properties(term)
         .map_err(|error| GlossaryError(format!("term.{error}")))?;
@@ -228,7 +251,7 @@ pub fn validate_term(term: &pb::Term) -> Result<()> {
         return Ok(());
     };
     exact(term.id.as_ref(), "term.id")?;
-    text(&term.title, 256, "term.title")?;
+    text(&term.title, MAX_LABEL_BYTES, "term.title")?;
     text(&term.doc, 16_384, "term.doc")?;
     text(&glossary.generation_revision, 256, "generation_revision")?;
     text(&glossary.audience, 128, "audience")?;

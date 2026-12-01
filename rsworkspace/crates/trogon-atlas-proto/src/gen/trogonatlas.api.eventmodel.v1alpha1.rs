@@ -922,6 +922,8 @@ pub mod invariant_outcome {
         BudgetExhausted = 3,
         /// The declaration cannot be decoded or forbids nothing.
         MalformedDeclaration = 4,
+        /// The type compiler could not check a tenant-defined field used by the gate.
+        TypeCompilerUnavailable = 5,
     }
     impl Reason {
         /// String value of the enum field names used in the ProtoBuf definition.
@@ -935,6 +937,7 @@ pub mod invariant_outcome {
                 Self::SnapshotTruncated => "REASON_SNAPSHOT_TRUNCATED",
                 Self::BudgetExhausted => "REASON_BUDGET_EXHAUSTED",
                 Self::MalformedDeclaration => "REASON_MALFORMED_DECLARATION",
+                Self::TypeCompilerUnavailable => "REASON_TYPE_COMPILER_UNAVAILABLE",
             }
         }
         /// Creates an enum from field names used in the ProtoBuf definition.
@@ -945,6 +948,7 @@ pub mod invariant_outcome {
                 "REASON_SNAPSHOT_TRUNCATED" => Some(Self::SnapshotTruncated),
                 "REASON_BUDGET_EXHAUSTED" => Some(Self::BudgetExhausted),
                 "REASON_MALFORMED_DECLARATION" => Some(Self::MalformedDeclaration),
+                "REASON_TYPE_COMPILER_UNAVAILABLE" => Some(Self::TypeCompilerUnavailable),
                 _ => None,
             }
         }
@@ -2260,6 +2264,9 @@ pub struct ListGlossaryEntriesRequest {
     pub page_size: u32,
     #[prost(string, tag="3")]
     pub page_token: ::prost::alloc::string::String,
+    /// Case-sensitive full match against the Term title or one of its alternate labels.
+    #[prost(string, optional, tag="4")]
+    pub exact_label: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ListGlossaryEntriesResponse {
@@ -2356,6 +2363,8 @@ pub struct GetGlossaryDefinitionResponse {
     pub snapshot_revision: ::prost::alloc::string::String,
     #[prost(message, repeated, tag="10")]
     pub binding_health: ::prost::alloc::vec::Vec<GlossaryBindingHealth>,
+    #[prost(message, optional, tag="11")]
+    pub broader_term: ::core::option::Option<super::super::super::eventmodel::v1alpha1::TermRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct InspectGlossarySourcesRequest {

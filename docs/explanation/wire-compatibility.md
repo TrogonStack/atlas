@@ -231,6 +231,11 @@ Bindings are part of the stored Term and its glossary review, so an older
 writer that drops them would also change the review digest. Existing Terms with
 no bindings retain their review identity.
 
+Contract revision 30 adds alternate labels and a broader Term reference to
+stored Terms. Both mutation compatibility floors are 30 so replacing a Term
+preserves these fields. Exact label searches also require revision 30. An
+older server would ignore the filter and return an unfiltered page.
+
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
 `is_default`. `CONTRACT_REVISION`, `MIN_CLIENT_CONTRACT_REVISION`, and

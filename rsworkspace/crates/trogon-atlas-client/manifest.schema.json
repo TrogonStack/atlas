@@ -7619,6 +7619,15 @@
     "trogonatlas.eventmodel.v1alpha1.Term": {
       "additionalProperties": false,
       "properties": {
+        "alternateLabels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "broaderTerm": {
+          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermRef"
+        },
         "doc": {
           "type": "string"
         },

@@ -1134,11 +1134,12 @@ async fn term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_g
                     .issues
                     .into_iter()
                     .filter(|issue| issue.code.starts_with("TERM_PROPERTY_"))
-                    .map(move |issue| (report.event_model_id.clone(), issue.code))
+                    .map(move |issue| (report.event_model_id.clone(), issue.severity(), issue.code))
             })
             .collect::<Vec<_>>()
     };
-    let clean: Vec<(Option<pb::Id>, String)> = Vec::new();
+    let clean: Vec<(Option<pb::Id>, pb::validation_issue::Severity, String)> = Vec::new();
+    let warning = pb::validation_issue::Severity::Warning;
     assert_eq!(validate(Request::new(validation(ns))).await, clean);
     assert_eq!(
         validate(on_branch(validation("other"), "address-change")).await,
@@ -1146,7 +1147,7 @@ async fn term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_g
     );
     assert_eq!(
         validate(on_branch(validation(ns), "address-change")).await,
-        [(None, "TERM_PROPERTY_STALE".into())]
+        [(None, warning, "TERM_PROPERTY_STALE".into())]
     );
     let model_id = id(ns, "shipping", 1);
     let model = pb::EventModel {
@@ -1173,13 +1174,48 @@ async fn term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_g
         .unwrap();
     assert_eq!(
         validate(on_branch(validation(ns), "address-change")).await,
-        [(Some(model_id.clone()), "TERM_PROPERTY_STALE".into())]
+        [(
+            Some(model_id.clone()),
+            warning,
+            "TERM_PROPERTY_STALE".into()
+        )]
     );
-    let status = put_err(&svc, library_with("string country = 2;")).await;
-    assert_eq!(status.code(), Code::FailedPrecondition);
+    let before = history_len(&svc, ns, "acme.orders").await;
+    for validate_only in [true, false] {
+        let status = svc
+            .put_entity(Request::new(pb::PutEntityRequest {
+                validate_only,
+                ..put_req(library_with("string country = 2;"))
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::FailedPrecondition);
+        assert_eq!(
+            status.get_details_error_info().unwrap().reason,
+            "INVARIANT_VIOLATED"
+        );
+    }
+    assert_eq!(history_len(&svc, ns, "acme.orders").await, before);
+    assert_eq!(validate(Request::new(validation(ns))).await, clean);
+
+    let corrected = svc
+        .put_entity(on_branch(
+            put_req(library_with(r#"reserved 2; reserved "country";"#)),
+            "address-change",
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let check = corrected.invariant_check.unwrap();
+    assert_eq!(check.outcomes.len(), 1);
+    assert_eq!(check.outcomes[0].name, "shipping vocabulary");
     assert_eq!(
-        status.get_details_error_info().unwrap().reason,
-        "INVARIANT_VIOLATED"
+        check.outcomes[0].status(),
+        pb::invariant_outcome::Status::Holds
+    );
+    assert_eq!(
+        validate(on_branch(validation(ns), "address-change")).await,
+        clean
     );
 
     let export_req = |as_of_changeset| {

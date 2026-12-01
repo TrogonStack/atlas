@@ -264,6 +264,7 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             selection: Some(selected.clone()),
             page_size: 1,
             page_token: page.next_page_token.clone(),
+            ..Default::default()
         }))
         .await
         .unwrap()
@@ -348,7 +349,8 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             .list_glossary_pointers(reader(pb::ListGlossaryEntriesRequest {
                 selection: Some(selected.clone()),
                 page_size: 1,
-                page_token: page.next_page_token
+                page_token: page.next_page_token,
+                ..Default::default()
             }))
             .await
             .unwrap_err()
@@ -367,6 +369,139 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             .code(),
         Code::InvalidArgument
     );
+}
+
+#[tokio::test]
+async fn exact_labels_select_current_scoped_terms_and_bind_pagination() {
+    let mut client = client().await;
+    let shop = source(&mut client, "shop", "source").await;
+    let other = source(&mut client, "other", "source").await;
+    let labeled = |source, slug, version, label: &str| {
+        let mut value = candidate(source, slug, 1);
+        let Some(pb::entity::Kind::Term(term)) = &mut value.kind else {
+            unreachable!();
+        };
+        term.id.as_mut().unwrap().version = version;
+        term.alternate_labels = vec![label.into()];
+        value
+    };
+    for (source, slug) in [(&shop, "alpha"), (&shop, "beta"), (&other, "gamma")] {
+        let saved = put(&mut client, labeled(source, slug, 1, "Parcel")).await;
+        accept(&mut client, &saved).await;
+    }
+    let successor = put(&mut client, labeled(&shop, "alpha", 2, "Shipment")).await;
+    let filter = |label: &str| {
+        let mut scope = selection(&["shop"]);
+        scope.include_unreviewed = false;
+        pb::ListGlossaryEntriesRequest {
+            exact_label: Some(label.into()),
+            selection: Some(scope),
+            page_size: 1,
+            ..Default::default()
+        }
+    };
+    let first = client
+        .list_glossary_entries(reader(filter("Parcel")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        first.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "alpha"))
+    );
+    assert_ne!(first.next_page_token, "");
+    let next = pb::ListGlossaryEntriesRequest {
+        page_token: first.next_page_token.clone(),
+        ..filter("Parcel")
+    };
+    let second = client
+        .list_glossary_pointers(reader(next.clone()))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        second.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "beta"))
+    );
+    assert_eq!(first.snapshot_revision, second.snapshot_revision);
+    assert_eq!(second.next_page_token, "");
+    for changed in [None, Some("Shipment".into())] {
+        let request = pb::ListGlossaryEntriesRequest {
+            exact_label: changed,
+            ..next.clone()
+        };
+        assert_eq!(
+            client
+                .list_glossary_entries(reader(request))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::FailedPrecondition
+        );
+    }
+    let by_title = client
+        .list_glossary_entries(reader(filter("Purchase alpha")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(by_title.entries[0].term, first.entries[0].term);
+    for nonmatch in ["parcel", "Par", "Shipment"] {
+        let page = client
+            .list_glossary_entries(reader(filter(nonmatch)))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(page.entries, Vec::new());
+    }
+    assert_eq!(
+        client
+            .list_glossary_entries(reader(filter(" ")))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    let mut drafts = filter("Shipment");
+    drafts.selection.as_mut().unwrap().include_unreviewed = true;
+    let draft_page = client
+        .list_glossary_entries(reader(drafts))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(draft_page.entries.len(), 1);
+    assert_eq!(
+        draft_page.entries[0].state,
+        pb::GlossaryEntryState::Draft as i32
+    );
+    let accepted = accept(&mut client, &successor).await;
+    let mut retitled = accepted.entity.unwrap();
+    let Some(pb::entity::Kind::Term(term)) = &mut retitled.kind else {
+        unreachable!();
+    };
+    term.alternate_labels = vec!["Undisclosed change".into()];
+    assert_eq!(
+        client
+            .put_entity(request(pb::PutEntityRequest {
+                entity: Some(retitled),
+                if_match: accepted.etag,
+                ..Default::default()
+            }))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    let after = client
+        .list_glossary_entries(reader(filter("Parcel")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(after.entries.len(), 1);
+    assert_eq!(
+        after.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "beta"))
+    );
+    assert_eq!(after.next_page_token, "");
 }
 
 #[tokio::test]
@@ -642,6 +777,7 @@ async fn lean_reads_preserve_hidden_missing_equivalence_and_authenticated_reader
     selected.include_unreviewed = false;
     let mut index = Request::new(pb::ListGlossaryEntriesRequest {
         selection: Some(selected),
+        exact_label: Some("Purchase private".into()),
         ..Default::default()
     });
     index.metadata_mut().insert(

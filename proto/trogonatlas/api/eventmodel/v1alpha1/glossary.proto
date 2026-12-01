@@ -46,6 +46,8 @@ message ListGlossaryEntriesRequest {
   GlossarySelection selection = 1;
   uint32 page_size = 2;
   string page_token = 3;
+  // Case-sensitive full match against the Term title or one of its alternate labels.
+  optional string exact_label = 4;
 }
 
 message ListGlossaryEntriesResponse {
@@ -123,6 +125,7 @@ message GetGlossaryDefinitionResponse {
   string etag = 8;
   string snapshot_revision = 9;
   repeated GlossaryBindingHealth binding_health = 10;
+  trogonatlas.eventmodel.v1alpha1.TermRef broader_term = 11;
 }
 
 message InspectGlossarySourcesRequest {

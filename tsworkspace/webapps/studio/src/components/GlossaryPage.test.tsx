@@ -491,6 +491,32 @@ describe('glossary review page', () => {
     expect(screen.getByText('Effective from 2026-11-15 until 2026-11-20 (end excluded).')).toBeTruthy();
   });
 
+  it('filters the catalog by exact label and links to the exact broader term on the active branch', async () => {
+    window.history.replaceState(null, '', '/glossary?namespace=sales&branch=review');
+    const broader = { ...id, slug: 'purchase', version: '2' };
+    vi.mocked(getGlossaryTerm).mockResolvedValue({
+      ...detail,
+      entity: { term: { ...detail.entity.term, alternateLabels: ['Purchase order'], broaderTerm: { id: broader } } },
+    });
+    render(<GlossaryPage />);
+    fireEvent.change(screen.getByLabelText('Exact label'), { target: { value: 'Purchase order' } });
+    await waitFor(() =>
+      expect(listGlossaryEntries).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exactLabel: 'Purchase order',
+          selection: expect.objectContaining({ namespaces: ['sales'] }),
+        }),
+        expect.objectContaining({ branch: 'review' }),
+      ),
+    );
+    expect(new URLSearchParams(window.location.search).get('exactLabel')).toBe('Purchase order');
+    fireEvent.click(await screen.findByRole('button', { name: /^Order/ }));
+    const selected = await screen.findByRole('region', { name: 'Selected glossary entry' });
+    expect(within(selected).getByText('Purchase order')).toBeTruthy();
+    const link = within(selected).getByRole('link', { name: /sales\/purchase@2/ });
+    expect(link.getAttribute('href')).toBe('/glossary?namespace=sales&slug=purchase&version=2&branch=review');
+  });
+
   it('reopens an exact large-version deep link in the active branch', async () => {
     window.history.replaceState(
       null,

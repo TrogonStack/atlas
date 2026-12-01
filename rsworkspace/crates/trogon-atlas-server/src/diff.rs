@@ -429,6 +429,20 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
             );
         }
         (Some(K::Term(x)), Some(K::Term(y))) => {
+            if x.alternate_labels != y.alternate_labels {
+                scalar(
+                    ops,
+                    "alternate_labels",
+                    &serde_json::json!(x.alternate_labels).to_string(),
+                    &serde_json::json!(y.alternate_labels).to_string(),
+                );
+            }
+            diff_id_ref(
+                ops,
+                "broader_term",
+                x.broader_term.as_ref().and_then(|r| r.id.as_ref()),
+                y.broader_term.as_ref().and_then(|r| r.id.as_ref()),
+            );
             scalar(ops, "title", &x.title, &y.title);
             scalar(ops, "doc", &x.doc, &y.doc);
             diff_id_ref(

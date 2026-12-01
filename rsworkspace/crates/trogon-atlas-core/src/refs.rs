@@ -666,6 +666,13 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
             let _ = x;
         }
         EntityOneof::Term(x) => {
+            if let Some(id) = x.broader_term.as_ref().and_then(|r| r.id.as_ref()) {
+                out.push(OutboundRef {
+                    to_kind: Some(EntityKind::Term),
+                    to_id: id.clone(),
+                    from_field: "broader_term".into(),
+                });
+            }
             if let Some(glossary) = &x.glossary {
                 for (i, evidence) in glossary.evidence.iter().enumerate() {
                     if let Some(id) = evidence
@@ -1999,6 +2006,16 @@ pub fn retarget_refs(
             let _ = x;
         }
         EntityOneof::Term(x) => {
+            if from_kind == EntityKind::Term {
+                if let Some(r) = x
+                    .broader_term
+                    .as_mut()
+                    .filter(|r| r.id.as_ref() == Some(from_id))
+                {
+                    r.id = Some(to_id.clone());
+                    rewritten.push("broader_term".into());
+                }
+            }
             if let Some(glossary) = &mut x.glossary {
                 if from_kind == EntityKind::Document {
                     for (i, evidence) in glossary.evidence.iter_mut().enumerate() {

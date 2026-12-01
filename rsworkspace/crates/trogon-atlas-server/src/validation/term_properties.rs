@@ -30,6 +30,7 @@ pub(crate) fn member_terms(model: &pb::EventModel) -> impl Iterator<Item = &pb::
 #[derive(Default)]
 pub(crate) struct BindingIssues {
     by_term: BTreeMap<(String, String, u64), Vec<pb::ValidationIssue>>,
+    compiler_outages: HashMap<pb::Id, HashMap<String, Status>>,
     pub(super) snapshot_truncated: bool,
 }
 
@@ -74,13 +75,36 @@ impl<'a> Inputs<'a> {
         Self { terms, owners }
     }
 
-    fn resolve(self, pools: &HashMap<String, TranscodePool>, truncated: bool) -> BindingIssues {
+    fn resolve(
+        self,
+        pools: &HashMap<String, TranscodePool>,
+        outages: &HashMap<String, Status>,
+        truncated: bool,
+    ) -> BindingIssues {
         let mut result = BindingIssues {
             snapshot_truncated: truncated,
             ..Default::default()
         };
         for (id, term) in self.terms {
-            let issues = check(id, term, &self.owners, pools.get(&id.namespace), truncated);
+            let issues = check(
+                id,
+                term,
+                &self.owners,
+                pools.get(&id.namespace),
+                truncated,
+                |owner, field| {
+                    if let Some(status) = outages
+                        .get(&id.namespace)
+                        .filter(|_| needs_tenant_descriptors(owner))
+                    {
+                        result
+                            .compiler_outages
+                            .entry(id.clone())
+                            .or_default()
+                            .insert(field.to_owned(), status.clone());
+                    }
+                },
+            );
             if !issues.is_empty() {
                 result
                     .by_term
@@ -91,29 +115,36 @@ impl<'a> Inputs<'a> {
     }
 }
 
+fn needs_tenant_descriptors(owner: &pb::Entity) -> bool {
+    schema::entity_schema(owner).is_some_and(|any| {
+        !schema::is_schema(any) && transcode::message_descriptor(schema::type_name(any)).is_err()
+    })
+}
+
 impl BindingIssues {
     pub(super) fn builtin(model: &pb::EventModel, all: &[StoredEntity]) -> Self {
         let ids: HashSet<_> = member_terms(model).map(pb::IdKey::new).collect();
-        Inputs::new(all, |id| ids.contains(&pb::IdKey::new(id))).resolve(&HashMap::new(), false)
+        Inputs::new(all, |id| ids.contains(&pb::IdKey::new(id))).resolve(
+            &HashMap::new(),
+            &HashMap::new(),
+            false,
+        )
     }
 
     pub(crate) async fn for_snapshot(
         gate: &TypeLibraryGate,
         all: &[StoredEntity],
-        include: impl Fn(&pb::Id) -> bool,
+        select: impl Fn(&pb::Id) -> Option<CompilerOutage>,
         branch: Option<&str>,
         truncated: bool,
-        on_outage: CompilerOutage,
     ) -> Result<Self, Status> {
-        let inputs = Inputs::new(all, include);
+        let inputs = Inputs::new(all, |id| select(id).is_some());
         let mut pools = HashMap::new();
+        let mut compiler_outages = HashMap::new();
         if !truncated && !inputs.owners.is_empty() {
             let mut needed = HashSet::new();
             for (key, owner) in &inputs.owners {
-                if schema::entity_schema(owner).is_some_and(|any| {
-                    !schema::is_schema(any)
-                        && transcode::message_descriptor(schema::type_name(any)).is_err()
-                }) {
+                if needs_tenant_descriptors(owner) {
                     needed.insert(key.namespace.as_str());
                 }
             }
@@ -121,7 +152,7 @@ impl BindingIssues {
             // the live store. Compile only the libraries in the world under review.
             let mut libraries = BTreeMap::<&str, Vec<&pb::TypeLibrary>>::new();
             if needed.is_empty() {
-                return Ok(inputs.resolve(&pools, truncated));
+                return Ok(inputs.resolve(&pools, &compiler_outages, truncated));
             }
             for row in all {
                 if let Some(pb::entity::Kind::TypeLibrary(lib)) = row.entity.kind.as_ref() {
@@ -136,14 +167,32 @@ impl BindingIssues {
             }
             for (ns, libs) in libraries {
                 if let Some(pool) = gate
-                    .snapshot_transcode_pool(ns, libs, branch, on_outage)
+                    .snapshot_transcode_pool(ns, libs, branch, |error| {
+                        compiler_outages.insert(ns.to_owned(), error);
+                    })
                     .await?
                 {
                     pools.insert(ns.to_owned(), pool);
                 }
             }
         }
-        Ok(inputs.resolve(&pools, truncated))
+        let result = inputs.resolve(&pools, &compiler_outages, truncated);
+        for (id, fields) in &result.compiler_outages {
+            if select(id) == Some(CompilerOutage::Refuse) {
+                if let Some(error) = fields.values().next() {
+                    return Err(error.clone());
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn compiler_outage(&self, issue: &pb::ValidationIssue) -> Option<&Status> {
+        let id = issue.subject.as_ref()?.id.as_ref()?;
+        if issue.code != "TERM_PROPERTY_UNEVALUABLE" {
+            return None;
+        }
+        self.compiler_outages.get(id)?.get(&issue.subject_field)
     }
 
     pub(super) fn model(&self, model: &pb::EventModel, lens: &Lens) -> Vec<pb::ValidationIssue> {
@@ -181,6 +230,7 @@ fn check(
     owners: &HashMap<pb::EntityKey, &pb::Entity>,
     pool: Option<&TranscodePool>,
     truncated: bool,
+    mut unchecked: impl FnMut(&pb::Entity, &str),
 ) -> Vec<pb::ValidationIssue> {
     let mut issues = Vec::new();
     let label = format!("term {}/{}@{}", id.namespace, id.slug, id.version);
@@ -238,11 +288,17 @@ fn check(
         };
         match term_properties::resolve(binding, owner, pool) {
             Err(error) => issues.push(invalid(format!("on {owner_label}: {error}"))),
-            Ok(Resolution::Unevaluable) => issues.push(issue(
-                pb::validation_issue::Severity::Info,
-                "TERM_PROPERTY_UNEVALUABLE",
-                format!("on {owner_label} cannot be checked with the available field descriptors"),
-            )),
+            Ok(Resolution::Unevaluable) => {
+                let finding = issue(
+                    pb::validation_issue::Severity::Info,
+                    "TERM_PROPERTY_UNEVALUABLE",
+                    format!(
+                        "on {owner_label} cannot be checked with the available field descriptors"
+                    ),
+                );
+                unchecked(owner, &finding.subject_field);
+                issues.push(finding);
+            }
             Ok(Resolution::Resolved {
                 stale: Some(current),
                 ..

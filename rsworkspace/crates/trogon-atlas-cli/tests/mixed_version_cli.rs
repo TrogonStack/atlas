@@ -40,19 +40,22 @@ async fn trogon_atlas(endpoint: &str, args: &[&str]) -> Output {
         .unwrap();
     let manifest = dir.path().join("event.yaml");
     std::fs::write(&manifest, MANIFEST).unwrap();
+    let mut args = args.to_vec();
+    args.extend(["-f", manifest.to_str().unwrap()]);
+    run_cli(endpoint, &args).await
+}
+
+async fn run_cli(endpoint: &str, args: &[&str]) -> Output {
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_trogon-atlas"));
     command
         .arg("--endpoint")
         .arg(endpoint)
         .arg("--rpc-timeout-secs")
         .arg("5")
-        .args(args)
-        .arg("-f")
-        .arg(&manifest);
-    let output = tokio::task::spawn_blocking(move || command.output().unwrap())
+        .args(args);
+    tokio::task::spawn_blocking(move || command.output().unwrap())
         .await
-        .unwrap();
-    output
+        .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -75,18 +78,59 @@ async fn apply_refuses_server_that_predates_contract_revisions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn apply_refuses_revision_28_before_sending_a_mutation() {
-    let server = DiscoveryOnlyServer::start(pb::GetServerInfoResponse {
-        contract_revision: 28,
-        min_client_contract_revision: 28,
-        ..current_server_info()
-    })
-    .await
-    .unwrap();
-    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("upgrade the server"));
-    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+async fn apply_refuses_older_glossary_revisions_before_sending_a_mutation() {
+    for revision in [28, 29] {
+        let server = DiscoveryOnlyServer::start(pb::GetServerInfoResponse {
+            contract_revision: revision,
+            min_client_contract_revision: revision,
+            ..current_server_info()
+        })
+        .await
+        .unwrap();
+        let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("upgrade the server"));
+        assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn legacy_glossary_servers_can_serve_only_unfiltered_lists() {
+    for (command, rpc) in [
+        ("list", "ListGlossaryEntries"),
+        ("pointers", "ListGlossaryPointers"),
+    ] {
+        let server = DiscoveryOnlyServer::start(pb::GetServerInfoResponse {
+            contract_revision: 29,
+            min_client_contract_revision: 29,
+            ..current_server_info()
+        })
+        .await
+        .unwrap();
+        let filtered = r#"{"selection":{"namespaces":["shop"]},"exactLabel":"Parcel"}"#;
+        let out = run_cli(
+            &server.endpoint,
+            &["glossary", command, "--request", filtered],
+        )
+        .await;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success());
+        assert!(stderr.contains("upgrade the server"), "{stderr}");
+        assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+
+        let unfiltered = r#"{"selection":{"namespaces":["shop"]}}"#;
+        run_cli(
+            &server.endpoint,
+            &["glossary", command, "--request", unfiltered],
+        )
+        .await;
+        assert_eq!(
+            server.calls_other_than_discovery(),
+            vec![format!(
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/{rpc}"
+            )]
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

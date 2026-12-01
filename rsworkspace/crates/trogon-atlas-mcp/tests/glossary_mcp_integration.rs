@@ -300,6 +300,7 @@ async fn tenant_glossary_reviews_preserve_metadata_through_preview_apply_and_lea
         .await;
         let mut entity = original["entity"].clone();
         entity["term"]["metadata"] = json!([metadata]);
+        entity["term"]["alternateLabels"] = json!(["Package"]);
         call(
             client,
             "put_entity_json",
@@ -309,6 +310,10 @@ async fn tenant_glossary_reviews_preserve_metadata_through_preview_apply_and_lea
         let target = reference(namespace, "reviewable-parcel");
         let draft = query(client, "get_glossary_term", json!({"term": target})).await;
         assert_eq!(draft["entity"]["term"]["metadata"][0], metadata);
+        assert_eq!(
+            draft["entity"]["term"]["alternateLabels"],
+            json!(["Package"])
+        );
         for preview in [true, false] {
             let reviewed = query(
                 client,
@@ -334,12 +339,19 @@ async fn tenant_glossary_reviews_preserve_metadata_through_preview_apply_and_lea
         let pointers = query(
             client,
             "list_glossary_pointers",
-            json!({"selection": selection(namespace, false)}),
+            json!({"selection": selection(namespace, false), "exactLabel": "Package"}),
         )
         .await;
         let entries = pointers["entries"].as_array().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0]["term"], target);
+        let missing = query(
+            client,
+            "list_glossary_entries",
+            json!({"selection": selection(namespace, false), "exactLabel": "package"}),
+        )
+        .await;
+        assert!(missing["entries"].as_array().is_none_or(Vec::is_empty));
         let lean = query(client, "get_glossary_definition", json!({"term": target})).await;
         assert_eq!(lean["entry"]["term"], target);
         assert_eq!(lean["entry"]["state"], "GLOSSARY_ENTRY_STATE_REVIEWED");
