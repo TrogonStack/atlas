@@ -135,6 +135,7 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
         (Some(K::Swimlane(x)), Some(K::Swimlane(y))) => {
             scalar(ops, "title", &x.title, &y.title);
             scalar(ops, "doc", &x.doc, &y.doc);
+            diff_field_list(ops, "state", &x.state, &y.state);
             diff_id_ref(
                 ops,
                 "supersedes",

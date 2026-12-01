@@ -1125,6 +1125,7 @@ fn term(ns: &str, slug: &str, embodies: Vec<pb::EntityRef>) -> pb::Entity {
             owning_domain: None,
             glossary: None,
             summary: None,
+            properties: vec![],
         })),
     }
 }

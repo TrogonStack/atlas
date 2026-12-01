@@ -36,7 +36,7 @@ mod responsibility_queries;
 mod source_business_bypass_test;
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     pin::Pin,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -883,6 +883,26 @@ impl EventModelServiceImpl {
             },
         );
         Ok(filtered)
+    }
+
+    async fn model_binding_issues(
+        &self,
+        model: &pb::EventModel,
+        all: &[StoredEntity],
+        branch: Option<&str>,
+        truncated: bool,
+    ) -> Result<validation::BindingIssues, Status> {
+        let members: HashSet<_> = validation::member_terms(model)
+            .map(pb::IdKey::new)
+            .collect();
+        validation::BindingIssues::for_snapshot(
+            &self.type_libraries,
+            all,
+            |id| members.contains(&pb::IdKey::new(id)),
+            branch,
+            truncated,
+        )
+        .await
     }
 
     /// The built-in types plus every live type library in `namespace`, so
@@ -6743,6 +6763,35 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             } else {
                 Vec::new()
             };
+            if let Some(pb::entity::Kind::Term(value)) = &mut entity.kind {
+                let moves = value.properties.iter().any(|binding| {
+                    trogon_atlas_core::term_properties::owner(binding)
+                        == Some((from_kind, Some(&from_id)))
+                });
+                // Re-pinning moves the incarnation and shape with the id,
+                // which plain id rewriting would leave pointing at the source.
+                let pool = if moves
+                    && trogon_atlas_core::term_properties::owner_fields(&target.entity, None)
+                        .is_none()
+                {
+                    Some(
+                        self.transcode_pool(&to_id.namespace, branch.as_deref())
+                            .await?,
+                    )
+                } else {
+                    None
+                };
+                fields.extend(
+                    trogon_atlas_core::term_properties::retarget_properties(
+                        value,
+                        from_kind,
+                        &from_id,
+                        &target.entity,
+                        pool.as_ref(),
+                    )
+                    .map_err(|error| Status::failed_precondition(error.to_string()))?,
+                );
+            }
             fields.extend(
                 trogon_atlas_core::refs::try_retarget_refs(
                     &mut entity,
@@ -7518,7 +7567,11 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             }
         }
         let view_truncated = snapshot_truncated || history_incomplete;
-        let issues = validation::validate_model(model, &all);
+        let bindings = self
+            .model_binding_issues(model, &all, branch.as_deref(), view_truncated)
+            .await?;
+        let issues =
+            validation::validate_model_with_bindings(model, &all, &Lens::Everything, &bindings);
         let checks = vec![
             validation::ran_against_snapshot(validation::CHECK_MODEL, 1, view_truncated),
             validation::ran_against_snapshot(validation::CHECK_STRATEGIC, 1, view_truncated),
@@ -10661,7 +10714,10 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             .snapshot_with_truncation(branch.as_deref(), &vis)
             .await?;
         let lens = self.lens(&vis).await?;
-        let mut issues = validation::validate_model_within(&model, &all, &lens);
+        let bindings = self
+            .model_binding_issues(&model, &all, branch.as_deref(), snapshot_truncated)
+            .await?;
+        let mut issues = validation::validate_model_with_bindings(&model, &all, &lens, &bindings);
         let (scenario_issues, slices) = validation::validate_model_scenarios_within(
             &model,
             &validation::ScenarioIndex::new(&all),
@@ -10800,6 +10856,21 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             Scope::Namespace(ns) => std::iter::once(ns.clone()).collect(),
             _ => strategic_scope_namespaces(all.as_ref(), &scoped_domains),
         };
+        let mut curated_terms = HashSet::new();
+        let bindings = validation::BindingIssues::for_snapshot(
+            &self.type_libraries,
+            &all,
+            |id| {
+                lens.admits(&id.namespace)
+                    && (scoped_namespaces.contains(&id.namespace)
+                        || bc_domain
+                            .get(&id.namespace)
+                            .is_some_and(|domain| scoped_domains.contains(domain)))
+            },
+            branch.as_deref(),
+            snapshot_truncated,
+        )
+        .await?;
         let scenario_index = validation::ScenarioIndex::new(all.as_ref());
         for se in all.iter() {
             let Some(pb::entity::Kind::EventModel(em)) = se.entity.kind.as_ref() else {
@@ -10815,7 +10886,13 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             if !in_scope {
                 continue;
             }
-            let mut issues = validation::validate_model_content_within(em, all.as_ref(), &lens);
+            curated_terms.extend(validation::member_terms(em).map(pb::IdKey::new));
+            let mut issues = validation::validate_model_content_with_bindings(
+                em,
+                all.as_ref(),
+                &lens,
+                &bindings,
+            );
             let (scenario_issues, slices) =
                 validation::validate_model_scenarios_within(em, &scenario_index, &lens);
             issues.extend(scenario_issues);
@@ -10826,6 +10903,8 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 issues,
             });
         }
+
+        store_issues.extend(bindings.uncurated(&curated_terms));
 
         // The strategic chain belongs to the namespaces, not to any one
         // model, so it is reported once beside the store-level issues

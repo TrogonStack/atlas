@@ -444,6 +444,15 @@ mod tests {
     }
 
     #[test]
+    fn revision_28_writers_cannot_replace_terms_with_reviewed_field_bindings() {
+        let info = current_server();
+        assert!(matches!(
+            writer_revision_decision(28, info.min_client_contract_revision),
+            Err(CompatibilityError::ClientTooOld { client: 28, minimum }) if minimum >= 29
+        ));
+    }
+
+    #[test]
     fn writer_from_before_design_graph_falls_below_the_advertised_client_floor() {
         let advertised = current_server().min_client_contract_revision;
         let refused =

@@ -225,6 +225,12 @@ floors to 27. The summary is part of the stored Term and its glossary review.
 Upgrade the server and write clients together so they preserve it on round trips.
 Existing Terms with no summary retain their review identity.
 
+Contract revision 29 adds `Term.properties`, field-grain bindings from a Term to
+the shapes that carry it, and raises both mutation compatibility floors to 29. Revision 28 was used by incompatible development builds.
+Bindings are part of the stored Term and its glossary review, so an older
+writer that drops them would also change the review digest. Existing Terms with
+no bindings retain their review identity.
+
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
 `is_default`. `CONTRACT_REVISION`, `MIN_CLIENT_CONTRACT_REVISION`, and

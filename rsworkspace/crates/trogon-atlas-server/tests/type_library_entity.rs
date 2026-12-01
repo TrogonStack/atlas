@@ -1029,3 +1029,218 @@ async fn a_schema_check_goes_stale_when_the_libraries_it_saw_move() {
     let err = gate.confirm(&*store, &admission, None).await.unwrap_err();
     assert_eq!(err.code(), Code::Aborted);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_gates() {
+    use prost::Message as _;
+    use trogon_atlas_core::{term_properties, transcode::TranscodePool};
+    let svc = svc().await;
+    let ns = "binding-descriptors";
+    let term_id = id(ns, "shipping-address", 1);
+    let library_with = |extra: &str| {
+        with_source(
+            library(ns, "acme.orders"),
+            "acme/orders/v1/orders.proto",
+            &format!(
+                r#"syntax = "proto3"; package acme.orders.v1; message Address {{ string city = 1; {extra} }} message OrderPlaced {{ Address shipping = 1; }}"#
+            ),
+        )
+    };
+    put(&svc, library_with("")).await;
+    let get_set = pb::GetTypeLibraryDescriptorSetRequest {
+        namespace: ns.into(),
+    };
+    let set = svc
+        .get_type_library_descriptor_set(Request::new(get_set))
+        .await
+        .unwrap()
+        .into_inner();
+    let descriptors =
+        prost_types::FileDescriptorSet::decode(set.file_descriptor_set.as_slice()).unwrap();
+    let pool = TranscodePool::builtin()
+        .unwrap()
+        .with_files(descriptors.file)
+        .unwrap();
+    let put_entity = |kind| {
+        Request::new(pb::PutEntityRequest {
+            entity: Some(pb::Entity {
+                kind: Some(kind),
+                system: None,
+            }),
+            ..Default::default()
+        })
+    };
+    let owner = svc
+        .put_entity(put_entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(ns, "order-placed", 1)),
+            title: "Order placed".into(),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/acme.orders.v1.OrderPlaced".into(),
+                value: vec![],
+            }),
+            ..Default::default()
+        })))
+        .await
+        .unwrap()
+        .into_inner()
+        .entity
+        .unwrap();
+    let binding = term_properties::bind(
+        &owner,
+        pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "shipping".into(),
+                repeated: false,
+            }],
+        },
+        true,
+        Some(&pool),
+    )
+    .unwrap();
+    svc.put_entity(put_entity(pb::entity::Kind::Term(pb::Term {
+        id: Some(term_id.clone()),
+        title: "Shipping address".into(),
+        properties: vec![binding],
+        ..Default::default()
+    })))
+    .await
+    .unwrap();
+    svc.create_branch(Request::new(pb::CreateBranchRequest {
+        name: "address-change".into(),
+        doc: String::new(),
+    }))
+    .await
+    .unwrap();
+    svc.put_entity(on_branch(
+        put_req(library_with("string country = 2;")),
+        "address-change",
+    ))
+    .await
+    .unwrap();
+    let validation = |namespace: &str| pb::ValidateProjectRequest {
+        scope: Some(pb::validate_project_request::Scope::Namespace(
+            namespace.into(),
+        )),
+    };
+    let validate = async |req| {
+        svc.validate_project(req)
+            .await
+            .unwrap()
+            .into_inner()
+            .reports
+            .into_iter()
+            .flat_map(|report| {
+                report
+                    .issues
+                    .into_iter()
+                    .filter(|issue| issue.code.starts_with("TERM_PROPERTY_"))
+                    .map(move |issue| (report.event_model_id.clone(), issue.code))
+            })
+            .collect::<Vec<_>>()
+    };
+    let clean: Vec<(Option<pb::Id>, String)> = Vec::new();
+    assert_eq!(validate(Request::new(validation(ns))).await, clean);
+    assert_eq!(
+        validate(on_branch(validation("other"), "address-change")).await,
+        clean
+    );
+    assert_eq!(
+        validate(on_branch(validation(ns), "address-change")).await,
+        [(None, "TERM_PROPERTY_STALE".into())]
+    );
+    let model_id = id(ns, "shipping", 1);
+    let model = pb::EventModel {
+        id: Some(model_id.clone()),
+        title: "Shipping".into(),
+        members: vec![pb::EntityRef {
+            kind: pb::EntityKind::Term as i32,
+            id: Some(term_id),
+        }],
+        metadata: vec![prost_types::Any {
+            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                .into(),
+            value: pb::InvariantAnnotation {
+                name: "shipping vocabulary".into(),
+                forbidden_codes: vec!["TERM_PROPERTY_STALE".into()],
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        }],
+        ..Default::default()
+    };
+    svc.put_entity(put_entity(pb::entity::Kind::EventModel(model.clone())))
+        .await
+        .unwrap();
+    assert_eq!(
+        validate(on_branch(validation(ns), "address-change")).await,
+        [(Some(model_id.clone()), "TERM_PROPERTY_STALE".into())]
+    );
+    let status = put_err(&svc, library_with("string country = 2;")).await;
+    assert_eq!(status.code(), Code::FailedPrecondition);
+    assert_eq!(
+        status.get_details_error_info().unwrap().reason,
+        "INVARIANT_VIOLATED"
+    );
+
+    let export_req = |as_of_changeset| {
+        Request::new(pb::ExportAttestedModelRequest {
+            id: Some(model_id.clone()),
+            as_of_changeset,
+            allow_incomplete: true,
+        })
+    };
+    let no_identity = svc
+        .export_attested_model(export_req(String::new()))
+        .await
+        .unwrap_err();
+    assert_eq!(no_identity.code(), Code::FailedPrecondition);
+    assert!(no_identity.message().contains("has no content identity"));
+
+    let mut ungated = model;
+    ungated.metadata.clear();
+    svc.put_entity(put_entity(pb::entity::Kind::EventModel(ungated)))
+        .await
+        .unwrap();
+    let inline_owner = |fields| {
+        put_entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(ns, "order-placed", 1)),
+            title: "Order placed".into(),
+            schema: Some(trogon_atlas_core::schema::pack_fields(fields)),
+            ..Default::default()
+        }))
+    };
+    let mut fields = term_properties::owner_fields(&owner, Some(&pool)).unwrap();
+    svc.put_entity(inline_owner(fields.clone())).await.unwrap();
+    let boundary = svc
+        .list_changesets(Request::new(pb::ListChangesetsRequest {
+            namespace: ns.into(),
+            ..Default::default()
+        }))
+        .await
+        .unwrap()
+        .into_inner()
+        .changesets
+        .into_iter()
+        .find(|changeset| changeset.branch.is_empty())
+        .unwrap()
+        .id;
+    fields[0].optional = !fields[0].optional;
+    svc.put_entity(inline_owner(fields)).await.unwrap();
+    let export_codes = async |as_of_changeset| {
+        svc.export_attested_model(export_req(as_of_changeset))
+            .await
+            .unwrap()
+            .into_inner()
+            .bundle
+            .unwrap()
+            .validation
+            .unwrap()
+            .issues
+            .into_iter()
+            .filter(|issue| issue.code.starts_with("TERM_PROPERTY_"))
+            .map(|issue| issue.code)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(export_codes(String::new()).await, ["TERM_PROPERTY_STALE"]);
+    assert_eq!(export_codes(boundary).await, Vec::<String>::new());
+}

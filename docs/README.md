@@ -109,6 +109,8 @@ Understand how Atlas works and why:
 - [Changesets](explanation/changesets.md)
 - [Consequence deltas](explanation/consequence-delta.md)
 - [Entity protection](explanation/entity-protection.md)
+- [The information hierarchy](explanation/information-hierarchy.md)
+- [Information hierarchy roadmap (proposed)](explanation/information-hierarchy-roadmap.md)
 - [Invariant gates](explanation/invariant-gates.md)
 - [Reliability overlays](explanation/reliability-overlays.md)
 - [Single-writer fencing](explanation/single-writer.md)

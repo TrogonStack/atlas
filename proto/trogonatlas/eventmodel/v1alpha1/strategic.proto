@@ -107,6 +107,7 @@ message Term {
   DomainRef owning_domain = 7;
   GlossaryEntry glossary = 8;
   optional string summary = 9;
+  repeated TermPropertyBinding properties = 10;
 }
 
 message Ambiguity {

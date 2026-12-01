@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { CopyContextButton } from '@/components/CopyContextButton';
 import { GlossaryFailure, GlossaryRefreshInspection, GlossaryTermLink } from '@/components/GlossaryReviewParts';
 import { Badge } from '@/components/ui/badge';
@@ -6,12 +6,14 @@ import { Button } from '@/components/ui/button';
 import { getGlossaryUsage, inspectGlossarySources } from '@/lib/api';
 import {
   exactGlossaryId,
+  glossaryBinding,
   glossaryEvidenceLabel,
   glossaryIdLabel,
   glossaryRecord,
   glossaryStateLabel,
   glossaryText,
   sameGlossaryId,
+  type GlossaryBindingHealth,
   type GlossarySelection,
   type GlossaryTermDetail,
 } from '@/lib/glossary';
@@ -104,7 +106,17 @@ function EvidenceSource({
   );
 }
 
-function ModeledUsage({ reference, branch }: { reference: Record<string, unknown>; branch?: string }) {
+function ModeledUsage({
+  reference,
+  branch,
+  ownerUid,
+  children,
+}: {
+  reference: Record<string, unknown>;
+  branch?: string;
+  ownerUid?: string;
+  children?: ReactNode;
+}) {
   const target = exactGlossaryId(reference.id);
   const kind = glossaryText(reference.kind);
   const expectedKind = wireKind(kind);
@@ -125,7 +137,7 @@ function ModeledUsage({ reference, branch }: { reference: Record<string, unknown
     resource.state.status === 'ready' && resource.state.value.entity
       ? buildModel([resource.state.value.entity]).entities[0]
       : undefined;
-  const matches = entity?.kind === expectedKind && sameGlossaryId(entity?.id, target);
+  const matches = entity?.kind === expectedKind && sameGlossaryId(exactGlossaryId(entity?.raw.id), target);
   return (
     <li className="flex flex-col gap-3 rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -147,6 +159,7 @@ function ModeledUsage({ reference, branch }: { reference: Record<string, unknown
           <span>Exact reference unavailable</span>
         )}
       </div>
+      {children}
       {resource.state.status === 'loading' ? <output>Loading exact modeled resource…</output> : null}
       {resource.state.status === 'failed' ? (
         <GlossaryFailure message={resource.state.error} retry={resource.retry} />
@@ -156,6 +169,8 @@ function ModeledUsage({ reference, branch }: { reference: Record<string, unknown
           <p>Modeled resource unavailable.</p>
         ) : !matches ? (
           <p role="alert">The response does not match the exact modeled reference.</p>
+        ) : ownerUid !== undefined && entity.uid !== ownerUid ? (
+          <p role="alert">The owner incarnation differs from the recorded binding.</p>
         ) : (
           <section aria-label="Exact modeled resource" className="flex flex-col gap-2 border-t border-border pt-3">
             <h4 className="text-sm font-semibold">{entity.title}</h4>
@@ -164,6 +179,40 @@ function ModeledUsage({ reference, branch }: { reference: Record<string, unknown
         )
       ) : null}
     </li>
+  );
+}
+
+const BINDING_LABELS: Record<string, string> = {
+  GLOSSARY_BINDING_STATE_CURRENT: 'Field matches',
+  GLOSSARY_BINDING_STATE_STALE: 'Field shape changed',
+  GLOSSARY_BINDING_STATE_INVALID: 'Invalid binding',
+  GLOSSARY_BINDING_STATE_UNEVALUABLE: 'Unable to check',
+  GLOSSARY_BINDING_STATE_UNPINNED: 'Shape unpinned',
+};
+
+function PropertyBinding({
+  property,
+  health,
+  branch,
+}: {
+  property: unknown;
+  health?: GlossaryBindingHealth;
+  branch?: string;
+}) {
+  const binding = useMemo(() => glossaryBinding(property), [property]);
+  if (!binding) return <li>Binding details unavailable.</li>;
+  const matches = JSON.stringify(glossaryBinding(health?.binding)) === JSON.stringify(binding);
+  const state = matches ? BINDING_LABELS[health?.state ?? ''] : undefined;
+  return (
+    <ModeledUsage reference={binding.reference} ownerUid={binding.uid} branch={branch}>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="break-all">
+          {binding.segments.map(({ name, repeated }) => `${name}${repeated ? '[]' : ''}`).join(' / ')}
+        </code>
+        <Badge variant="outline">{state ?? 'Binding health unavailable'}</Badge>
+      </div>
+      {matches && health?.reason ? <p className="text-muted-foreground">{health.reason}</p> : null}
+    </ModeledUsage>
   );
 }
 
@@ -203,6 +252,7 @@ export function GlossaryTermPanel({
     return <div role="alert">The response does not match the selected exact term.</div>;
   const preferred = exactGlossaryId(glossaryRecord(policy.preferredTerm).id);
   const usages = Array.isArray(term.embodiedBy) ? term.embodiedBy.map(glossaryRecord) : [];
+  const properties = Array.isArray(term.properties) ? term.properties : [];
   const usageLabels: Record<string, string> = {
     GLOSSARY_USAGE_ALLOWED: 'Allowed',
     GLOSSARY_USAGE_DEPRECATED: 'Deprecated',
@@ -289,6 +339,21 @@ export function GlossaryTermPanel({
           })
         )}
       </section>
+      {properties.length > 0 ? (
+        <section aria-label="Field bindings" className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">Field bindings</h3>
+          <ul className="flex flex-col gap-2 text-xs">
+            {properties.map((property, index) => (
+              <PropertyBinding
+                key={JSON.stringify(property)}
+                property={property}
+                health={detail.bindingHealth?.[index]}
+                branch={branch}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Modeled usage</h3>
         {usages.length === 0 ? (

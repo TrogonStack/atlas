@@ -415,6 +415,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         area: ToolArea::Model,
     },
     ToolPolicy {
+        tool: "prepare_term_property_binding",
+        rpcs: &["GetEntity"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
         tool: "list_incoming_document_declarations",
         rpcs: &["ListIncomingDocumentDeclarations"],
         min_role: ToolRole::Reader,
@@ -2064,7 +2070,11 @@ impl McpServer {
             .await
             .map_err(tool_err("get_snapshot_id"))?
             .into_inner();
-        Ok(ok_envelope(&resp))
+        Ok(ok_response(
+            "trogonatlas.api.eventmodel.v1alpha1.GetSnapshotIdResponse",
+            &resp,
+            p.json,
+        ))
     }
 
     #[tool(
@@ -3548,7 +3558,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Check revision-bound supplied text against selected context/audience terminology policies on an explicit calendar date. Preserve byte ranges, exclusions, quoted-use handling and exact preferred-term references. Findings never rename code automatically.",
+        description = "Check supplied text with textRevision or an exact slice, storyboard, or event model with scope. Supply a published context and audience selection. Model checks require an on date, locate slug, title, and field name matches, and return a snapshotRevision.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -3567,7 +3577,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Check revision-bound supplied code using identifier word segments, including snake_case, SCREAMING_SNAKE, camelCase and PascalCase. Preserve exact original UTF-8 byte ranges, date, exclusions and quoted-use handling. Selected policies and term use periods apply. Prose matching remains separate in check_glossary_usage; findings do not rename software.",
+        description = "Check revision-bound supplied code using identifier word segments, including snake_case, SCREAMING_SNAKE, camelCase and PascalCase. Preserve exact original UTF-8 byte ranges, date, exclusions and quoted-use handling. Use check_glossary_usage for prose or model scopes.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -3603,6 +3613,29 @@ impl McpServer {
         crate::glossary::response(
             trogon_atlas_client::glossary::inspect_glossary_refresh(&mut self.client(), request)
                 .await,
+        )
+    }
+
+    #[tool(
+        description = "Prepare a Term property binding from request_json {binding, pinShape}: binding names one Schema, Event, Command, ReadModel or Swimlane owner in the Term's context and a PropertyPath. Returns the binding with the owner's current ownerUid and the fieldShape digest by default. Set pinShape to false for an unpinned draft. Writes nothing; add the binding to Term.properties and put_entity_json the Term under its etag.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn prepare_term_property_binding(
+        &self,
+        Parameters(p): Parameters<crate::tools::GlossaryRequestParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let request = crate::glossary::request_value(&p)?;
+        crate::glossary::response(
+            trogon_atlas_client::glossary::prepare_term_property_binding(
+                &mut self.client(),
+                &request,
+            )
+            .await,
         )
     }
 
@@ -4274,8 +4307,8 @@ impl McpServer {
             kind: kind as i32,
             id: Some(validated_id_from(&p.namespace, &p.slug, p.version)?),
             filter_kinds,
-            page_size: 0,
-            page_token: String::new(),
+            page_size: p.page_size.unwrap_or_default(),
+            page_token: p.page_token.unwrap_or_default(),
         };
         let mut client = self.client();
         let resp = client
@@ -4283,7 +4316,11 @@ impl McpServer {
             .await
             .map_err(tool_err("get_incoming_references"))?
             .into_inner();
-        Ok(ok_envelope(&resp))
+        Ok(ok_response(
+            "trogonatlas.api.eventmodel.v1alpha1.GetReferencesResponse",
+            &resp,
+            p.json,
+        ))
     }
 
     #[tool(
@@ -4305,8 +4342,8 @@ impl McpServer {
             kind: kind as i32,
             id: Some(validated_id_from(&p.namespace, &p.slug, p.version)?),
             filter_kinds,
-            page_size: 0,
-            page_token: String::new(),
+            page_size: p.page_size.unwrap_or_default(),
+            page_token: p.page_token.unwrap_or_default(),
         };
         let mut client = self.client();
         let resp = client
@@ -4314,7 +4351,11 @@ impl McpServer {
             .await
             .map_err(tool_err("get_outgoing_references"))?
             .into_inner();
-        Ok(ok_envelope(&resp))
+        Ok(ok_response(
+            "trogonatlas.api.eventmodel.v1alpha1.GetReferencesResponse",
+            &resp,
+            p.json,
+        ))
     }
 
     #[tool(
@@ -4488,7 +4529,11 @@ impl McpServer {
             .await
             .map_err(tool_err("get_storyboard_projection"))?
             .into_inner();
-        Ok(ok_envelope(&resp))
+        Ok(ok_response(
+            "trogonatlas.api.eventmodel.v1alpha1.GetStoryboardProjectionResponse",
+            &resp,
+            p.json,
+        ))
     }
 
     #[tool(

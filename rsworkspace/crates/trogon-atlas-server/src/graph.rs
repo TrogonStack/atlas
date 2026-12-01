@@ -373,7 +373,7 @@ pub async fn load_all_with_cap(
 }
 
 /// The concrete kinds an untyped slice ref may name, in probe order.
-const SLICE_KINDS: [pb::EntityKind; 4] = [
+pub(crate) const SLICE_KINDS: [pb::EntityKind; 4] = [
     pb::EntityKind::CommandSlice,
     pb::EntityKind::ReadModelSlice,
     pb::EntityKind::AutomationSlice,

@@ -247,6 +247,10 @@ impl<'a> RootChange<'a> {
 fn root_shape(current: &pb::Entity, candidate: &pb::Entity) -> RootShape {
     use pb::entity::Kind as K;
     match (current.kind.as_ref(), candidate.kind.as_ref()) {
+        (Some(K::Swimlane(current)), Some(K::Swimlane(_))) => RootShape::Fields {
+            base: "state",
+            current: current.state.clone(),
+        },
         (Some(K::Schema(current)), Some(K::Schema(_))) => RootShape::Fields {
             base: "fields",
             current: current.fields.clone(),
@@ -284,6 +288,7 @@ fn has_schema_slot(kind: &pb::entity::Kind) -> bool {
 fn candidate_fields(candidate: &pb::Entity) -> Vec<pb::FieldSpec> {
     match candidate.kind.as_ref() {
         Some(pb::entity::Kind::Schema(s)) => s.fields.clone(),
+        Some(pb::entity::Kind::Swimlane(s)) => s.state.clone(),
         Some(kind) => schema::schema_fields(schema::kind_schema(kind)),
         None => Vec::new(),
     }
@@ -408,6 +413,25 @@ fn uncovered_paths(current: &pb::Entity, candidate: &pb::Entity) -> Vec<String> 
                 key: _,
             } = a;
         }
+        (Some(K::Swimlane(a)), Some(K::Swimlane(b))) => {
+            check("order", a.order != b.order);
+            check("color", a.color != b.color);
+            check("stream_id", a.stream_id != b.stream_id);
+            check("transitions", a.transitions != b.transitions);
+            check("metadata", a.metadata != b.metadata);
+            let pb::Swimlane {
+                id: _,
+                title: _,
+                doc: _,
+                order: _,
+                color: _,
+                stream_id: _,
+                transitions: _,
+                metadata: _,
+                supersedes: _,
+                state: _,
+            } = a;
+        }
         (Some(K::Schema(a)), Some(K::Schema(b))) => {
             check("metadata", schema_rest(a) != schema_rest(b));
         }
@@ -437,6 +461,7 @@ fn schema_rest(s: &pb::Schema) -> pb::Schema {
 
 /// Which root fields a reference site relies on.
 enum Consumption {
+    Property(pb::TermPropertyBinding),
     /// The site only names the root; its shape is irrelevant.
     Identity,
     Fields {
@@ -561,6 +586,12 @@ impl<'a> Model<'a> {
             return Consumption::Unknown(UnknownReason::NoConsumptionModel);
         };
         match (root_kind, kind) {
+            (_, K::Term(term)) if site.starts_with("properties[") => {
+                term_property(term, site).cloned().map_or(
+                    Consumption::Unknown(UnknownReason::NoConsumptionModel),
+                    Consumption::Property,
+                )
+            }
             (
                 _,
                 K::EventModel(_)
@@ -684,6 +715,12 @@ fn is_indexed(site: &str, field: &str) -> bool {
         .and_then(|rest| rest.strip_prefix('['))
         .and_then(|rest| rest.strip_suffix(']'))
         .is_some_and(|index| index.parse::<usize>().is_ok())
+}
+
+/// The binding a Term `properties[i].<owner>` reference site names.
+fn term_property<'t>(term: &'t pb::Term, site: &str) -> Option<&'t pb::TermPropertyBinding> {
+    let (index, _owner) = site.strip_prefix("properties[")?.split_once("].")?;
+    term.properties.get(index.parse::<usize>().ok()?)
 }
 
 fn is_typed_field_ref(site: &str) -> bool {
@@ -813,8 +850,80 @@ impl Verdict {
     }
 }
 
-fn evaluate(consumption: &Consumption, root: &RootChange<'_>) -> Verdict {
+fn evaluate_property(
+    binding: &pb::TermPropertyBinding,
+    root: &RootChange<'_>,
+    owner: &pb::Entity,
+    candidate: &[pb::FieldSpec],
+) -> Verdict {
+    use trogon_atlas_core::{
+        business_data,
+        term_properties::{self, Resolution},
+    };
+    let RootShape::Fields { base, .. } = &root.shape else {
+        return Verdict::unknown(
+            UnknownReason::OpaqueRootSchema,
+            Vec::new(),
+            root.non_cosmetic_ops(),
+        );
+    };
+    let Some(path) = &binding.path else {
+        return Verdict::unknown(
+            UnknownReason::ConsumerContextMissing,
+            Vec::new(),
+            Vec::new(),
+        );
+    };
+    let Ok(Resolution::Resolved { shape, stale: None }) =
+        term_properties::resolve(binding, owner, None)
+    else {
+        return Verdict::unknown(
+            UnknownReason::ConsumerContextMissing,
+            Vec::new(),
+            Vec::new(),
+        );
+    };
+    let name = &path.segments[0].name;
+    let consumed_paths = vec![format!("{base}[{name}]")];
+    let causal_ops = || {
+        root.changes
+            .iter()
+            .filter_map(|change| match change {
+                Change::Field { name: changed, op } if changed == name => Some((*op).clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    if let Ok(field) = business_data::resolve_path(candidate, path) {
+        let Ok(current) = term_properties::field_shape(field) else {
+            return Verdict::unknown(UnknownReason::UncoveredChange, consumed_paths, causal_ops());
+        };
+        if current == shape {
+            return if root.uncovered.is_empty() {
+                Verdict::bump_only(consumed_paths)
+            } else {
+                Verdict::unknown(UnknownReason::UncoveredChange, consumed_paths, Vec::new())
+            };
+        }
+    }
+    Verdict {
+        classification: Classification::Breaking,
+        consumed_paths,
+        causal_ops: causal_ops(),
+        reasons: BTreeSet::new(),
+    }
+}
+
+fn evaluate(
+    consumption: &Consumption,
+    root: &RootChange<'_>,
+    owner: &pb::Entity,
+    candidate: &[pb::FieldSpec],
+) -> Verdict {
     let (consumed, additions): (BTreeSet<&str>, &Additions) = match consumption {
+        Consumption::Property(binding) => {
+            return evaluate_property(binding, root, owner, candidate)
+        }
         Consumption::Identity => return Verdict::bump_only(Vec::new()),
         Consumption::Unknown(reason) => {
             return if root.is_cosmetic() {
@@ -974,7 +1083,7 @@ pub fn classify(comparison: &Comparison<'_>) -> Report {
                 model.consumption(root_key.kind, &root_names, referrer, &reference.from_field)
             },
         );
-        let verdict = evaluate(&consumption, &root);
+        let verdict = evaluate(&consumption, &root, comparison.current, &candidate_fields);
         nodes[at].occurrences.push((reference.clone(), verdict));
     }
     let mut links: Vec<(usize, pb::Reference, pb::EntityKey)> = Vec::new();

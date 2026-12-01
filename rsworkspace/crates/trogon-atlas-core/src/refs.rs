@@ -704,6 +704,21 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
                     from_field: "owning_domain".into(),
                 });
             }
+            for (i, binding) in x.properties.iter().enumerate() {
+                if let (Some((kind, Some(id))), Some(owner)) = (
+                    crate::term_properties::owner(binding),
+                    binding.owner.as_ref(),
+                ) {
+                    out.push(OutboundRef {
+                        to_kind: Some(kind),
+                        to_id: id.clone(),
+                        from_field: format!(
+                            "properties[{i}].{}",
+                            crate::term_properties::owner_field(owner)
+                        ),
+                    });
+                }
+            }
             for (i, r) in x.embodied_by.iter().enumerate() {
                 if let (Ok(kind), Some(id)) = (EntityKind::try_from(r.kind), r.id.as_ref()) {
                     if kind == EntityKind::Unspecified {
@@ -2014,6 +2029,19 @@ pub fn retarget_refs(
                         reference.id = Some(to_id.clone());
                         rewritten.push("owning_domain".into());
                     }
+                }
+            }
+            for (i, binding) in x.properties.iter_mut().enumerate() {
+                if crate::term_properties::owner(binding) != Some((from_kind, Some(from_id))) {
+                    continue;
+                }
+                let field = binding
+                    .owner
+                    .as_ref()
+                    .map_or("owner", crate::term_properties::owner_field);
+                if let Some(id) = crate::term_properties::owner_id_mut(binding) {
+                    *id = Some(to_id.clone());
+                    rewritten.push(format!("properties[{i}].{field}"));
                 }
             }
             for (i, r) in x.embodied_by.iter_mut().enumerate() {

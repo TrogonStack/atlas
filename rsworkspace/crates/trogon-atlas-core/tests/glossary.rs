@@ -259,6 +259,45 @@ fn candidate_digest_binds_meaning_but_not_schedule_or_server_review() {
 }
 
 #[test]
+fn candidate_digest_binds_term_property_bindings() {
+    let original = term();
+    let digest = glossary::candidate_digest(&original).unwrap();
+    let binding = pb::TermPropertyBinding {
+        owner: Some(pb::term_property_binding::Owner::Schema(pb::SchemaRef {
+            id: Some(id("store", "order")),
+        })),
+        path: Some(pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "total".into(),
+                repeated: false,
+            }],
+        }),
+        owner_uid: DOCUMENT_UID.into(),
+        field_shape: None,
+    };
+    let mut candidate = original.clone();
+    candidate.properties.push(binding.clone());
+    let bound = glossary::candidate_digest(&candidate).unwrap();
+    assert_ne!(bound, digest);
+    candidate.properties[0].path = Some(pb::PropertyPath {
+        segments: vec![pb::PropertySegment {
+            name: "subtotal".into(),
+            repeated: false,
+        }],
+    });
+    assert_ne!(glossary::candidate_digest(&candidate).unwrap(), bound);
+    candidate.properties[0] = pb::TermPropertyBinding {
+        field_shape: Some(pb::ContentDigest {
+            sha256: "0".repeat(64),
+        }),
+        ..binding
+    };
+    assert_ne!(glossary::candidate_digest(&candidate).unwrap(), bound);
+    candidate.properties.clear();
+    assert_eq!(glossary::candidate_digest(&candidate).unwrap(), digest);
+}
+
+#[test]
 fn accepted_review_is_current_only_for_exact_meaning_and_owner() {
     let mut candidate = term();
     let digest = glossary::candidate_digest(&candidate).unwrap();
@@ -1814,4 +1853,133 @@ fn authored_summary_is_part_of_reviewed_meaning() {
         glossary::candidate_digest(&original).unwrap(),
         glossary::candidate_digest(&summarized).unwrap(),
     );
+}
+
+#[test]
+fn model_usage_splits_identifiers_and_orders_surfaces_within_context() {
+    use pb::glossary_model_location::Surface;
+
+    let mut term = term();
+    term.title = "Customer account".into();
+    term.glossary.as_mut().unwrap().policy = Some(policy());
+    let mut other = term.clone();
+    other.id = Some(id("other", "customer-account"));
+    other.glossary.as_mut().unwrap().evidence[0].document = Some(pb::DocumentRef {
+        id: Some(id("other", "source")),
+    });
+    other
+        .glossary
+        .as_mut()
+        .unwrap()
+        .policy
+        .as_mut()
+        .unwrap()
+        .rationale = "A policy from a different context.".into();
+    let terms = [&other, &term];
+    let mut scan = glossary::ModelUsageScan::new(&terms, "customer", &date("2026-11-12")).unwrap();
+    let field = |name: &str| pb::FieldSpec {
+        name: name.into(),
+        ..Default::default()
+    };
+    let fields = [
+        field("customer_accountSuffix"),
+        pb::FieldSpec {
+            name: "accounts".into(),
+            repeated: true,
+            r#type: Some(pb::FieldType {
+                kind: Some(pb::field_type::Kind::Object(pb::field_type::ObjectType {
+                    fields: vec![field("customerAccount"), field("uncustomerAccount")],
+                })),
+            }),
+            ..Default::default()
+        },
+    ];
+    let text = "é Customer account. Customer account.";
+    let results = scan
+        .check(&id("store", "customer-account-review"), text, &fields)
+        .unwrap();
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| result.usage.matched.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "customer-account",
+            "Customer account",
+            "Customer account",
+            "customerAccount",
+            "customer_account"
+        ]
+    );
+    assert!(results.iter().all(|result| result.usage.term.id == term.id));
+    assert_eq!(results[0].surface, Surface::Slug(()));
+    assert_eq!(results[1].surface, Surface::Title(()));
+    let range = results[1].usage.range;
+    assert_eq!(&text[range.start()..range.end()], "Customer account");
+    assert_eq!(
+        results[3].surface,
+        Surface::FieldName(pb::PropertyPath {
+            segments: vec![
+                pb::PropertySegment {
+                    name: "accounts".into(),
+                    repeated: true
+                },
+                pb::PropertySegment {
+                    name: "customerAccount".into(),
+                    repeated: false
+                },
+            ]
+        })
+    );
+    assert!(scan
+        .check(&id("unselected", "customer-account"), text, &fields)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn model_usage_preserves_policy_and_usage_period_date_boundaries() {
+    let mut term = term();
+    term.title = "Customer account".into();
+    let entry = term.glossary.as_mut().unwrap();
+    entry.policy = Some(pb::GlossaryUsagePolicy {
+        usage: pb::GlossaryUsage::Deprecated as i32,
+        effective_from: Some(pb::CalendarDate {
+            value: "2026-11-12".into(),
+        }),
+        effective_until: Some(pb::CalendarDate {
+            value: "2026-11-15".into(),
+        }),
+        rationale: "Prefer the current wording.".into(),
+        ..Default::default()
+    });
+    entry.usage_period = Some(pb::GlossaryUsagePeriod {
+        valid_from: Some(pb::CalendarDate {
+            value: "2026-11-01".into(),
+        }),
+        valid_until: Some(pb::CalendarDate {
+            value: "2026-12-01".into(),
+        }),
+    });
+    for (on, usage) in [
+        ("2026-10-31", Some(pb::GlossaryUsage::Prohibited)),
+        ("2026-11-01", None),
+        ("2026-11-12", Some(pb::GlossaryUsage::Deprecated)),
+        ("2026-11-15", None),
+        ("2026-12-01", Some(pb::GlossaryUsage::Prohibited)),
+    ] {
+        let terms = [&term];
+        let findings = glossary::ModelUsageScan::new(&terms, "customer", &date(on))
+            .unwrap()
+            .check(&id("store", "customer-account"), "", &[])
+            .unwrap();
+        assert_eq!(
+            findings
+                .iter()
+                .map(|finding| finding.usage.usage)
+                .collect::<Vec<_>>(),
+            usage.into_iter().collect::<Vec<_>>(),
+            "{on}"
+        );
+    }
 }

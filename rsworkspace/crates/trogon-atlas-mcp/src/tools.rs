@@ -124,6 +124,15 @@ pub struct ReferencesParams {
     pub version: u64,
     #[schemars(description = "Restrict referrers/referents to these kinds (optional list)")]
     pub filter_kinds: Option<Vec<String>>,
+    #[schemars(
+        description = "Page size (1-500). Omit to use the server default.",
+        range(min = 1, max = 500)
+    )]
+    pub page_size: Option<i32>,
+    pub page_token: Option<String>,
+    #[schemars(description = "Return the response as proto3 JSON.")]
+    #[serde(default)]
+    pub json: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,6 +211,9 @@ pub struct ProjectionParams {
     pub version: u64,
     #[serde(default)]
     pub include_cross_model: bool,
+    #[schemars(description = "Return the response as proto3 JSON.")]
+    #[serde(default)]
+    pub json: bool,
 }
 
 /// Its own type rather than [`ProjectionParams`] so the storyboard tool does
@@ -958,6 +970,9 @@ pub struct GetSnapshotIdParams {
     )]
     #[serde(default)]
     pub include_entries: bool,
+    #[schemars(description = "Return the response as proto3 JSON.")]
+    #[serde(default)]
+    pub json: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]

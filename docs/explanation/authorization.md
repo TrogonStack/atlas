@@ -40,11 +40,11 @@ Implementation notes that refine the original proposal:
 - The legacy single-token mode maps to a synthetic `legacy-admin` principal
   and logs a deprecation warning.
 
-## Current state
+## Starting point
 
-The server already has authentication, but no authorization:
+Before Phase 1, the server had authentication but no authorization:
 
-- A shared bearer token (`TROGON_ATLAS_AUTH_TOKEN` / `--auth-token`) is enforced
+- A shared bearer token (`TROGON_ATLAS_AUTH_TOKEN` / `--auth-token`) was enforced
   on every RPC by the `BearerAuth` tonic interceptor
   (`rsworkspace/crates/trogon-atlas-server/src/main.rs`), using constant-time comparison via
   the `subtle` crate.
@@ -55,14 +55,15 @@ The server already has authentication, but no authorization:
   `grpc.health.v1.Health` service, is mounted outside the interceptor so
   probes work without credentials.
 
-The gaps:
+The gaps Phase 1 closed:
 
-- The token is all-or-nothing. Every caller that holds it has full rights,
+- The token was all-or-nothing. Every caller that held it had full rights,
   including destructive RPCs (`DeleteByQuery`, `BatchMutate`).
-- There is no caller identity. The `x-trogon-atlas-author-name` and
-  `x-trogon-atlas-author-email` metadata used for git mirror attribution are
-  self-asserted by the client and unauthenticated, so mirror history is
-  forgeable by any token holder.
+- There was no caller identity. The `x-trogon-atlas-author-name` and
+  `x-trogon-atlas-author-email` metadata used for git mirror attribution were
+  self-asserted by the client and unauthenticated, so mirror history was
+  forgeable by any token holder. Mirror attribution now comes from the
+  authenticated principal.
 
 ## What this design assumes
 

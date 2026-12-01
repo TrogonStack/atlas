@@ -6,16 +6,33 @@ the original gap identifiers. Local controlled acceptance establishes the
 tested native behavior; hosted CI, deployed operation and domain-expert
 evaluation require their own receipts.
 
+## Fulfillment pilot rehearsal
+
+A native server loaded the checked-in Acme, Storefront and Fulfillment
+manifests. The Fulfillment storyboard returned its authored slice order.
+The queue referenced Storefront's exact paid event and both owners exposed
+`order_id`. Neither owner had an incoming Term binding or an embodied Term.
+The internal published glossary selection for those two namespaces was empty.
+The scoped model content stayed stable during the reads.
+
+That result identifies the missing input for the domain review: a proposed
+meaning with evidence from each owning context. The [pilot](../explanation/information-hierarchy-roadmap.md#domain-review-pilot)
+records who should review the handoff. The connected test below supplies a
+controlled reviewed meaning to exercise retrieval when vocabulary is present.
+
 ## Executable assertion map
 
 | Surface | Maintained checks | Assertions |
 | --- | --- | --- |
 | Core | [glossary tests](../../rsworkspace/crates/trogon-atlas-core/tests/glossary.rs) | Generated-entry admission, exact source bytes/UID, canonical candidate identity for built-in and tenant metadata, refusal of unrepresentable metadata, review binding, independent policy and term-use periods, identifier and whitespace-normalized phrase matching, reference traversal, scoped comparison and bounded UTF-8 usage findings. |
+| Storyboard vocabulary | [connected MCP procedure](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_mcp_integration.rs) | A Reader follows a cross-context source event, preserves a repeated slice, follows a second incoming-reference page, and reads a published Term with a current field pin. Its title differs from the field name. |
+| Term property bindings | [core binding tests](../../rsworkspace/crates/trogon-atlas-core/tests/term_properties.rs), [validation rules](../../rsworkspace/crates/trogon-atlas-server/src/validation.rs), [impact classification](../../rsworkspace/crates/trogon-atlas-server/tests/impact_classification.rs), [connected MCP test](../../rsworkspace/crates/trogon-atlas-mcp/tests/term_property_bindings_mcp_integration.rs) | Owner incarnation and field-shape pinning through nested and repeated paths, shape digests that ignore documentation, same-context and uniqueness refusal, reference discovery and retargeting, candidate digest binding, current, drifted, unresolvable and invalid findings, bound-field impact, read-only preparation over HTTP MCP and refusal of another incarnation. |
 | Backend | [main fixture](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_backend.rs) | Current accepted version selection, draft isolation, ordinary-write and Agent review refusal, source incarnation, selected-source refresh and pre-mutation reply limits. |
 | Backend boundaries | [boundary fixture](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_boundaries_backend.rs) | Atomic forged-review refusal, accepted immutability, preview, audience families, stale etags/page tokens, restricted visibility, safe deletion, branch landing, tenant metadata preview and acceptance, descriptor retention through retirement, descriptor-change admission races, source recreation and shared traversal budgets. |
 | Lifecycle, policy and refresh | [lifecycle acceptance](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_lifecycle_acceptance.rs) | Explicit rejection, retirement after changed/deleted evidence or a deleted replacement target, safe deletion and incoming-reference protection, self/missing/cyclic replacement refusal, and exact preservation of expert corrections and publication after failed or partial refresh. |
 | Missing evidence | [missing-evidence budget](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_missing_evidence_budget.rs) | Missing-source lookups count toward the shared traversal budget, including exact-limit success and overflow refusal. |
 | Lean backend reads and code checks | [backend acceptance](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_lean_and_code_backend.rs) | Published pointer selection, exact compact definitions, omitted inspection payload, payload reduction, large-record projection, provenance/freshness revisions, authorization, pagination, identifier matching and reviewed term-use periods. |
+| Model vocabulary | [core glossary tests](../../rsworkspace/crates/trogon-atlas-core/tests/glossary.rs), [backend acceptance](../../rsworkspace/crates/trogon-atlas-server/tests/glossary_lean_and_code_backend.rs), [connected MCP test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_mcp_integration.rs) | Context and date boundaries, exact field locations and UTF-8 spans, deterministic slice and model ordering, repeated storyboard slices, revision pinning, Reader access and unchanged validation findings after accepting a prohibited term. |
 | CLI | [connected CLI tests](../../rsworkspace/crates/trogon-atlas-cli/tests/glossary_cli_integration.rs) | Native manifest/source roundtrip, review, published index, exact retrieval, comparison, usage and refresh, malformed-request exit and exact supplied code bytes. |
 | History and export | [CLI history acceptance](../../rsworkspace/crates/trogon-atlas-cli/tests/glossary_history_cli_integration.rs) | Correction/review history through authenticated gRPC, native CLI export, unchanged reapply, exact source retention and refusal to replay review authority into a new incarnation. |
 | Lean CLI and MCP consumption | [connected client acceptance](../../rsworkspace/crates/trogon-atlas-cli/tests/glossary_lean_readers_cli_mcp_integration.rs) | CLI and authenticated HTTP MCP pointers, exact compact definitions, reduced payload, branch forwarding, strict request refusal, code identifier spans, temporal boundaries and Reader nonmutation. |
@@ -23,8 +40,8 @@ evaluation require their own receipts.
 | Client receipt preparation | [transport regression](../../rsworkspace/crates/trogon-atlas-client/tests/glossary_transport.rs) | Descriptor and exact-candidate preparation fail before review submission, including concurrent type registration; successful baseline and branch preview/apply receipts render without later discovery calls. |
 | MCP | [connected MCP test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_mcp_integration.rs) | Real HTTP MCP authoring, NEEDS_CHANGES correction, stale receipt, explicit acceptance, compact retrieval, scoped policy, tenant metadata receipts and lean reads in baseline and branch, context comparison and changed-source refresh. Reader discovery excludes review mutation. |
 | MCP discovery | [scope tests](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_scope_mcp_integration.rs), [prompt test](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_prompt.rs), [lean reader metadata](../../rsworkspace/crates/trogon-atlas-mcp/tests/glossary_lean_reader_metadata.rs) | Namespace-filtered search, opt-in latest versions, lean tool profiles and read annotations, and discoverable source/review/refresh procedure. |
-| Studio | [page tests](../../tsworkspace/webapps/studio/src/components/GlossaryPage.test.tsx), [HTTP tests](../../tsworkspace/webapps/studio/src/lib/glossary-api.test.ts), [bridge tests](../../tsworkspace/webapps/studio/server/glossary-bridge.test.mjs) | Explicit context, exact identity, stale-request isolation, independent comparison audiences in the same or different contexts, separate permitted-use/rule dates, source status distinct from review, modeled-usage substitution refusal, branch forwarding and correction handoff. |
-| Authenticated browser | [native Playwright test](../../tsworkspace/webapps/studio/e2e/glossary.native.spec.ts) | Real Rust/NATS, bridge and Chromium; anonymous refusal, read-only model boundary, exact published/draft/source/usage inspection, separate term-use dates, same-context code/human comparison, published-only filtering and credential-free correction context. |
+| Studio | [page tests](../../tsworkspace/webapps/studio/src/components/GlossaryPage.test.tsx), [HTTP tests](../../tsworkspace/webapps/studio/src/lib/glossary-api.test.ts), [bridge tests](../../tsworkspace/webapps/studio/server/glossary-bridge.test.mjs) | Explicit context, exact identity, stale-request isolation, independent comparison audiences in the same or different contexts, separate permitted-use/rule dates, source status distinct from review, modeled-usage substitution refusal, branch forwarding and correction handoff. Field binding inspection preserves the recorded path, checks the returned owner incarnation and displays unavailable health when the reported pin differs. |
+| Authenticated browser | [native Playwright test](../../tsworkspace/webapps/studio/e2e/glossary.native.spec.ts) | Real Rust/NATS, bridge and Chromium; anonymous refusal, read-only model boundary, exact published/draft/source/usage inspection, separate term-use dates, same-context code/human comparison, published-only filtering and credential-free correction context. A reviewed and published Term shows a changed bound field and opens its exact Schema owner. |
 
 Core and transport bounds are described in the contract. Limit tests assert
 explicit refusal rather than silent truncation or an unchecked clean result.
@@ -36,10 +53,12 @@ physical human review or subject-matter expertise.
 From the repository root, using the configured toolchain:
 
 ```sh
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-core --test glossary
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-core --test glossary --test term_properties
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --lib term_property_tests
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test impact_classification
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test glossary_backend --test glossary_boundaries_backend --test glossary_lifecycle_acceptance --test glossary_missing_evidence_budget --test glossary_lean_and_code_backend
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-cli --test glossary_cli_integration --test glossary_history_cli_integration --test glossary_lean_readers_cli_mcp_integration --test glossary_customer_language_cli_integration
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-mcp --test glossary_mcp_integration --test glossary_scope_mcp_integration --test glossary_prompt --test glossary_lean_reader_metadata
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-mcp --test glossary_mcp_integration --test term_property_bindings_mcp_integration --test glossary_scope_mcp_integration --test glossary_prompt --test glossary_lean_reader_metadata
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-client --lib manifest_schema::tests::committed_schema_file_matches_generator
 ```
 

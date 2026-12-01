@@ -17,6 +17,20 @@ pub struct TaskPrompt {
 
 pub const TASK_PROMPTS: &[TaskPrompt] = &[
     TaskPrompt {
+        name: "read-storyboard-vocabulary",
+        title: "Read the vocabulary of a storyboard",
+        description: "Trace reviewed Terms and their current field bindings to the storyboard occurrences that use them.",
+        body: include_str!("../prompts/read-storyboard-vocabulary.md"),
+        tools: &[
+            "get_snapshot_id",
+            "get_storyboard_projection",
+            "get_outgoing_references",
+            "get_incoming_references",
+            "list_glossary_pointers",
+            "get_glossary_term",
+        ],
+    },
+    TaskPrompt {
         name: "generate-glossary",
         title: "Generate and maintain a contextual glossary",
         description: "Extract contextual vocabulary from pinned sources, obtain explicit expert review, retrieve selectively and refresh without losing publication.",
@@ -34,6 +48,7 @@ pub const TASK_PROMPTS: &[TaskPrompt] = &[
             "check_glossary_usage",
             "check_glossary_code_usage",
             "inspect_glossary_refresh",
+            "prepare_term_property_binding",
             "validate_project",
             "create_branch",
             "diff_branch",
@@ -128,8 +143,10 @@ pub(crate) fn mentioned_tools(text: &str) -> std::collections::BTreeSet<String> 
         .collect();
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .filter(|word| {
-            word.split_once('_')
-                .is_some_and(|(prefix, _)| !word.ends_with("_id") && tool_prefixes.contains(prefix))
+            word.split_once('_').is_some_and(|(prefix, _)| {
+                registered.contains(*word)
+                    || (!word.ends_with("_id") && tool_prefixes.contains(prefix))
+            })
         })
         .map(str::to_owned)
         .collect()

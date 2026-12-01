@@ -197,6 +197,201 @@ fn selection(unreviewed: bool) -> pb::GlossarySelection {
 }
 
 #[tokio::test]
+async fn a_field_can_drift_while_the_review_receipt_stays_current() {
+    use pb::{field_type, GlossaryBindingState as State, GlossaryReviewDisposition as Review};
+
+    let mut client = client().await;
+    let draft = candidate(&mut client, 1).await;
+    let owner = |schema| pb::Entity {
+        kind: Some(pb::entity::Kind::Event(pb::Event {
+            id: Some(id("purchase-fields", 1)),
+            schema: Some(schema),
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let initial = trogon_atlas_core::schema::pack_fields(vec![pb::FieldSpec {
+        name: "total".into(),
+        r#type: Some(pb::FieldType {
+            kind: Some(field_type::Kind::Int(field_type::IntType {})),
+        }),
+        ..Default::default()
+    }]);
+    let stored = put(&mut client, owner(initial), "").await;
+    let binding = trogon_atlas_core::term_properties::bind(
+        stored.entity.as_ref().unwrap(),
+        pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "total".into(),
+                repeated: false,
+            }],
+        },
+        true,
+        None,
+    )
+    .unwrap();
+    let update = |mut entity: pb::Entity, property| {
+        let Some(pb::entity::Kind::Term(term)) = &mut entity.kind else {
+            panic!("expected Term")
+        };
+        term.properties = vec![property];
+        entity
+    };
+    let term = Some(pb::TermRef {
+        id: Some(id("purchase", 1)),
+    });
+    let review = |etag: &str, disposition: Review| {
+        request(
+            pb::ReviewGlossaryTermRequest {
+                term: term.clone(),
+                if_match: etag.into(),
+                disposition: disposition as i32,
+                reason: "Field carries the documented meaning".into(),
+                ..Default::default()
+            },
+            "glossary-fixture-expert",
+        )
+    };
+    let unpinned = pb::TermPropertyBinding {
+        field_shape: None,
+        ..binding.clone()
+    };
+    let draft = put(
+        &mut client,
+        update(draft.entity.unwrap(), unpinned),
+        &draft.etag,
+    )
+    .await;
+    let refused = client
+        .review_glossary_term(review(&draft.etag, Review::Accepted))
+        .await
+        .unwrap_err();
+    assert!(refused.message().contains("no shape pin"), "{refused}");
+    let negative = client
+        .review_glossary_term(review(&draft.etag, Review::NeedsChanges))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(negative.binding_health[0].state(), State::Unpinned);
+    let pinned = put(
+        &mut client,
+        update(negative.entity.unwrap(), binding.clone()),
+        &negative.etag,
+    )
+    .await;
+    let accepted = client
+        .review_glossary_term(review(&pinned.etag, Review::Accepted))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(accepted.binding_health[0].state(), State::Current);
+    assert_eq!(accepted.binding_health[0].binding.as_ref(), Some(&binding));
+    let read = || {
+        request(
+            pb::GetGlossaryTermRequest { term: term.clone() },
+            "glossary-fixture-reader",
+        )
+    };
+    let before = client
+        .get_glossary_definition(read())
+        .await
+        .unwrap()
+        .into_inner();
+    let types = pb::TypeLibrary {
+        id: Some(id("purchase.payload", 1)),
+        files: vec![pb::ProtoSourceFile {
+            path: "purchase/payload/value.proto".into(),
+            content: r#"syntax = "proto3"; package purchase.payload;
+                message Changed { string total = 1; }
+                message Recursive { int32 total = 1; Recursive child = 2; }"#
+                .into(),
+        }],
+        ..Default::default()
+    };
+    put(
+        &mut client,
+        pb::Entity {
+            kind: Some(pb::entity::Kind::TypeLibrary(types)),
+            ..Default::default()
+        },
+        "",
+    )
+    .await;
+    let payload = |name| prost_types::Any {
+        type_url: format!("type.googleapis.com/purchase.payload.{name}"),
+        value: Vec::new(),
+    };
+    let changed = put(&mut client, owner(payload("Changed")), &stored.etag).await;
+    let after = client
+        .get_glossary_definition(read())
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(after.binding_health[0].state(), State::Stale);
+    assert_ne!(after.snapshot_revision, before.snapshot_revision);
+    let full = client.get_glossary_term(read()).await.unwrap().into_inner();
+    assert_eq!(full.binding_health, after.binding_health);
+    assert_eq!(full.entity, accepted.entity);
+    assert!(full.entry.as_ref().unwrap().published);
+    let reaccept = client
+        .review_glossary_term(review(&full.etag, Review::Accepted))
+        .await
+        .unwrap_err();
+    assert!(
+        reaccept.message().contains("field_shape does not match"),
+        "{reaccept}"
+    );
+    let successor = candidate(&mut client, 2).await;
+    let corrected = pb::TermPropertyBinding {
+        field_shape: Some(
+            trogon_atlas_core::term_properties::field_shape(&pb::FieldSpec {
+                name: "total".into(),
+                r#type: Some(pb::FieldType {
+                    kind: Some(field_type::Kind::String(field_type::StringType {})),
+                }),
+                ..Default::default()
+            })
+            .unwrap(),
+        ),
+        ..binding
+    };
+    let successor = put(
+        &mut client,
+        update(successor.entity.unwrap(), corrected),
+        &successor.etag,
+    )
+    .await;
+    let mut approve = review(&successor.etag, Review::Accepted);
+    approve.get_mut().term = Some(pb::TermRef {
+        id: Some(id("purchase", 2)),
+    });
+    let replacement = client
+        .review_glossary_term(approve)
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(replacement.binding_health[0].state(), State::Current);
+    let original = client.get_glossary_term(read()).await.unwrap().into_inner();
+    assert_eq!(original.entity, accepted.entity);
+    put(&mut client, owner(payload("Recursive")), &changed.etag).await;
+    let unresolved = client.get_glossary_term(read()).await.unwrap().into_inner();
+    assert!(unresolved.incomplete);
+    assert_eq!(unresolved.binding_health[0].state(), State::Unevaluable);
+    let refused = client
+        .review_glossary_term(review(&full.etag, Review::Accepted))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.message().contains("could not be resolved"),
+        "{refused}"
+    );
+    client
+        .review_glossary_term(review(&full.etag, Review::NeedsChanges))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn reviewed_version_remains_published_while_a_newer_candidate_is_draft() {
     let mut client = client().await;
     let draft = candidate(&mut client, 1).await;
@@ -388,6 +583,41 @@ async fn glossary_native_fixture() {
     let Some(pb::entity::Kind::Term(term)) = &mut with_period.kind else {
         panic!("fixture term");
     };
+    let owner = put(
+        &mut client,
+        pb::Entity {
+            kind: Some(pb::entity::Kind::Schema(pb::Schema {
+                id: Some(id("purchase-fields", 1)),
+                title: "Purchase fields".into(),
+                fields: vec![pb::FieldSpec {
+                    name: "total".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::Int(pb::field_type::IntType {})),
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        },
+        "",
+    )
+    .await;
+    let mut owner_entity = owner.entity.unwrap();
+    term.properties.push(
+        trogon_atlas_core::term_properties::bind(
+            &owner_entity,
+            pb::PropertyPath {
+                segments: vec![pb::PropertySegment {
+                    name: "total".into(),
+                    repeated: false,
+                }],
+            },
+            true,
+            None,
+        )
+        .unwrap(),
+    );
     term.glossary.as_mut().unwrap().usage_period = Some(pb::GlossaryUsagePeriod {
         valid_from: Some(pb::CalendarDate {
             value: "2026-11-01".into(),
@@ -489,6 +719,10 @@ async fn glossary_native_fixture() {
         }));
     }
     put(&mut client, changed, &stale_source.etag).await;
+    if let Some(pb::entity::Kind::Schema(schema)) = &mut owner_entity.kind {
+        schema.fields[0].optional = true;
+    }
+    put(&mut client, owner_entity, &owner.etag).await;
     let receipt = serde_json::json!({
         "grpc_endpoint": endpoint,
         "namespace": "shop",

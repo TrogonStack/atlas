@@ -75,6 +75,21 @@ async fn apply_refuses_server_that_predates_contract_revisions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn apply_refuses_revision_28_before_sending_a_mutation() {
+    let server = DiscoveryOnlyServer::start(pb::GetServerInfoResponse {
+        contract_revision: 28,
+        min_client_contract_revision: 28,
+        ..current_server_info()
+    })
+    .await
+    .unwrap();
+    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("upgrade the server"));
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn apply_refuses_server_that_requires_a_newer_client() {
     let server = DiscoveryOnlyServer::start(pb::GetServerInfoResponse {
         contract_revision: pb::CONTRACT_REVISION + 1,

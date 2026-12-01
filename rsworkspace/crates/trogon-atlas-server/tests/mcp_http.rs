@@ -641,7 +641,7 @@ async fn prompts_are_listed_only_where_their_tools_are_offered() {
         .unwrap();
     assert_eq!(
         prompt_names(&review.list_all_prompts().await.unwrap()),
-        HashSet::new()
+        HashSet::from(["read-storyboard-vocabulary".to_owned()])
     );
     let err = review
         .get_prompt(rmcp::model::GetPromptRequestParams::new(

@@ -2308,6 +2308,17 @@ pub struct GetGlossaryTermRequest {
     #[prost(message, optional, tag="1")]
     pub term: ::core::option::Option<super::super::super::eventmodel::v1alpha1::TermRef>,
 }
+/// Computed against the current owner in the selected branch. Independent
+/// of the review receipt on the stored Term.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GlossaryBindingHealth {
+    #[prost(message, optional, tag="1")]
+    pub binding: ::core::option::Option<super::super::super::eventmodel::v1alpha1::TermPropertyBinding>,
+    #[prost(enumeration="GlossaryBindingState", tag="2")]
+    pub state: i32,
+    #[prost(string, tag="3")]
+    pub reason: ::prost::alloc::string::String,
+}
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct GetGlossaryTermResponse {
     #[prost(message, optional, tag="1")]
@@ -2320,6 +2331,8 @@ pub struct GetGlossaryTermResponse {
     pub evidence: ::prost::alloc::vec::Vec<GlossaryEvidenceResolution>,
     #[prost(bool, tag="5")]
     pub incomplete: bool,
+    #[prost(message, repeated, tag="6")]
+    pub binding_health: ::prost::alloc::vec::Vec<GlossaryBindingHealth>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct GetGlossaryDefinitionResponse {
@@ -2341,6 +2354,8 @@ pub struct GetGlossaryDefinitionResponse {
     pub etag: ::prost::alloc::string::String,
     #[prost(string, tag="9")]
     pub snapshot_revision: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="10")]
+    pub binding_health: ::prost::alloc::vec::Vec<GlossaryBindingHealth>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct InspectGlossarySourcesRequest {
@@ -2424,6 +2439,7 @@ pub struct GlossaryTextRange {
 pub struct CheckGlossaryUsageRequest {
     #[prost(message, optional, tag="1")]
     pub selection: ::core::option::Option<GlossarySelection>,
+    /// Supply text with text_revision, or scope with an explicit on date.
     #[prost(string, tag="2")]
     pub text: ::prost::alloc::string::String,
     #[prost(string, tag="3")]
@@ -2434,11 +2450,40 @@ pub struct CheckGlossaryUsageRequest {
     pub exclusions: ::prost::alloc::vec::Vec<GlossaryTextRange>,
     #[prost(bool, tag="6")]
     pub skip_quoted: bool,
+    /// CheckGlossaryUsage only. Text input options must be unset for this mode.
+    #[prost(message, optional, tag="7")]
+    pub scope: ::core::option::Option<AnalysisScope>,
+    /// For scope checks, require the same read revision as a previous response.
+    #[prost(string, tag="8")]
+    pub if_snapshot_revision: ::prost::alloc::string::String,
 }
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GlossaryModelLocation {
+    #[prost(message, optional, tag="1")]
+    pub entity: ::core::option::Option<super::super::super::eventmodel::v1alpha1::EntityRef>,
+    /// Zero-based index into the scoped storyboard's slices, when applicable.
+    #[prost(uint32, optional, tag="5")]
+    pub storyboard_slice_index: ::core::option::Option<u32>,
+    #[prost(oneof="glossary_model_location::Surface", tags="2, 3, 4")]
+    pub surface: ::core::option::Option<glossary_model_location::Surface>,
+}
+/// Nested message and enum types in `GlossaryModelLocation`.
+pub mod glossary_model_location {
+    #[derive(Clone, PartialEq, ::prost::Oneof)]
+    pub enum Surface {
+        #[prost(message, tag="2")]
+        Slug(()),
+        #[prost(message, tag="3")]
+        Title(()),
+        #[prost(message, tag="4")]
+        FieldName(super::super::super::super::eventmodel::v1alpha1::PropertyPath),
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct GlossaryUsageFinding {
     #[prost(message, optional, tag="1")]
     pub term: ::core::option::Option<super::super::super::eventmodel::v1alpha1::TermRef>,
+    /// Byte offsets into the supplied text or the located model surface.
     #[prost(message, optional, tag="2")]
     pub range: ::core::option::Option<GlossaryTextRange>,
     #[prost(string, tag="3")]
@@ -2449,6 +2494,8 @@ pub struct GlossaryUsageFinding {
     pub preferred_term: ::core::option::Option<super::super::super::eventmodel::v1alpha1::TermRef>,
     #[prost(string, tag="6")]
     pub rationale: ::prost::alloc::string::String,
+    #[prost(message, optional, tag="7")]
+    pub model_location: ::core::option::Option<GlossaryModelLocation>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct CheckGlossaryUsageResponse {
@@ -2565,6 +2612,44 @@ impl GlossaryEvidenceState {
             "GLOSSARY_EVIDENCE_STATE_CURRENT" => Some(Self::Current),
             "GLOSSARY_EVIDENCE_STATE_CHANGED" => Some(Self::Changed),
             "GLOSSARY_EVIDENCE_STATE_UNAVAILABLE" => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GlossaryBindingState {
+    Unspecified = 0,
+    Current = 1,
+    Stale = 2,
+    Invalid = 3,
+    Unevaluable = 4,
+    Unpinned = 5,
+}
+impl GlossaryBindingState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GLOSSARY_BINDING_STATE_UNSPECIFIED",
+            Self::Current => "GLOSSARY_BINDING_STATE_CURRENT",
+            Self::Stale => "GLOSSARY_BINDING_STATE_STALE",
+            Self::Invalid => "GLOSSARY_BINDING_STATE_INVALID",
+            Self::Unevaluable => "GLOSSARY_BINDING_STATE_UNEVALUABLE",
+            Self::Unpinned => "GLOSSARY_BINDING_STATE_UNPINNED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GLOSSARY_BINDING_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "GLOSSARY_BINDING_STATE_CURRENT" => Some(Self::Current),
+            "GLOSSARY_BINDING_STATE_STALE" => Some(Self::Stale),
+            "GLOSSARY_BINDING_STATE_INVALID" => Some(Self::Invalid),
+            "GLOSSARY_BINDING_STATE_UNEVALUABLE" => Some(Self::Unevaluable),
+            "GLOSSARY_BINDING_STATE_UNPINNED" => Some(Self::Unpinned),
             _ => None,
         }
     }

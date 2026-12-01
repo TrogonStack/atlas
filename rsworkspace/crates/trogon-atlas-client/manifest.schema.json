@@ -7648,6 +7648,12 @@
         "owningDomain": {
           "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainRef"
         },
+        "properties": {
+          "items": {
+            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermPropertyBinding"
+          },
+          "type": "array"
+        },
         "summary": {
           "type": "string"
         },
@@ -7659,6 +7665,125 @@
         }
       },
       "type": "object"
+    },
+    "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/_ShorthandRef"
+        },
+        {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "not": {
+                "required": [
+                  "schema",
+                  "event"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "schema",
+                  "command"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "schema",
+                  "readModel"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "schema",
+                  "swimlane"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "event",
+                  "command"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "event",
+                  "readModel"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "event",
+                  "swimlane"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "command",
+                  "readModel"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "command",
+                  "swimlane"
+                ]
+              }
+            },
+            {
+              "not": {
+                "required": [
+                  "readModel",
+                  "swimlane"
+                ]
+              }
+            }
+          ],
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+            },
+            "event": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+            },
+            "fieldShape": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+            },
+            "ownerUid": {
+              "type": "string"
+            },
+            "path": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertyPath"
+            },
+            "readModel": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+            },
+            "schema": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+            },
+            "swimlane": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SwimlaneRef"
+            }
+          },
+          "type": "object"
+        }
+      ]
     },
     "trogonatlas.eventmodel.v1alpha1.TermRef": {
       "oneOf": [

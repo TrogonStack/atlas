@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use prost::{
     bytes::{Buf as _, Bytes},
@@ -20,12 +20,15 @@ pub const MAX_EVIDENCE: usize = 32;
 pub const MAX_TERMS: usize = 1_000;
 pub const MAX_TEXT_BYTES: usize = 262_144;
 pub const MAX_FINDINGS: usize = 1_024;
+pub const MAX_MODEL_FIELDS: usize = 16_384;
 pub const MAX_MATCH_WORK_BYTES: usize = 16_777_216;
 pub const MAX_CANDIDATE_BYTES: usize = 8_388_608;
 
 const MAX_METADATA_DEPTH: usize = 32;
 const MAX_METADATA_DECODE_BYTES: usize = 4_194_304;
 const MAX_METADATA_MESSAGES: usize = 16_384;
+const MAX_MODEL_FIELD_DEPTH: usize = 32;
+const MAX_MODEL_PATH_BYTES: usize = 3 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextRange {
@@ -219,6 +222,8 @@ pub fn validate_term(term: &pb::Term) -> Result<()> {
     if let Some(summary) = &term.summary {
         text(summary, 512, "term.summary")?;
     }
+    crate::term_properties::validate_properties(term)
+        .map_err(|error| GlossaryError(format!("term.{error}")))?;
     let Some(glossary) = &term.glossary else {
         return Ok(());
     };
@@ -686,6 +691,7 @@ pub fn policy_active(policy: &pb::GlossaryUsagePolicy, at: &AuthoredDate) -> Res
 pub enum UsageTextKind {
     Prose,
     Code,
+    Identifier,
 }
 
 pub fn check_code_usage(
@@ -768,8 +774,25 @@ fn check_usage_in(
             excluded.push(range);
         }
     }
-    let (folded, mapping) = folded_with_offsets(text, kind);
-    let mut findings = Vec::new();
+    let rules = usage_rules(terms.iter(), audience, at, kind)?;
+    match_usage(&rules, text, &excluded, kind)
+}
+
+struct UsageRule {
+    pattern: String,
+    term: pb::TermRef,
+    usage: pb::GlossaryUsage,
+    preferred_term: Option<pb::TermRef>,
+    rationale: String,
+}
+
+fn usage_rules<'a>(
+    terms: impl IntoIterator<Item = &'a pb::Term>,
+    audience: &str,
+    at: &AuthoredDate,
+    kind: UsageTextKind,
+) -> Result<Vec<UsageRule>> {
+    let mut rules = Vec::new();
     for term in terms {
         validate_term(term)?;
         let Some(entry) = &term.glossary else {
@@ -812,10 +835,35 @@ fn check_usage_in(
         if pattern.is_empty() {
             continue;
         }
+        rules.push(UsageRule {
+            pattern: pattern.to_owned(),
+            term: pb::TermRef {
+                id: term.id.clone(),
+            },
+            usage,
+            preferred_term,
+            rationale,
+        });
+    }
+    Ok(rules)
+}
+
+fn match_usage(
+    rules: &[UsageRule],
+    text: &str,
+    excluded: &[TextRange],
+    kind: UsageTextKind,
+) -> Result<Vec<UsageFinding>> {
+    if rules.is_empty() || text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (folded, mapping) = folded_with_offsets(text, kind);
+    let mut findings = Vec::new();
+    for rule in rules {
         let mut search_from = 0;
-        while let Some(relative_start) = folded[search_from..].find(pattern) {
+        while let Some(relative_start) = folded[search_from..].find(&rule.pattern) {
             let start = search_from + relative_start;
-            let end = start + pattern.len();
+            let end = start + rule.pattern.len();
             search_from = folded[start..]
                 .chars()
                 .next()
@@ -840,14 +888,12 @@ fn check_usage_in(
             }
             require(findings.len() < MAX_FINDINGS, "usage.findings_limit")?;
             findings.push(UsageFinding {
-                term: pb::TermRef {
-                    id: term.id.clone(),
-                },
+                term: rule.term.clone(),
                 range,
                 matched: text[range.start..range.end].to_owned(),
-                usage,
-                preferred_term: preferred_term.clone(),
-                rationale: rationale.clone(),
+                usage: rule.usage,
+                preferred_term: rule.preferred_term.clone(),
+                rationale: rule.rationale.clone(),
             });
             search_from = end;
         }
@@ -858,6 +904,189 @@ fn check_usage_in(
             .then_with(|| reference_key(&a.term).cmp(&reference_key(&b.term)))
     });
     Ok(findings)
+}
+
+struct ModelRules {
+    term_count: usize,
+    identifiers: Vec<UsageRule>,
+    titles: Vec<UsageRule>,
+}
+
+pub struct ModelUsageScan<'a> {
+    rules: HashMap<&'a str, ModelRules>,
+    bytes: usize,
+    work: usize,
+    finding_count: usize,
+    field_count: usize,
+    path_bytes: usize,
+}
+
+pub struct ModelUsageFinding {
+    pub surface: pb::glossary_model_location::Surface,
+    pub usage: UsageFinding,
+}
+
+impl<'a> ModelUsageScan<'a> {
+    pub fn new(terms: &[&'a pb::Term], audience: &str, at: &AuthoredDate) -> Result<Self> {
+        require(terms.len() <= MAX_TERMS, "usage.limit")?;
+        candidate_bytes(terms.iter().copied())?;
+        let mut grouped: HashMap<&str, Vec<&pb::Term>> = HashMap::new();
+        for &term in terms {
+            exact(term.id.as_ref(), "term.id")?;
+            if let Some(id) = &term.id {
+                grouped.entry(&id.namespace).or_default().push(term);
+            }
+        }
+        let rules = grouped
+            .into_iter()
+            .map(|(namespace, terms)| {
+                Ok((
+                    namespace,
+                    ModelRules {
+                        term_count: terms.len(),
+                        identifiers: usage_rules(
+                            terms.iter().copied(),
+                            audience,
+                            at,
+                            UsageTextKind::Identifier,
+                        )?,
+                        titles: usage_rules(terms, audience, at, UsageTextKind::Prose)?,
+                    },
+                ))
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self {
+            rules,
+            bytes: 0,
+            work: 0,
+            finding_count: 0,
+            field_count: 0,
+            path_bytes: 0,
+        })
+    }
+
+    #[must_use]
+    pub fn applies_to(&self, namespace: &str) -> bool {
+        self.rules.contains_key(namespace)
+    }
+
+    pub fn check(
+        &mut self,
+        id: &pb::Id,
+        title: &str,
+        fields: &[pb::FieldSpec],
+    ) -> Result<Vec<ModelUsageFinding>> {
+        use pb::glossary_model_location::Surface;
+
+        if !self.applies_to(&id.namespace) {
+            return Ok(Vec::new());
+        }
+        let mut findings = Vec::new();
+        self.check_surface(
+            id,
+            &id.slug,
+            UsageTextKind::Identifier,
+            || Surface::Slug(()),
+            &mut findings,
+        )?;
+        self.check_surface(
+            id,
+            title,
+            UsageTextKind::Prose,
+            || Surface::Title(()),
+            &mut findings,
+        )?;
+        self.check_fields(id, fields, &mut Vec::new(), &mut findings)?;
+        Ok(findings)
+    }
+
+    fn check_fields(
+        &mut self,
+        id: &pb::Id,
+        fields: &[pb::FieldSpec],
+        path: &mut Vec<pb::PropertySegment>,
+        findings: &mut Vec<ModelUsageFinding>,
+    ) -> Result<()> {
+        use pb::glossary_model_location::Surface;
+
+        if fields.is_empty() {
+            return Ok(());
+        }
+        require(path.len() < MAX_MODEL_FIELD_DEPTH, "usage.field_depth")?;
+        self.field_count = self.field_count.saturating_add(fields.len());
+        require(self.field_count <= MAX_MODEL_FIELDS, "usage.field_limit")?;
+        let mut fields: Vec<_> = fields.iter().collect();
+        fields.sort_by(|a, b| (&a.name, a.repeated).cmp(&(&b.name, b.repeated)));
+        for field in fields {
+            path.push(pb::PropertySegment {
+                name: field.name.clone(),
+                repeated: field.repeated,
+            });
+            self.check_surface(
+                id,
+                &field.name,
+                UsageTextKind::Identifier,
+                || {
+                    Surface::FieldName(pb::PropertyPath {
+                        segments: path.clone(),
+                    })
+                },
+                findings,
+            )?;
+            if let Some(pb::field_type::Kind::Object(object)) =
+                field.r#type.as_ref().and_then(|value| value.kind.as_ref())
+            {
+                self.check_fields(id, &object.fields, path, findings)?;
+            }
+            path.pop();
+        }
+        Ok(())
+    }
+
+    fn check_surface(
+        &mut self,
+        id: &pb::Id,
+        value: &str,
+        kind: UsageTextKind,
+        surface: impl FnOnce() -> pb::glossary_model_location::Surface,
+        findings: &mut Vec<ModelUsageFinding>,
+    ) -> Result<()> {
+        let rules = &self.rules[id.namespace.as_str()];
+        let rules_for_surface = if kind == UsageTextKind::Prose {
+            &rules.titles
+        } else {
+            &rules.identifiers
+        };
+        self.bytes = self.bytes.saturating_add(value.len());
+        self.work = self
+            .work
+            .saturating_add(rules.term_count.saturating_mul(value.len()));
+        require(
+            self.bytes <= MAX_TEXT_BYTES && self.work <= MAX_MATCH_WORK_BYTES,
+            "usage.limit",
+        )?;
+        let matches = match_usage(rules_for_surface, value, &[], kind)?;
+        if matches.is_empty() {
+            return Ok(());
+        }
+        self.finding_count += matches.len();
+        require(self.finding_count <= MAX_FINDINGS, "usage.findings_limit")?;
+        let surface = surface();
+        if let pb::glossary_model_location::Surface::FieldName(path) = &surface {
+            self.path_bytes = self
+                .path_bytes
+                .saturating_add(path.encoded_len().saturating_mul(matches.len()));
+            require(
+                self.path_bytes <= MAX_MODEL_PATH_BYTES,
+                "usage.field_path_bytes",
+            )?;
+        }
+        findings.extend(matches.into_iter().map(|usage| ModelUsageFinding {
+            surface: surface.clone(),
+            usage,
+        }));
+        Ok(())
+    }
 }
 
 pub fn compare_glossaries(
@@ -994,11 +1223,14 @@ fn folded_with_offsets(value: &str, kind: UsageTextKind) -> (String, Vec<TextRan
             start,
             end: start + character.len_utf8(),
         };
-        if character.is_whitespace() || (kind == UsageTextKind::Code && character == '_') {
+        if character.is_whitespace()
+            || (kind != UsageTextKind::Prose && character == '_')
+            || (kind == UsageTextKind::Identifier && character == '-')
+        {
             separator(&mut folded, &mut mapping, range);
             continue;
         }
-        if kind == UsageTextKind::Code && character.is_uppercase() {
+        if kind != UsageTextKind::Prose && character.is_uppercase() {
             let previous = index
                 .checked_sub(1)
                 .and_then(|index| characters.get(index))

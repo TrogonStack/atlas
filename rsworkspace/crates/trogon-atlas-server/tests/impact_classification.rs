@@ -85,12 +85,16 @@ impl Client {
         req
     }
 
-    async fn put(&mut self, entity: pb::Entity) {
+    async fn put(&mut self, entity: pb::Entity) -> pb::PutEntityResponse {
         let req = self.request(pb::PutEntityRequest {
             entity: Some(entity),
             ..Default::default()
         });
-        self.inner.put_entity(req).await.expect("put entity");
+        self.inner
+            .put_entity(req)
+            .await
+            .expect("put entity")
+            .into_inner()
     }
 
     async fn classify_page(
@@ -1082,6 +1086,126 @@ async fn pages_partition_the_dependents_and_repeat_the_summary() {
     assert_eq!(paged.dependents, whole.dependents);
     assert_eq!(paged.counts, whole.counts);
     assert_eq!(paged.verdict, whole.verdict);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_term_property_binding_consumes_only_its_bound_field() {
+    let mut c = client().await;
+    let owner = c
+        .put(event("placed", 1, fields(&["order_id", "amount", "note"])))
+        .await;
+    c.put(superseding_event(
+        "placed",
+        2,
+        fields(&["order_id", "note"]),
+    ))
+    .await;
+    c.put(superseding_event(
+        "placed",
+        3,
+        fields(&["order_id", "amount"]),
+    ))
+    .await;
+    let binding = pb::TermPropertyBinding {
+        owner: Some(pb::term_property_binding::Owner::Event(pb::EventRef {
+            id: Some(id("placed", 1)),
+        })),
+        path: Some(pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "amount".into(),
+                repeated: false,
+            }],
+        }),
+        owner_uid: owner.entity.unwrap().system.unwrap().uid,
+        field_shape: None,
+    };
+    c.put(pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Term(pb::Term {
+            id: Some(id("order-amount", 1)),
+            title: "Order amount".into(),
+            properties: vec![binding],
+            ..Default::default()
+        })),
+    })
+    .await;
+
+    let removed = c.classify(placed(1), placed(2)).await;
+    let term = dependent(&removed, "order-amount");
+    assert_eq!(classification(term), C::Breaking);
+    assert_eq!(occurrence_sites(term), ["properties[0].event"]);
+    assert_eq!(
+        term.occurrences[0].consumed_paths,
+        ["schema.fields[amount]"]
+    );
+
+    let unrelated = c.classify(placed(1), placed(3)).await;
+    assert_eq!(
+        classification(dependent(&unrelated, "order-amount")),
+        C::BumpOnly
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_changes() {
+    let mut c = client().await;
+    let lane = |version, nested: &[&str], stream_id: &str| pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Swimlane(pb::Swimlane {
+            id: Some(id("shipment", version)),
+            title: "Shipment".into(),
+            stream_id: stream_id.into(),
+            state: vec![pb::FieldSpec {
+                name: "address".into(),
+                r#type: Some(pb::FieldType {
+                    kind: Some(pb::field_type::Kind::Object(pb::field_type::ObjectType {
+                        fields: fields(nested),
+                    })),
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })),
+    };
+    let stored = c.put(lane(1, &["city"], "")).await.entity.unwrap();
+    c.put(lane(2, &["city", "country"], "")).await;
+    c.put(lane(3, &["country"], "")).await;
+    c.put(lane(4, &["city"], "shipments")).await;
+    let binding = trogon_atlas_core::term_properties::bind(
+        &stored,
+        pb::PropertyPath {
+            segments: ["address", "city"]
+                .into_iter()
+                .map(|name| pb::PropertySegment {
+                    name: name.into(),
+                    repeated: false,
+                })
+                .collect(),
+        },
+        true,
+        None,
+    )
+    .unwrap();
+    c.put(pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Term(pb::Term {
+            id: Some(id("city", 1)),
+            title: "City".into(),
+            properties: vec![binding],
+            ..Default::default()
+        })),
+    })
+    .await;
+    let reference = |version| eref(pb::EntityKind::Swimlane, "shipment", version);
+    for (version, verdict) in [(2, C::BumpOnly), (3, C::Breaking), (4, C::Unknown)] {
+        let response = c.classify(reference(1), reference(version)).await;
+        let d = dependent(&response, "city");
+        assert_eq!(classification(d), verdict, "{response:?}");
+        assert_eq!(d.occurrences[0].consumed_paths, ["state[address]"]);
+        if version == 3 {
+            assert_eq!(d.occurrences[0].causal_ops[0].path, "state[address].kind");
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

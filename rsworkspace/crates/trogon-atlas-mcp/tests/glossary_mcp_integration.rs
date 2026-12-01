@@ -657,6 +657,34 @@ async fn authenticated_mcp_glossary_authors_reviews_compares_checks_and_detects_
         reference("fulfillment-glossary", "parcel")
     );
 
+    let board_id = reference("fulfillment-glossary", "consignment-board")["id"].clone();
+    call(
+        &reviewer,
+        "put_entity_json",
+        json!({"create_only": true, "entity_json": {"storyboard": {
+            "id": board_id, "title": "Consignment review"
+        }}}),
+    )
+    .await;
+    let mut request = json!({
+        "selection": selection("fulfillment-glossary", false),
+        "scope": {"storyboard": {"kind": "ENTITY_KIND_STORYBOARD", "id": board_id}},
+        "on": {"value": "2026-11-12"}
+    });
+    let model_usage = query(&reader, "check_glossary_usage", request.clone()).await;
+    let findings = model_usage["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 2);
+    assert_eq!(findings[0]["matched"], "consignment");
+    assert_eq!(findings[0]["modelLocation"]["slug"], json!({}));
+    assert_eq!(findings[1]["matched"], "Consignment");
+    assert_eq!(findings[1]["modelLocation"]["title"], json!({}));
+    assert_eq!(findings[1]["modelLocation"]["entity"]["id"], board_id);
+    request["ifSnapshotRevision"] = model_usage["snapshotRevision"].clone();
+    assert_eq!(
+        query(&reader, "check_glossary_usage", request).await,
+        model_usage
+    );
+
     let customer = source(
         &reviewer,
         "customer-glossary",
@@ -722,4 +750,147 @@ async fn authenticated_mcp_glossary_authors_reviews_compares_checks_and_detects_
         .any(|tool| tool.name == "inspect_glossary_refresh"));
     reviewer.cancel().await.unwrap();
     reader.cancel().await.unwrap();
+}
+
+async fn graph_read(client: &McpClient, name: &'static str, mut arguments: Value) -> Value {
+    arguments["json"] = json!(true);
+    let response = call(client, name, arguments).await;
+    assert_eq!(response["format"], "json", "{name}: {response}");
+    serde_json::from_str(response["json"].as_str().unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reader_finds_reviewed_field_meaning_across_a_storyboard_seam() {
+    let uri = serve().await;
+    let reviewer = connect(&uri, REVIEWER).await;
+    let reader = connect(&uri, READER).await;
+    let prompt = reader
+        .get_prompt(rmcp::model::GetPromptRequestParams::new(
+            "read-storyboard-vocabulary",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(prompt.messages.len(), 1);
+
+    let upstream = "storefront";
+    let downstream = "fulfillment";
+    let paid = reference(upstream, "order.paid");
+    let queue = reference(downstream, "dispatch-queue");
+    let slice = reference(downstream, "queue-paid-orders");
+    let storyboard = reference(downstream, "dispatch");
+    let owner = json!({"kind": "ENTITY_KIND_EVENT", "id": paid["id"]});
+    for entity in [
+        json!({"event": {"id": paid["id"], "schema": {
+            "@type": "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema",
+            "fields": [{"name": "order_id", "type": {"string": {}}}]
+        }}}),
+        json!({"readModel": {"id": queue["id"], "sourceEvents": [paid]}}),
+        json!({"readModelSlice": {"id": slice["id"], "readModel": {"readModel": queue},
+            "sourceEvents": [{"event": paid}]}}),
+        json!({"storyboard": {"id": storyboard["id"], "slices": [slice, slice]}}),
+    ] {
+        call(
+            &reviewer,
+            "put_entity_json",
+            json!({"create_only": true, "entity_json": entity}),
+        )
+        .await;
+    }
+
+    let material = source(
+        &reviewer,
+        upstream,
+        "A settlement reference identifies the paid order.",
+        None,
+    )
+    .await;
+    let meaning = reference(upstream, "settlement-reference");
+    let draft = candidate(
+        &reviewer,
+        upstream,
+        "settlement-reference",
+        "Settlement reference",
+        "The identifier of the paid order.",
+        &material,
+        json!({"usage": "GLOSSARY_USAGE_ALLOWED"}),
+    )
+    .await;
+    let prepared = query(
+        &reviewer,
+        "prepare_term_property_binding",
+        json!({
+            "binding": {"event": paid, "path": {"segments": [{"name": "order_id"}]}}
+        }),
+    )
+    .await;
+    let mut entity = draft["entity"].clone();
+    entity["term"]["embodiedBy"] = json!([owner]);
+    entity["term"]["properties"] = json!([prepared["binding"]]);
+    call(
+        &reviewer,
+        "put_entity_json",
+        json!({"entity_json": entity, "if_match": draft["etag"]}),
+    )
+    .await;
+    let updated = query(&reviewer, "get_glossary_term", json!({"term": meaning})).await;
+    accept(&reviewer, &updated).await;
+
+    let before = graph_read(&reader, "get_snapshot_id", json!({})).await;
+    let projection = graph_read(
+        &reader,
+        "get_storyboard_projection",
+        json!({"namespace": downstream, "slug": "dispatch", "version": 1}),
+    )
+    .await;
+    assert_eq!(
+        projection["projection"]["storyboard"]["slices"],
+        json!([slice, slice])
+    );
+    let edges = graph_read(&reader, "get_outgoing_references",
+        json!({"kind": "read_model", "namespace": downstream, "slug": "dispatch-queue", "version": 1})).await;
+    assert!(edges["references"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|hit| hit["to"] == owner));
+
+    let mut lookup = json!({"kind": "event", "namespace": upstream, "slug": "order.paid",
+        "version": 1, "filter_kinds": ["term"], "page_size": 1});
+    let first = graph_read(&reader, "get_incoming_references", lookup.clone()).await;
+    let cursor = first["nextPageToken"].as_str().unwrap();
+    assert_ne!(cursor, "");
+    lookup["page_token"] = json!(cursor);
+    let second = graph_read(&reader, "get_incoming_references", lookup).await;
+    assert_eq!(second["nextPageToken"].as_str().unwrap_or_default(), "");
+    let mut sites = Vec::new();
+    for page in [&first, &second] {
+        let hits = page["references"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["from"]["id"], meaning["id"]);
+        sites.push(hits[0]["fromField"].as_str().unwrap());
+    }
+    sites.sort_unstable();
+    assert_eq!(sites, ["embodied_by[0]", "properties[0].event"]);
+    let published = query(
+        &reader,
+        "list_glossary_pointers",
+        json!({
+            "selection": {"namespaces": [upstream, downstream], "audience": "internal"}
+        }),
+    )
+    .await;
+    assert_eq!(published["entries"][0]["term"], meaning);
+    let detail = query(&reader, "get_glossary_term", json!({"term": meaning})).await;
+    assert_eq!(detail["entry"]["published"], true);
+    assert_eq!(
+        detail["bindingHealth"][0]["state"],
+        "GLOSSARY_BINDING_STATE_CURRENT"
+    );
+    assert_eq!(detail["bindingHealth"][0]["binding"], prepared["binding"]);
+    assert_eq!(
+        before,
+        graph_read(&reader, "get_snapshot_id", json!({})).await
+    );
+    reader.cancel().await.unwrap();
+    reviewer.cancel().await.unwrap();
 }

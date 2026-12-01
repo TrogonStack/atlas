@@ -717,27 +717,69 @@ impl TypeLibraryGate {
                 LibraryChange::Remove(_) => {}
             }
         }
-        let live = latest_per_slug(&registered);
+        let (pool, owners) = self
+            .registered_pool(namespace, branch, registered.values().map(|r| &r.library))
+            .await?;
+        Ok(LivePool {
+            pool,
+            owners,
+            admission,
+        })
+    }
+
+    pub(crate) async fn snapshot_transcode_pool(
+        &self,
+        namespace: &str,
+        libraries: Vec<&pb::TypeLibrary>,
+        branch: Option<&str>,
+    ) -> Result<Option<trogon_atlas_core::transcode::TranscodePool>, Status> {
+        let pool = match self
+            .registered_pool(namespace, branch, libraries.into_iter())
+            .await
+        {
+            Ok((pool, _)) => pool,
+            Err(PoolLookup::DidNotCompile(_)) => return Ok(None),
+            Err(error) => return Err(error.status()),
+        };
+        let files = file_closure(pool.files().filter(|file| !self.is_builtin(file))).file;
+        trogon_atlas_core::transcode::TranscodePool::builtin()
+            .and_then(|pool| pool.with_files(files))
+            .map(Some)
+            .map_err(|e| Status::internal(format!("building snapshot type pool: {e}")))
+    }
+
+    async fn registered_pool<'a>(
+        &self,
+        namespace: &str,
+        branch: Option<&str>,
+        libraries: impl Iterator<Item = &'a pb::TypeLibrary>,
+    ) -> Result<(Arc<DescriptorPool>, Vec<(ProtoPackagePrefix, pb::Id)>), PoolLookup> {
+        let mut live = BTreeMap::<&str, (&pb::Id, &pb::TypeLibrary)>::new();
+        for library in libraries {
+            if let Some(id) = library.id.as_ref() {
+                if live
+                    .get(id.slug.as_str())
+                    .is_none_or(|(previous, _)| previous.version < id.version)
+                {
+                    live.insert(&id.slug, (id, library));
+                }
+            }
+        }
         let mut members = Vec::with_capacity(live.len());
         let mut owners = Vec::with_capacity(live.len());
-        for (key, entry) in live.values() {
-            let Some(id) = entry.library.id.as_ref() else {
-                continue;
-            };
-            let source = self
-                .source_of(&entry.library)
-                .map_err(PoolLookup::Propagate)?;
+        for &(id, library) in live.values() {
+            let source = self.source_of(library).map_err(PoolLookup::Propagate)?;
             owners.push((source.prefix().clone(), id.clone()));
-            let dependencies = dependency_keys(id, &entry.library)
+            let dependencies = dependency_keys(id, library)
                 .map_err(PoolLookup::Propagate)?
                 .into_iter()
                 .map(|dependency| {
                     live.get(dependency.slug.as_str())
-                        .map_or(dependency, |(current, _)| (*current).clone())
+                        .map_or(dependency, |(current, _)| LibraryVersion::of(current))
                 })
                 .collect();
             members.push(PoolMember {
-                key: (*key).clone(),
+                key: LibraryVersion::of(id),
                 source,
                 dependencies,
             });
@@ -747,11 +789,7 @@ impl TypeLibraryGate {
             .get_or_build(PoolScope::new(namespace, branch), members)
             .await
             .map_err(|e| pool_lookup(namespace, e))?;
-        Ok(LivePool {
-            pool,
-            owners,
-            admission,
-        })
+        Ok((pool, owners))
     }
 
     fn source_of(&self, library: &pb::TypeLibrary) -> Result<TypeLibrarySource, Status> {

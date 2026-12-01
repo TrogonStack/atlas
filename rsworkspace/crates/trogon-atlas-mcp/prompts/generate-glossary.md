@@ -32,6 +32,16 @@ with supersedes pointing to the exact prior version. Never overwrite expert
 changes merely because extraction was rerun. Run validate_project for the affected
 scope and address its findings; structural success is not expert acceptance.
 
+When a Term names a field that code carries, link it through Term.properties
+rather than editing the shape. Call prepare_term_property_binding with the owner
+in the Term's own context and the PropertyPath, then add the
+returned binding to the Term and put it under its etag. A TERM_PROPERTY_STALE
+warning means the field changed shape since it was pinned: confirm the meaning
+still holds before preparing the binding again. Exact glossary reads return
+bindingHealth separately from the Term's review receipt. TERM_PROPERTY_UNEVALUABLE
+means the field could not be checked. Acceptance requires a current shape pin
+for every binding.
+
 Use list_glossary_entries with includeUnreviewed only for review. Present the
 definition, exact passages, differences and policy to a domain expert, and record
 the actual correction, rejection or acceptance. A User principal with write
@@ -58,8 +68,11 @@ candidates, not proof of semantic equivalence. Preserve deliberate differences.
 An Ambiguity records an actual HOMONYM/SYNONYM ruling with DELIBERATE/RENAME/MERGE;
 unresolved extraction work stays in the report. Use check_glossary_code_usage on
 revision-bound source code and identifiers, including snake_case and camelCase
-names. Use check_glossary_usage for prose and customer-visible UI copy. Select the
-intended output's context/audience and an explicit date. A successful internal
+names. Use check_glossary_usage with text and textRevision for prose and
+customer-visible UI copy. To check a stored slice, storyboard or event model,
+supply scope with the exact kind, namespace, slug and version, and an explicit
+on date. Retain snapshotRevision and use modelLocation to trace slug, title and
+field-name findings. Select the intended context, audience and date. A successful internal
 check does not certify customer copy. Author and obtain review of explicit
 prohibited-term entries in the customer audience, with customer replacements,
 while preserving allowed internal usage. Inspect preferred terms, byte ranges, quoted text and reviewed

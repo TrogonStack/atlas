@@ -210,11 +210,13 @@ fn unit_fields(
     }
     if unit == OwnershipUnit::WholeOwner
         && descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.Term"
-        && ["owning_domain", "glossary"].iter().any(|name| {
-            descriptor
-                .get_field_by_name(name)
-                .is_some_and(|field| value.has_field(&field))
-        })
+        && ["owning_domain", "glossary", "properties"]
+            .iter()
+            .any(|name| {
+                descriptor
+                    .get_field_by_name(name)
+                    .is_some_and(|field| value.has_field(&field))
+            })
     {
         return Err(SourceError::UnsupportedUnit);
     }
@@ -348,7 +350,7 @@ pub fn validate_create_ownership(
     entity: &Entity,
     ownership: &SourceFieldOwnership,
 ) -> Result<(), SourceError> {
-    if matches!(&entity.kind, Some(trogon_atlas_proto::entity::Kind::Term(value)) if value.glossary.is_some())
+    if matches!(&entity.kind, Some(trogon_atlas_proto::entity::Kind::Term(value)) if value.glossary.is_some() || !value.properties.is_empty())
     {
         return Err(SourceError::UnsupportedUnit);
     }

@@ -171,6 +171,17 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     const panel = page.getByRole('region', { name: 'Selected glossary entry' });
     await expect(panel.getByText('Published selection', { exact: true })).toBeVisible();
     await expect(panel.getByText('Current', { exact: true })).toBeVisible();
+    const bindings = panel.getByRole('region', { name: 'Field bindings' });
+    expect(published.bindingHealth).toMatchObject([
+      { binding: published.entity.term.properties[0], state: 'GLOSSARY_BINDING_STATE_STALE' },
+    ]);
+    await expect(bindings.getByText('total', { exact: true })).toBeVisible();
+    await expect(bindings.getByText('Field shape changed', { exact: true })).toBeVisible();
+    await bindings.getByRole('button', { name: 'shop/purchase-fields@1', exact: true }).click();
+    await expect(bindings.getByRole('heading', { name: 'Purchase fields', exact: true })).toBeVisible();
+    assertions.push(
+      'The published definition retains its review while its bound field reports live drift and opens its exact Schema owner',
+    );
     expect(published.entity.term.glossary.usagePeriod).toEqual({
       validFrom: { value: '2026-11-01' },
       validUntil: { value: '2026-12-01' },

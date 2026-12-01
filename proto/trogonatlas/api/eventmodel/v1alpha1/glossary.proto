@@ -3,8 +3,11 @@ syntax = "proto3";
 package trogonatlas.api.eventmodel.v1alpha1;
 
 import "trogonatlas/type/v1alpha1/calendar_date.proto";
+import "google/protobuf/empty.proto";
+import "trogonatlas/api/eventmodel/v1alpha1/analysis.proto";
 import "trogonatlas/eventmodel/v1alpha1/identity.proto";
 import "trogonatlas/eventmodel/v1alpha1/event_model.proto";
+import "trogonatlas/eventmodel/v1alpha1/fields.proto";
 import "trogonatlas/eventmodel/v1alpha1/glossary.proto";
 import "trogonatlas/eventmodel/v1alpha1/specification.proto";
 
@@ -83,12 +86,30 @@ message GetGlossaryTermRequest {
   trogonatlas.eventmodel.v1alpha1.TermRef term = 1;
 }
 
+enum GlossaryBindingState {
+  GLOSSARY_BINDING_STATE_UNSPECIFIED = 0;
+  GLOSSARY_BINDING_STATE_CURRENT = 1;
+  GLOSSARY_BINDING_STATE_STALE = 2;
+  GLOSSARY_BINDING_STATE_INVALID = 3;
+  GLOSSARY_BINDING_STATE_UNEVALUABLE = 4;
+  GLOSSARY_BINDING_STATE_UNPINNED = 5;
+}
+
+// Computed against the current owner in the selected branch. Independent
+// of the review receipt on the stored Term.
+message GlossaryBindingHealth {
+  trogonatlas.eventmodel.v1alpha1.TermPropertyBinding binding = 1;
+  GlossaryBindingState state = 2;
+  string reason = 3;
+}
+
 message GetGlossaryTermResponse {
   trogonatlas.eventmodel.v1alpha1.Entity entity = 1;
   string etag = 2;
   GlossaryIndexEntry entry = 3;
   repeated GlossaryEvidenceResolution evidence = 4;
   bool incomplete = 5;
+  repeated GlossaryBindingHealth binding_health = 6;
 }
 
 message GetGlossaryDefinitionResponse {
@@ -101,6 +122,7 @@ message GetGlossaryDefinitionResponse {
   string owner_uid = 7;
   string etag = 8;
   string snapshot_revision = 9;
+  repeated GlossaryBindingHealth binding_health = 10;
 }
 
 message InspectGlossarySourcesRequest {
@@ -163,20 +185,38 @@ message GlossaryTextRange {
 
 message CheckGlossaryUsageRequest {
   GlossarySelection selection = 1;
+  // Supply text with text_revision, or scope with an explicit on date.
   string text = 2;
   string text_revision = 3;
   trogonatlas.type.v1alpha1.CalendarDate on = 4;
   repeated GlossaryTextRange exclusions = 5;
   bool skip_quoted = 6;
+  // CheckGlossaryUsage only. Text input options must be unset for this mode.
+  AnalysisScope scope = 7;
+  // For scope checks, require the same read revision as a previous response.
+  string if_snapshot_revision = 8;
+}
+
+message GlossaryModelLocation {
+  trogonatlas.eventmodel.v1alpha1.EntityRef entity = 1;
+  oneof surface {
+    google.protobuf.Empty slug = 2;
+    google.protobuf.Empty title = 3;
+    trogonatlas.eventmodel.v1alpha1.PropertyPath field_name = 4;
+  }
+  // Zero-based index into the scoped storyboard's slices, when applicable.
+  optional uint32 storyboard_slice_index = 5;
 }
 
 message GlossaryUsageFinding {
   trogonatlas.eventmodel.v1alpha1.TermRef term = 1;
+  // Byte offsets into the supplied text or the located model surface.
   GlossaryTextRange range = 2;
   string matched = 3;
   trogonatlas.eventmodel.v1alpha1.GlossaryUsage usage = 4;
   trogonatlas.eventmodel.v1alpha1.TermRef preferred_term = 5;
   string rationale = 6;
+  GlossaryModelLocation model_location = 7;
 }
 
 message CheckGlossaryUsageResponse {

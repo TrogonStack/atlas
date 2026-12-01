@@ -240,6 +240,81 @@ describe('glossary review page', () => {
     expect(listGlossaryEntries).toHaveBeenCalledTimes(2);
   });
 
+  it('shows live field drift beside an accepted review and inspects only the pinned owner on the selected branch', async () => {
+    window.history.replaceState(null, '', '/glossary?namespace=sales&branch=review');
+    const owner = { ...id, slug: 'purchase-lines' };
+    const property = {
+      readModel: { id: owner },
+      ownerUid: 'original-owner',
+      path: { segments: [{ name: 'lines', repeated: true }, { name: 'amount' }] },
+      fieldShape: { sha256: 'a'.repeat(64) },
+    };
+    vi.mocked(getGlossaryTerm).mockResolvedValue({
+      ...detail,
+      entity: { term: { ...detail.entity.term, properties: [property] } },
+      entry: { ...entry, state: 'GLOSSARY_ENTRY_STATE_REVIEWED', published: true },
+      bindingHealth: [{ binding: property, state: 'GLOSSARY_BINDING_STATE_STALE', reason: 'The amount type changed.' }],
+    });
+    vi.mocked(getGlossaryUsage).mockResolvedValue({
+      entity: { system: { uid: 'original-owner' }, readModel: { id: owner, title: 'Purchase line amounts' } },
+    });
+    render(<GlossaryPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Order/ }));
+    const bindings = within(await screen.findByRole('region', { name: 'Field bindings' }));
+    expect(screen.getByText('Reviewed', { exact: true })).toBeTruthy();
+    expect(screen.getByText('Published selection', { exact: true })).toBeTruthy();
+    expect(bindings.getByText('lines[] / amount')).toBeTruthy();
+    expect(bindings.getByText('Field shape changed')).toBeTruthy();
+    expect(bindings.getByText('The amount type changed.')).toBeTruthy();
+    const openOwner = bindings.getByRole('button', { name: 'sales/purchase-lines@9007199254740993' });
+    fireEvent.click(openOwner);
+    expect(await bindings.findByRole('heading', { name: 'Purchase line amounts' })).toBeTruthy();
+    expect(getGlossaryUsage).toHaveBeenLastCalledWith(
+      { kind: 'ENTITY_KIND_READ_MODEL', id: owner },
+      expect.objectContaining({ branch: 'review', signal: expect.any(AbortSignal) }),
+    );
+    vi.mocked(getGlossaryUsage).mockResolvedValue({
+      entity: { system: { uid: 'recreated-owner' }, readModel: { id: owner, title: 'Recreated resource' } },
+    });
+    fireEvent.click(openOwner);
+    expect((await bindings.findByRole('alert')).textContent).toContain('The owner incarnation differs');
+    expect(bindings.queryByText('Recreated resource')).toBeNull();
+  });
+
+  it('preserves each bound field when its health is missing or names another shape pin', async () => {
+    const property = {
+      schema: { id: { ...id, slug: 'line-item' } },
+      ownerUid: 'line-item-owner',
+      path: { segments: [{ name: 'sku' }] },
+      fieldShape: { sha256: 'b'.repeat(64) },
+    };
+    vi.mocked(getGlossaryTerm).mockResolvedValue({
+      ...detail,
+      entity: {
+        term: {
+          ...detail.entity.term,
+          properties: [property, { ...property, path: { segments: [{ name: 'price' }] } }],
+        },
+      },
+      bindingHealth: [
+        {
+          binding: { ...property, fieldShape: { sha256: 'c'.repeat(64) } },
+          state: 'GLOSSARY_BINDING_STATE_CURRENT',
+          reason: 'Matches another pin.',
+        },
+      ],
+    });
+    render(<GlossaryPage />);
+    await chooseSales();
+    fireEvent.click(await screen.findByRole('button', { name: /^Order/ }));
+    const bindings = within(await screen.findByRole('region', { name: 'Field bindings' }));
+    expect(bindings.getByText('sku')).toBeTruthy();
+    expect(bindings.getByText('price')).toBeTruthy();
+    expect(bindings.getAllByText('Binding health unavailable')).toHaveLength(2);
+    expect(bindings.queryByText('Field matches')).toBeNull();
+    expect(bindings.queryByText('Matches another pin.')).toBeNull();
+  });
+
   it('rechecks freshness for the same generation revision', async () => {
     render(<GlossaryPage />);
     await chooseSales();
