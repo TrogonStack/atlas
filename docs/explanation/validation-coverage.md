@@ -222,7 +222,10 @@ See [snapshot identity](snapshot-identity.md#failure-mode-an-entity-with-no-cont
 `TERM_PROPERTY_INVALID` identifies a broken owner or property path.
 `TERM_PROPERTY_STALE` reports a confirmed change to a pinned field.
 `TERM_PROPERTY_UNEVALUABLE` reports insufficient information to check a
-binding. Owners can forbid each code independently.
+binding. Model and project reads also report this code for tenant fields
+when the type compiler is unavailable. They continue checking native
+fields. An invariant gate that needs the compiler refuses the write during
+an outage. Owners can forbid each code independently.
 
 ## Where the code lives
 

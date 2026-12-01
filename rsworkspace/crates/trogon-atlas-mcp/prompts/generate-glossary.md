@@ -72,7 +72,9 @@ names. Use check_glossary_usage with text and textRevision for prose and
 customer-visible UI copy. To check a stored slice, storyboard or event model,
 supply scope with the exact kind, namespace, slug and version, and an explicit
 on date. Retain snapshotRevision and use modelLocation to trace slug, title and
-field-name findings. Select the intended context, audience and date. A successful internal
+field-name findings. Check `incomplete` before reporting a clean result. If
+it is true, report partial coverage even when no findings were returned.
+Select the intended context, audience and date. A successful internal
 check does not certify customer copy. Author and obtain review of explicit
 prohibited-term entries in the customer audience, with customer replacements,
 while preserving allowed internal usage. Inspect preferred terms, byte ranges, quoted text and reviewed

@@ -7031,6 +7031,9 @@ pub(crate) fn validate_model_content_with_bindings(
                         ),
                     ));
                 }
+                None if bindings.snapshot_truncated
+                    && k == pb::EntityKind::Term
+                    && o.from_field.starts_with("properties[") => {}
                 None => {
                     issues.push(pb::ValidationIssue {
                         severity: pb::validation_issue::Severity::Error as i32,
@@ -17001,6 +17004,127 @@ mod term_property_tests {
             "TERM_PROPERTY_STALE",
             pb::validation_issue::Severity::Warning,
         );
+    }
+
+    #[test]
+    fn repeated_term_members_report_each_exact_version_and_property_once() {
+        let mut model = model();
+        let mut all = Vec::new();
+        for version in [1, 2] {
+            let mut term = term(vec![
+                pinned(),
+                pb::TermPropertyBinding {
+                    path: Some(path("currency")),
+                    ..pinned()
+                },
+            ]);
+            let pb::entity::Kind::Term(t) = term.kind.as_mut().unwrap() else {
+                unreachable!()
+            };
+            t.id.as_mut().unwrap().version = version;
+            model.members.push(pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: t.id.clone(),
+            });
+            all.push(stored(term));
+        }
+        let findings: Vec<_> = validate_model_content(&model, &all)
+            .into_iter()
+            .filter(|issue| issue.code == "TERM_PROPERTY_INVALID")
+            .map(|issue| {
+                (
+                    issue.subject.unwrap().id.unwrap().version,
+                    issue.subject_field,
+                )
+            })
+            .collect();
+        assert_eq!(
+            findings,
+            [
+                (1, "properties[0]".into()),
+                (1, "properties[1]".into()),
+                (2, "properties[0]".into()),
+                (2, "properties[1]".into())
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn incomplete_term_owner_is_unevaluable_while_other_dangling_refs_still_report() {
+        use std::sync::Arc;
+
+        use tonic::Request;
+        use trogon_atlas_proto::event_model_service_server::EventModelService;
+        use trogon_atlas_store::WriteContext;
+
+        use crate::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+        let nats = trogon_atlas_testsupport::shared().await;
+        let service =
+            EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+                .unwrap();
+        let mut model = model();
+        model.members.clear();
+        for slug in ["first", "second"] {
+            let mut entity = term(vec![pinned()]);
+            let pb::entity::Kind::Term(t) = entity.kind.as_mut().unwrap() else {
+                unreachable!()
+            };
+            t.id = Some(id("store", slug));
+            t.embodied_by.push(pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id("store", "missing-event")),
+            });
+            model.members.push(pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: t.id.clone(),
+            });
+            service
+                .store
+                .put(
+                    pb::EntityKind::Term,
+                    &entity,
+                    false,
+                    WriteContext::baseline(),
+                )
+                .await
+                .unwrap();
+        }
+        let req = pb::ValidateEventModelRequest {
+            event_model: Some(model),
+            ..Default::default()
+        };
+        let complete = service
+            .validate_event_model(Request::new(req.clone()))
+            .await
+            .unwrap()
+            .into_inner();
+        assert!(complete
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "properties[0].schema"));
+        let limited =
+            EventModelServiceImpl::try_new(service.store.clone(), ServerMetrics::default())
+                .unwrap()
+                .with_snapshot_cap(1);
+        let partial = limited
+            .validate_event_model(Request::new(req))
+            .await
+            .unwrap()
+            .into_inner();
+        assert!(partial.coverage.unwrap().snapshot_truncated);
+        assert!(partial
+            .issues
+            .iter()
+            .any(|i| i.code == "TERM_PROPERTY_UNEVALUABLE"));
+        assert!(partial
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "embodied_by[0]"));
+        assert!(!partial
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "properties[0].schema"));
     }
 
     #[test]

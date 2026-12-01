@@ -62,8 +62,10 @@ The gaps Phase 1 closed:
 - There was no caller identity. The `x-trogon-atlas-author-name` and
   `x-trogon-atlas-author-email` metadata used for git mirror attribution were
   self-asserted by the client and unauthenticated, so mirror history was
-  forgeable by any token holder. Mirror attribution now comes from the
-  authenticated principal.
+  forgeable by any token holder. With an authenticated principal, the server
+  uses the principal's name and treats the caller's email header as advisory.
+  If the email header is absent, it derives an email from the principal name.
+  Without a principal, both headers are self-asserted.
 
 ## What this design assumes
 
@@ -132,8 +134,8 @@ on, and something is nearly always bridging that network to somewhere else.
 The password is a shared secret between two containers, which is the weakest
 form of this that still closes the hole. nkey or JWT accounts remain the
 better answer for a deployment where the two sides are not started by the same
-compose file, and the change stays confined to `nats-server.conf` and the
-server's connection options.
+compose file. Supporting those accounts requires an NKey-capable client build,
+matching server connection options and NATS account configuration.
 
 ## Phase 1 design
 

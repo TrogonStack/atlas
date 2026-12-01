@@ -284,7 +284,13 @@ impl EventModelServiceImpl {
             .iter()
             .map(|(kind, id, entity)| (*kind, id, entity.as_ref()))
             .collect();
-        let after = world_after(&before, &change_refs);
+        let after = match scope {
+            // A landing already carries the incarnation chosen by branch preparation.
+            InvariantScope::Landing(_) => world_after(&before, &change_refs),
+            InvariantScope::Baseline | InvariantScope::Branch(_) => {
+                super::world_after_with(&before, &change_refs, trogon_atlas_core::stamp_system)
+            }
+        };
         let worlds = Worlds {
             before: &before,
             after: &after,
@@ -300,6 +306,7 @@ impl EventModelServiceImpl {
             |id| before_terms.contains(&pb::IdKey::new(id)),
             scope.world(),
             truncated,
+            crate::type_libraries::CompilerOutage::Refuse,
         )
         .await?;
         let after_bindings = crate::validation::BindingIssues::for_snapshot(
@@ -308,6 +315,7 @@ impl EventModelServiceImpl {
             |id| after_terms.contains(&pb::IdKey::new(id)),
             scope.world(),
             truncated,
+            crate::type_libraries::CompilerOutage::Refuse,
         )
         .await?;
         let mut outcomes = invariants::evaluate_with_bindings(

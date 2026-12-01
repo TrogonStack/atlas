@@ -1955,6 +1955,127 @@ mod specification_validation_tests {
     }
 
     #[tokio::test]
+    async fn term_binding_compiler_timeout_reports_tenant_gap_and_native_drift() {
+        use prost::Message as _;
+        use trogon_atlas_core::term_properties::bind;
+
+        let mut service = fixture().await;
+        let mut order = library_id("contracts", 1);
+        library(
+            &service,
+            order.clone(),
+            "syntax = \"proto3\"; package orders.v1; message Order { string total = 1; }",
+            vec![],
+        )
+        .await;
+        let put = async |kind| {
+            let entity = pb::Entity {
+                kind: Some(kind),
+                ..Default::default()
+            };
+            service
+                .store
+                .put(
+                    trogon_atlas_core::entity_kind(&entity).unwrap(),
+                    &entity,
+                    false,
+                    WriteContext::baseline(),
+                )
+                .await
+                .unwrap()
+                .entity
+        };
+        order.slug = "ordered".into();
+        let event = put(pb::entity::Kind::Event(pb::Event {
+            id: Some(order.clone()),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/orders.v1.Order".into(),
+                value: vec![],
+            }),
+            ..Default::default()
+        }))
+        .await;
+        let native = |optional| {
+            pb::entity::Kind::Schema(pb::Schema {
+                id: Some(order.clone()),
+                fields: vec![pb::FieldSpec {
+                    name: "total".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::String(pb::field_type::StringType {})),
+                    }),
+                    optional,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+        };
+        let schema = put(native(false)).await;
+        let path = pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "total".into(),
+                repeated: false,
+            }],
+        };
+        put(pb::entity::Kind::Term(pb::Term {
+            id: Some(order.clone()),
+            properties: vec![
+                bind(&event, path.clone(), false, None).unwrap(),
+                bind(&schema, path, true, None).unwrap(),
+            ],
+            ..Default::default()
+        }))
+        .await;
+        put(native(true)).await;
+        service.type_libraries =
+            TypeLibraryGate::with_compile_runner(CompileRunner::new(0, Duration::from_millis(1)));
+        let response = validate(&service).await.unwrap().into_inner();
+        let findings: Vec<_> = response
+            .reports
+            .iter()
+            .flat_map(|r| &r.issues)
+            .filter(|i| i.code.starts_with("TERM_PROPERTY_"))
+            .map(|i| (i.code.as_str(), i.subject_field.as_str()))
+            .collect();
+        assert_eq!(
+            findings,
+            [
+                ("TERM_PROPERTY_UNEVALUABLE", "properties[0]"),
+                ("TERM_PROPERTY_STALE", "properties[1]"),
+            ]
+        );
+        let gated = pb::EventModel {
+            id: Some(order.clone()),
+            title: "Order vocabulary".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(order),
+            }],
+            metadata: vec![prost_types::Any {
+                type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                    .into(),
+                value: pb::InvariantAnnotation {
+                    name: "current fields".into(),
+                    forbidden_codes: vec!["TERM_PROPERTY_STALE".into()],
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            }],
+            ..Default::default()
+        };
+        let error = service
+            .put_entity(Request::new(pb::PutEntityRequest {
+                entity: Some(pb::Entity {
+                    kind: Some(pb::entity::Kind::EventModel(gated)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Code::DeadlineExceeded);
+    }
+
+    #[tokio::test]
     async fn validate_project_memoizes_exact_selections_only_within_each_call() {
         let service = fixture().await;
         for (namespace, version) in [("types", 1), ("types", 2), ("other-types", 1)] {

@@ -43,7 +43,22 @@ tokio-stream = "0.1"
 
 opentelemetry = "0.33"
 
-async-nats = "0.52"
+# Atlas configures NATS user/password authentication. The optional nkeys
+# implementation pulls in an older, vulnerable signing backend.
+async-nats = { version = "0.52", default-features = false, features = [
+  "server_2_10",
+  "server_2_11",
+  "server_2_12",
+  "server_2_14",
+  "service",
+  "ring",
+  "jetstream",
+  "crypto",
+  "object-store",
+  "kv",
+  "websockets",
+  "nuid",
+] }
 futures = "0.3"
 async-trait = "0.1"
 parking_lot = "0.13.0"

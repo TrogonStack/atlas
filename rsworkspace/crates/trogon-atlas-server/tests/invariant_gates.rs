@@ -554,6 +554,114 @@ async fn a_batch_is_refused_whole_and_its_preview_agrees() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_batch_preserves_bound_owner_identity_until_it_recreates_the_owner() {
+    let service = service().await;
+    let ns = "ig-binding-batch";
+    let owner = |title: &str| pb::Entity {
+        kind: Some(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(ns, "placed")),
+            title: title.into(),
+            schema: Some(trogon_atlas_core::schema::pack_fields(vec![
+                pb::FieldSpec {
+                    name: "amount".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::Int(pb::field_type::IntType {})),
+                    }),
+                    ..Default::default()
+                },
+            ])),
+            ..Default::default()
+        })),
+        system: None,
+    };
+    let original = put(&service, owner("Placed"))
+        .await
+        .unwrap()
+        .entity
+        .unwrap();
+    let binding = trogon_atlas_core::term_properties::bind(
+        &original,
+        pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "amount".into(),
+                repeated: false,
+            }],
+        },
+        true,
+        None,
+    )
+    .unwrap();
+    let term_id = id(ns, "order-amount");
+    put(
+        &service,
+        pb::Entity {
+            kind: Some(pb::entity::Kind::Term(pb::Term {
+                id: Some(term_id.clone()),
+                properties: vec![binding],
+                ..Default::default()
+            })),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    put(
+        &service,
+        model(
+            ns,
+            "checkout",
+            &[pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(term_id),
+            }],
+            &[forbidding("bound-owner", &["TERM_PROPERTY_INVALID"])],
+        ),
+    )
+    .await
+    .unwrap();
+
+    let batch = |ops, validate_only| {
+        Request::new(pb::BatchMutateRequest {
+            ops,
+            validate_only,
+            ..Default::default()
+        })
+    };
+    let put_op = |entity| pb::BatchMutateOp {
+        op: Some(pb::batch_mutate_op::Op::Put(
+            put_request(entity, false).into_inner(),
+        )),
+    };
+    for validate_only in [true, false] {
+        let response = service
+            .batch_mutate(batch(vec![put_op(owner("Updated title"))], validate_only))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(
+            statuses(response.invariant_check.as_ref().unwrap()),
+            [("bound-owner".into(), Verdict::Holds)]
+        );
+        let Some(pb::batch_mutate_op_result::Result::Put(stored)) = &response.results[0].result
+        else {
+            panic!("expected the updated owner")
+        };
+        assert_eq!(stored.entity.as_ref().unwrap().system, original.system);
+        let refused = service
+            .batch_mutate(batch(
+                vec![force_delete(ns, "placed"), put_op(original.clone())],
+                validate_only,
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            reason(&refused),
+            (Code::FailedPrecondition, "INVARIANT_VIOLATED".into())
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_branch_write_is_judged_by_the_invariants_it_inherits() {
     const BRANCH: &str = "ig-landing";
     let service = service().await;

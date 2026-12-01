@@ -13,7 +13,10 @@ use trogon_atlas_store::{
 };
 
 use super::outbound_pass_walks;
-use crate::{ownership::Lens, type_libraries::TypeLibraryGate};
+use crate::{
+    ownership::Lens,
+    type_libraries::{CompilerOutage, TypeLibraryGate},
+};
 
 pub(crate) fn member_terms(model: &pb::EventModel) -> impl Iterator<Item = &pb::Id> {
     model
@@ -27,6 +30,7 @@ pub(crate) fn member_terms(model: &pb::EventModel) -> impl Iterator<Item = &pb::
 #[derive(Default)]
 pub(crate) struct BindingIssues {
     by_term: BTreeMap<(String, String, u64), Vec<pb::ValidationIssue>>,
+    pub(super) snapshot_truncated: bool,
 }
 
 struct Inputs<'a> {
@@ -71,7 +75,10 @@ impl<'a> Inputs<'a> {
     }
 
     fn resolve(self, pools: &HashMap<String, TranscodePool>, truncated: bool) -> BindingIssues {
-        let mut result = BindingIssues::default();
+        let mut result = BindingIssues {
+            snapshot_truncated: truncated,
+            ..Default::default()
+        };
         for (id, term) in self.terms {
             let issues = check(id, term, &self.owners, pools.get(&id.namespace), truncated);
             if !issues.is_empty() {
@@ -96,6 +103,7 @@ impl BindingIssues {
         include: impl Fn(&pb::Id) -> bool,
         branch: Option<&str>,
         truncated: bool,
+        on_outage: CompilerOutage,
     ) -> Result<Self, Status> {
         let inputs = Inputs::new(all, include);
         let mut pools = HashMap::new();
@@ -127,7 +135,10 @@ impl BindingIssues {
                 }
             }
             for (ns, libs) in libraries {
-                if let Some(pool) = gate.snapshot_transcode_pool(ns, libs, branch).await? {
+                if let Some(pool) = gate
+                    .snapshot_transcode_pool(ns, libs, branch, on_outage)
+                    .await?
+                {
                     pools.insert(ns.to_owned(), pool);
                 }
             }
@@ -136,8 +147,9 @@ impl BindingIssues {
     }
 
     pub(super) fn model(&self, model: &pb::EventModel, lens: &Lens) -> Vec<pb::ValidationIssue> {
+        let mut seen = HashSet::new();
         member_terms(model)
-            .filter(|id| lens.admits(&id.namespace))
+            .filter(|id| lens.admits(&id.namespace) && seen.insert(*id))
             .filter_map(|id| {
                 self.by_term
                     .get(&(id.namespace.clone(), id.slug.clone(), id.version))

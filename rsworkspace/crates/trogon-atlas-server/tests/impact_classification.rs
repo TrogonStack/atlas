@@ -1149,7 +1149,7 @@ async fn a_term_property_binding_consumes_only_its_bound_field() {
 #[tokio::test(flavor = "multi_thread")]
 async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_changes() {
     let mut c = client().await;
-    let lane = |version, nested: &[&str], stream_id: &str| pb::Entity {
+    let lane = |version, nested: Vec<pb::FieldSpec>, stream_id: &str| pb::Entity {
         system: None,
         kind: Some(pb::entity::Kind::Swimlane(pb::Swimlane {
             id: Some(id("shipment", version)),
@@ -1159,7 +1159,7 @@ async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_change
                 name: "address".into(),
                 r#type: Some(pb::FieldType {
                     kind: Some(pb::field_type::Kind::Object(pb::field_type::ObjectType {
-                        fields: fields(nested),
+                        fields: nested,
                     })),
                 }),
                 ..Default::default()
@@ -1167,37 +1167,77 @@ async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_change
             ..Default::default()
         })),
     };
-    let stored = c.put(lane(1, &["city"], "")).await.entity.unwrap();
-    c.put(lane(2, &["city", "country"], "")).await;
-    c.put(lane(3, &["country"], "")).await;
-    c.put(lane(4, &["city"], "shipments")).await;
-    let binding = trogon_atlas_core::term_properties::bind(
-        &stored,
-        pb::PropertyPath {
-            segments: ["address", "city"]
-                .into_iter()
-                .map(|name| pb::PropertySegment {
-                    name: name.into(),
-                    repeated: false,
-                })
-                .collect(),
-        },
-        true,
-        None,
-    )
-    .unwrap();
-    c.put(pb::Entity {
-        system: None,
-        kind: Some(pb::entity::Kind::Term(pb::Term {
-            id: Some(id("city", 1)),
-            title: "City".into(),
-            properties: vec![binding],
+    let stored = c
+        .put(lane(1, fields(&["city", "region"]), ""))
+        .await
+        .entity
+        .unwrap();
+    c.put(lane(2, fields(&["city", "region", "country"]), ""))
+        .await;
+    c.put(lane(3, fields(&["region"]), "")).await;
+    c.put(lane(4, fields(&["city", "region"]), "shipments"))
+        .await;
+    let annotation = prost_types::Any {
+        type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
+            .into(),
+        value: pb::DerivedFieldAnnotation {
+            doc: "Derived from the delivery address.".into(),
             ..Default::default()
-        })),
-    })
-    .await;
+        }
+        .encode_to_vec(),
+    };
+    let mut documented = fields(&["city", "region"]);
+    documented[0].doc = "City name.".into();
+    c.put(lane(5, documented, "")).await;
+    for (version, index) in [(6, 0), (7, 1)] {
+        let mut annotated = fields(&["city", "region"]);
+        annotated[index].metadata.push(annotation.clone());
+        c.put(lane(version, annotated, "")).await;
+    }
+    let mut annotated_parent = lane(8, fields(&["city", "region"]), "");
+    if let Some(pb::entity::Kind::Swimlane(lane)) = &mut annotated_parent.kind {
+        lane.state[0].metadata.push(annotation);
+    }
+    c.put(annotated_parent).await;
+    for (slug, segments) in [
+        ("city", &["address", "city"][..]),
+        ("address", &["address"][..]),
+    ] {
+        let binding = trogon_atlas_core::term_properties::bind(
+            &stored,
+            pb::PropertyPath {
+                segments: segments
+                    .iter()
+                    .map(|&name| pb::PropertySegment {
+                        name: name.into(),
+                        repeated: false,
+                    })
+                    .collect(),
+            },
+            true,
+            None,
+        )
+        .unwrap();
+        c.put(pb::Entity {
+            kind: Some(pb::entity::Kind::Term(pb::Term {
+                id: Some(id(slug, 1)),
+                title: slug.into(),
+                properties: vec![binding],
+                ..Default::default()
+            })),
+            ..Default::default()
+        })
+        .await;
+    }
     let reference = |version| eref(pb::EntityKind::Swimlane, "shipment", version);
-    for (version, verdict) in [(2, C::BumpOnly), (3, C::Breaking), (4, C::Unknown)] {
+    for (version, verdict) in [
+        (2, C::BumpOnly),
+        (3, C::Breaking),
+        (4, C::Unknown),
+        (5, C::BumpOnly),
+        (6, C::Unknown),
+        (7, C::BumpOnly),
+    ] {
         let response = c.classify(reference(1), reference(version)).await;
         let d = dependent(&response, "city");
         assert_eq!(classification(d), verdict, "{response:?}");
@@ -1205,7 +1245,26 @@ async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_change
         if version == 3 {
             assert_eq!(d.occurrences[0].causal_ops[0].path, "state[address].kind");
         }
+        if version == 6 {
+            assert_eq!(
+                reasons(d),
+                [pb::ClassificationUnknownReason::UncoveredChange]
+            );
+            assert_eq!(d.occurrences[0].causal_ops[0].path, "state[address].kind");
+            assert_eq!(classification(dependent(&response, "address")), C::Unknown);
+        }
     }
+    let response = c.classify(reference(1), reference(8)).await;
+    let address = dependent(&response, "address");
+    assert_eq!(classification(address), C::Unknown);
+    assert_eq!(
+        reasons(address),
+        [pb::ClassificationUnknownReason::UncoveredChange]
+    );
+    assert_eq!(
+        address.occurrences[0].causal_ops[0].path,
+        "state[address].metadata"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

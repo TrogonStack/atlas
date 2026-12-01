@@ -108,16 +108,14 @@ pub struct TypeLibraryGate {
 
 impl Default for TypeLibraryGate {
     fn default() -> Self {
-        let runner = CompileRunner::default();
-        let limits = CompileLimits::default();
-        Self {
-            pools: Arc::new(TypePools::new(runner.clone(), limits)),
-            runner,
-            limits,
-            #[cfg(test)]
-            contract_compile_calls: Arc::default(),
-        }
+        Self::with_compile_runner(CompileRunner::default())
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum CompilerOutage {
+    ReportUnchecked,
+    Refuse,
 }
 
 struct Assessment {
@@ -140,11 +138,14 @@ struct Registered {
 }
 
 impl TypeLibraryGate {
-    #[cfg(test)]
     pub(crate) fn with_compile_runner(runner: CompileRunner) -> Self {
+        let limits = CompileLimits::default();
         Self {
+            pools: Arc::new(TypePools::new(runner.clone(), limits)),
             runner,
-            ..Self::default()
+            limits,
+            #[cfg(test)]
+            contract_compile_calls: Arc::default(),
         }
     }
 
@@ -732,6 +733,7 @@ impl TypeLibraryGate {
         namespace: &str,
         libraries: Vec<&pb::TypeLibrary>,
         branch: Option<&str>,
+        on_outage: CompilerOutage,
     ) -> Result<Option<trogon_atlas_core::transcode::TranscodePool>, Status> {
         let pool = match self
             .registered_pool(namespace, branch, libraries.into_iter())
@@ -739,6 +741,11 @@ impl TypeLibraryGate {
         {
             Ok((pool, _)) => pool,
             Err(PoolLookup::DidNotCompile(_)) => return Ok(None),
+            Err(PoolLookup::CompilerUnavailable(_))
+                if matches!(on_outage, CompilerOutage::ReportUnchecked) =>
+            {
+                return Ok(None)
+            }
             Err(error) => return Err(error.status()),
         };
         let files = file_closure(pool.files().filter(|file| !self.is_builtin(file))).file;

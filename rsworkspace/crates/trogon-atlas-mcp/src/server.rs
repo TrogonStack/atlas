@@ -416,7 +416,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     },
     ToolPolicy {
         tool: "prepare_term_property_binding",
-        rpcs: &["GetEntity"],
+        rpcs: &["GetEntity", "GetServerInfo", "GetTypeLibraryDescriptorSet"],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
     },

@@ -901,6 +901,7 @@ impl EventModelServiceImpl {
             |id| members.contains(&pb::IdKey::new(id)),
             branch,
             truncated,
+            crate::type_libraries::CompilerOutage::ReportUnchecked,
         )
         .await
     }
@@ -3869,6 +3870,14 @@ fn world_after(
     base: &[StoredEntity],
     changes: &[(pb::EntityKind, &pb::Id, Option<&pb::Entity>)],
 ) -> Vec<StoredEntity> {
+    world_after_with(base, changes, |_, entity| entity.clone())
+}
+
+fn world_after_with(
+    base: &[StoredEntity],
+    changes: &[(pb::EntityKind, &pb::Id, Option<&pb::Entity>)],
+    prepare: impl Fn(Option<&pb::Entity>, &pb::Entity) -> pb::Entity,
+) -> Vec<StoredEntity> {
     let mut world: Vec<Option<StoredEntity>> = base.iter().cloned().map(Some).collect();
     let mut index: std::collections::HashMap<pb::EntityKey, usize> = base
         .iter()
@@ -3884,14 +3893,14 @@ fn world_after(
         match (entity, index.get(&key).copied()) {
             (Some(entity), Some(at)) => {
                 world[at] = Some(StoredEntity {
-                    entity: (*entity).clone(),
+                    entity: prepare(world[at].as_ref().map(|stored| &stored.entity), entity),
                     etag: String::new(),
                 });
             }
             (Some(entity), None) => {
                 index.insert(key, world.len());
                 world.push(Some(StoredEntity {
-                    entity: (*entity).clone(),
+                    entity: prepare(None, entity),
                     etag: String::new(),
                 }));
             }
@@ -10869,6 +10878,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             },
             branch.as_deref(),
             snapshot_truncated,
+            crate::type_libraries::CompilerOutage::ReportUnchecked,
         )
         .await?;
         let scenario_index = validation::ScenarioIndex::new(all.as_ref());

@@ -681,8 +681,40 @@ async fn authenticated_mcp_glossary_authors_reviews_compares_checks_and_detects_
     assert_eq!(findings[1]["modelLocation"]["entity"]["id"], board_id);
     request["ifSnapshotRevision"] = model_usage["snapshotRevision"].clone();
     assert_eq!(
-        query(&reader, "check_glossary_usage", request).await,
+        query(&reader, "check_glossary_usage", request.clone()).await,
         model_usage
+    );
+    let board = call(
+        &reviewer,
+        "get_entity_json",
+        json!({"kind": "storyboard", "namespace": "fulfillment-glossary",
+            "slug": "consignment-board", "version": 1}),
+    )
+    .await;
+    let mut revised = board["json"].clone();
+    revised["storyboard"]["title"] = json!("Parcel review");
+    call(
+        &reviewer,
+        "put_entity_json",
+        json!({"if_match": board["etag"], "entity_json": revised}),
+    )
+    .await;
+    let error = reader
+        .call_tool(
+            CallToolRequestParams::new("check_glossary_usage").with_arguments(
+                json!({"request_json": request})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("glossary model snapshot revision changed"),
+        "{error}"
     );
 
     let customer = source(

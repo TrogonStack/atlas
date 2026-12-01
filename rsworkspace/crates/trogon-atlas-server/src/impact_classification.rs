@@ -850,6 +850,26 @@ impl Verdict {
     }
 }
 
+/// Within equal shapes, matching object children have the same order and names.
+fn nested_metadata_changed(before: &pb::FieldSpec, after: &pb::FieldSpec) -> bool {
+    use pb::field_type::Kind::Object;
+    match (
+        before.r#type.as_ref().and_then(|ty| ty.kind.as_ref()),
+        after.r#type.as_ref().and_then(|ty| ty.kind.as_ref()),
+    ) {
+        (Some(Object(before)), Some(Object(after))) => {
+            before
+                .fields
+                .iter()
+                .zip(&after.fields)
+                .any(|(before, after)| {
+                    before.metadata != after.metadata || nested_metadata_changed(before, after)
+                })
+        }
+        _ => false,
+    }
+}
+
 fn evaluate_property(
     binding: &pb::TermPropertyBinding,
     root: &RootChange<'_>,
@@ -860,7 +880,7 @@ fn evaluate_property(
         business_data,
         term_properties::{self, Resolution},
     };
-    let RootShape::Fields { base, .. } = &root.shape else {
+    let RootShape::Fields { base, current } = &root.shape else {
         return Verdict::unknown(
             UnknownReason::OpaqueRootSchema,
             Vec::new(),
@@ -874,9 +894,10 @@ fn evaluate_property(
             Vec::new(),
         );
     };
-    let Ok(Resolution::Resolved { shape, stale: None }) =
-        term_properties::resolve(binding, owner, None)
-    else {
+    let (Ok(Resolution::Resolved { shape, stale: None }), Ok(before)) = (
+        term_properties::resolve(binding, owner, None),
+        business_data::resolve_path(current, path),
+    ) else {
         return Verdict::unknown(
             UnknownReason::ConsumerContextMissing,
             Vec::new(),
@@ -894,15 +915,34 @@ fn evaluate_property(
             })
             .collect()
     };
-    if let Ok(field) = business_data::resolve_path(candidate, path) {
-        let Ok(current) = term_properties::field_shape(field) else {
+    if let Ok(after) = business_data::resolve_path(candidate, path) {
+        let Ok(candidate_shape) = term_properties::field_shape(after) else {
             return Verdict::unknown(UnknownReason::UncoveredChange, consumed_paths, causal_ops());
         };
-        if current == shape {
-            return if root.uncovered.is_empty() {
+        if candidate_shape == shape {
+            let top_level = path.segments.len() == 1;
+            // The typed diff folds changes beneath a top-level field into its kind op.
+            let changed_inside_kind = (!top_level && before.metadata != after.metadata)
+                || nested_metadata_changed(before, after);
+            let kind_path = format!("{base}[{name}].kind");
+            let unknown: Vec<_> = root
+                .changes
+                .iter()
+                .filter_map(|change| match change {
+                    Change::Annotation { name: changed, op } if changed == name && top_level => {
+                        Some((*op).clone())
+                    }
+                    Change::Field { op, .. } if changed_inside_kind && op.path == kind_path => {
+                        Some((*op).clone())
+                    }
+                    Change::Uncovered(op) => Some((*op).clone()),
+                    _ => None,
+                })
+                .collect();
+            return if root.uncovered.is_empty() && unknown.is_empty() {
                 Verdict::bump_only(consumed_paths)
             } else {
-                Verdict::unknown(UnknownReason::UncoveredChange, consumed_paths, Vec::new())
+                Verdict::unknown(UnknownReason::UncoveredChange, consumed_paths, unknown)
             };
         }
     }
