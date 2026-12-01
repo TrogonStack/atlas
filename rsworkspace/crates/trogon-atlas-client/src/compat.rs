@@ -19,6 +19,7 @@ pub enum Capability {
     ImpactClassification,
     EntityProtection,
     AsOfTime,
+    ExploreVocabularies,
 }
 
 impl Capability {
@@ -33,6 +34,7 @@ impl Capability {
             Capability::ImpactClassification => features.impact_classification,
             Capability::EntityProtection => features.entity_protection,
             Capability::AsOfTime => features.as_of_time,
+            Capability::ExploreVocabularies => features.explore_vocabularies,
         }
     }
 
@@ -48,6 +50,7 @@ impl Capability {
             Capability::ImpactClassification => "impact_classification",
             Capability::EntityProtection => "entity_protection",
             Capability::AsOfTime => "as_of_time",
+            Capability::ExploreVocabularies => "explore_vocabularies",
         }
     }
 }
@@ -312,6 +315,16 @@ mod tests {
         assert!(!Capability::ImpactClassification.advertised_by(&features));
         features.impact_classification = true;
         assert!(Capability::ImpactClassification.advertised_by(&features));
+    }
+
+    #[test]
+    fn explore_vocabularies_capability_reflects_the_feature_flag() {
+        let capability = Capability::ExploreVocabularies;
+        assert_eq!(capability.feature_flag(), "explore_vocabularies");
+        let mut features = pb::get_server_info_response::Features::default();
+        assert!(!capability.advertised_by(&features));
+        features.explore_vocabularies = true;
+        assert!(capability.advertised_by(&features));
     }
 
     #[test]

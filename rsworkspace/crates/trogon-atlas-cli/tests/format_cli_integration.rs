@@ -180,3 +180,82 @@ async fn branch_list_format_json_reports_a_structured_empty_list() {
     assert_eq!(value["ok"], true);
     assert_eq!(value["data"]["branches"], serde_json::json!([]));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explore_vocabularies_formats_the_filtered_catalog_and_cross_vocabulary_selection() {
+    let endpoint = start_server().await;
+    let out = trogon_atlas(&[
+        "--endpoint",
+        &endpoint,
+        "--format",
+        "json",
+        "explore-vocabularies",
+        "--sample",
+        "ferry-dispatch",
+        "--description",
+        "The ferry's location is within the harbor boundary.",
+        "--vocabulary",
+        "geo",
+        "--matches-only",
+        "--catalog-order",
+        "--concept",
+        "Location",
+        "--select",
+        "schema:Place",
+        "--select",
+        "geo:sfWithin",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    let value = one_outcome_line(&out.stdout);
+    assert_eq!(value["ok"], true);
+    let report = &value["data"];
+    let vocabularies = report["vocabularies"].as_array().unwrap();
+    assert_eq!(vocabularies.len(), 1);
+    assert_eq!(vocabularies[0]["prefix"], "geo");
+    let term_ids: Vec<_> = vocabularies[0]["terms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|term| term["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(term_ids, ["geo:Geometry", "geo:asWKT", "geo:sfWithin"]);
+    assert_eq!(report["vocabularyScores"].as_array().unwrap().len(), 12);
+    assert!(report["vocabularyScores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["matchedTerms"] == 0));
+    assert_eq!(
+        report["ideaReports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["idea"] == "Where")
+            .unwrap()["suggestedTerm"],
+        "geo:hasGeometry"
+    );
+    let basket: Value = serde_json::from_str(report["basketJson"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        basket["description"],
+        "The ferry's location is within the harbor boundary."
+    );
+    assert_eq!(basket["domain"], "ferry-dispatch");
+    assert_eq!(basket["terms"][0]["id"], "schema:Place");
+    assert_eq!(basket["terms"][1]["id"], "geo:sfWithin");
+
+    let text = trogon_atlas(&[
+        "--endpoint",
+        &endpoint,
+        "explore-vocabularies",
+        "--vocabulary",
+        "schema",
+        "--description",
+        "zzzzzz",
+    ]);
+    assert!(text.status.success(), "{text:?}");
+    assert!(text.stdout.contains("No terms matched the description."));
+    assert!(text.stdout.contains("schema:Person [class]"));
+    assert!(text.stdout.contains("https://schema.org/Person"));
+    assert!(text.stdout.contains("Other modeling ideas"));
+    assert!(text.stdout.contains("@prefix schema:"));
+}

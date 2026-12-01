@@ -18,6 +18,7 @@ Solve a specific problem:
 - [Connect an MCP client](how-to/connect-an-mcp-client.md)
 - [Declare an SLO](how-to/declare-an-slo.md)
 - [Draft and land a new entity version](how-to/draft-then-land.md)
+- [Explore standard vocabularies for a domain](how-to/explore-standard-vocabularies.md)
 - [Export and verify an attested model](how-to/export-and-verify-an-attested-model.md)
 - [Generate and maintain a glossary](how-to/generate-and-maintain-a-glossary.md)
 - [Issue an API key to a client](how-to/issue-an-api-key.md)

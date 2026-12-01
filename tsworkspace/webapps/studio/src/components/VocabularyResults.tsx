@@ -1,0 +1,467 @@
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Code2, LibraryBig, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
+import type {
+  OntologyIdeaReport,
+  OntologyReport,
+  OntologyTerm,
+  OntologyVocabulary,
+  OntologyVocabularyScore,
+} from '@/lib/ontology-explorer';
+import type { VocabularyView } from '@/lib/vocabulary-session';
+
+interface TermSelection {
+  selected: string[];
+  toggle: (id: string) => void;
+}
+
+export function VocabularyDirectory({
+  scores,
+  showMatches,
+  concepts,
+  sortByMatches,
+  changeSort,
+  vocabulary,
+  browseVocabulary,
+  browseConcept,
+}: {
+  scores: OntologyVocabularyScore[];
+  showMatches: boolean;
+  concepts: string[];
+  sortByMatches: boolean;
+  changeSort: (value: boolean) => void;
+  vocabulary: string;
+  browseVocabulary: (prefix: string) => void;
+  browseConcept: (concept: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const ordered = sortByMatches ? [...scores].sort((a, b) => b.matchedTerms - a.matchedTerms) : scores;
+  return (
+    <section
+      aria-labelledby="directory-heading"
+      className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+        <h2 id="directory-heading" className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <LibraryBig aria-hidden="true" className="size-4 text-primary" /> Browse the catalog
+        </h2>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls="catalog-navigation"
+          aria-label={expanded ? 'Collapse catalog' : 'Expand catalog'}
+          onClick={() => setExpanded(!expanded)}
+          className="rounded p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-ring lg:hidden"
+        >
+          <ChevronDown aria-hidden="true" className={expanded ? 'size-4 rotate-180' : 'size-4'} />
+        </button>
+      </div>
+      <div id="catalog-navigation" className={expanded ? 'block' : 'hidden lg:block'}>
+        <Tabs defaultValue="vocabularies" className="gap-0">
+          <TabsList aria-label="Browse the catalog" className="mx-4 mb-2 w-[calc(100%-2rem)]">
+            <TabsTab value="vocabularies">Vocabularies</TabsTab>
+            <TabsTab value="concepts">Concepts</TabsTab>
+          </TabsList>
+          <TabsPanel value="vocabularies">
+            <label className="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-600">
+              <input
+                type="checkbox"
+                checked={sortByMatches}
+                onChange={(event) => changeSort(event.target.checked)}
+                className="accent-primary"
+              />
+              Most matches first
+            </label>
+            <ul className="divide-y divide-slate-100">
+              {ordered.map((v) => (
+                <li key={v.prefix}>
+                  <button
+                    type="button"
+                    aria-pressed={vocabulary === v.prefix}
+                    onClick={() => {
+                      setExpanded(false);
+                      browseVocabulary(v.prefix);
+                    }}
+                    className="group flex w-full flex-col gap-1.5 border-l-2 border-transparent px-4 py-2.5 text-left hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:border-blue-600 aria-pressed:bg-blue-50"
+                  >
+                    <span className="flex w-full items-baseline justify-between gap-3">
+                      <span className="font-mono text-sm font-semibold text-slate-900">{v.prefix}</span>
+                      <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">
+                        {showMatches ? (
+                          <>
+                            {v.matchedTerms} of {v.totalTerms}
+                            <span className="sr-only"> terms matched</span>
+                          </>
+                        ) : (
+                          <>{v.totalTerms} terms</>
+                        )}
+                      </span>
+                    </span>
+                    <span className="text-xs leading-snug text-slate-600">{v.name}</span>
+                    {showMatches && (
+                      <span aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+                        <span
+                          className="block h-full rounded-full bg-blue-500"
+                          style={{ width: `${v.totalTerms ? (v.matchedTerms / v.totalTerms) * 100 : 0}%` }}
+                        />
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </TabsPanel>
+          <TabsPanel value="concepts" className="border-t border-slate-200 p-4">
+            <ul className="flex flex-wrap gap-2">
+              {concepts.map((concept) => (
+                <li key={concept}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setExpanded(false);
+                      browseConcept(concept);
+                    }}
+                  >
+                    {concept}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </TabsPanel>
+        </Tabs>
+      </div>
+    </section>
+  );
+}
+
+function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermSelection) {
+  return (
+    <ul className="divide-y divide-border">
+      {terms.map((term) => (
+        <li key={term.id} className="flex items-start gap-3 px-4 py-4 has-checked:bg-blue-50/50 sm:px-5">
+          <input
+            type="checkbox"
+            aria-label={`Select ${term.id}`}
+            checked={selected.includes(term.id)}
+            onChange={() => toggle(term.id)}
+            className="mt-1 size-4 shrink-0 cursor-pointer accent-primary"
+          />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="break-all font-mono text-sm font-semibold text-slate-900">{term.id}</span>
+              <Badge
+                variant="secondary"
+                className={term.kind === 'class' ? 'bg-violet-50 text-violet-800' : 'bg-teal-50 text-teal-800'}
+              >
+                {term.kind}
+              </Badge>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-700">{term.guidance}</p>
+            <a
+              href={/^https?:\/\//i.test(term.iri) ? term.iri : undefined}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all font-mono text-xs text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {term.iri}
+            </a>
+            {term.matchedKeywords.length > 0 && (
+              <span className="flex items-center gap-1.5 wrap-anywhere text-xs text-blue-800">
+                <Check aria-hidden="true" className="size-3" /> Matched {term.matchedKeywords.join(', ')}
+              </span>
+            )}
+            {term.exampleTurtle && (
+              <details className="w-full text-xs">
+                <summary className="w-fit cursor-pointer rounded py-1 font-medium text-slate-600">
+                  <Code2 aria-hidden="true" className="mr-1 inline size-3.5" /> Turtle example
+                </summary>
+                <pre className="overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-slate-100">
+                  {term.exampleTurtle}
+                </pre>
+              </details>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const relationLabels: Record<string, string> = {
+  overlap: 'Overlaps with',
+  complement: 'Complements',
+  stepup: 'More specialized',
+};
+
+function VocabularyProfile({
+  vocabulary: v,
+  scores,
+  browse,
+}: {
+  vocabulary: OntologyVocabulary;
+  scores: OntologyVocabularyScore[];
+  browse: (prefix: string) => void;
+}) {
+  return (
+    <details className="border-b border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm sm:px-5">
+      <summary className="w-fit cursor-pointer text-xs font-semibold text-slate-600">Vocabulary guide</summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <p>{v.overview}</p>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="font-medium">Namespace</dt>
+            <dd className="break-all font-mono text-xs">{v.namespace}</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Maintainer</dt>
+            <dd>{v.maintainer}</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Size</dt>
+            <dd>{v.sizeNote}</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Use when</dt>
+            <dd>{v.useWhen}</dd>
+          </div>
+          <div>
+            <dt className="font-medium">Consider alternatives when</dt>
+            <dd>{v.considerAlternativesWhen}</dd>
+          </div>
+        </dl>
+        {v.relatedVocabularies.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h4 className="font-semibold">Related vocabularies</h4>
+            <ul className="flex flex-col gap-2">
+              {v.relatedVocabularies.map((link) => {
+                const score = scores.find((item) => item.prefix === link.prefix);
+                return (
+                  <li key={`${link.prefix}-${link.relation}`}>
+                    <span className="text-xs text-muted-foreground">
+                      {relationLabels[link.relation] ?? link.relation}
+                    </span>{' '}
+                    <button
+                      type="button"
+                      onClick={() => browse(link.prefix)}
+                      className="font-medium text-primary underline underline-offset-2"
+                    >
+                      {score?.name ?? link.prefix}
+                    </button>
+                    {score && (
+                      <span className="text-xs text-muted-foreground">
+                        {' '}
+                        ({score.matchedTerms} of {score.totalTerms} matched)
+                      </span>
+                    )}
+                    <p>{link.reason}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function IdeaGroup({ title, ideas, selected, toggle }: { title: string; ideas: OntologyIdeaReport[] } & TermSelection) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-sm font-semibold text-slate-700">
+        {title} ({ideas.length})
+      </h3>
+      {ideas.map((idea) => (
+        <details
+          key={idea.idea}
+          className="group/idea overflow-hidden rounded-lg border border-slate-200 bg-white text-sm open:border-blue-200"
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-4 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-between md:gap-4">
+              <span className="flex min-w-0 flex-col gap-1">
+                <strong className="text-sm text-slate-900">{idea.idea}</strong>
+                <span className="text-xs leading-relaxed text-slate-600">{idea.question}</span>
+              </span>
+              {idea.suggestedTerm && (
+                <span className="flex w-fit max-w-full items-center gap-1.5 rounded bg-blue-50 px-2 py-1 text-xs text-blue-800">
+                  <span>Suggested</span> <strong className="break-all font-mono">{idea.suggestedTerm}</strong>
+                </span>
+              )}
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-open/idea:rotate-180" />
+          </summary>
+          <div className="flex flex-col gap-2 border-y border-slate-200 bg-slate-50 px-4 py-3">
+            {idea.reason && <p className="leading-relaxed">{idea.reason}</p>}
+            {idea.matchedWords.length > 0 && (
+              <p className="text-xs text-slate-600">Matched words {idea.matchedWords.join(', ')}</p>
+            )}
+            {!idea.reason && idea.matchedWords.length === 0 && (
+              <p className="text-xs text-slate-600">No keyword evidence in this description.</p>
+            )}
+          </div>
+          <TermList terms={idea.options} selected={selected} toggle={toggle} />
+        </details>
+      ))}
+    </section>
+  );
+}
+
+export function VocabularyResults({
+  report,
+  samples,
+  chooseSample,
+  filtered,
+  description,
+  view,
+  changeView,
+  onlyMatches,
+  changeOnlyMatches,
+  browseVocabulary,
+  selected,
+  toggle,
+}: {
+  report: OntologyReport;
+  samples: OntologyReport['samples'];
+  chooseSample: (id: string) => void;
+  filtered: boolean;
+  description: string;
+  view: VocabularyView;
+  changeView: (value: VocabularyView) => void;
+  onlyMatches: boolean;
+  changeOnlyMatches: (value: boolean) => void;
+  browseVocabulary: (prefix: string) => void;
+} & TermSelection) {
+  const groups = report.vocabularies.filter((v) => filtered || v.terms.length > 0);
+  const showToggle = filtered && Boolean(description);
+  const count = groups.reduce((total, v) => total + v.terms.length, 0);
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(value) => {
+        if (value === 'terms' || value === 'compare' || value === 'ideas') changeView(value);
+      }}
+      className="gap-3"
+    >
+      <TabsList aria-label="Discovery results" variant="underline" className="flex-wrap">
+        <TabsTab value="terms">Terms ({count})</TabsTab>
+        <TabsTab value="compare">Compare ({report.comparisons.length})</TabsTab>
+        <TabsTab value="ideas">Idea report ({report.ideaReports.length})</TabsTab>
+      </TabsList>
+      <TabsPanel value="terms" className="flex flex-col gap-3">
+        {showToggle && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={onlyMatches}
+              onChange={(event) => changeOnlyMatches(event.target.checked)}
+              className="accent-primary"
+            />
+            Show matching terms only
+          </label>
+        )}
+        {count === 0 && (description || filtered) && (
+          <div className="grid justify-items-center rounded-lg border border-dashed border-border py-6">
+            <EmptyState icon={Search} title="No matching terms">
+              Try a different description or clear a filter.
+            </EmptyState>
+          </div>
+        )}
+        {count === 0 && !description && !filtered && (
+          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div className="flex flex-col gap-1">
+              <h3 className="text-base font-semibold">Start with a sample domain</h3>
+              <p className="text-sm text-slate-600">
+                Choose a sample to open its recommendations, or enter your own description above.
+              </p>
+            </div>
+            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {samples.map((sample) => (
+                <li key={sample.id}>
+                  <button
+                    type="button"
+                    onClick={() => chooseSample(sample.id)}
+                    className="group flex h-full w-full items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2.5 text-left text-sm font-medium hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-ring"
+                  >
+                    {sample.label} <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-blue-600" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {description && count > 0 && groups.every((v) => v.matchedTerms === 0) && (
+          <p className="text-sm text-muted-foreground">
+            No terms matched the description. Showing the terms in your filters.
+          </p>
+        )}
+        {groups.map((v) => (
+          <section
+            key={v.prefix}
+            aria-label={v.name}
+            className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+              <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+                <span className="rounded bg-blue-50 px-2 py-1 font-mono text-xs font-semibold text-blue-800">
+                  {v.prefix}
+                </span>
+                {v.name}
+              </h3>
+              <a
+                href={/^https?:\/\//i.test(v.specification) ? v.specification : undefined}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`${v.name} specification`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                Specification <ArrowUpRight aria-hidden="true" className="size-3" />
+              </a>
+            </div>
+            <VocabularyProfile vocabulary={v} scores={report.vocabularyScores} browse={browseVocabulary} />
+            <TermList terms={v.terms} selected={selected} toggle={toggle} />
+          </section>
+        ))}
+      </TabsPanel>
+      <TabsPanel value="compare" className="flex flex-col gap-3">
+        {report.comparisons.length === 0 && (
+          <p className="text-sm text-muted-foreground">No cross-vocabulary alternatives for these results.</p>
+        )}
+        {report.comparisons.map((comparison) => (
+          <section
+            key={comparison.concept}
+            aria-label={comparison.concept}
+            className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+          >
+            <div className="flex flex-col items-start gap-1 border-b border-border px-4 py-3">
+              <h3 className="text-sm font-semibold">{comparison.concept}</h3>
+              {comparison.suggestedTerm && (
+                <p className="wrap-anywhere text-sm">
+                  Suggested <strong className="font-mono">{comparison.suggestedTerm}</strong>. {comparison.reason}
+                </p>
+              )}
+            </div>
+            <TermList terms={comparison.options} selected={selected} toggle={toggle} />
+          </section>
+        ))}
+      </TabsPanel>
+      <TabsPanel value="ideas" className="flex flex-col gap-4">
+        <IdeaGroup
+          title="Ideas matched to your domain"
+          ideas={report.ideaReports.filter((idea) => idea.matchedWords.length > 0)}
+          selected={selected}
+          toggle={toggle}
+        />
+        <IdeaGroup
+          title="Other ideas to consider"
+          ideas={report.ideaReports.filter((idea) => idea.matchedWords.length === 0)}
+          selected={selected}
+          toggle={toggle}
+        />
+      </TabsPanel>
+    </Tabs>
+  );
+}

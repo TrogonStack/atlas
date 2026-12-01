@@ -1,6 +1,3 @@
-// Top-level router. Two routes: Overview, the map, and EventModel, the page
-// you read.
-//
 // No react-router dependency; the pathname + history API are sufficient
 // for the navigation depth we have today.
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -15,15 +12,21 @@ const OverviewPage = lazy(() => import('@/components/OverviewPage').then((m) => 
 const EventModelPage = lazy(() => import('@/components/EventModelPage').then((m) => ({ default: m.EventModelPage })));
 const NamespacesPage = lazy(() => import('@/components/NamespacesPage').then((m) => ({ default: m.NamespacesPage })));
 const GlossaryPage = lazy(() => import('@/components/GlossaryPage').then((m) => ({ default: m.GlossaryPage })));
+const VocabularyExplorerPage = lazy(() =>
+  import('@/components/VocabularyExplorerPage').then((m) => ({ default: m.VocabularyExplorerPage })),
+);
 
 interface Route {
-  kind: 'overview' | 'event-model' | 'namespaces' | 'glossary';
+  kind: 'overview' | 'event-model' | 'namespaces' | 'glossary' | 'vocabularies';
   namespace?: string;
   slug?: string;
 }
 
 function parseLocation(): Route {
   const path = window.location.pathname;
+  if (/^\/vocabularies\/?$/.test(path)) {
+    return { kind: 'vocabularies' };
+  }
   if (/^\/glossary\/?$/.test(path)) {
     return { kind: 'glossary' };
   }
@@ -166,7 +169,9 @@ export default function App() {
     <ErrorBoundary fallback={(props) => <ChunkLoadFallback {...props} />}>
       {authFailure !== null ? <CredentialPrompt message={authFailure} onDismiss={() => setAuthFailure(null)} /> : null}
       <Suspense fallback={<RouteLoading />}>
-        {route.kind === 'glossary' ? (
+        {route.kind === 'vocabularies' ? (
+          <VocabularyExplorerPage />
+        ) : route.kind === 'glossary' ? (
           <GlossaryPage />
         ) : route.kind === 'namespaces' ? (
           <NamespacesPage />

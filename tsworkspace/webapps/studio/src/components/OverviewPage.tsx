@@ -8,7 +8,7 @@
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
 import { ReactFlowProvider } from '@xyflow/react';
-import { BookOpen, Boxes, Library, Search, SearchX } from 'lucide-react';
+import { BookOpen, Boxes, Compass, Library, Search, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Selection } from '@/components/canvas/Board';
 import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
@@ -422,7 +422,7 @@ export function OverviewPage() {
           <p className="text-xs text-muted-foreground">
             The map of everything. Pick an event model to walk a flow; click a domain or context to read its charter.
           </p>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-3">
             <Tabs
               value={mode}
               onValueChange={(next) => {
@@ -443,6 +443,13 @@ export function OverviewPage() {
             >
               <BookOpen aria-hidden="true" />
               Glossary
+            </a>
+            <a
+              href={withBranchQuery('/vocabularies', branch)}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <Compass aria-hidden="true" />
+              Vocabulary explorer
             </a>
             <a href="/namespaces" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               <Library aria-hidden="true" />

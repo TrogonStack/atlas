@@ -3163,6 +3163,167 @@ impl ImpactIncompleteness {
         }
     }
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ExploreVocabulariesRequest {
+    /// Domain description for keyword matching, or an exact compact term ID or full term IRI.
+    /// Accepts up to 16 KiB.
+    #[prost(string, tag="1")]
+    pub description: ::prost::alloc::string::String,
+    /// Return all terms of this vocabulary, for example "skos".
+    #[prost(string, tag="2")]
+    pub vocabulary: ::prost::alloc::string::String,
+    /// Export up to 256 compact identifiers from any vocabulary, for example "skos:Concept".
+    #[prost(string, repeated, tag="3")]
+    pub selected_terms: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Browse a named idea across vocabularies, for example "Dataset".
+    #[prost(string, tag="4")]
+    pub concept: ::prost::alloc::string::String,
+    /// Use a catalog sample as the domain. A supplied description overrides its text.
+    #[prost(string, tag="5")]
+    pub sample: ::prost::alloc::string::String,
+    /// Limit terms to those matched by the input, including when browsing a vocabulary.
+    #[prost(bool, tag="6")]
+    pub matches_only: bool,
+    /// Preserve catalog order in the vocabulary and term lists.
+    #[prost(bool, tag="7")]
+    pub catalog_order: bool,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OntologyTerm {
+    #[prost(string, tag="1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub iri: ::prost::alloc::string::String,
+    /// RDF term kind, either "class" or "property".
+    #[prost(string, tag="3")]
+    pub kind: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub concept: ::prost::alloc::string::String,
+    #[prost(string, tag="5")]
+    pub guidance: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="6")]
+    pub matched_keywords: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, tag="7")]
+    pub example_turtle: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct OntologyVocabulary {
+    #[prost(string, tag="1")]
+    pub prefix: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub name: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub namespace: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub specification: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="5")]
+    pub terms: ::prost::alloc::vec::Vec<OntologyTerm>,
+    #[prost(uint32, tag="6")]
+    pub matched_terms: u32,
+    #[prost(string, tag="7")]
+    pub overview: ::prost::alloc::string::String,
+    #[prost(string, tag="8")]
+    pub maintainer: ::prost::alloc::string::String,
+    #[prost(string, tag="9")]
+    pub size_note: ::prost::alloc::string::String,
+    #[prost(string, tag="10")]
+    pub use_when: ::prost::alloc::string::String,
+    #[prost(string, tag="11")]
+    pub consider_alternatives_when: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="12")]
+    pub related_vocabularies: ::prost::alloc::vec::Vec<OntologyRelatedVocabulary>,
+    #[prost(uint32, tag="13")]
+    pub total_terms: u32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OntologyRelatedVocabulary {
+    #[prost(string, tag="1")]
+    pub prefix: ::prost::alloc::string::String,
+    /// overlap, complement or stepup
+    #[prost(string, tag="2")]
+    pub relation: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub reason: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OntologySample {
+    #[prost(string, tag="1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub label: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub description: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OntologyVocabularyScore {
+    #[prost(string, tag="1")]
+    pub prefix: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub name: ::prost::alloc::string::String,
+    #[prost(uint32, tag="3")]
+    pub matched_terms: u32,
+    #[prost(uint32, tag="4")]
+    pub total_terms: u32,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct OntologyIdeaReport {
+    #[prost(string, tag="1")]
+    pub idea: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub question: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="3")]
+    pub matched_words: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(message, repeated, tag="4")]
+    pub options: ::prost::alloc::vec::Vec<OntologyTerm>,
+    #[prost(string, tag="5")]
+    pub suggested_term: ::prost::alloc::string::String,
+    #[prost(string, tag="6")]
+    pub reason: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct OntologyComparison {
+    #[prost(string, tag="1")]
+    pub concept: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="2")]
+    pub options: ::prost::alloc::vec::Vec<OntologyTerm>,
+    /// Set only when the input distinguishes one option by keyword evidence.
+    #[prost(string, tag="3")]
+    pub suggested_term: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub reason: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ExploreVocabulariesResponse {
+    #[prost(message, repeated, tag="1")]
+    pub vocabularies: ::prost::alloc::vec::Vec<OntologyVocabulary>,
+    #[prost(message, repeated, tag="2")]
+    pub comparisons: ::prost::alloc::vec::Vec<OntologyComparison>,
+    /// Starter Turtle document for the selected terms.
+    #[prost(string, tag="3")]
+    pub turtle: ::prost::alloc::string::String,
+    /// JSON basket for the selected terms.
+    #[prost(string, tag="4")]
+    pub basket_json: ::prost::alloc::string::String,
+    /// Names available to browse by concept. Populated for an unfiltered catalog.
+    #[prost(string, repeated, tag="5")]
+    pub concepts: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Available samples when browsing the unfiltered catalog.
+    #[prost(message, repeated, tag="6")]
+    pub samples: ::prost::alloc::vec::Vec<OntologySample>,
+    /// Global evidence and scores always describe the entire input, including under a browse filter.
+    #[prost(string, repeated, tag="7")]
+    pub matched_words: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(message, repeated, tag="8")]
+    pub vocabulary_scores: ::prost::alloc::vec::Vec<OntologyVocabularyScore>,
+    /// Ideas with evidence appear first. Ideas without evidence have no suggested term.
+    #[prost(message, repeated, tag="9")]
+    pub idea_reports: ::prost::alloc::vec::Vec<OntologyIdeaReport>,
+    /// Effective input and sample ID ("own" for custom text).
+    #[prost(string, tag="10")]
+    pub description: ::prost::alloc::string::String,
+    #[prost(string, tag="11")]
+    pub sample: ::prost::alloc::string::String,
+}
 // ---------- Denormalized projections (the "fast map" view) -------------------
 //
 // A projection returns a focal entity plus every entity reachable from it
@@ -6757,6 +6918,9 @@ pub mod get_server_info_response {
         /// GetEventModelProjection.as_of_time; an older server would return the current model
         #[prost(bool, tag="21")]
         pub as_of_time: bool,
+        /// ExploreVocabularies
+        #[prost(bool, tag="22")]
+        pub explore_vocabularies: bool,
     }
     /// Numeric limits the server applies. Clients use these to size their
     /// requests appropriately and to know when a single call cannot return

@@ -300,6 +300,7 @@ pub fn required_role(grpc_path: &str) -> Option<Role> {
 
         // Static catalog
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityKinds" => Role::Reader,
+        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExploreVocabularies" => Role::Reader,
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntitiesByDomain" => {
             Role::Reader
         }
@@ -1293,6 +1294,7 @@ namespaces = ["orders/*"]
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListValidationRules",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityKinds",
+            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExploreVocabularies",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntitiesByDomain",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListBranches",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DiffBranch",

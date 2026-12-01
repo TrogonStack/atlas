@@ -262,6 +262,91 @@ async fn mcp_static_catalog_tools() {
     mcp_service.cancel().await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn explore_vocabularies_browses_and_exports_structured_results() {
+    let (client, mcp_service, _) = start_mcp_client().await;
+    let names = client.list_all_tools().await.unwrap();
+    let tool = names
+        .iter()
+        .find(|tool| tool.name == "explore_vocabularies")
+        .unwrap();
+    assert_eq!(
+        tool.annotations.as_ref().unwrap().read_only_hint,
+        Some(true)
+    );
+
+    let browse = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("explore_vocabularies")
+                .with_arguments(args_obj(&[])),
+        )
+        .await
+        .unwrap();
+    let catalog = browse.structured_content.as_ref().unwrap();
+    let sample_ids: Vec<_> = catalog["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sample| sample["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        sample_ids,
+        ["ferry-dispatch", "costume-loans", "kiln-firings"]
+    );
+    assert!(catalog["vocabularies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["prefix"] == "geo"));
+    assert_eq!(&call_tool_result_text(&browse), catalog);
+    assert!(catalog["concepts"]
+        .as_array()
+        .unwrap()
+        .contains(&serde_json::json!("Location")));
+
+    let selected = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("explore_vocabularies").with_arguments(
+                args_obj(&[
+                    ("sample", serde_json::json!("ferry-dispatch")),
+                    ("matches_only", serde_json::json!(true)),
+                    ("catalog_order", serde_json::json!(true)),
+                    ("vocabulary", serde_json::json!("geo")),
+                    ("concept", serde_json::json!("Location")),
+                    (
+                        "selected_terms",
+                        serde_json::json!(["schema:Place", "geo:sfWithin"]),
+                    ),
+                ]),
+            ),
+        )
+        .await
+        .unwrap();
+    let report = selected.structured_content.as_ref().unwrap();
+    let vocabularies = report["vocabularies"].as_array().unwrap();
+    assert_eq!(vocabularies.len(), 1);
+    assert_eq!(vocabularies[0]["prefix"], "geo");
+    assert_eq!(report["vocabularyScores"].as_array().unwrap().len(), 12);
+    let ideas = report["ideaReports"].as_array().unwrap();
+    assert_eq!(ideas.len(), 10);
+    assert_eq!(
+        ideas.iter().find(|row| row["idea"] == "Where").unwrap()["suggestedTerm"],
+        "geo:hasGeometry"
+    );
+    let terms = vocabularies[0]["terms"].as_array().unwrap();
+    assert!(terms.iter().any(
+        |t| t["id"] == "geo:sfWithin" && t["matchedKeywords"] == serde_json::json!(["within"])
+    ));
+    assert!(terms.iter().all(|t| t["concept"] == "Location"));
+    assert!(report["turtle"].as_str().unwrap().contains("geo:sfWithin"));
+    let basket: serde_json::Value =
+        serde_json::from_str(report["basketJson"].as_str().unwrap()).unwrap();
+    assert_eq!(basket["domain"], "ferry-dispatch");
+    assert_eq!(basket["terms"][0]["id"], "schema:Place");
+    assert_eq!(basket["terms"][1]["id"], "geo:sfWithin");
+    mcp_service.cancel().await.unwrap();
+}
+
 // Seed one small graph (command -> command_slice -> event, wrapped in an
 // event_model) and exercise every read-only graph/analysis tool against it
 // in one lifecycle, as encouraged by the mission brief.

@@ -56,6 +56,21 @@ fn refusal_message(err: rmcp::ServiceError) -> String {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn explore_vocabularies_reports_a_missing_capability_before_querying() {
+    let server = DiscoveryOnlyServer::start(pre_revision_server_info())
+        .await
+        .unwrap();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+    let err = client
+        .call_tool(tool("explore_vocabularies", serde_json::json!({})))
+        .await
+        .unwrap_err();
+    assert!(refusal_message(err).contains("explore_vocabularies"));
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+    service.cancel().await.unwrap();
+}
+
 const EVENT_JSON: &str = r#"{"event": {"id": {"namespace": "mcp-compat", "slug": "thing", "version": 1}, "title": "Thing"}}"#;
 
 #[tokio::test(flavor = "multi_thread")]

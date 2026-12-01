@@ -176,6 +176,20 @@ impl TranscodePool {
         serde_json::to_value(&self.to_dynamic(full_name, msg)?).map_err(TranscodeError::ToJson)
     }
 
+    /// Include zero counts and empty collections when clients display them as report data.
+    pub fn message_json_value_with_defaults<M: Message>(
+        &self,
+        full_name: &str,
+        msg: &M,
+    ) -> Result<serde_json::Value, TranscodeError> {
+        self.to_dynamic(full_name, msg)?
+            .serialize_with_options(
+                serde_json::value::Serializer,
+                &prost_reflect::SerializeOptions::new().skip_default_fields(false),
+            )
+            .map_err(TranscodeError::ToJson)
+    }
+
     pub fn entity_to_json(&self, entity: &Entity) -> Result<String, TranscodeError> {
         self.message_to_json(ENTITY_MESSAGE, entity)
     }

@@ -94,11 +94,14 @@ describe('OverviewPage', () => {
     cleanup();
   });
 
-  it('links to glossary review while preserving the branch context', async () => {
+  it('links to the glossary and vocabulary explorer while preserving the branch context', async () => {
     window.history.replaceState(null, '', '/?branch=review');
     render(<OverviewPage />);
     expect((await screen.findByRole('link', { name: 'Glossary' })).getAttribute('href')).toBe(
       '/glossary?branch=review',
+    );
+    expect(screen.getByRole('link', { name: 'Vocabulary explorer' }).getAttribute('href')).toBe(
+      '/vocabularies?branch=review',
     );
   });
 

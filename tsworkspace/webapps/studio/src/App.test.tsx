@@ -21,6 +21,10 @@ vi.mock('@/components/GlossaryPage', () => ({
   GlossaryPage: () => <div data-testid="glossary-page">Glossary</div>,
 }));
 
+vi.mock('@/components/VocabularyExplorerPage', () => ({
+  VocabularyExplorerPage: () => <h1>Vocabulary explorer</h1>,
+}));
+
 import App from './App';
 
 function renderApp() {
@@ -47,6 +51,12 @@ describe('App routing', () => {
     await waitFor(() => {
       expect(screen.getByTestId('overview-page')).toBeDefined();
     });
+  });
+
+  it.each(['/vocabularies', '/vocabularies/?branch=review'])('opens the vocabulary explorer at %s', async (url) => {
+    window.history.replaceState(null, '', url);
+    renderApp();
+    expect(await screen.findByRole('heading', { name: 'Vocabulary explorer' })).toBeDefined();
   });
 
   it.each(['/glossary', '/glossary/?namespace=sales&slug=order&version=7'])(

@@ -6,7 +6,7 @@ Express-based JSON bridge between the browser SPA and the trogon-atlas gRPC serv
 
 Studio is an observation surface. Agents make every change, including namespace registration, ownership moves, deletion, and model edits, through the CLI or MCP. The bridge enforces that rather than relying on the SPA not offering a button:
 
-- Every `/api/*` request whose method is not `GET`, `HEAD`, or `OPTIONS` is refused with `403` before its body or credential is read, whatever token it carries and whether or not a route exists for it. The one exception is `POST /api/type-libraries/compile`, a dry run that writes nothing and takes a body only because proto source text does not fit in a query string. It still goes through authentication and rate limiting, and the RPC it forwards is on the read allowlist.
+- The bridge accepts `GET`, `HEAD` and `OPTIONS` for reads. Type-library compilation and vocabulary exploration also accept `POST` on their exact routes so source text, domain descriptions and selections travel in the request body. Both routes use the normal authentication and rate limits. Other methods and `POST` paths receive `403` before body parsing or credential handling.
 - The bridge forwards only RPCs on an allowlist of reads. An RPC added to the proto later is refused until someone adds it to that list.
 - The credential Studio uses upstream must belong to a `reader` principal, so a key copied out of a browser and sent straight to the gRPC server is refused every write there too. See [issue an API key](../../../../docs/how-to/issue-an-api-key.md).
 
@@ -34,6 +34,7 @@ Studio is an observation surface. Agents make every change, including namespace 
 | GET | `/api/validation-rules` | Yes (when token configured) | Static catalog of all validation rules |
 | GET | `/api/by-domain/:namespace/:slug` | Yes (when token configured) | Entities scoped to an exact Domain version, with [filter and pagination controls](../../../../docs/reference/domain-scoped-listing.md#studio-http-bridge) |
 | POST | `/api/type-libraries/compile` | Yes (when token configured) | Compiles a type library's source text without saving it; returns diagnostics and compatibility violations |
+| POST | `/api/vocabularies/explore` | Yes (when token configured) | Finds standard RDF terms, compares options and returns a requested selection as Turtle and JSON |
 | GET | `/api/type-libraries/messages` | Yes (when token configured) | Message full names the live type libraries in `?namespace=` declare |
 | GET | `/api/nats-auth` | Yes (when token configured) | Returns `{ token: string \| null, transport: "nats" \| "sse" }` naming the realtime channel the caller may use |
 
@@ -81,7 +82,7 @@ Neither calls the server. The bridge calls `GetServerInfo` every 10 seconds with
 
 ## CORS Policy
 
-CORS is disabled by default (empty `TROGON_ATLAS_STUDIO_CORS_ORIGINS`). Only `GET` and `OPTIONS` methods are permitted on allowed origins. Set to `*` for fully public read APIs.
+CORS is disabled by default (empty `TROGON_ATLAS_STUDIO_CORS_ORIGINS`). For allowed origins the vocabulary explorer advertises `POST` and `OPTIONS` at its exact path. Other paths advertise `GET` and `OPTIONS`. Set the origin list to `*` for fully public read APIs.
 
 ## Security Headers
 

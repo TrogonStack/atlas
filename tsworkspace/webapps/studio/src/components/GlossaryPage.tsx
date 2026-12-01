@@ -117,6 +117,12 @@ export function GlossaryPage() {
           <h1 className="text-lg font-semibold">Glossary</h1>
           <p className="text-xs text-muted-foreground">Vocabulary, evidence and review within each bounded context.</p>
         </div>
+        <a
+          href={withBranchQuery('/vocabularies', branch)}
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          Vocabulary explorer
+        </a>
         <a href={withBranchQuery('/', branch)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Overview
         </a>
