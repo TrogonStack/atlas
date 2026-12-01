@@ -44,7 +44,8 @@ pub(super) fn print_report(
     detail: bool,
     catalog_order: bool,
 ) {
-    if !report.description.is_empty() {
+    let has_description = !report.description.trim().is_empty();
+    if has_description {
         println!("Domain ({})\n{}\n", report.sample, report.description);
         if report.matched_words.is_empty() {
             println!("No terms matched the description.");
@@ -56,16 +57,29 @@ pub(super) fn print_report(
             );
         }
     }
-    println!("Vocabulary matches");
+    let heading = if has_description {
+        "Vocabulary matches"
+    } else {
+        "Vocabulary catalog"
+    };
+    println!("{heading}");
+    let describe_vocabulary = |score: &pb::OntologyVocabularyScore| {
+        let terms = if has_description {
+            format!(
+                "{} of {} terms matched",
+                score.matched_terms, score.total_terms
+            )
+        } else {
+            format!("{} catalog terms", score.total_terms)
+        };
+        format!("{} ({})  {terms}", score.name, score.prefix)
+    };
     let mut scores: Vec<_> = report.vocabulary_scores.iter().collect();
     if !catalog_order {
         scores.sort_by_key(|score| std::cmp::Reverse(score.matched_terms));
     }
     for score in scores {
-        println!(
-            "  {} ({})  {} of {} terms",
-            score.name, score.prefix, score.matched_terms, score.total_terms
-        );
+        println!("  {}", describe_vocabulary(score));
     }
 
     if report.vocabularies.is_empty() {
@@ -88,11 +102,22 @@ pub(super) fn print_report(
                 "Use when  {}\nConsider alternatives when  {}",
                 vocabulary.use_when, vocabulary.consider_alternatives_when
             );
+            if !vocabulary.related_vocabularies.is_empty() {
+                println!("Also consider");
+            }
             for related in &vocabulary.related_vocabularies {
-                println!(
-                    "  {} ({})  {}",
-                    related.prefix, related.relation, related.reason
-                );
+                let relation = match related.relation.as_str() {
+                    "overlap" => "Overlaps with",
+                    "complement" => "Works alongside",
+                    "stepup" => "More specialized",
+                    other => other,
+                };
+                let target = report
+                    .vocabulary_scores
+                    .iter()
+                    .find(|v| v.prefix == related.prefix)
+                    .map_or_else(|| related.prefix.clone(), describe_vocabulary);
+                println!("  {relation}  {target}\n    {}", related.reason);
             }
         }
         for term in &vocabulary.terms {

@@ -259,3 +259,64 @@ async fn explore_vocabularies_formats_the_filtered_catalog_and_cross_vocabulary_
     assert!(text.stdout.contains("Other modeling ideas"));
     assert!(text.stdout.contains("@prefix schema:"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explore_vocabularies_shows_related_targets_even_when_the_open_vocabulary_has_no_matches() {
+    let endpoint = start_server().await;
+    let run = |format: &str, description: &str| {
+        let out = trogon_atlas(&[
+            "--endpoint",
+            &endpoint,
+            "--format",
+            format,
+            "explore-vocabularies",
+            "--vocabulary",
+            "odrl",
+            "--matches-only",
+            "--description",
+            description,
+        ]);
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    };
+    let json = one_outcome_line(&run("json", "dcterms:license"));
+    let report = &json["data"];
+    let [odrl] = report["vocabularies"].as_array().unwrap().as_slice() else {
+        panic!("expected just the ODRL profile");
+    };
+    assert_eq!(odrl["prefix"], "odrl");
+    assert_eq!(odrl["terms"], serde_json::json!([]));
+    let text = run("text", "dcterms:license");
+    let (_, related) = text.split_once("Also consider\n").unwrap();
+    for (prefix, kind, label, matched) in [
+        ("dcterms", "overlap", "Overlaps with", 1),
+        ("schema", "overlap", "Overlaps with", 0),
+        ("foaf", "complement", "Works alongside", 0),
+    ] {
+        let link = odrl["relatedVocabularies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["prefix"] == prefix)
+            .unwrap();
+        assert_eq!(link["relation"], kind);
+        let reason = link["reason"].as_str().unwrap();
+        assert_ne!(reason, "");
+        let target = report["vocabularyScores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["prefix"] == prefix)
+            .unwrap();
+        assert_eq!(target["matchedTerms"], matched);
+        let name = target["name"].as_str().unwrap();
+        let total = target["totalTerms"].as_u64().unwrap();
+        assert!(related.contains(&format!(
+            "{label}  {name} ({prefix})  {matched} of {total} terms matched\n    {reason}"
+        )));
+    }
+    let browse = run("text", " ");
+    assert!(browse.contains("Vocabulary catalog\n"));
+    assert!(browse.contains("Also consider\n"));
+    assert!(!browse.contains("terms matched"));
+}

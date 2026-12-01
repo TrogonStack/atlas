@@ -26,6 +26,23 @@ property. Use **Most matches first** to switch between score and catalog
 order, or **Show matching terms only** to narrow the detail. The overall
 scores and idea recommendations still describe the entire domain.
 
+### Compare related vocabularies
+
+Open **ODRL** from the catalog and look under **Also consider**. Dublin Core
+Terms and Schema.org overlap with ODRL on licensing. Use `dcterms:license`
+or `schema:license` to link a work to its license. Use ODRL to express which
+actions a policy permits and under what conditions. FOAF works alongside ODRL
+when a rule's assignee is a group you want to describe with `foaf:Group`.
+If the assignee is an organization, you can describe it with `schema:Organization`.
+
+Choose a related vocabulary to inspect its terms with the same domain
+description and selection. When you supply a description, each count shows how
+many terms matched in the destination vocabulary. A related vocabulary can
+still be worth opening with zero matches. When a vocabulary offers a more
+specialized option, that group explains what the destination adds.
+
+### Compare ways to model an idea
+
 Open **Idea report** for modeling questions about people, organizations,
 authorship, time, location, categories, measurements, usage rights, datasets
 and discussions. Each indicated idea shows the evidence, alternatives and a
@@ -64,6 +81,16 @@ recommendations supported by your description.
 ```sh
 trogon-atlas --format json explore-vocabularies --sample ferry-dispatch > report.json
 jq '.data.ideaReports[] | select(.suggestedTerm != "") | {idea, suggestedTerm, reason}' report.json
+```
+
+To read the related vocabularies for ODRL in the terminal, open its profile
+with a description. In JSON and MCP responses, each `relatedVocabularies`
+entry identifies its destination by prefix. Look up that prefix in
+`vocabularyScores` for the destination's name and match count.
+
+```sh
+trogon-atlas explore-vocabularies --vocabulary odrl \
+  --description 'A theatre group needs permission to publish a costume photograph.'
 ```
 
 For MCP, call `explore_vocabularies` with the same inputs. This request returns

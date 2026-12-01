@@ -347,6 +347,46 @@ async fn explore_vocabularies_browses_and_exports_structured_results() {
     mcp_service.cancel().await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn explore_vocabularies_returns_related_targets_with_global_scores() {
+    let (client, mcp_service, _) = start_mcp_client().await;
+    for (description, matching_prefix) in [("dcterms:license", "dcterms"), ("foaf:Group", "foaf")] {
+        let response = client
+            .call_tool(
+                rmcp::model::CallToolRequestParams::new("explore_vocabularies").with_arguments(
+                    args_obj(&[
+                        ("description", serde_json::json!(description)),
+                        ("vocabulary", serde_json::json!("odrl")),
+                        ("matches_only", serde_json::json!(true)),
+                    ]),
+                ),
+            )
+            .await
+            .unwrap();
+        let report = response.structured_content.as_ref().unwrap();
+        assert_eq!(&call_tool_result_text(&response), report);
+        let [odrl] = report["vocabularies"].as_array().unwrap().as_slice() else {
+            panic!("expected just the ODRL profile");
+        };
+        assert_eq!(odrl["prefix"], "odrl");
+        assert_eq!(odrl["terms"], serde_json::json!([]));
+        let links = odrl["relatedVocabularies"].as_array().unwrap();
+        let scores = report["vocabularyScores"].as_array().unwrap();
+        for (prefix, relation) in [
+            ("dcterms", "overlap"),
+            ("schema", "overlap"),
+            ("foaf", "complement"),
+        ] {
+            let link = links.iter().find(|v| v["prefix"] == prefix).unwrap();
+            assert_eq!(link["relation"], relation);
+            assert_ne!(link["reason"].as_str().unwrap(), "");
+            let target = scores.iter().find(|v| v["prefix"] == prefix).unwrap();
+            assert_eq!(target["matchedTerms"], u64::from(prefix == matching_prefix));
+        }
+    }
+    mcp_service.cancel().await.unwrap();
+}
+
 // Seed one small graph (command -> command_slice -> event, wrapped in an
 // event_model) and exercise every read-only graph/analysis tool against it
 // in one lifecycle, as encouraged by the mission brief.

@@ -129,6 +129,9 @@ describe('VocabularyExplorerPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Data Catalog Vocabulary/ }));
     expect(await screen.findByRole('link', { name: 'Data Catalog Vocabulary specification' })).toBeDefined();
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ vocabulary: 'dcat' }), expect.anything());
+    const suggestion = screen.getByRole('button', { name: /^Open Schema.org/ });
+    expect(suggestion.closest('details')?.open).toBe(true);
+    expect(suggestion.textContent).not.toContain('matching term');
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Concepts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Dataset' }));
@@ -331,13 +334,69 @@ describe('VocabularyExplorerPage', () => {
     expect(download).toHaveBeenCalledWith('vocabulary-report.json', JSON.stringify(found, null, 2), 'application/json');
     fireEvent.click(screen.getByText('Turtle example'));
     expect(screen.getByText(dataset.exampleTurtle)).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Open Schema.org/ }).textContent).toContain('0 matching terms');
     fireEvent.click(screen.getByText('Vocabulary guide'));
     expect(screen.getByText(dcat.considerAlternativesWhen)).toBeDefined();
-    expect(screen.getByText('(0 of 3 matched)')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Schema.org' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open Schema.org/ }));
     await waitFor(() =>
       expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ vocabulary: 'schema' }), expect.anything()),
     );
+  });
+
+  it('groups related vocabularies and keeps the domain and selection when opening a related profile', async () => {
+    const domain = 'Theatre staff record rights and licenses.';
+    const odrl = {
+      ...dcat,
+      prefix: 'odrl',
+      name: 'Open Digital Rights Language',
+      relatedVocabularies: [
+        { prefix: 'dcterms', relation: 'overlap', reason: 'Attach a rights statement to a work.' },
+        { prefix: 'foaf', relation: 'complement', reason: 'Name the group receiving permission.' },
+        { prefix: 'schema', relation: 'overlap', reason: 'Publish a license link on the web.' },
+      ],
+    };
+    const scoreRows = [
+      ...scores,
+      { prefix: 'dcterms', name: 'Dublin Core Terms', matchedTerms: 2, totalTerms: 5 },
+      { prefix: 'foaf', name: 'FOAF', matchedTerms: 1, totalTerms: 4 },
+      { prefix: 'odrl', name: odrl.name, matchedTerms: 0, totalTerms: 4 },
+    ];
+    window.localStorage.setItem(
+      'atlas.vocabulary-explorer.review',
+      JSON.stringify({
+        description: domain,
+        vocabulary: 'odrl',
+        onlyMatches: true,
+        selected: ['dcat:Dataset'],
+      }),
+    );
+    request.mockImplementation(async (query) => {
+      if (!query.vocabulary) return { ...directory, vocabularyScores: scoreRows };
+      const target =
+        query.vocabulary === 'odrl' ? odrl : { ...dcat, name: 'FOAF', prefix: 'foaf', relatedVocabularies: [] };
+      return { ...found, vocabularyScores: scoreRows, vocabularies: [target] };
+    });
+    render(<VocabularyExplorerPage />);
+    const profile = within(await screen.findByRole('region', { name: odrl.name }));
+    expect(profile.getByText('Vocabulary guide').closest('details')?.open).toBe(false);
+    expect(profile.getByText('Also consider').closest('details')?.open).toBe(true);
+    expect(profile.getByRole('heading', { name: 'Overlaps with' })).toBeDefined();
+    expect(profile.getByRole('heading', { name: 'Works alongside' })).toBeDefined();
+    expect(profile.queryByRole('heading', { name: 'More specialized' })).toBeNull();
+    expect(profile.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      expect.stringMatching(/Dublin Core Terms.*rights statement.*2 matching terms/),
+      expect.stringMatching(/Schema.org.*license link.*0 matching terms/),
+      expect.stringMatching(/FOAF.*group receiving permission.*1 matching term$/),
+    ]);
+    fireEvent.click(profile.getByRole('button', { name: /^Open FOAF/ }));
+    await screen.findByRole('region', { name: 'FOAF' });
+    expect(screen.queryByText('Also consider')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'foaf FOAF' }));
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ vocabulary: 'foaf', description: domain, matchesOnly: true }),
+      expect.objectContaining({ branch: 'review' }),
+    );
+    expect(screen.getByRole('button', { name: 'Remove dcat:Dataset' })).toBeDefined();
   });
 
   it('previews and copies the server selection output and clears the basket', async () => {

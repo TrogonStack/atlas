@@ -705,12 +705,70 @@ mod tests {
     }
 
     #[test]
+    fn odrl_related_vocabulary_scores_match_the_terms_at_each_destination() {
+        let request = pb::ExploreVocabulariesRequest {
+            description: "Each product has a license that grants permission for reuse.".into(),
+            vocabulary: "odrl".into(),
+            matches_only: true,
+            ..Default::default()
+        };
+        let report = explore(&request).unwrap();
+        let [odrl] = report.vocabularies.as_slice() else {
+            panic!("expected one ODRL profile");
+        };
+        let targets: Vec<_> = odrl
+            .related_vocabularies
+            .iter()
+            .map(|link| (link.prefix.as_str(), link.relation.as_str()))
+            .collect();
+        assert_eq!(
+            targets,
+            [
+                ("dcterms", "overlap"),
+                ("schema", "overlap"),
+                ("foaf", "complement")
+            ]
+        );
+        for (prefix, _) in targets {
+            let score = report
+                .vocabulary_scores
+                .iter()
+                .find(|score| score.prefix == prefix)
+                .unwrap();
+            let opened = explore(&pb::ExploreVocabulariesRequest {
+                vocabulary: prefix.into(),
+                ..request.clone()
+            })
+            .unwrap();
+            let [target] = opened.vocabularies.as_slice() else {
+                panic!("expected the {prefix} profile");
+            };
+            assert_eq!(target.prefix, prefix);
+            assert_eq!(target.name, score.name);
+            assert_eq!(target.total_terms, score.total_terms);
+            assert_eq!(target.terms.len(), score.matched_terms as usize);
+            assert_eq!(target.terms.is_empty(), prefix == "foaf");
+        }
+    }
+
+    #[test]
     fn catalog_is_addressable_and_fits_in_one_basket() {
         let mut ids = BTreeSet::new();
         let mut prefixes = BTreeSet::new();
         for vocabulary in VOCABULARIES {
             assert!(prefixes.insert(vocabulary.prefix));
             assert!(vocabulary.specification.starts_with("https://"));
+            assert!(!vocabulary.related.is_empty());
+            let mut targets = BTreeSet::new();
+            for link in vocabulary.related {
+                assert_ne!(link.prefix, vocabulary.prefix);
+                assert!(targets.insert(link.prefix));
+                assert!(VOCABULARIES
+                    .iter()
+                    .any(|target| target.prefix == link.prefix));
+                assert!(matches!(link.relation, "overlap" | "complement" | "stepup"));
+                assert_ne!(link.reason.trim(), "");
+            }
             for term in vocabulary.terms {
                 assert!(!term.keywords.is_empty() && !term.guidance.is_empty());
                 assert!(ids.insert(format!("{}:{}", vocabulary.prefix, term.local)));

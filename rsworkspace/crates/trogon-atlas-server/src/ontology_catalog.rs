@@ -1312,17 +1312,17 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
             RelatedVocabulary {
                 prefix: "dcterms",
                 relation: "overlap",
-                reason: "Point from a resource to an applicable rights statement or license document with Dublin Core.",
+                reason: "Identify the license document with dcterms:license or a broader rights statement with dcterms:rights. Use ODRL to express rules that software can evaluate.",
             },
             RelatedVocabulary {
                 prefix: "schema",
                 relation: "overlap",
-                reason: "Use schema:license when a public page needs to expose a license URL.",
+                reason: "Publish a creative work's license URL with schema:license. Use an ODRL permission to specify an allowed action and its conditions.",
             },
             RelatedVocabulary {
                 prefix: "foaf",
                 relation: "complement",
-                reason: "Identify an assignee as a FOAF agent or group when describing the parties in a policy.",
+                reason: "Use odrl:assignee to name the party receiving permission. Describe a group with foaf:Group and foaf:member, or an organization with schema:Organization.",
             },
         ],
         terms: &[

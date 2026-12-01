@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Code2, LibraryBig, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -191,21 +191,7 @@ function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermS
   );
 }
 
-const relationLabels: Record<string, string> = {
-  overlap: 'Overlaps with',
-  complement: 'Complements',
-  stepup: 'More specialized',
-};
-
-function VocabularyProfile({
-  vocabulary: v,
-  scores,
-  browse,
-}: {
-  vocabulary: OntologyVocabulary;
-  scores: OntologyVocabularyScore[];
-  browse: (prefix: string) => void;
-}) {
+function VocabularyProfile({ vocabulary: v }: { vocabulary: OntologyVocabulary }) {
   return (
     <details className="border-b border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm sm:px-5">
       <summary className="w-fit cursor-pointer text-xs font-semibold text-slate-600">Vocabulary guide</summary>
@@ -233,37 +219,78 @@ function VocabularyProfile({
             <dd>{v.considerAlternativesWhen}</dd>
           </div>
         </dl>
-        {v.relatedVocabularies.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h4 className="font-semibold">Related vocabularies</h4>
-            <ul className="flex flex-col gap-2">
-              {v.relatedVocabularies.map((link) => {
-                const score = scores.find((item) => item.prefix === link.prefix);
-                return (
-                  <li key={`${link.prefix}-${link.relation}`}>
-                    <span className="text-xs text-muted-foreground">
-                      {relationLabels[link.relation] ?? link.relation}
-                    </span>{' '}
-                    <button
-                      type="button"
-                      onClick={() => browse(link.prefix)}
-                      className="font-medium text-primary underline underline-offset-2"
-                    >
-                      {score?.name ?? link.prefix}
-                    </button>
-                    {score && (
-                      <span className="text-xs text-muted-foreground">
-                        {' '}
-                        ({score.matchedTerms} of {score.totalTerms} matched)
-                      </span>
-                    )}
-                    <p>{link.reason}</p>
-                  </li>
-                );
-              })}
+      </div>
+    </details>
+  );
+}
+
+const relationLabels: Record<string, string> = {
+  overlap: 'Overlaps with',
+  complement: 'Works alongside',
+  stepup: 'More specialized',
+};
+
+function RelatedVocabularies({
+  links,
+  scores,
+  expanded,
+  showMatches,
+  browse,
+}: {
+  links: OntologyVocabulary['relatedVocabularies'];
+  scores: OntologyVocabularyScore[];
+  expanded: boolean;
+  showMatches: boolean;
+  browse: (prefix: string) => void;
+}) {
+  const sectionId = useId();
+  if (!links.length) return null;
+  const relations = [...new Set(links.map((link) => link.relation))];
+  return (
+    <details open={expanded} className="group/related border-b border-slate-200 bg-slate-50/70">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+        Also consider
+        <ChevronDown aria-hidden="true" className="size-4 text-slate-500 group-open/related:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-4 px-4 pb-4 sm:px-5">
+        {relations.map((relation) => (
+          <div key={relation} className="flex flex-col gap-1.5">
+            <h4 className="text-xs font-semibold text-slate-600">{relationLabels[relation] ?? relation}</h4>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {links
+                .filter((link) => link.relation === relation)
+                .map((link) => {
+                  const score = scores.find((item) => item.prefix === link.prefix);
+                  const name = score?.name ?? link.prefix;
+                  const reasonId = `${sectionId}-${relation}-${link.prefix}`;
+                  return (
+                    <li key={link.prefix} className="min-w-0 only:col-span-full">
+                      <button
+                        type="button"
+                        aria-label={`Open ${name}`}
+                        aria-describedby={reasonId}
+                        onClick={() => browse(link.prefix)}
+                        className="flex h-full w-full flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3 text-left hover:border-blue-300 hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <span className="flex w-full items-baseline justify-between gap-2 text-sm font-semibold text-blue-800">
+                          <span>{name}</span>
+                          <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 self-center" />
+                        </span>{' '}
+                        <span id={reasonId} className="flex flex-col gap-1.5 text-xs leading-relaxed text-slate-700">
+                          {link.reason}{' '}
+                          {showMatches && score && (
+                            <span className="tabular-nums text-slate-600">
+                              {score.matchedTerms} {score.matchedTerms === 1 ? 'matching term' : 'matching terms'}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
             </ul>
           </div>
-        )}
+        ))}
       </div>
     </details>
   );
@@ -405,10 +432,14 @@ export function VocabularyResults({
             className="overflow-hidden rounded-xl border border-slate-200 bg-white"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
-              <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+              <h3
+                id={`vocabulary-heading-${v.prefix}`}
+                tabIndex={-1}
+                className="flex scroll-mt-4 items-center gap-2 rounded text-base font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
+              >
                 <span className="rounded bg-blue-50 px-2 py-1 font-mono text-xs font-semibold text-blue-800">
                   {v.prefix}
-                </span>
+                </span>{' '}
                 {v.name}
               </h3>
               <a
@@ -421,7 +452,14 @@ export function VocabularyResults({
                 Specification <ArrowUpRight aria-hidden="true" className="size-3" />
               </a>
             </div>
-            <VocabularyProfile vocabulary={v} scores={report.vocabularyScores} browse={browseVocabulary} />
+            <VocabularyProfile vocabulary={v} />
+            <RelatedVocabularies
+              links={v.relatedVocabularies}
+              scores={report.vocabularyScores}
+              expanded={filtered && groups.length === 1}
+              showMatches={Boolean(description)}
+              browse={browseVocabulary}
+            />
             <TermList terms={v.terms} selected={selected} toggle={toggle} />
           </section>
         ))}

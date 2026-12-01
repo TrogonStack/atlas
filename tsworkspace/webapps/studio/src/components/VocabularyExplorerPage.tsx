@@ -1,5 +1,5 @@
 import { ArrowLeft, Download, Layers3, ListFilter, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VocabularyDirectory, VocabularyResults } from '@/components/VocabularyResults';
 import { VocabularySelection } from '@/components/VocabularySelection';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,8 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   const draft = session.description.trim();
   const [appliedDraft, setAppliedDraft] = useState(draft);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const reportHeading = useRef<HTMLHeadingElement>(null);
+  const relatedDestination = useRef('');
   const editing = draft !== appliedDraft;
   const [identityRevision, setIdentityRevision] = useState(0);
   const patch = (changes: Partial<VocabularySession>) => setSession((previous) => ({ ...previous, ...changes }));
@@ -83,6 +85,14 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
     loadResults,
   );
   const report = editing ? null : !hasQuery ? catalog : results.state.status === 'ready' ? results.state.value : null;
+  useEffect(() => {
+    const destination = relatedDestination.current;
+    if (!destination || !report) return;
+    relatedDestination.current = '';
+    if (destination === vocabulary && document.activeElement === reportHeading.current) {
+      document.getElementById(`vocabulary-heading-${destination}`)?.focus();
+    }
+  }, [report, vocabulary]);
   function browseVocabulary(prefix: string) {
     setAppliedDraft(draft);
     patch({ vocabulary: prefix, concept: '', view: 'terms' });
@@ -287,7 +297,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
             <div className="grid min-w-0 items-start gap-3 sm:gap-5 lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:gap-7">
               <VocabularyDirectory
                 scores={report?.vocabularyScores ?? catalog.vocabularyScores}
-                showMatches={Boolean(report)}
+                showMatches={Boolean(report && applied)}
                 concepts={catalog.concepts}
                 sortByMatches={sortByMatches}
                 changeSort={(value) => patch({ sortByMatches: value })}
@@ -302,7 +312,9 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2
                     id="report-heading"
-                    className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl"
+                    ref={reportHeading}
+                    tabIndex={-1}
+                    className="flex items-center gap-2 rounded text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring sm:text-2xl"
                   >
                     Discovery report
                   </h2>
@@ -362,7 +374,11 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                     changeView={(value) => patch({ view: value })}
                     onlyMatches={onlyMatches}
                     changeOnlyMatches={(value) => patch({ onlyMatches: value })}
-                    browseVocabulary={browseVocabulary}
+                    browseVocabulary={(prefix) => {
+                      relatedDestination.current = prefix;
+                      reportHeading.current?.focus({ preventScroll: true });
+                      browseVocabulary(prefix);
+                    }}
                     selected={selected}
                     toggle={toggle}
                   />
