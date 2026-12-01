@@ -3951,6 +3951,38 @@ pub struct GlossaryEvidence {
     #[prost(string, tag="5")]
     pub quote: ::prost::alloc::string::String,
 }
+/// Links a Term to one field of a code-owned shape without changing that
+/// shape's identity (Decision #33). The owner must live in the Term's own
+/// namespace. owner_uid pins the owner incarnation the binding was written
+/// against; field_shape, when set, pins the bound field's shape so a later
+/// change surfaces as drift instead of silently changing meaning.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TermPropertyBinding {
+    #[prost(message, optional, tag="6")]
+    pub path: ::core::option::Option<PropertyPath>,
+    #[prost(string, tag="7")]
+    pub owner_uid: ::prost::alloc::string::String,
+    #[prost(message, optional, tag="8")]
+    pub field_shape: ::core::option::Option<ContentDigest>,
+    #[prost(oneof="term_property_binding::Owner", tags="1, 2, 3, 4, 5")]
+    pub owner: ::core::option::Option<term_property_binding::Owner>,
+}
+/// Nested message and enum types in `TermPropertyBinding`.
+pub mod term_property_binding {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Owner {
+        #[prost(message, tag="1")]
+        Schema(super::SchemaRef),
+        #[prost(message, tag="2")]
+        Event(super::EventRef),
+        #[prost(message, tag="3")]
+        Command(super::CommandRef),
+        #[prost(message, tag="4")]
+        ReadModel(super::ReadModelRef),
+        #[prost(message, tag="5")]
+        Swimlane(super::SwimlaneRef),
+    }
+}
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GlossaryUsagePolicy {
     #[prost(enumeration="GlossaryUsage", tag="1")]
@@ -4247,6 +4279,14 @@ pub struct Term {
     pub glossary: ::core::option::Option<GlossaryEntry>,
     #[prost(string, optional, tag="9")]
     pub summary: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, repeated, tag="10")]
+    pub properties: ::prost::alloc::vec::Vec<TermPropertyBinding>,
+    /// Other labels for this meaning in the Term's context. Discovery only.
+    #[prost(string, repeated, tag="11")]
+    pub alternate_labels: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Navigation to an exact Term in this context. Definitions and policies are independent.
+    #[prost(message, optional, tag="12")]
+    pub broader_term: ::core::option::Option<TermRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Ambiguity {

@@ -170,7 +170,19 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     expect(published.evidence[0].state).toBe('GLOSSARY_EVIDENCE_STATE_CURRENT');
     const panel = page.getByRole('region', { name: 'Selected glossary entry' });
     await expect(panel.getByText('Published selection', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Customer purchase', { exact: true })).toBeVisible();
     await expect(panel.getByText('Current', { exact: true })).toBeVisible();
+    const bindings = panel.getByRole('region', { name: 'Field bindings' });
+    expect(published.bindingHealth).toMatchObject([
+      { binding: published.entity.term.properties[0], state: 'GLOSSARY_BINDING_STATE_STALE' },
+    ]);
+    await expect(bindings.getByText('total', { exact: true })).toBeVisible();
+    await expect(bindings.getByText('Field shape changed', { exact: true })).toBeVisible();
+    await bindings.getByRole('button', { name: 'shop/purchase-fields@1', exact: true }).click();
+    await expect(bindings.getByRole('heading', { name: 'Purchase fields', exact: true })).toBeVisible();
+    assertions.push(
+      'The published definition retains its review while its bound field reports live drift and opens its exact Schema owner',
+    );
     expect(published.entity.term.glossary.usagePeriod).toEqual({
       validFrom: { value: '2026-11-01' },
       validUntil: { value: '2026-12-01' },
@@ -224,6 +236,9 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     expect(stale.evidence[0].state).toBe('GLOSSARY_EVIDENCE_STATE_CHANGED');
     await expect(panel.getByText('Source changed', { exact: true })).toBeVisible();
     await expect(panel.getByText('Changed', { exact: true })).toBeVisible();
+    expect(stale.entity.term.broaderTerm.id).toEqual(fixture.published);
+    await panel.getByRole('link', { name: 'shop/purchase@1', exact: true }).click();
+    await expect(panel.getByText('Customer purchase', { exact: true })).toBeVisible();
     assertions.push(
       'Draft v2 does not replace reviewed v1; changed source is rendered independently from recorded expert review',
     );
@@ -239,6 +254,14 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     await expect(entries.getByRole('button', { name: /shop\/purchase@2/ })).toHaveCount(0);
     await expect(entries.getByRole('button', { name: /shop\/stale@1/ })).toBeVisible();
     await expect(entries.getByRole('button', { name: /shop\/stale@1/ })).toContainText('Source changed');
+    const exactLabel = page.getByRole('textbox', { name: 'Exact label' });
+    await exactLabel.fill('Customer purchase');
+    await expect(entries.getByRole('button', { name: /shop\/purchase@1/ })).toBeVisible();
+    await expect(entries.getByRole('button', { name: /shop\/stale@1/ })).toHaveCount(0);
+    assertions.push(
+      'Exact alternate-label discovery selects the published Term and broader-term navigation opens its pinned version',
+    );
+    await exactLabel.fill('');
     await page.getByRole('textbox', { name: 'Audience', exact: true }).fill('customer');
     await page.getByRole('combobox', { name: 'Compare with context' }).selectOption(fixture.namespace);
     await page.getByRole('textbox', { name: 'Comparison audience', exact: true }).fill('code');

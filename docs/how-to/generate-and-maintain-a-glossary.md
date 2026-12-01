@@ -128,6 +128,80 @@ For a refresh, preserve expert edits and use a new Term version for a proposed
 replacement of an accepted entry. Set `supersedes` to the exact prior version.
 The highest stored version is not automatically the published definition.
 
+## Bind a Term to the fields that carry it
+
+When a Term names data that code carries, bind it to that field rather than
+editing the shape. The binding belongs to the Term; the owner and the identity
+of its schema do not change. Choose an owner in the Term's own context: a
+Schema, Event, Command, ReadModel or the state of a Swimlane. Name the field
+with a property path, marking each repeated segment.
+
+Prepare the binding from the stored owner:
+
+```sh
+trogon-atlas glossary bind --request '{
+  "binding": {
+    "event": {"id": {
+      "namespace": "glossary-fulfillment", "slug": "parcel-packed", "version": "1"
+    }},
+    "path": {"segments": [{"name": "parcel_id"}]}
+  }
+}'
+```
+
+The MCP equivalent is `prepare_term_property_binding` with this object in
+`request_json`. Both only read. The returned `binding` carries the owner's
+`ownerUid` and the bound field's `fieldShape` digest by default.
+`ownerEtag` identifies the owner state that was read. Add the returned binding
+to the Term's `properties` and put the Term with its current etag. To remove a
+binding, delete it from `properties` and put the Term the same way.
+`pinShape: false` prepares an unpinned draft. Acceptance requires every
+binding to resolve and match its pin.
+
+Bindings are part of the reviewed candidate. Changing them makes an existing
+review stale, and an accepted version keeps its bindings; propose a new Term
+version to change them.
+
+Read the exact Term or definition to see `bindingHealth` alongside its
+review. Project validation also checks Terms outside the model. Model gates
+apply to member Terms.
+
+- `TERM_PROPERTY_STALE` as a warning: the field changed shape since it was
+  pinned. Confirm with a domain expert that the meaning still holds, then
+  prepare the binding again.
+- `TERM_PROPERTY_UNEVALUABLE` means the field description is unavailable or
+  exceeds the projection budget. Check the type library on the same branch.
+- `TERM_PROPERTY_INVALID`: the owner was deleted, recreated or is in another
+  context, or the path no longer resolves. Bind the current owner or remove the
+  binding.
+
+When an owner moves to a new version, `retarget_references` moves its bindings
+with other references and pins the new version. It refuses when that version
+lacks the bound field.
+
+## Find a Term by another name
+
+When people in the same context use two names for the same meaning, put
+the additional name in the Term's `alternateLabels` array. For example,
+give the Term titled `Parcel` the alternate label `Shipping parcel` and
+look it up in the published internal vocabulary:
+
+```sh
+trogon-atlas glossary list --request '{
+  "selection": {"namespaces": ["glossary-fulfillment"], "audience": "internal"},
+  "exactLabel": "Shipping parcel"
+}'
+```
+
+Use the same request in `list_glossary_entries` or `list_glossary_pointers`,
+or enter the full label in Studio's **Exact label** field. Matching is
+case-sensitive. Use separate Terms when names need different usage policies.
+
+To link a narrower concept to a broader one, set `broaderTerm.id` on the
+narrower Term to the broader Term's namespace, slug and version. Both must
+belong to the same context. Open **Broader term** in Studio to inspect that
+version's definition and review.
+
 ## Inspect and record expert correction
 
 List candidates explicitly when reviewing:
@@ -303,6 +377,39 @@ customer Pickup slot definition and a customer Booking entry with PROHIBITED
 policy and exact preferred reference, then obtain their review. The internal
 Booking entry remains ALLOWED. A prohibition in one audience is not inherited
 by another, and a successful internal check does not certify customer copy.
+
+## Check a storyboard's vocabulary
+
+Fetch the storyboard's exact version. Select published vocabulary for its
+bounded context and audience. Include another namespace in the selection
+when you also want to check entities from that context.
+
+```sh
+trogon-atlas glossary check --request '{
+  "selection": {"namespaces": ["glossary-fulfillment"], "audience": "internal"},
+  "scope": {"storyboard": {
+    "kind": "ENTITY_KIND_STORYBOARD",
+    "id": {"namespace": "glossary-fulfillment", "slug": "ship-parcel", "version": "1"}
+  }},
+  "on": {"value": "2026-11-12"}
+}'
+```
+
+Send the same request through the MCP tool `check_glossary_usage` using its
+`request_json` argument. Use `scope.slice` with a concrete slice kind or
+`scope.eventModel` with `ENTITY_KIND_EVENT_MODEL` to choose another scope.
+
+Use `modelLocation` to open the exact entity and inspect the matched slug,
+title or field name. When a finding has a `storyboardSliceIndex`, use that
+zero-based position to locate the occurrence on the board. Compare the
+rationale and any preferred term with the model's intended meaning before
+proposing an edit. Inspect `incomplete` before drawing conclusions from an
+empty result.
+
+Retain the request date and returned `snapshotRevision`. Send that revision
+as `ifSnapshotRevision` when reproducing the same check. If Atlas reports
+that the revision changed, inspect the current result before using it for
+review. See the [model vocabulary contract](../reference/generated-glossary-contracts.md#model-vocabulary-checks).
 
 ## Refresh and retain run evidence
 

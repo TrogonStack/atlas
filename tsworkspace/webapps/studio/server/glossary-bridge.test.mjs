@@ -1,10 +1,10 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fixture = vi.hoisted(() => ({ calls: [], result: {}, failure: null }));
+const fixture = vi.hoisted(() => ({ calls: [], result: {}, failure: null, contractRevision: 30 }));
 vi.mock('@grpc/grpc-js', async (importOriginal) => {
   const actual = await importOriginal();
-  const client = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, {}) };
+  const client = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, { contractRevision: fixture.contractRevision }) };
   for (const method of ['listGlossaryEntries', 'getGlossaryTerm', 'inspectGlossarySources', 'compareGlossaries', 'inspectGlossaryRefresh', 'reviewGlossaryTerm', 'getEntity']) {
     client[method] = (input, metadata, _opts, callback) => {
       fixture.calls.push({ method, input, branch: metadata.get('x-trogon-atlas-branch')[0], authorization: metadata.get('authorization')[0] });
@@ -31,6 +31,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   fixture.calls.length = 0;
+  fixture.contractRevision = 30;
   fixture.result = { incomplete: true, snapshotRevision: 'checked-snapshot' };
   fixture.failure = null;
 });
@@ -39,6 +40,7 @@ const id = { namespace: 'sales', slug: 'order', version: '9007199254740993' };
 const selection = { namespaces: ['sales'], audience: 'customer', includeUnreviewed: true };
 const reads = [
   ['entries', 'listGlossaryEntries', { selection, pageSize: 1, pageToken: 'opaque' }],
+  ['entries', 'listGlossaryEntries', { selection, exactLabel: 'Purchase order' }],
   ['term', 'getGlossaryTerm', { term: { id } }],
   ['sources', 'inspectGlossarySources', { documents: [{ id }] }],
   ['compare', 'compareGlossaries', { left: selection, right: { namespaces: ['shipping'] } }],
@@ -69,6 +71,14 @@ describe('read-only glossary gateway', () => {
   ])('rejects malformed %s before serializer coercion', async (query, input) => {
     const result = await request(app).get(`/api/glossary/${query}`).query({ request: JSON.stringify(input) }).set('Authorization', 'Bearer fixture-reader');
     expect(result.status).toBe(400);
+    expect(fixture.calls).toEqual([]);
+  });
+
+  it('refuses exact label search before an older server can return an unfiltered page', async () => {
+    fixture.contractRevision = 29;
+    const result = await request(app).get('/api/glossary/entries').query({ request: JSON.stringify({ selection, exactLabel: 'Purchase order' }) }).set('Authorization', 'Bearer fixture-reader');
+    expect(result.status).toBe(409);
+    expect(result.body.error).toContain('revision 30');
     expect(fixture.calls).toEqual([]);
   });
 

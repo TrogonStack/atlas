@@ -264,6 +264,7 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             selection: Some(selected.clone()),
             page_size: 1,
             page_token: page.next_page_token.clone(),
+            ..Default::default()
         }))
         .await
         .unwrap()
@@ -348,7 +349,8 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             .list_glossary_pointers(reader(pb::ListGlossaryEntriesRequest {
                 selection: Some(selected.clone()),
                 page_size: 1,
-                page_token: page.next_page_token
+                page_token: page.next_page_token,
+                ..Default::default()
             }))
             .await
             .unwrap_err()
@@ -367,6 +369,139 @@ async fn lean_pointers_and_definitions_omit_payload_and_keep_publication_and_pag
             .code(),
         Code::InvalidArgument
     );
+}
+
+#[tokio::test]
+async fn exact_labels_select_current_scoped_terms_and_bind_pagination() {
+    let mut client = client().await;
+    let shop = source(&mut client, "shop", "source").await;
+    let other = source(&mut client, "other", "source").await;
+    let labeled = |source, slug, version, label: &str| {
+        let mut value = candidate(source, slug, 1);
+        let Some(pb::entity::Kind::Term(term)) = &mut value.kind else {
+            unreachable!();
+        };
+        term.id.as_mut().unwrap().version = version;
+        term.alternate_labels = vec![label.into()];
+        value
+    };
+    for (source, slug) in [(&shop, "alpha"), (&shop, "beta"), (&other, "gamma")] {
+        let saved = put(&mut client, labeled(source, slug, 1, "Parcel")).await;
+        accept(&mut client, &saved).await;
+    }
+    let successor = put(&mut client, labeled(&shop, "alpha", 2, "Shipment")).await;
+    let filter = |label: &str| {
+        let mut scope = selection(&["shop"]);
+        scope.include_unreviewed = false;
+        pb::ListGlossaryEntriesRequest {
+            exact_label: Some(label.into()),
+            selection: Some(scope),
+            page_size: 1,
+            ..Default::default()
+        }
+    };
+    let first = client
+        .list_glossary_entries(reader(filter("Parcel")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        first.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "alpha"))
+    );
+    assert_ne!(first.next_page_token, "");
+    let next = pb::ListGlossaryEntriesRequest {
+        page_token: first.next_page_token.clone(),
+        ..filter("Parcel")
+    };
+    let second = client
+        .list_glossary_pointers(reader(next.clone()))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        second.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "beta"))
+    );
+    assert_eq!(first.snapshot_revision, second.snapshot_revision);
+    assert_eq!(second.next_page_token, "");
+    for changed in [None, Some("Shipment".into())] {
+        let request = pb::ListGlossaryEntriesRequest {
+            exact_label: changed,
+            ..next.clone()
+        };
+        assert_eq!(
+            client
+                .list_glossary_entries(reader(request))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::FailedPrecondition
+        );
+    }
+    let by_title = client
+        .list_glossary_entries(reader(filter("Purchase alpha")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(by_title.entries[0].term, first.entries[0].term);
+    for nonmatch in ["parcel", "Par", "Shipment"] {
+        let page = client
+            .list_glossary_entries(reader(filter(nonmatch)))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(page.entries, Vec::new());
+    }
+    assert_eq!(
+        client
+            .list_glossary_entries(reader(filter(" ")))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    let mut drafts = filter("Shipment");
+    drafts.selection.as_mut().unwrap().include_unreviewed = true;
+    let draft_page = client
+        .list_glossary_entries(reader(drafts))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(draft_page.entries.len(), 1);
+    assert_eq!(
+        draft_page.entries[0].state,
+        pb::GlossaryEntryState::Draft as i32
+    );
+    let accepted = accept(&mut client, &successor).await;
+    let mut retitled = accepted.entity.unwrap();
+    let Some(pb::entity::Kind::Term(term)) = &mut retitled.kind else {
+        unreachable!();
+    };
+    term.alternate_labels = vec!["Undisclosed change".into()];
+    assert_eq!(
+        client
+            .put_entity(request(pb::PutEntityRequest {
+                entity: Some(retitled),
+                if_match: accepted.etag,
+                ..Default::default()
+            }))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+    let after = client
+        .list_glossary_entries(reader(filter("Parcel")))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(after.entries.len(), 1);
+    assert_eq!(
+        after.entries[0].term.as_ref().unwrap().id,
+        Some(id("shop", "beta"))
+    );
+    assert_eq!(after.next_page_token, "");
 }
 
 #[tokio::test]
@@ -642,6 +777,7 @@ async fn lean_reads_preserve_hidden_missing_equivalence_and_authenticated_reader
     selected.include_unreviewed = false;
     let mut index = Request::new(pb::ListGlossaryEntriesRequest {
         selection: Some(selected),
+        exact_label: Some("Purchase private".into()),
         ..Default::default()
     });
     index.metadata_mut().insert(
@@ -681,5 +817,342 @@ async fn lean_reads_preserve_hidden_missing_equivalence_and_authenticated_reader
             .unwrap_err()
             .code(),
         Code::Unauthenticated
+    );
+}
+
+fn entity_ref(kind: pb::EntityKind, id: &pb::Id) -> pb::EntityRef {
+    pb::EntityRef {
+        kind: kind as i32,
+        id: Some(id.clone()),
+    }
+}
+
+#[tokio::test]
+async fn model_usage_scans_pinned_scopes_without_adding_validation_findings() {
+    use pb::{analysis_scope::Scope, glossary_model_location::Surface, EntityKind};
+
+    let mut client = client().await;
+    let source = source(&mut client, "shop", "source").await;
+    let preferred = put(&mut client, candidate(&source, "account", 1)).await;
+    let event_id = id("shop", "customer-account-opened");
+    let external_id = id("other", "customer-account-opened");
+    let stored_event = put(
+        &mut client,
+        entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(event_id.clone()),
+            title: "Customer account".into(),
+            schema: Some(trogon_atlas_core::schema::pack_fields(vec![
+                pb::FieldSpec {
+                    name: "customer_account".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::String(pb::field_type::StringType {})),
+                    }),
+                    ..Default::default()
+                },
+            ])),
+            ..Default::default()
+        })),
+    )
+    .await;
+    put(
+        &mut client,
+        entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(external_id.clone()),
+            title: "Customer account".into(),
+            ..Default::default()
+        })),
+    )
+    .await;
+
+    let first = id("shop", "first-customer-account");
+    let second = id("shop", "second-customer-account");
+    for slice_id in [&first, &second] {
+        put(
+            &mut client,
+            entity(pb::entity::Kind::ReadModelSlice(pb::ReadModelSlice {
+                id: Some(slice_id.clone()),
+                source_events: vec![pb::EventEdge {
+                    event: Some(pb::EventRef {
+                        id: Some(event_id.clone()),
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+        )
+        .await;
+    }
+    let board_id = id("shop", "board");
+    put(
+        &mut client,
+        entity(pb::entity::Kind::Storyboard(pb::Storyboard {
+            id: Some(board_id.clone()),
+            title: "Customer account".into(),
+            slices: [&second, &first, &second]
+                .into_iter()
+                .map(|id| pb::SliceRef {
+                    id: Some(id.clone()),
+                })
+                .collect(),
+            ..Default::default()
+        })),
+    )
+    .await;
+
+    put(&mut client, entity(pb::entity::Kind::TypeLibrary(pb::TypeLibrary {
+        id: Some(id("shop", "vocabulary.payload")),
+        title: "Profile schema".into(),
+        files: vec![pb::ProtoSourceFile {
+            path: "vocabulary/payload/profile.proto".into(),
+            content: r#"syntax = "proto3"; package vocabulary.payload; message Profile { string customer_account = 1; }"#.into(),
+        }],
+        ..Default::default()
+    }))).await;
+    let profile_id = id("shop", "profile");
+    put(
+        &mut client,
+        entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(profile_id.clone()),
+            title: "Profile updated".into(),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/vocabulary.payload.Profile".into(),
+                value: Vec::new(),
+            }),
+            ..Default::default()
+        })),
+    )
+    .await;
+
+    let model_id = id("shop", "model");
+    put(
+        &mut client,
+        entity(pb::entity::Kind::EventModel(pb::EventModel {
+            id: Some(model_id.clone()),
+            members: vec![
+                entity_ref(EntityKind::ReadModelSlice, &second),
+                entity_ref(EntityKind::Event, &external_id),
+                entity_ref(EntityKind::ReadModelSlice, &first),
+                entity_ref(EntityKind::Event, &event_id),
+                entity_ref(EntityKind::Event, &profile_id),
+            ],
+            ..Default::default()
+        })),
+    )
+    .await;
+    let validation = pb::ValidateEventModelRequest {
+        event_model_id: Some(model_id.clone()),
+        ..Default::default()
+    };
+    let before = client
+        .validate_event_model(reader(validation.clone()))
+        .await
+        .unwrap()
+        .into_inner();
+
+    let mut draft = candidate(&source, "customer-account", 1);
+    let Some(pb::entity::Kind::Term(term)) = &mut draft.kind else {
+        panic!("term")
+    };
+    term.title = "Customer account".into();
+    term.glossary.as_mut().unwrap().policy = Some(pb::GlossaryUsagePolicy {
+        usage: pb::GlossaryUsage::Prohibited as i32,
+        rationale: "Use the reviewed replacement.".into(),
+        preferred_term: Some(pb::TermRef {
+            id: trogon_atlas_core::entity_id(preferred.entity.as_ref().unwrap()).cloned(),
+        }),
+        ..Default::default()
+    });
+    let draft = put(&mut client, draft).await;
+    accept(&mut client, &draft).await;
+
+    let after = client
+        .validate_event_model(reader(validation))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(before.issues, after.issues);
+
+    let usage_request = |scope| pb::CheckGlossaryUsageRequest {
+        scope: Some(pb::AnalysisScope { scope: Some(scope) }),
+        selection: Some(pb::GlossarySelection {
+            include_unreviewed: false,
+            ..selection(&["other", "shop"])
+        }),
+        on: Some(pb::CalendarDate {
+            value: "2026-11-12".into(),
+        }),
+        ..Default::default()
+    };
+    let slice = client
+        .check_glossary_usage(reader(usage_request(Scope::Slice(entity_ref(
+            EntityKind::ReadModelSlice,
+            &first,
+        )))))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!slice.incomplete);
+    assert_eq!(
+        slice
+            .findings
+            .iter()
+            .map(|finding| finding.matched.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "customer-account",
+            "Customer account",
+            "customer_account",
+            "customer-account"
+        ]
+    );
+    let field = &slice.findings[2];
+    let location = field.model_location.as_ref().unwrap();
+    assert_eq!(
+        location.entity,
+        Some(entity_ref(EntityKind::Event, &event_id))
+    );
+    assert_eq!(
+        location.surface,
+        Some(Surface::FieldName(pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "customer_account".into(),
+                repeated: false
+            }],
+        }))
+    );
+    assert_eq!(field.usage, pb::GlossaryUsage::Prohibited as i32);
+    assert_eq!(
+        field.preferred_term.as_ref().unwrap().id,
+        Some(id("shop", "account"))
+    );
+    assert_eq!(field.rationale, "Use the reviewed replacement.");
+
+    let model = client
+        .check_glossary_usage(reader(usage_request(Scope::EventModel(entity_ref(
+            EntityKind::EventModel,
+            &model_id,
+        )))))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!model.incomplete);
+    let model_locations: Vec<_> = model
+        .findings
+        .iter()
+        .map(|finding| {
+            finding
+                .model_location
+                .as_ref()
+                .unwrap()
+                .entity
+                .as_ref()
+                .unwrap()
+                .id
+                .as_ref()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        model_locations,
+        [
+            &event_id,
+            &event_id,
+            &event_id,
+            &profile_id,
+            &first,
+            &second
+        ]
+    );
+    assert_eq!(
+        model.findings[3].model_location.as_ref().unwrap().surface,
+        location.surface
+    );
+
+    let storyboard = usage_request(Scope::Storyboard(entity_ref(
+        EntityKind::Storyboard,
+        &board_id,
+    )));
+    let checked = client
+        .check_glossary_usage(reader(storyboard.clone()))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!checked.incomplete);
+    assert_eq!(
+        checked.findings[0].model_location.as_ref().unwrap().entity,
+        Some(entity_ref(EntityKind::Storyboard, &board_id))
+    );
+    let slice_occurrences: Vec<_> = checked
+        .findings
+        .iter()
+        .filter_map(|finding| {
+            let location = finding.model_location.as_ref().unwrap();
+            let entity = location.entity.as_ref().unwrap();
+            (entity.kind == EntityKind::ReadModelSlice as i32)
+                .then_some((location.storyboard_slice_index, entity.id.as_ref().unwrap()))
+        })
+        .collect();
+    assert_eq!(
+        slice_occurrences,
+        [(Some(0), &second), (Some(1), &first), (Some(2), &second)]
+    );
+    assert_eq!(
+        checked
+            .findings
+            .iter()
+            .filter(|finding| finding.matched == "customer_account")
+            .count(),
+        3
+    );
+
+    let mut pinned = storyboard.clone();
+    pinned.if_snapshot_revision = checked.snapshot_revision.clone();
+    assert_eq!(
+        checked,
+        client
+            .check_glossary_usage(reader(pinned.clone()))
+            .await
+            .unwrap()
+            .into_inner()
+    );
+    let mut changed = stored_event.entity.unwrap();
+    let Some(pb::entity::Kind::Event(event)) = &mut changed.kind else {
+        panic!("event")
+    };
+    event.title = "Account opened".into();
+    client
+        .put_entity(request(pb::PutEntityRequest {
+            entity: Some(changed),
+            if_match: stored_event.etag,
+            ..Default::default()
+        }))
+        .await
+        .unwrap();
+    assert_eq!(
+        client
+            .check_glossary_usage(reader(pinned))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::FailedPrecondition
+    );
+
+    let mut mixed = storyboard.clone();
+    mixed.text_revision = "copy-v1".into();
+    assert_eq!(
+        client
+            .check_glossary_usage(reader(mixed))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
+    );
+    assert_eq!(
+        client
+            .check_glossary_code_usage(reader(storyboard))
+            .await
+            .unwrap_err()
+            .code(),
+        Code::InvalidArgument
     );
 }

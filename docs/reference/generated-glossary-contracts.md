@@ -1,7 +1,7 @@
 # Generated glossary contracts
 
 Atlas implements the native profile and agent procedures for extraction and
-maintenance. Contract revision and mutation compatibility floors are 27.
+maintenance. Contract revision and mutation compatibility floors are 30.
 [Delivery coverage](generated-glossary-gaps.md) maps the original gaps to the
 implementation; [acceptance](generated-glossary-acceptance.md) identifies the
 executable checks. Semantic definition quality remains subject to expert review.
@@ -38,17 +38,36 @@ a definition. The controlled
 [source corpus](../../examples/manifests/generated-glossary/sources.yaml)
 includes organizational and code snapshots for exercising the procedure.
 
-Source-control ownership cannot supply the native glossary field on create or
-own a glossary-bearing Term as a whole. Supported field-specific updates retain
+Source-control ownership cannot supply the native glossary, property bindings,
+alternate labels or broader Term on create, or own a Term carrying any of these
+as a whole. Supported field-specific updates retain
 local glossary state under the existing [source isolation](source-integration-contracts.md)
 boundary.
+
+## Alternate labels and broader Terms
+
+`alternateLabels` holds other names for the same Term. Each label must be
+nonblank, trimmed, distinct from the title and unique within the Term. The
+limit is 32 labels of up to 256 UTF-8 bytes each. ListGlossaryEntries and
+ListGlossaryPointers accept an optional `exactLabel`. A match requires the
+entire title or alternate label, with case preserved. Atlas selects the
+visible context, audience and eligible versions before applying the label
+filter. Page tokens bind the selection and filter. Labels serve discovery
+only. Giving a name its own usage policy requires a separate Term.
+
+`broaderTerm.id` identifies one exact Term version in the same namespace.
+The target must exist and the chain must be acyclic. Exact rich reads and
+GetGlossaryDefinition carry the reference. Incoming graph references expose
+the narrower Terms. Following the reference is a separate read. Definitions,
+audiences, usage policies, bindings and review receipts belong to the Term on
+which they were recorded.
 
 ## Candidate meaning and review authority
 
 The candidate digest uses shared canonical content with glossary domain
 separation. It includes exact Term identity, definition, any authored summary,
-modeled references, metadata, owning Domain, source evidence, generation
-revision, audience, policy and permitted use period. Review and next-review date
+alternate labels, a broader Term if supplied, modeled references, property bindings, metadata, owning Domain, source evidence,
+generation revision, audience, policy and permitted use period. Review and next-review date
 are excluded. Equivalent supported metadata encodings preserve the digest.
 Unrenderable metadata has no canonical review identity.
 
@@ -109,6 +128,67 @@ review mutation, leaving headroom for the returned inspection record.
 CLI and MCP review preparation checks the exact stored candidate and etag against
 its prepared descriptor pool before submission. Receipt rendering reuses that
 pool without a post-review network lookup.
+
+## Term property bindings
+
+A Term's `properties` bind its meaning to the fields that carry it in
+code-owned shapes. Each
+[TermPropertyBinding](../../proto/trogonatlas/eventmodel/v1alpha1/glossary.proto)
+names one exact owner: a Schema, Event, Command, ReadModel or Swimlane, whose
+`state` supplies the shape. A `PropertyPath` selects the field, descending
+through nested and repeated messages with the same resolution as
+[business data paths](business-data-contracts.md). `owner_uid` pins the owner's
+incarnation. The optional `field_shape` digest pins the field's name, type,
+`repeated` and `optional` flags. Documentation and metadata are excluded.
+Descriptor-backed pins identify the projected Atlas field type. For example,
+both protobuf `int32` and `int64` project to Atlas `Int`.
+
+A binding is a reference from the Term. It never changes the owner, its schema
+or the nominal identity of code-owned types. The owner must share the Term's
+namespace, because a namespace is one bounded context; relate meanings across
+contexts with a separate Term in each. Each owner and path pair appears once.
+
+Writes refuse a binding without an exact owner or path, an owner in another
+namespace, a missing owner, an `owner_uid` naming another incarnation, an
+unresolved path and a `field_shape` that differs from the current field. A
+binding the Term already carried is not checked again on an ordinary write, so
+an owner change never blocks unrelated Term edits. Drafts can retain an
+unpinned or unevaluable binding. Acceptance checks every binding against the
+Term namespace's type libraries on the selected branch and requires a
+resolvable, matching shape pin. An expert can still reject unchanged meaning
+or request changes when a field has drifted or cannot be checked.
+
+Project validation checks Terms in its namespace scope, including those
+outside a model. Model validation and invariant gates check local member Terms.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `TERM_PROPERTY_INVALID` | Error | The owner is missing, recreated or in another context, or the path no longer resolves. |
+| `TERM_PROPERTY_STALE` | Warning | The bound field's current shape differs from `field_shape`; the finding names the current digest. |
+| `TERM_PROPERTY_UNEVALUABLE` | Info | The owner inventory is incomplete, or the field's descriptor is unavailable or exceeds the projection budget. |
+
+GetGlossaryTerm and GetGlossaryDefinition return `bindingHealth` in authored
+order. Each result includes the original binding, its current state and a
+reason. A current binding matches its pin. A stale binding resolves to a
+different shape. An invalid binding has a missing or replaced owner or a
+broken path. An unevaluable binding lacks a usable field description. An
+unpinned binding resolves but lacks a shape pin. An unevaluable or unpinned
+result sets `incomplete`. Binding health can change while the Term's review
+receipt, publication and etag remain current.
+
+A binding without `field_shape` never reports shape drift. Reference discovery,
+impact classification, guarded deletion and retargeting include bindings.
+RetargetReferences pins the new owner's incarnation and, when the binding had
+one, its current field shape; it refuses when the target lacks the field.
+Impact classification treats a binding as consuming the field at the head of
+its path.
+
+The `prepare_term_property_binding` MCP tool and `glossary bind` CLI command
+are read-only client helpers over GetEntity. They read the exact stored owner,
+return the binding with `owner_uid` and `field_shape` filled in by default,
+and report the owner's etag. Set `pinShape` to false for a draft without
+a shape pin. Applying, changing or removing a binding is an
+ordinary guarded Term write.
 
 ## Publication and retrieval
 
@@ -219,8 +299,9 @@ fall back to a historical version. The generic descriptive deprecated_on
 annotation retains its meaning. A date or label never renames a model entity or
 changes implemented application behavior.
 
-CheckGlossaryUsage requires explicit published audience selection and an exact
-text revision. It returns scoped word/phrase matches with exact Term references,
+CheckGlossaryUsage requires an explicit published audience selection and accepts
+either supplied text or a model scope. For supplied text, send `text` and
+`textRevision`. It returns word and phrase matches with exact Term references,
 UTF-8 byte ranges, rationale and optional preferred reference. Case folding
 preserves original byte spans. Explicit exclusions and quoted-text skipping are
 bounded; an unmatched quote refuses rather than hiding unchecked text.
@@ -236,6 +317,48 @@ checked bytes and their digest in the run record to bind that label to input;
 the checker does not resolve or verify an external repository revision.
 Stale or unavailable evidence produces an incomplete check instead of a clean
 verdict. Suggestions never apply a rename.
+
+### Model vocabulary checks
+
+Send `scope` with an exact slice, storyboard or event model reference, the
+published glossary `selection`, and the calendar date `on`. Use a concrete
+entity kind and a positive version. Omit `text`, `textRevision`, `exclusions`
+and `skipQuoted`. Each selected Term applies only to entities in its own
+namespace, including when a model reaches across contexts.
+
+The scan starts at the scope root and follows its forward model references.
+It leaves supersession history out of the walk. It reads entity slugs, titles,
+and field names from named schemas, swimlane state, and inline or
+descriptor-backed payload schemas. It matches titles as prose. In slugs and field
+names, it splits on hyphens, underscores and casing boundaries, including
+acronym boundaries. A term such as Customer account matches
+`customer-account`, `customer_account` and `customerAccount`. A property
+path locates a field, and only the field's own name is searched for each match.
+
+Each finding includes the matched spelling and UTF-8 byte range within the
+original surface, exact Term reference, usage, rationale and any visible
+preferred Term. Its `modelLocation` includes the exact entity reference and a
+`slug`, `title` or `fieldName` surface. The field surface is a `PropertyPath`
+with segments from the root field to the matched field, including repeated
+segments. Within an entity, results list slug, title and then field paths in
+name order. Within a surface, byte position and Term identity order the matches.
+
+Slice and event model scopes sort entities by kind, namespace, slug and
+version. A storyboard scope lists the storyboard first, then each slice and
+its reachable entities in authored slice order, then other reachable entities
+in identity order. Slice descendants also use identity order. The optional
+`storyboardSliceIndex` is zero-based, so repeated slice or entity occurrences
+can be traced to their position.
+
+The server resolves the model and the published glossary within one guarded
+read of the baseline or selected branch. `snapshotRevision` binds the resolved
+read and policy date. Supply it as `ifSnapshotRevision` on the same request
+to require that revision. A mismatch returns `FAILED_PRECONDITION`. A concurrent
+change during the read returns `ABORTED`. The pin checks the current view.
+Retain the response and exact input references to record a prior check.
+Missing or unreadable dependencies, an unresolved payload schema, or stale
+glossary evidence can make the result `incomplete`.
+Field nesting beyond the supported projection depth is refused explicitly.
 
 Customer copy needs explicit reviewed customer-audience policy entries for
 internal terms that should not appear there. Rules are not inferred from a
@@ -269,14 +392,16 @@ separately from rule activation and review dates.
 | Generated title / definition | 256 / 16,384 UTF-8 bytes |
 | Generation revision / audience | 256 / 128 UTF-8 bytes on generated entries |
 | Encoded Term | 1 MiB |
+| Property bindings per Term | 64, each path 1 to 32 segments of 1 to 256 UTF-8 bytes |
 | Review metadata traversal | Depth at most 32, at most 16,384 message occurrences and 4 MiB cumulative decoded Any payload bytes |
 | Evidence traversal | 10,000 examinations and 32 MiB examined encoded content; repeated references count as examinations, while each distinct Document is fetched and charged once per request |
 | Source inspection | At most 32 exact Documents and 1 MiB total retained UTF-8 bytes, with the native 256 KiB limit per Document |
 | Derived response | At most 3 MiB encoded protobuf and JSON |
-| Review preflight | At most 2 MiB entity JSON before mutation |
+| Review preflight | At most 2 MiB of entity JSON plus the binding data repeated in the receipt, checked before mutation |
 | Core comparison or usage input | At most 1,000 Terms per input and 8 MiB combined candidate bytes |
 | Checked text and match work | 256 KiB text and 16 MiB term/text match work |
 | Usage exclusions / findings | At most 1,024 each; comparison output is also bounded |
+| Model vocabulary scope | At most 5,000 entity key lookups, 32 MiB read entity bytes, 25,000 reference and traversal occurrences, and 16,384 scanned field occurrences |
 
 Native entity, Document, Store and transport limits still apply. Quotas refuse
 explicitly rather than silently truncating or returning an unchecked clean result.

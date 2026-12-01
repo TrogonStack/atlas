@@ -80,6 +80,11 @@ write.
 | `REASON_SNAPSHOT_TRUNCATED` | The snapshot hit the entity cap. When the scope holds too many models to enumerate its carriers, one outcome with no carrier or name stands for all of them |
 | `REASON_BUDGET_EXHAUSTED` | The scope declares more invariants than one evaluation checks (64) |
 | `REASON_MALFORMED_DECLARATION` | A stored declaration cannot be decoded or forbids nothing |
+| `REASON_TYPE_COMPILER_UNAVAILABLE` | An advisory binding rule needs a tenant field descriptor that the compiler could not provide |
+
+An unavailable compiler leaves that advisory outcome incomplete. A confirmed
+violation on another field still refuses the write. A strict rule requiring
+the unavailable descriptor propagates the compiler failure.
 
 ## Refusals
 

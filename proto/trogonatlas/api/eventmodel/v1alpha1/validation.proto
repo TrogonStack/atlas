@@ -277,6 +277,8 @@ message InvariantOutcome {
     REASON_BUDGET_EXHAUSTED = 3;
     // The declaration cannot be decoded or forbids nothing.
     REASON_MALFORMED_DECLARATION = 4;
+    // The type compiler could not check a tenant-defined field used by the gate.
+    REASON_TYPE_COMPILER_UNAVAILABLE = 5;
   }
   // The EventModel declaring the invariant. Unset when `redacted`.
   trogonatlas.eventmodel.v1alpha1.EntityRef carrier = 1;

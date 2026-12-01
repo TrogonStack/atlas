@@ -3,6 +3,7 @@ syntax = "proto3";
 package trogonatlas.eventmodel.v1alpha1;
 
 import "trogonatlas/type/v1alpha1/calendar_date.proto";
+import "trogonatlas/eventmodel/v1alpha1/fields.proto";
 import "trogonatlas/eventmodel/v1alpha1/identity.proto";
 import "trogonatlas/eventmodel/v1alpha1/specification.proto";
 
@@ -12,6 +13,24 @@ message GlossaryEvidence {
   ContentDigest content_digest = 3;
   string locator = 4;
   string quote = 5;
+}
+
+// Links a Term to one field of a code-owned shape without changing that
+// shape's identity (Decision #33). The owner must live in the Term's own
+// namespace. owner_uid pins the owner incarnation the binding was written
+// against; field_shape, when set, pins the bound field's shape so a later
+// change surfaces as drift instead of silently changing meaning.
+message TermPropertyBinding {
+  oneof owner {
+    SchemaRef schema = 1;
+    EventRef event = 2;
+    CommandRef command = 3;
+    ReadModelRef read_model = 4;
+    SwimlaneRef swimlane = 5;
+  }
+  PropertyPath path = 6;
+  string owner_uid = 7;
+  ContentDigest field_shape = 8;
 }
 
 enum GlossaryUsage {

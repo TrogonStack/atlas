@@ -284,14 +284,43 @@ impl EventModelServiceImpl {
             .iter()
             .map(|(kind, id, entity)| (*kind, id, entity.as_ref()))
             .collect();
-        let after = world_after(&before, &change_refs);
-        let mut outcomes = invariants::evaluate(
-            &Worlds {
-                before: &before,
-                after: &after,
-                truncated,
-            },
-            self.invariants.budget,
+        let after = match scope {
+            // A landing already carries the incarnation chosen by branch preparation.
+            InvariantScope::Landing(_) => world_after(&before, &change_refs),
+            InvariantScope::Baseline | InvariantScope::Branch(_) => {
+                super::world_after_with(&before, &change_refs, trogon_atlas_core::stamp_system)
+            }
+        };
+        let worlds = Worlds {
+            before: &before,
+            after: &after,
+            truncated,
+        };
+        let carriers = worlds.carriers();
+        let budget = self.invariants.budget;
+        let (before_terms, after_terms) =
+            invariants::binding_members(&carriers, if truncated { 0 } else { budget });
+        let before_bindings = crate::validation::BindingIssues::for_snapshot(
+            &self.type_libraries,
+            &before,
+            |id| before_terms.get(&pb::IdKey::new(id)).copied(),
+            scope.world(),
+            truncated,
+        )
+        .await?;
+        let after_bindings = crate::validation::BindingIssues::for_snapshot(
+            &self.type_libraries,
+            &after,
+            |id| after_terms.get(&pb::IdKey::new(id)).copied(),
+            scope.world(),
+            truncated,
+        )
+        .await?;
+        let mut outcomes = invariants::evaluate_with_bindings(
+            &worlds,
+            carriers,
+            budget,
+            Some((&before_bindings, &after_bindings)),
         );
         if truncated {
             outcomes.extend(unseen_carriers(&registry, &after, changes));

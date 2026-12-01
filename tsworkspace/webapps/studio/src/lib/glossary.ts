@@ -65,7 +65,39 @@ export interface GlossaryTermDetail {
   etag?: string;
   entry?: GlossaryIndexEntry;
   evidence?: GlossaryEvidenceResolution[];
+  bindingHealth?: GlossaryBindingHealth[];
   incomplete?: boolean;
+}
+
+export interface GlossaryBindingHealth {
+  binding?: Record<string, unknown>;
+  state?: string;
+  reason?: string;
+}
+
+const BINDING_KINDS = {
+  schema: 'ENTITY_KIND_SCHEMA',
+  event: 'ENTITY_KIND_EVENT',
+  command: 'ENTITY_KIND_COMMAND',
+  readModel: 'ENTITY_KIND_READ_MODEL',
+  swimlane: 'ENTITY_KIND_SWIMLANE',
+} as const;
+
+export function glossaryBinding(value: unknown) {
+  const binding = glossaryRecord(value);
+  const owners = Object.entries(BINDING_KINDS).filter(([owner]) => binding[owner] != null);
+  if (owners.length !== 1) return undefined;
+  const [owner, kind] = owners[0];
+  const id = exactGlossaryId(glossaryRecord(binding[owner]).id);
+  const uid = glossaryText(binding.ownerUid);
+  const path = glossaryRecord(binding.path).segments;
+  if (!id || !uid || !Array.isArray(path) || !path.length) return undefined;
+  const segments = path.map((step) => {
+    const segment = glossaryRecord(step);
+    return { name: glossaryText(segment.name), repeated: segment.repeated === true };
+  });
+  if (segments.some((segment) => !segment.name)) return undefined;
+  return { reference: { kind, id }, uid, segments, shape: glossaryText(glossaryRecord(binding.fieldShape).sha256) };
 }
 
 export interface GlossarySourceMaterial {

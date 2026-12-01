@@ -106,7 +106,7 @@ pub enum CompatibilityError {
     },
 
     #[error(
-        "server contract revision {server} is older than revision {minimum} this client requires; upgrade the server before mutating"
+        "server contract revision {server} is older than revision {minimum} this client requires; upgrade the server"
     )]
     ServerTooOld { server: u32, minimum: u32 },
 
@@ -403,9 +403,7 @@ mod tests {
                 if minimum == pb::MIN_SERVER_CONTRACT_REVISION
         ));
         assert!(
-            server
-                .to_string()
-                .contains("upgrade the server before mutating"),
+            server.to_string().contains("upgrade the server"),
             "{server}"
         );
     }
@@ -439,6 +437,17 @@ mod tests {
                     server: LAST_REVISION_WITHOUT_DESIGN_GRAPH,
                     ..
                 })
+            ));
+        }
+    }
+
+    #[test]
+    fn older_writers_cannot_replace_terms_with_fields_they_do_not_preserve() {
+        let info = current_server();
+        for revision in [28, 29] {
+            assert!(matches!(
+                writer_revision_decision(revision, info.min_client_contract_revision),
+                Err(CompatibilityError::ClientTooOld { client, minimum }) if client == revision && minimum >= 30
             ));
         }
     }

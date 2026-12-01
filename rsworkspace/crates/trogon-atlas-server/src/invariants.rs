@@ -15,7 +15,7 @@ use trogon_atlas_store::{
     StoredEntity,
 };
 
-use crate::validation;
+use crate::{type_libraries::CompilerOutage, validation};
 
 /// Invariants one evaluation checks before the rest are reported as
 /// unevaluable.
@@ -141,6 +141,21 @@ fn advisory(annotation: &pb::InvariantAnnotation) -> bool {
     annotation.on_unevaluable() == Unevaluable::Advise
 }
 
+fn binding_code(code: &str) -> bool {
+    matches!(
+        code,
+        "TERM_PROPERTY_INVALID" | "TERM_PROPERTY_STALE" | "TERM_PROPERTY_UNEVALUABLE"
+    )
+}
+
+fn checks_bindings(annotation: &pb::InvariantAnnotation) -> bool {
+    annotation.forbidden_severity() != ForbiddenSeverity::Unspecified
+        || annotation
+            .forbidden_codes
+            .iter()
+            .any(|code| binding_code(code))
+}
+
 fn forbids(annotation: &pb::InvariantAnnotation, issue: &pb::ValidationIssue) -> bool {
     use pb::validation_issue::Severity;
     if annotation.forbidden_codes.contains(&issue.code) {
@@ -236,42 +251,136 @@ pub struct Worlds<'a> {
     pub truncated: bool,
 }
 
+pub(crate) struct Carrier<'a> {
+    key: pb::EntityKey,
+    model: &'a pb::EventModel,
+    previous: Option<&'a pb::EventModel>,
+    declarations: Vec<Declared>,
+}
+
+impl<'a> Worlds<'a> {
+    pub(crate) fn carriers(&self) -> Vec<Carrier<'a>> {
+        let before_by_lineage = latest_by_lineage(self.before);
+        let before_by_key: HashMap<_, _> = self
+            .before
+            .iter()
+            .filter_map(|row| Some((key_of(row)?, row)))
+            .collect();
+        let mut carriers: Vec<_> = self
+            .after
+            .iter()
+            .filter_map(|row| {
+                let model = model_of(row)?;
+                let declarations = declarations(&row.entity);
+                if declarations.is_empty() {
+                    return None;
+                }
+                let key = key_of(row)?;
+                let previous = before_by_key
+                    .get(&key)
+                    .or_else(|| before_by_lineage.get(&(key.namespace.clone(), key.slug.clone())))
+                    .and_then(|row| model_of(row));
+                Some(Carrier {
+                    key,
+                    model,
+                    previous,
+                    declarations,
+                })
+            })
+            .collect();
+        carriers.sort_by(|a, b| sort_key(&a.key).cmp(&sort_key(&b.key)));
+        carriers
+    }
+}
+
+/// Prepare descriptors only for the models the gate budget will actually judge.
+pub(crate) fn binding_members(
+    carriers: &[Carrier<'_>],
+    mut budget: usize,
+) -> (
+    HashMap<pb::IdKey, CompilerOutage>,
+    HashMap<pb::IdKey, CompilerOutage>,
+) {
+    let (mut before, mut after) = (HashMap::new(), HashMap::new());
+    for carrier in carriers {
+        if budget == 0 {
+            break;
+        }
+        let mut policy = None;
+        for annotation in carrier
+            .declarations
+            .iter()
+            .filter_map(|d| d.annotation.as_ref().ok())
+            .take(budget)
+        {
+            budget -= 1;
+            if checks_bindings(annotation) {
+                let on_outage = if advisory(annotation) {
+                    CompilerOutage::ReportUnchecked
+                } else {
+                    CompilerOutage::Refuse
+                };
+                policy = policy.max(Some(on_outage));
+            }
+        }
+        if let Some(policy) = policy {
+            for (members, model) in [
+                (&mut before, carrier.previous),
+                (&mut after, Some(carrier.model)),
+            ] {
+                for id in model.into_iter().flat_map(validation::member_terms) {
+                    members
+                        .entry(pb::IdKey::new(id))
+                        .and_modify(|old| *old = policy.max(*old))
+                        .or_insert(policy);
+                }
+            }
+        }
+    }
+    (before, after)
+}
+
 /// One outcome per invariant declared in `after`, ordered by carrier key
 /// then name. Unredacted.
 #[must_use]
 pub fn evaluate(worlds: &Worlds<'_>, budget: usize) -> Vec<pb::InvariantOutcome> {
-    let mut carriers: Vec<(pb::EntityKey, &StoredEntity)> = worlds
-        .after
-        .iter()
-        .filter(|se| declares_invariants(&se.entity))
-        .filter_map(|se| Some((key_of(se)?, se)))
-        .collect();
-    carriers.sort_by(|a, b| sort_key(&a.0).cmp(&sort_key(&b.0)));
+    evaluate_with_bindings(worlds, worlds.carriers(), budget, None)
+}
 
+pub(crate) fn evaluate_with_bindings(
+    worlds: &Worlds<'_>,
+    carriers: Vec<Carrier<'_>>,
+    budget: usize,
+    bindings: Option<(&validation::BindingIssues, &validation::BindingIssues)>,
+) -> Vec<pb::InvariantOutcome> {
+    let model_issues = |model: &pb::EventModel,
+                        all: &[StoredEntity],
+                        bindings: Option<&validation::BindingIssues>| {
+        match bindings {
+            Some(bindings) => validation::validate_model_content_with_bindings(
+                model,
+                all,
+                &crate::ownership::Lens::Everything,
+                bindings,
+            ),
+            None => validation::validate_model_content(model, all),
+        }
+    };
     let known: HashSet<pb::EntityKey> = worlds.after.iter().filter_map(key_of).collect();
-    let before_by_lineage = latest_by_lineage(worlds.before);
-    let before_by_key: HashMap<pb::EntityKey, &StoredEntity> = worlds
-        .before
-        .iter()
-        .filter_map(|se| Some((key_of(se)?, se)))
-        .collect();
-
     let mut outcomes = Vec::new();
     let mut evaluated = 0usize;
-    for (key, stored) in carriers {
+    for Carrier {
+        key,
+        model,
+        previous,
+        declarations,
+    } in carriers
+    {
         let carrier = ref_of(&key);
-        let Some(model) = model_of(stored) else {
-            continue;
-        };
-        let previous = before_by_key.get(&key).copied().or_else(|| {
-            before_by_lineage
-                .get(&(key.namespace.clone(), key.slug.clone()))
-                .copied()
-        });
         let mut after_findings: Option<Vec<pb::ValidationIssue>> = None;
         let mut before_findings: Option<Vec<pb::ValidationIssue>> = None;
         let first = outcomes.len();
-        for declared in declarations(&stored.entity) {
+        for declared in declarations {
             let mut outcome = pb::InvariantOutcome {
                 carrier: Some(carrier.clone()),
                 ..Default::default()
@@ -297,21 +406,48 @@ pub fn evaluate(worlds: &Worlds<'_>, budget: usize) -> Vec<pb::InvariantOutcome>
                 outcomes.push(outcome);
                 continue;
             }
-            let after = after_findings
-                .get_or_insert_with(|| validation::validate_model_content(model, worlds.after));
+            let after = after_findings.get_or_insert_with(|| {
+                model_issues(model, worlds.after, bindings.map(|(_, after)| after))
+            });
             let before = before_findings.get_or_insert_with(|| {
                 previous
-                    .and_then(model_of)
-                    .map(|model| validation::validate_model_content(model, worlds.before))
+                    .map(|model| {
+                        model_issues(model, worlds.before, bindings.map(|(before, _)| before))
+                    })
                     .unwrap_or_default()
             });
-            classify(&mut outcome, &annotation, before, after);
+            let mut unchecked = HashSet::new();
+            if let Some((before_bindings, after_bindings)) =
+                bindings.filter(|_| checks_bindings(&annotation))
+            {
+                for (issues, bindings) in [(&*before, before_bindings), (&*after, after_bindings)] {
+                    unchecked.extend(
+                        issues
+                            .iter()
+                            .filter(|issue| bindings.compiler_outage(issue).is_some())
+                            .filter_map(binding_site),
+                    );
+                }
+            }
+            let checked = |issue: &&pb::ValidationIssue| {
+                unchecked.is_empty()
+                    || !binding_site(issue).is_some_and(|site| unchecked.contains(&site))
+            };
+            classify(
+                &mut outcome,
+                &annotation,
+                before.iter().filter(checked),
+                after.iter().filter(checked),
+            );
             if outcome.status() != Status::Violated {
                 let missing: Vec<pb::EntityRef> = missing_members(model, &known);
                 if !missing.is_empty() {
                     outcome.set_status(Status::Unevaluable);
                     outcome.set_reason(Reason::MissingInputs);
                     outcome.missing = missing;
+                } else if !unchecked.is_empty() {
+                    outcome.set_status(Status::Unevaluable);
+                    outcome.set_reason(Reason::TypeCompilerUnavailable);
                 }
             }
             outcomes.push(outcome);
@@ -408,13 +544,18 @@ pub(crate) fn merge_hygiene(
     (issues, new_error)
 }
 
-fn classify(
+fn binding_site(issue: &pb::ValidationIssue) -> Option<(&pb::Id, &str)> {
+    let id = issue.subject.as_ref()?.id.as_ref()?;
+    binding_code(&issue.code).then_some((id, &issue.subject_field))
+}
+
+fn classify<'a>(
     outcome: &mut pb::InvariantOutcome,
     annotation: &pb::InvariantAnnotation,
-    before: &[pb::ValidationIssue],
-    after: &[pb::ValidationIssue],
+    before: impl Iterator<Item = &'a pb::ValidationIssue>,
+    after: impl Iterator<Item = &'a pb::ValidationIssue>,
 ) {
-    let mut budget = LineageBudget::new(before.iter().filter(|i| forbids(annotation, i)));
+    let mut budget = LineageBudget::new(before.filter(|i| forbids(annotation, i)));
     for issue in after {
         if !forbids(annotation, issue) {
             continue;

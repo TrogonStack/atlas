@@ -43,10 +43,34 @@ fn term_json(pool: &TranscodePool, message: &pb::GetGlossaryTermResponse) -> Res
     .context("encode GetGlossaryTermResponse")
 }
 
+async fn check_list_filter(
+    client: &mut Client,
+    request: &pb::ListGlossaryEntriesRequest,
+) -> Result<()> {
+    if request.exact_label.is_some() {
+        // Older servers silently ignore unknown protobuf request fields.
+        const EXACT_LABEL_REVISION: u32 = 30;
+        let info = client
+            .get_server_info(pb::GetServerInfoRequest {})
+            .await
+            .map_err(|status| crate::compat::CompatibilityError::Discovery(Box::new(status)))?
+            .into_inner();
+        if info.contract_revision < EXACT_LABEL_REVISION {
+            return Err(crate::compat::CompatibilityError::ServerTooOld {
+                server: info.contract_revision,
+                minimum: EXACT_LABEL_REVISION,
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
 pub async fn list_glossary_entries(
     client: &mut Client,
     request: pb::ListGlossaryEntriesRequest,
 ) -> Result<Value> {
+    check_list_filter(client, &request).await?;
     let value = client
         .list_glossary_entries(request)
         .await
@@ -59,6 +83,7 @@ pub async fn list_glossary_pointers(
     client: &mut Client,
     request: pb::ListGlossaryEntriesRequest,
 ) -> Result<Value> {
+    check_list_filter(client, &request).await?;
     let value = client
         .list_glossary_pointers(request)
         .await
@@ -164,6 +189,7 @@ pub async fn compare_glossaries(
     response("CompareGlossariesResponse", &value)
 }
 
+/// Check supplied prose or the vocabulary of an exact model scope.
 pub async fn check_glossary_usage(
     client: &mut Client,
     request: pb::CheckGlossaryUsageRequest,
@@ -198,4 +224,63 @@ pub async fn inspect_glossary_refresh(
         .context("InspectGlossaryRefresh failed")?
         .into_inner();
     response("InspectGlossaryRefreshResponse", &value)
+}
+
+/// Fill a Term property binding's `owner_uid`, and its `field_shape` unless
+/// `pinShape` is false, from the owner as currently stored. Writes nothing:
+/// the caller places the binding in `Term.properties` and puts the Term
+/// under its etag, so the review digest changes only through a normal write.
+pub async fn prepare_term_property_binding(client: &mut Client, request: &Value) -> Result<Value> {
+    const BINDING: &str = "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding";
+    let fields = request
+        .as_object()
+        .ok_or_else(|| crate::failure::invalid_input("request must be a JSON object"))?;
+    if let Some(unknown) = fields
+        .keys()
+        .find(|key| !matches!(key.as_str(), "binding" | "pinShape"))
+    {
+        return Err(crate::failure::invalid_input(format!(
+            "unknown request field {unknown}; expected binding and pinShape"
+        )));
+    }
+    let pin_shape = match fields.get("pinShape") {
+        None => true,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(crate::failure::invalid_input("pinShape must be a boolean")),
+    };
+    let builtin = TranscodePool::builtin()?;
+    let binding: pb::TermPropertyBinding = builtin
+        .message_from_json_value(BINDING, fields.get("binding").unwrap_or(&Value::Null))
+        .map_err(|error| crate::failure::invalid_input(format!("invalid binding: {error:#}")))?;
+    let Some((kind, Some(id))) = trogon_atlas_core::term_properties::owner(&binding) else {
+        return Err(crate::failure::invalid_input(
+            "binding needs an owner with an exact id",
+        ));
+    };
+    let path = binding
+        .path
+        .clone()
+        .ok_or_else(|| crate::failure::invalid_input("binding needs a path"))?;
+    let owner = client
+        .get_entity(pb::GetEntityRequest {
+            kind: kind as i32,
+            id: Some(id.clone()),
+        })
+        .await
+        .context("load binding owner")?
+        .into_inner();
+    let entity = owner
+        .entity
+        .ok_or_else(|| anyhow::anyhow!("binding owner response carries no entity"))?;
+    let mut scope = TypeScope::default();
+    scope.add_namespace(id.namespace.clone());
+    let pool = tenant_types::transcode_pool(client, &scope).await?;
+    let prepared = trogon_atlas_core::term_properties::bind(&entity, path, pin_shape, Some(&pool))
+        .map_err(|error| crate::failure::invalid_input(error.to_string()))?;
+    Ok(serde_json::json!({
+        "binding": builtin
+            .message_json_value(BINDING, &prepared)
+            .context("encode TermPropertyBinding")?,
+        "ownerEtag": owner.etag,
+    }))
 }

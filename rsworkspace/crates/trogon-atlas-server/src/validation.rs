@@ -9,7 +9,9 @@ use std::{
     fmt,
 };
 
+mod term_properties;
 use finding_evidence::{Evidence, Occurrence, Role};
+pub(crate) use term_properties::{member_terms, BindingIssues};
 use trogon_atlas_proto as pb;
 use trogon_atlas_store::{
     refs::{entity_id, entity_kind, try_outbound_refs},
@@ -541,6 +543,15 @@ pub fn rule_catalog() -> Vec<pb::ValidationRule> {
         r("TERM_DANGLING_ENTITY", Error, "Term embodies an entity that does not exist",
           "A Term.embodied_by reference points at an entity that is missing from the store.",
           Term, "embodied_by", "language"),
+        r("TERM_PROPERTY_INVALID", Error, "Term property binding does not resolve",
+          "A Term.properties binding has no owner, names an owner outside the term's namespace or missing from the store, pins an owner_uid other than the owner's current incarnation, or has a path that does not resolve to one field of the owner. Writes that introduce such a binding are refused.",
+          Term, "properties", "language"),
+        r("TERM_PROPERTY_STALE", Warning, "Term property binding is stale",
+          "The field a Term.properties binding pins changed shape (name, type, repeated or optional) since field_shape was recorded, so the term's meaning needs review.",
+          Term, "properties", "language"),
+        r("TERM_PROPERTY_UNEVALUABLE", Info, "Term property binding could not be checked",
+          "The validator could not resolve the bound field with the available descriptors or snapshot. A confirmed change to a pinned shape is reported separately.",
+          Term, "properties", "language"),
         r("AMBIGUITY_UNSPECIFIED_KIND", Error, "Ambiguity has no kind",
           "An Ambiguity must declare whether it is a HOMONYM or SYNONYM ruling.",
           Ambiguity, "kind", "language"),
@@ -806,6 +817,9 @@ mod catalog_drift_tests {
         "SUBDOMAIN_UNREALIZED",
         "TERM_DANGLING_ENTITY",
         "TERM_INVALID_ENTITY_KIND",
+        "TERM_PROPERTY_INVALID",
+        "TERM_PROPERTY_STALE",
+        "TERM_PROPERTY_UNEVALUABLE",
         "TRACKER_DUPLICATE_SUBJECT",
         "TRACKER_MISSING_SUBJECT",
         "TRANSITION_FOREIGN_EVENT",
@@ -3398,7 +3412,16 @@ pub fn validate_model_within(
     all: &[StoredEntity],
     lens: &Lens,
 ) -> Vec<pb::ValidationIssue> {
-    let mut issues = validate_model_content_within(model, all, lens);
+    validate_model_with_bindings(model, all, lens, &BindingIssues::builtin(model, all))
+}
+
+pub(crate) fn validate_model_with_bindings(
+    model: &pb::EventModel,
+    all: &[StoredEntity],
+    lens: &Lens,
+    bindings: &BindingIssues,
+) -> Vec<pb::ValidationIssue> {
+    let mut issues = validate_model_content_with_bindings(model, all, lens, bindings);
     if let Some(id) = model.id.as_ref() {
         issues.extend(strategic_chain_issues_within(
             [id.namespace.as_str()],
@@ -3679,6 +3702,15 @@ pub fn validate_model_content_within(
     all: &[StoredEntity],
     lens: &Lens,
 ) -> Vec<pb::ValidationIssue> {
+    validate_model_content_with_bindings(model, all, lens, &BindingIssues::builtin(model, all))
+}
+
+pub(crate) fn validate_model_content_with_bindings(
+    model: &pb::EventModel,
+    all: &[StoredEntity],
+    lens: &Lens,
+    bindings: &BindingIssues,
+) -> Vec<pb::ValidationIssue> {
     let mut issues: Vec<pb::ValidationIssue> = Vec::new();
 
     let known: HashSet<pb::EntityKey> = all
@@ -3766,6 +3798,8 @@ pub fn validate_model_content_within(
                 .is_none_or(|id| lens.admits(&id.namespace))
         })
     };
+
+    issues.extend(bindings.model(model, lens));
 
     // Invariant: a processor issues exactly ONE command. Branching outcomes
     // (e.g. approve vs reject) are different scenarios and must be modeled as
@@ -6997,6 +7031,9 @@ pub fn validate_model_content_within(
                         ),
                     ));
                 }
+                None if bindings.snapshot_truncated
+                    && k == pb::EntityKind::Term
+                    && o.from_field.starts_with("properties[") => {}
                 None => {
                     issues.push(pb::ValidationIssue {
                         severity: pb::validation_issue::Severity::Error as i32,
@@ -16840,5 +16877,423 @@ mod read_model_shape_tests {
             read_model("acme", "refund-webhooks", FIELDS, &[], None),
         ]);
         assert_eq!(issues_with(&issues, "READ_MODEL_DUPLICATE_SHAPE").len(), 0);
+    }
+}
+
+#[cfg(test)]
+mod term_property_tests {
+    #![allow(clippy::unwrap_used)]
+
+    use trogon_atlas_core::term_properties::bind;
+
+    use super::*;
+
+    const OWNER_UID: &str = "019a0000-0000-7000-8000-000000000010";
+
+    fn id(namespace: &str, slug: &str) -> pb::Id {
+        pb::Id {
+            namespace: namespace.into(),
+            slug: slug.into(),
+            version: 1,
+        }
+    }
+
+    fn stored(entity: pb::Entity) -> StoredEntity {
+        StoredEntity {
+            entity,
+            etag: "1".into(),
+        }
+    }
+
+    fn total(kind: pb::field_type::Kind) -> pb::FieldSpec {
+        pb::FieldSpec {
+            name: "total".into(),
+            r#type: Some(pb::FieldType { kind: Some(kind) }),
+            ..Default::default()
+        }
+    }
+
+    fn int() -> pb::field_type::Kind {
+        pb::field_type::Kind::Int(pb::field_type::IntType {})
+    }
+
+    fn schema(namespace: &str, field: pb::FieldSpec) -> pb::Entity {
+        pb::Entity {
+            kind: Some(pb::entity::Kind::Schema(pb::Schema {
+                id: Some(id(namespace, "order")),
+                fields: vec![field],
+                ..Default::default()
+            })),
+            system: Some(pb::SystemMeta {
+                uid: OWNER_UID.into(),
+                ..Default::default()
+            }),
+        }
+    }
+
+    fn path(name: &str) -> pb::PropertyPath {
+        pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: name.into(),
+                repeated: false,
+            }],
+        }
+    }
+
+    fn pinned() -> pb::TermPropertyBinding {
+        bind(&schema("store", total(int())), path("total"), true, None).unwrap()
+    }
+
+    fn term(properties: Vec<pb::TermPropertyBinding>) -> pb::Entity {
+        pb::Entity {
+            kind: Some(pb::entity::Kind::Term(pb::Term {
+                id: Some(id("store", "order-total")),
+                title: "Order total".into(),
+                properties,
+                ..Default::default()
+            })),
+            system: None,
+        }
+    }
+
+    fn model() -> pb::EventModel {
+        pb::EventModel {
+            id: Some(id("store", "model")),
+            title: "store".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(id("store", "order-total")),
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn findings(all: &[StoredEntity]) -> Vec<pb::ValidationIssue> {
+        validate_model_content(&model(), all)
+            .into_iter()
+            .filter(|issue| issue.code.starts_with("TERM_PROPERTY_"))
+            .collect()
+    }
+
+    fn only(all: &[StoredEntity], code: &str, severity: pb::validation_issue::Severity) {
+        let issues = findings(all);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, code, "{issues:?}");
+        assert_eq!(issues[0].severity, severity as i32, "{issues:?}");
+        assert_eq!(issues[0].subject_field, "properties[0]");
+    }
+
+    #[test]
+    fn current_binding_is_clean() {
+        let all = vec![
+            stored(term(vec![pinned()])),
+            stored(schema("store", total(int()))),
+        ];
+        assert_eq!(findings(&all), Vec::<pb::ValidationIssue>::new());
+    }
+
+    #[test]
+    fn changed_field_shape_warns() {
+        let changed = total(pb::field_type::Kind::String(pb::field_type::StringType {}));
+        let all = vec![
+            stored(term(vec![pinned()])),
+            stored(schema("store", changed)),
+        ];
+        only(
+            &all,
+            "TERM_PROPERTY_STALE",
+            pb::validation_issue::Severity::Warning,
+        );
+    }
+
+    #[test]
+    fn repeated_term_members_report_each_exact_version_and_property_once() {
+        let mut model = model();
+        let mut all = Vec::new();
+        for version in [1, 2] {
+            let mut term = term(vec![
+                pinned(),
+                pb::TermPropertyBinding {
+                    path: Some(path("currency")),
+                    ..pinned()
+                },
+            ]);
+            let pb::entity::Kind::Term(t) = term.kind.as_mut().unwrap() else {
+                unreachable!()
+            };
+            t.id.as_mut().unwrap().version = version;
+            model.members.push(pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: t.id.clone(),
+            });
+            all.push(stored(term));
+        }
+        let findings: Vec<_> = validate_model_content(&model, &all)
+            .into_iter()
+            .filter(|issue| issue.code == "TERM_PROPERTY_INVALID")
+            .map(|issue| {
+                (
+                    issue.subject.unwrap().id.unwrap().version,
+                    issue.subject_field,
+                )
+            })
+            .collect();
+        assert_eq!(
+            findings,
+            [
+                (1, "properties[0]".into()),
+                (1, "properties[1]".into()),
+                (2, "properties[0]".into()),
+                (2, "properties[1]".into())
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn incomplete_term_owner_is_unevaluable_while_other_dangling_refs_still_report() {
+        use std::sync::Arc;
+
+        use tonic::Request;
+        use trogon_atlas_proto::event_model_service_server::EventModelService;
+        use trogon_atlas_store::WriteContext;
+
+        use crate::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+        let nats = trogon_atlas_testsupport::shared().await;
+        let service =
+            EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+                .unwrap();
+        let mut model = model();
+        model.members.clear();
+        for slug in ["first", "second"] {
+            let mut entity = term(vec![pinned()]);
+            let pb::entity::Kind::Term(t) = entity.kind.as_mut().unwrap() else {
+                unreachable!()
+            };
+            t.id = Some(id("store", slug));
+            t.embodied_by.push(pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id("store", "missing-event")),
+            });
+            model.members.push(pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: t.id.clone(),
+            });
+            service
+                .store
+                .put(
+                    pb::EntityKind::Term,
+                    &entity,
+                    false,
+                    WriteContext::baseline(),
+                )
+                .await
+                .unwrap();
+        }
+        let req = pb::ValidateEventModelRequest {
+            event_model: Some(model),
+            ..Default::default()
+        };
+        let complete = service
+            .validate_event_model(Request::new(req.clone()))
+            .await
+            .unwrap()
+            .into_inner();
+        assert!(complete
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "properties[0].schema"));
+        let limited =
+            EventModelServiceImpl::try_new(service.store.clone(), ServerMetrics::default())
+                .unwrap()
+                .with_snapshot_cap(1);
+        let partial = limited
+            .validate_event_model(Request::new(req))
+            .await
+            .unwrap()
+            .into_inner();
+        assert!(partial.coverage.unwrap().snapshot_truncated);
+        assert!(partial
+            .issues
+            .iter()
+            .any(|i| i.code == "TERM_PROPERTY_UNEVALUABLE"));
+        assert!(partial
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "embodied_by[0]"));
+        assert!(!partial
+            .issues
+            .iter()
+            .any(|i| i.code == "DANGLING_REF" && i.subject_field == "properties[0].schema"));
+    }
+
+    #[test]
+    fn documenting_the_field_is_not_drift() {
+        let documented = pb::FieldSpec {
+            doc: "Total in minor units.".into(),
+            ..total(int())
+        };
+        let all = vec![
+            stored(term(vec![pinned()])),
+            stored(schema("store", documented)),
+        ];
+        assert_eq!(findings(&all), Vec::<pb::ValidationIssue>::new());
+    }
+
+    #[test]
+    fn unpinned_binding_never_reports_drift() {
+        let binding = pb::TermPropertyBinding {
+            field_shape: None,
+            ..pinned()
+        };
+        let changed = total(pb::field_type::Kind::String(pb::field_type::StringType {}));
+        let all = vec![
+            stored(term(vec![binding])),
+            stored(schema("store", changed)),
+        ];
+        assert_eq!(findings(&all), Vec::<pb::ValidationIssue>::new());
+    }
+
+    #[test]
+    fn unresolvable_type_library_shape_is_info() {
+        let all = unknown_field();
+        only(
+            &all,
+            "TERM_PROPERTY_UNEVALUABLE",
+            pb::validation_issue::Severity::Info,
+        );
+    }
+
+    fn unknown_field() -> Vec<StoredEntity> {
+        let event = pb::Entity {
+            kind: Some(pb::entity::Kind::Event(pb::Event {
+                id: Some(id("store", "order-placed")),
+                schema: Some(prost_types::Any {
+                    type_url: "type.googleapis.com/acme.orders.v1.OrderPlaced".into(),
+                    value: Vec::new(),
+                }),
+                ..Default::default()
+            })),
+            system: Some(pb::SystemMeta {
+                uid: OWNER_UID.into(),
+                ..Default::default()
+            }),
+        };
+        let binding = bind(&event, path("total"), false, None).unwrap();
+        vec![stored(term(vec![binding])), stored(event)]
+    }
+
+    #[test]
+    fn owners_can_gate_unknown_fields_separately_from_confirmed_drift() {
+        use prost::Message as _;
+
+        use crate::invariants::{self, Worlds};
+
+        let bindings = unknown_field();
+        let gate_result = |code: &str| {
+            let mut model = model();
+            model.metadata.push(prost_types::Any {
+                type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                    .into(),
+                value: pb::InvariantAnnotation {
+                    name: "field checks".into(),
+                    forbidden_codes: vec![code.into()],
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            });
+            let mut after = bindings.clone();
+            after.push(stored(pb::Entity {
+                kind: Some(pb::entity::Kind::EventModel(model)),
+                system: None,
+            }));
+            let outcomes = invariants::evaluate(
+                &Worlds {
+                    before: &bindings,
+                    after: &after,
+                    truncated: false,
+                },
+                invariants::DEFAULT_BUDGET,
+            );
+            assert_eq!(outcomes.len(), 1);
+            outcomes[0].status()
+        };
+        assert_eq!(
+            gate_result("TERM_PROPERTY_STALE"),
+            pb::invariant_outcome::Status::Holds
+        );
+        assert_eq!(
+            gate_result("TERM_PROPERTY_UNEVALUABLE"),
+            pb::invariant_outcome::Status::Violated
+        );
+    }
+
+    #[test]
+    fn missing_owner_is_invalid() {
+        only(
+            &[stored(term(vec![pinned()]))],
+            "TERM_PROPERTY_INVALID",
+            pb::validation_issue::Severity::Error,
+        );
+    }
+
+    #[test]
+    fn recreated_owner_is_invalid() {
+        let mut recreated = schema("store", total(int()));
+        recreated.system.as_mut().unwrap().uid = "019a0000-0000-7000-8000-000000000099".into();
+        only(
+            &[stored(term(vec![pinned()])), stored(recreated)],
+            "TERM_PROPERTY_INVALID",
+            pb::validation_issue::Severity::Error,
+        );
+    }
+
+    #[test]
+    fn unresolved_or_empty_path_is_invalid() {
+        for path in [path("subtotal"), pb::PropertyPath::default()] {
+            let binding = pb::TermPropertyBinding {
+                path: Some(path),
+                ..pinned()
+            };
+            only(
+                &[
+                    stored(term(vec![binding])),
+                    stored(schema("store", total(int()))),
+                ],
+                "TERM_PROPERTY_INVALID",
+                pb::validation_issue::Severity::Error,
+            );
+        }
+    }
+
+    #[test]
+    fn ownerless_or_cross_context_binding_is_invalid() {
+        let ownerless = pb::TermPropertyBinding {
+            owner: None,
+            ..pinned()
+        };
+        only(
+            &[stored(term(vec![ownerless]))],
+            "TERM_PROPERTY_INVALID",
+            pb::validation_issue::Severity::Error,
+        );
+        let foreign = bind(&schema("billing", total(int())), path("total"), true, None).unwrap();
+        let issues = findings(&[
+            stored(term(vec![foreign])),
+            stored(schema("billing", total(int()))),
+        ]);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "TERM_PROPERTY_INVALID");
+        assert!(issues[0].message.contains("another context"), "{issues:?}");
+    }
+
+    #[test]
+    fn terms_outside_the_model_are_not_walked() {
+        let mut outside = model();
+        outside.members.clear();
+        let all = vec![stored(term(vec![pinned()]))];
+        assert!(validate_model_content(&outside, &all)
+            .iter()
+            .all(|issue| !issue.code.starts_with("TERM_PROPERTY_")));
     }
 }

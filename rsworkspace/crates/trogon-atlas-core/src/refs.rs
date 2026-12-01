@@ -666,6 +666,13 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
             let _ = x;
         }
         EntityOneof::Term(x) => {
+            if let Some(id) = x.broader_term.as_ref().and_then(|r| r.id.as_ref()) {
+                out.push(OutboundRef {
+                    to_kind: Some(EntityKind::Term),
+                    to_id: id.clone(),
+                    from_field: "broader_term".into(),
+                });
+            }
             if let Some(glossary) = &x.glossary {
                 for (i, evidence) in glossary.evidence.iter().enumerate() {
                     if let Some(id) = evidence
@@ -703,6 +710,21 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
                     to_id: id.clone(),
                     from_field: "owning_domain".into(),
                 });
+            }
+            for (i, binding) in x.properties.iter().enumerate() {
+                if let (Some((kind, Some(id))), Some(owner)) = (
+                    crate::term_properties::owner(binding),
+                    binding.owner.as_ref(),
+                ) {
+                    out.push(OutboundRef {
+                        to_kind: Some(kind),
+                        to_id: id.clone(),
+                        from_field: format!(
+                            "properties[{i}].{}",
+                            crate::term_properties::owner_field(owner)
+                        ),
+                    });
+                }
             }
             for (i, r) in x.embodied_by.iter().enumerate() {
                 if let (Ok(kind), Some(id)) = (EntityKind::try_from(r.kind), r.id.as_ref()) {
@@ -1984,6 +2006,16 @@ pub fn retarget_refs(
             let _ = x;
         }
         EntityOneof::Term(x) => {
+            if from_kind == EntityKind::Term {
+                if let Some(r) = x
+                    .broader_term
+                    .as_mut()
+                    .filter(|r| r.id.as_ref() == Some(from_id))
+                {
+                    r.id = Some(to_id.clone());
+                    rewritten.push("broader_term".into());
+                }
+            }
             if let Some(glossary) = &mut x.glossary {
                 if from_kind == EntityKind::Document {
                     for (i, evidence) in glossary.evidence.iter_mut().enumerate() {
@@ -2014,6 +2046,19 @@ pub fn retarget_refs(
                         reference.id = Some(to_id.clone());
                         rewritten.push("owning_domain".into());
                     }
+                }
+            }
+            for (i, binding) in x.properties.iter_mut().enumerate() {
+                if crate::term_properties::owner(binding) != Some((from_kind, Some(from_id))) {
+                    continue;
+                }
+                let field = binding
+                    .owner
+                    .as_ref()
+                    .map_or("owner", crate::term_properties::owner_field);
+                if let Some(id) = crate::term_properties::owner_id_mut(binding) {
+                    *id = Some(to_id.clone());
+                    rewritten.push(format!("properties[{i}].{field}"));
                 }
             }
             for (i, r) in x.embodied_by.iter_mut().enumerate() {

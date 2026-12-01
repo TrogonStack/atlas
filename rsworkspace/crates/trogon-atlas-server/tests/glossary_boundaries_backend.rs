@@ -566,6 +566,7 @@ async fn list(
                 selection: Some(selection),
                 page_size: 1,
                 page_token: page_token.into(),
+                ..Default::default()
             },
             identity,
             branch,

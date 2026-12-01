@@ -41,7 +41,7 @@ pub enum GlossaryCmd {
         #[arg(long)]
         request: String,
     },
-    /// Check supplied revision-bound prose against scoped terminology policies.
+    /// Check supplied prose or a slice, storyboard, or event model against glossary policy.
     Check {
         #[arg(long)]
         request: String,
@@ -53,6 +53,12 @@ pub enum GlossaryCmd {
     },
     /// Inspect source, generation and review freshness without changing publication.
     Refresh {
+        #[arg(long)]
+        request: String,
+    },
+    /// Fill a Term property binding's owner incarnation and field shape from
+    /// the stored owner. Writes nothing; put the Term to apply it.
+    Bind {
         #[arg(long)]
         request: String,
     },
@@ -69,6 +75,7 @@ pub enum PreparedGlossaryCommand {
     Check(pb::CheckGlossaryUsageRequest),
     CheckCode(pb::CheckGlossaryUsageRequest),
     Refresh(pb::InspectGlossaryRefreshRequest),
+    Bind(Value),
 }
 
 impl GlossaryCmd {
@@ -118,6 +125,7 @@ impl GlossaryCmd {
                 "InspectGlossaryRefreshRequest",
                 &parse(&request)?,
             )?),
+            Self::Bind { request } => PreparedGlossaryCommand::Bind(parse(&request)?),
         })
     }
 }
@@ -142,6 +150,7 @@ impl PreparedGlossaryCommand {
             Self::Check(request) => glossary::check_glossary_usage(client, request).await,
             Self::CheckCode(request) => glossary::check_glossary_code_usage(client, request).await,
             Self::Refresh(request) => glossary::inspect_glossary_refresh(client, request).await,
+            Self::Bind(request) => glossary::prepare_term_property_binding(client, &request).await,
         }
     }
 }

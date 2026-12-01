@@ -22,3 +22,7 @@ reasoned change, with backend write guards still enforced. See
 [annotations](../../../proto/trogonatlas/eventmodel/v1alpha1/annotations.proto),
 [questions and assumptions](../../../proto/trogonatlas/annotation/v1alpha1/annotations.proto),
 and [repair patterns](../validation-repair-patterns.md).
+
+[The information hierarchy](../information-hierarchy.md) groups these layers
+into vocabulary, semantic model, linked facts and governance, and records
+where Atlas departs from that usual shape.

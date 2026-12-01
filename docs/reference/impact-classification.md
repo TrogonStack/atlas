@@ -111,9 +111,10 @@ Classification fails closed: only what the server can prove compatible is
 | Command | AutomationSlice `emitted_command` | Every command field | No source read model carries it and it is not marked derived (`AUTOMATION_COMMAND_FIELD_UNSOURCED`). |
 | ReadModel | ReadModelSlice `read_model` | Every read model field | No source event carries it and it is not marked derived (`READ_MODEL_FIELD_UNSOURCED`). |
 | ReadModel | AutomationSlice `source_read_models[i]` | Read model fields the emitted command has | Never. |
+| Any field-bearing root | Term `properties[i]` binding | The exact bound field, including nested Swimlane state. The consumed path identifies the top-level field in the typed diff | Never. |
 | Any field-bearing root | A typed field reference (`...fields[i]...ref`) | Every field | It is required. |
 | Any | A scenario example with a `google.protobuf.Struct` payload | The payload's keys | It is required. |
-| Any | A scenario example without a payload, `supersedes`, or a membership-only referrer (EventModel, Storyboard, Component, Tracker, Term, Ambiguity, Swimlane, strategic and responsibility kinds, Decision, Document) | Identity only | Never. |
+| Any | A scenario example without a payload, `supersedes`, or a membership-only referrer (EventModel, Storyboard, Component, Tracker, Term other than its property bindings, Ambiguity, Swimlane, strategic and responsibility kinds, Decision, Document) | Identity only | Never. |
 
 Any other site has no consumption model. It is `BUMP_ONLY` when the versions
 differ in documentation alone and `UNKNOWN` otherwise.
@@ -125,7 +126,7 @@ differ in documentation alone and `UNKNOWN` otherwise.
 | `OPAQUE_ROOT_SCHEMA` | The root's schema is a type library message, not an inline `Schema`. |
 | `CONSUMER_CONTEXT_MISSING` | The entity that defines the site's consumption (a slice's command, events or read model) is outside the caller's view or has no inline schema. |
 | `UNCOVERED_CHANGE` | See the first table. |
-| `UNSUPPORTED_ROOT_KIND` | A field-consuming site on a root other than Event, Command, ReadModel or Schema. |
+| `UNSUPPORTED_ROOT_KIND` | A field-consuming site on a root other than Event, Command, ReadModel, Schema or Swimlane. |
 | `TRANSITIVE_THROUGH_AFFECTED` | The dependent references a dependent that is `BREAKING` or `UNKNOWN`. A dependent that references only `BUMP_ONLY` dependents stays `BUMP_ONLY`. |
 | `TRAVERSAL_INCOMPLETE` | The response is incomplete, so no dependent is reported `BUMP_ONLY`. |
 

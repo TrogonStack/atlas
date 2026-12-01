@@ -350,8 +350,14 @@ fn closed_ownership_enum_covers_every_native_writable_unit() {
                 && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Specification")
                 || (name == "resource_associations"
                     && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.DataProduct")
-                || (matches!(name.as_str(), "owning_domain" | "glossary")
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Term")
+                || (matches!(
+                    name.as_str(),
+                    "owning_domain"
+                        | "glossary"
+                        | "properties"
+                        | "alternate_labels"
+                        | "broader_term"
+                ) && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Term")
                 || name == "communications"
                     && matches!(
                         owner.full_name(),
@@ -547,4 +553,32 @@ fn design_topology_steps_are_native_only_for_source_ownership() {
         &ownership(&[SourceOwnedField::Title, SourceOwnedField::Profile])
     )
     .is_ok());
+}
+
+#[test]
+fn term_navigation_and_alternate_labels_stay_native_under_source_ownership() {
+    let whole = SourceFieldOwnership {
+        policy: Some(Policy::WholeOwner(SourceWholeOwnerOwnership {})),
+    };
+    let title = ownership(&[SourceOwnedField::Title]);
+    for (field, value) in [
+        (
+            "broaderTerm",
+            serde_json::json!({"id":{"namespace":"shop","slug":"order","version":1}}),
+        ),
+        ("alternateLabels", serde_json::json!(["sale"])),
+    ] {
+        let mut input = serde_json::json!({"term":{"id":{"namespace":"shop","slug":"purchase","version":1},"title":"Purchase"}});
+        input["term"][field] = value;
+        let entity = decode(&input).unwrap();
+        assert_eq!(
+            validate_create_ownership(&entity, &title),
+            Err(SourceError::UnsupportedUnit)
+        );
+        assert_eq!(
+            validate_ownership(&entity, &whole),
+            Err(SourceError::UnsupportedUnit)
+        );
+        assert!(validate_ownership(&entity, &title).is_ok());
+    }
 }

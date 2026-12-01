@@ -235,7 +235,7 @@ fn is_catalog(entity: &pb::Entity) -> bool {
 }
 
 impl EventModelServiceImpl {
-    pub(super) async fn validate_claim_resolution(
+    pub(super) async fn validate_native_resolution(
         &self,
         branch: &str,
         kind: pb::EntityKind,
@@ -245,7 +245,10 @@ impl EventModelServiceImpl {
     ) -> Result<(), Status> {
         if !matches!(
             kind,
-            pb::EntityKind::Component | pb::EntityKind::ExternalSystem | pb::EntityKind::Domain
+            pb::EntityKind::Component
+                | pb::EntityKind::ExternalSystem
+                | pb::EntityKind::Domain
+                | pb::EntityKind::Term
         ) {
             return Ok(());
         }
@@ -271,7 +274,11 @@ impl EventModelServiceImpl {
             return Ok(());
         };
         let has_hostings = matches!(&selected.kind, Some(pb::entity::Kind::Component(value)) if !value.ui_hostings.is_empty());
-        if trogon_atlas_core::message_claims::declarations(selected).is_none() && !has_hostings {
+        let has_broader_term = matches!(&selected.kind, Some(pb::entity::Kind::Term(value)) if value.broader_term.is_some());
+        if trogon_atlas_core::message_claims::declarations(selected).is_none()
+            && !has_hostings
+            && !has_broader_term
+        {
             return Ok(());
         }
         let restored = trogon_atlas_core::connection_persistence::prepare_resolution(
@@ -1952,6 +1959,260 @@ mod specification_validation_tests {
         for private in ["types", "orders", "Order", "orders.proto"] {
             assert!(!format!("{error:?}").contains(private));
         }
+    }
+
+    #[tokio::test]
+    async fn term_binding_compiler_timeout_reports_tenant_gap_and_native_drift() {
+        use prost::Message as _;
+        use trogon_atlas_core::term_properties::bind;
+
+        let mut service = fixture().await;
+        let mut order = library_id("contracts", 1);
+        library(
+            &service,
+            order.clone(),
+            "syntax = \"proto3\"; package orders.v1; message Order { string total = 1; }",
+            vec![],
+        )
+        .await;
+        let put = async |kind| {
+            let entity = pb::Entity {
+                kind: Some(kind),
+                ..Default::default()
+            };
+            service
+                .store
+                .put(
+                    trogon_atlas_core::entity_kind(&entity).unwrap(),
+                    &entity,
+                    false,
+                    WriteContext::baseline(),
+                )
+                .await
+                .unwrap()
+                .entity
+        };
+        order.slug = "ordered".into();
+        let event = put(pb::entity::Kind::Event(pb::Event {
+            id: Some(order.clone()),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/orders.v1.Order".into(),
+                value: vec![],
+            }),
+            ..Default::default()
+        }))
+        .await;
+        let native = |optional| {
+            pb::entity::Kind::Schema(pb::Schema {
+                id: Some(order.clone()),
+                fields: vec![pb::FieldSpec {
+                    name: "total".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::String(pb::field_type::StringType {})),
+                    }),
+                    optional,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+        };
+        let schema = put(native(false)).await;
+        let path = pb::PropertyPath {
+            segments: vec![pb::PropertySegment {
+                name: "total".into(),
+                repeated: false,
+            }],
+        };
+        put(pb::entity::Kind::Term(pb::Term {
+            id: Some(order.clone()),
+            properties: vec![
+                bind(&event, path.clone(), false, None).unwrap(),
+                bind(&schema, path, true, None).unwrap(),
+            ],
+            ..Default::default()
+        }))
+        .await;
+        put(native(true)).await;
+        let mut wide_id = order.clone();
+        wide_id.slug = "recursive-value".into();
+        let wide = put(pb::entity::Kind::Event(pb::Event {
+            id: Some(wide_id),
+            schema: Some(prost_types::Any {
+                type_url: "type.googleapis.com/google.protobuf.Struct".into(),
+                value: vec![],
+            }),
+            ..Default::default()
+        }))
+        .await;
+        let mut successor = order.clone();
+        successor.version = 2;
+        put(pb::entity::Kind::Term(pb::Term {
+            id: Some(successor.clone()),
+            properties: vec![bind(
+                &wide,
+                pb::PropertyPath {
+                    segments: vec![pb::PropertySegment {
+                        name: "fields".into(),
+                        repeated: true,
+                    }],
+                },
+                false,
+                None,
+            )
+            .unwrap()],
+            ..Default::default()
+        }))
+        .await;
+        service.type_libraries =
+            TypeLibraryGate::with_compile_runner(CompileRunner::new(0, Duration::from_millis(1)));
+        let response = validate(&service).await.unwrap().into_inner();
+        let findings: Vec<_> = response
+            .reports
+            .iter()
+            .flat_map(|r| &r.issues)
+            .filter(|i| i.code.starts_with("TERM_PROPERTY_"))
+            .map(|i| (i.code.as_str(), i.subject_field.as_str()))
+            .collect();
+        assert_eq!(
+            findings,
+            [
+                ("TERM_PROPERTY_UNEVALUABLE", "properties[0]"),
+                ("TERM_PROPERTY_STALE", "properties[1]"),
+                ("TERM_PROPERTY_UNEVALUABLE", "properties[0]"),
+            ]
+        );
+        let gated = pb::EventModel {
+            id: Some(order.clone()),
+            title: "Order vocabulary".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::Term as i32,
+                id: Some(order),
+            }],
+            metadata: vec![prost_types::Any {
+                type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                    .into(),
+                value: pb::InvariantAnnotation {
+                    name: "current fields".into(),
+                    forbidden_codes: vec!["TERM_PROPERTY_STALE".into()],
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+            }],
+            ..Default::default()
+        };
+        let error = service
+            .put_entity(Request::new(pb::PutEntityRequest {
+                entity: Some(pb::Entity {
+                    kind: Some(pb::entity::Kind::EventModel(gated.clone())),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Code::DeadlineExceeded);
+
+        let annotation = |codes: &[&str], advisory| prost_types::Any {
+            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation"
+                .into(),
+            value: pb::InvariantAnnotation {
+                name: codes[0].into(),
+                forbidden_codes: codes.iter().map(|code| (*code).into()).collect(),
+                on_unevaluable: if advisory {
+                    pb::invariant_annotation::Unevaluable::Advise as i32
+                } else {
+                    0
+                },
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        };
+        let put_model = async |members, metadata, validate_only| {
+            service
+                .put_entity(Request::new(pb::PutEntityRequest {
+                    entity: Some(pb::Entity {
+                        kind: Some(pb::entity::Kind::EventModel(pb::EventModel {
+                            members,
+                            metadata,
+                            ..gated.clone()
+                        })),
+                        ..Default::default()
+                    }),
+                    validate_only,
+                    ..Default::default()
+                }))
+                .await
+        };
+        let advisory_rules = vec![
+            annotation(
+                &["TERM_PROPERTY_INVALID", "TERM_PROPERTY_UNEVALUABLE"],
+                true,
+            ),
+            annotation(&["MEMBER_NOT_FOUND"], false),
+        ];
+        let report = put_model(gated.members.clone(), advisory_rules.clone(), true)
+            .await
+            .unwrap()
+            .into_inner()
+            .invariant_check
+            .unwrap();
+        assert!(!report.complete);
+        let affected = report.outcomes.iter().find(|o| o.advisory).unwrap();
+        assert_eq!(
+            affected.status(),
+            pb::invariant_outcome::Status::Unevaluable
+        );
+        assert_eq!(
+            affected.reason().as_str_name(),
+            "REASON_TYPE_COMPILER_UNAVAILABLE"
+        );
+        assert_eq!(
+            report
+                .outcomes
+                .iter()
+                .find(|o| !o.advisory)
+                .unwrap()
+                .status(),
+            pb::invariant_outcome::Status::Holds
+        );
+        let error = put_model(
+            gated.members.clone(),
+            vec![annotation(&["TERM_PROPERTY_STALE"], true)],
+            true,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code(), Code::FailedPrecondition);
+        assert_eq!(
+            error.get_error_details().error_info().unwrap().reason,
+            "INVARIANT_VIOLATED"
+        );
+        let mut members = gated.members.clone();
+        members.push(pb::EntityRef {
+            kind: pb::EntityKind::Term as i32,
+            id: Some(successor),
+        });
+        let error = put_model(members, vec![annotation(&["TERM_PROPERTY_UNEVALUABLE"], true)], true).await
+            .expect_err("an unevaluable built-in field on another Term version is independent of the tenant compiler");
+        assert_eq!(
+            error.get_error_details().error_info().unwrap().reason,
+            "INVARIANT_VIOLATED"
+        );
+        let applied = put_model(gated.members.clone(), advisory_rules, false)
+            .await
+            .expect("an outage confined to an advisory check must allow the write")
+            .into_inner();
+        assert_eq!(applied.invariant_check.unwrap().outcomes, report.outcomes);
+        let persisted = service
+            .get_entity(Request::new(pb::GetEntityRequest {
+                kind: pb::EntityKind::EventModel as i32,
+                id: gated.id,
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(persisted.entity, applied.entity);
+        assert_eq!(persisted.etag, applied.etag);
     }
 
     #[tokio::test]

@@ -91,7 +91,34 @@ fn resolve_schema_fields(
     if is_schema(any) {
         return Schema::decode(any.value.as_slice()).map_or_else(|_| Vec::new(), |s| s.fields);
     }
-    resolve(type_name(any)).map_or_else(|_| Vec::new(), |desc| message_fields(&desc, 0))
+    let Ok(desc) = resolve(type_name(any)) else {
+        return Vec::new();
+    };
+    let mut budget = FieldBudget {
+        remaining: usize::MAX,
+        refuse_truncation: false,
+    };
+    message_fields(&desc, 0, &mut budget).unwrap_or_default()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("payload schema exceeds the field count or depth budget")]
+pub struct SchemaFieldLimit;
+
+struct FieldBudget {
+    remaining: usize,
+    refuse_truncation: bool,
+}
+
+pub fn descriptor_fields_bounded(
+    descriptor: &MessageDescriptor,
+    max_fields: usize,
+) -> Result<Vec<FieldSpec>, SchemaFieldLimit> {
+    let mut budget = FieldBudget {
+        remaining: max_fields,
+        refuse_truncation: true,
+    };
+    message_fields(descriptor, 0, &mut budget)
 }
 
 pub fn kind_fields(kind: &entity::Kind) -> Vec<FieldSpec> {
@@ -102,25 +129,40 @@ pub fn entity_fields(entity: &Entity) -> Vec<FieldSpec> {
     schema_fields(entity_schema(entity))
 }
 
-fn message_fields(desc: &MessageDescriptor, depth: usize) -> Vec<FieldSpec> {
-    desc.fields().map(|f| field_spec(&f, depth)).collect()
+fn message_fields(
+    desc: &MessageDescriptor,
+    depth: usize,
+    budget: &mut FieldBudget,
+) -> Result<Vec<FieldSpec>, SchemaFieldLimit> {
+    desc.fields()
+        .map(|field| field_spec(&field, depth, budget))
+        .collect()
 }
 
-fn field_spec(field: &FieldDescriptor, depth: usize) -> FieldSpec {
-    FieldSpec {
+fn field_spec(
+    field: &FieldDescriptor,
+    depth: usize,
+    budget: &mut FieldBudget,
+) -> Result<FieldSpec, SchemaFieldLimit> {
+    budget.remaining = budget.remaining.checked_sub(1).ok_or(SchemaFieldLimit)?;
+    Ok(FieldSpec {
         name: field.name().to_string(),
         r#type: Some(FieldType {
-            kind: Some(field_kind(&field.kind(), depth)),
+            kind: Some(field_kind(&field.kind(), depth, budget)?),
         }),
         repeated: field.is_list() || field.is_map(),
         optional: field.cardinality() == Cardinality::Optional && field.supports_presence(),
         ..Default::default()
-    }
+    })
 }
 
-fn field_kind(kind: &Kind, depth: usize) -> field_type::Kind {
+fn field_kind(
+    kind: &Kind,
+    depth: usize,
+    budget: &mut FieldBudget,
+) -> Result<field_type::Kind, SchemaFieldLimit> {
     use field_type::Kind as K;
-    match kind {
+    Ok(match kind {
         Kind::String => K::String(field_type::StringType {}),
         Kind::Bool => K::Bool(field_type::BoolType {}),
         Kind::Int32
@@ -143,12 +185,15 @@ fn field_kind(kind: &Kind, depth: usize) -> field_type::Kind {
         }
         Kind::Message(m) => K::Object(field_type::ObjectType {
             fields: if depth >= MAX_MESSAGE_DEPTH {
+                if budget.refuse_truncation && m.fields().next().is_some() {
+                    return Err(SchemaFieldLimit);
+                }
                 Vec::new()
             } else {
-                message_fields(m, depth + 1)
+                message_fields(m, depth + 1, budget)?
             },
         }),
-    }
+    })
 }
 
 #[cfg(test)]
