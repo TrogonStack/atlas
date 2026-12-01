@@ -8,19 +8,20 @@
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
 import { ReactFlowProvider } from '@xyflow/react';
-import { BookOpen, Boxes, Compass, Library, Search, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Boxes, Compass, Eye, Library, Search, SearchX } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Selection } from '@/components/canvas/Board';
 import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
 import { DomainChartBoard } from '@/components/canvas/DomainChartBoard';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { IssuesProvider } from '@/components/IssuesProvider';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { api, type NamespaceRegistryRow } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import { validationScopes } from '@/lib/domainchart';
+import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { buildProjectIssueIndex, EMPTY_ISSUE_INDEX, type IssueIndex } from '@/lib/issues';
 import {
   asId,
@@ -37,6 +38,9 @@ import { cn } from '@/lib/utils';
 
 const STORAGE_KEY = 'overview:filter:domains';
 const MODE_STORAGE_KEY = 'overview:mode';
+const FeaturePreviewDialog = lazy(() =>
+  import('@/components/FeaturePreviewDialog').then((m) => ({ default: m.FeaturePreviewDialog })),
+);
 
 // Overview-level visualizations of the same data. Each is the whole overview
 // re-shaped, not a filter. Distinct from the per-model `?view=` on the
@@ -137,6 +141,9 @@ function persistMode(mode: OverviewMode) {
 }
 
 export function OverviewPage() {
+  const [featureFlags, setFeatureFlag] = useStudioFeatureFlags();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const [chart, setChart] = useState<Model>();
   const [eventModels, setEventModels] = useState<Entity[]>([]);
   const [registry, setRegistry] = useState<NamespaceRegistryRow[]>();
@@ -444,17 +451,39 @@ export function OverviewPage() {
               <BookOpen aria-hidden="true" />
               Glossary
             </a>
-            <a
-              href={withBranchQuery('/vocabularies', branch)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <Compass aria-hidden="true" />
-              Vocabulary explorer
-            </a>
+            {featureFlags.vocabularyExplorer && (
+              <a
+                href={withBranchQuery('/vocabularies', branch)}
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                <Compass aria-hidden="true" />
+                Vocabulary explorer
+              </a>
+            )}
             <a href="/namespaces" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               <Library aria-hidden="true" />
               Namespaces
             </a>
+            <Button
+              ref={previewTrigger}
+              variant="outline"
+              size="sm"
+              aria-haspopup="dialog"
+              onClick={() => setPreviewOpen(true)}
+            >
+              <Eye aria-hidden="true" /> Feature Preview
+            </Button>
+            {previewOpen && (
+              <Suspense fallback={null}>
+                <FeaturePreviewDialog
+                  open={previewOpen}
+                  onOpenChange={setPreviewOpen}
+                  featureFlags={featureFlags}
+                  onFeatureFlagChange={setFeatureFlag}
+                  finalFocus={previewTrigger}
+                />
+              </Suspense>
+            )}
           </div>
         </div>
         <div className="mt-3 flex max-w-xl items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm">

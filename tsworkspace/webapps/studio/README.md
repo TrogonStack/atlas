@@ -26,13 +26,18 @@ swimlane below), rendered live from the gRPC store.
 
 ## Feature Preview
 
-Open a model's **More actions** menu and choose **Feature Preview**. Select
-**Lane mesh**, **Stream towers** or **State machine** to see its preview and
-turn its switch on. All start off. Each preference applies immediately and is
-saved in your browser for Studio at the same address.
+Open **Feature Preview** from **Overview** or from a model's **More actions**
+menu. Select a feature and turn its switch on. All previews start off. Each
+preference applies immediately and is saved in your browser for Studio at the
+same address.
 
-Each preview uses the same view as its model tab, with fictional example
-data. In the 3D previews, drag to rotate, right-drag to pan, or scroll to zoom.
+Turn on **Vocabulary explorer** to open it from **Overview** or **Glossary**.
+See [Explore standard vocabularies for a domain](../../../docs/how-to/explore-standard-vocabularies.md)
+for search, reports and export.
+
+**Lane mesh**, **Stream towers** and **State machine** show their model tabs
+with fictional example data in the dialog. In the 3D previews, drag to rotate,
+right-drag to pan, or scroll to zoom.
 
 Lane mesh appears when the model has slices. Stream towers appears when a
 swimlane holds events. State machine appears when a swimlane declares

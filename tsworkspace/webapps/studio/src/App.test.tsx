@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,6 +26,7 @@ vi.mock('@/components/VocabularyExplorerPage', () => ({
 }));
 
 import App from './App';
+import { resetFeatureFlagsForTests } from '@/lib/feature-flags';
 
 function renderApp() {
   return render(
@@ -37,6 +38,8 @@ function renderApp() {
 
 describe('App routing', () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    resetFeatureFlagsForTests();
     window.history.replaceState(null, '', '/');
   });
 
@@ -53,10 +56,30 @@ describe('App routing', () => {
     });
   });
 
-  it.each(['/vocabularies', '/vocabularies/?branch=review'])('opens the vocabulary explorer at %s', async (url) => {
-    window.history.replaceState(null, '', url);
+  it.each(['/vocabularies', '/vocabularies/?branch=review'])(
+    'opens the enabled vocabulary explorer at %s',
+    async (url) => {
+      window.localStorage.setItem('trogon-atlas.studio.feature-flags', JSON.stringify({ vocabularyExplorer: true }));
+      window.history.replaceState(null, '', url);
+      renderApp();
+      expect(await screen.findByRole('heading', { name: 'Vocabulary explorer' })).toBeDefined();
+    },
+  );
+
+  it('gates a vocabulary bookmark and responds to preference changes in another tab', async () => {
+    window.history.replaceState(null, '', '/vocabularies?branch=review');
     renderApp();
-    expect(await screen.findByRole('heading', { name: 'Vocabulary explorer' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Open Overview' }).getAttribute('href')).toBe('/?branch=review');
+    const key = 'trogon-atlas.studio.feature-flags';
+    for (const enabled of [true, false]) {
+      act(() => {
+        window.localStorage.setItem(key, JSON.stringify({ vocabularyExplorer: enabled }));
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+      await screen.findByRole('heading', {
+        name: enabled ? 'Vocabulary explorer' : 'Vocabulary explorer is turned off',
+      });
+    }
   });
 
   it.each(['/glossary', '/glossary/?namespace=sales&slug=order&version=7'])(

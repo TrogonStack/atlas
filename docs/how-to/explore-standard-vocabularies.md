@@ -1,6 +1,9 @@
 # Explore standard vocabularies for a domain
 
-Open **Vocabulary explorer** from **Overview** or **Glossary** in Atlas Studio.
+In Atlas Studio, open **Feature Preview** from **Overview**, choose **Vocabulary
+explorer**, and turn on its switch. The preview starts off. Studio saves your
+choice in this browser. Close the dialog and open **Vocabulary explorer** from
+**Overview** or **Glossary**.
 Describe what your application does, or choose **Ferry dispatch** under
 **Start with a sample domain**. The dispatcher needs to know whether a ferry
 route stays within a dredged channel. Open the **Where** recommendation to see
@@ -76,6 +79,8 @@ recommendations and term details for the current view.
 
 ## Explore from the CLI or MCP
 
+The CLI and MCP use the Atlas server's vocabulary discovery capability
+independently of the Studio preview switch.
 Run the command without arguments to list the catalog, concepts and sample
 IDs. Use a sample as supplied or describe your own domain.
 

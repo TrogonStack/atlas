@@ -29,6 +29,12 @@ const PREVIEWS = [
       "Read a stream's lifecycle as a state diagram: which event may follow which, the guard on each road, and where the lifecycle ends or goes back to an earlier state.",
     requirement: 'Available when a swimlane declares transitions.',
   },
+  {
+    id: 'vocabularyExplorer',
+    title: 'Vocabulary explorer',
+    description: 'Match a domain description to standard RDF terms, compare alternatives, and export your selection.',
+    instructions: 'Turn this preview on, then open Vocabulary explorer from Overview or Glossary.',
+  },
 ] as const;
 const PREVIEW_IDS: ReadonlySet<string> = new Set(PREVIEWS.map((preview) => preview.id));
 
@@ -61,7 +67,7 @@ export function FeaturePreviewDialog({
             <div className="flex flex-col gap-1.5">
               <Dialog.Title className="text-lg font-semibold tracking-tight">Feature Preview</Dialog.Title>
               <Dialog.Description className="text-sm text-muted-foreground">
-                Try new ways to explore your model. Choose the previews you want to use in this browser.
+                Choose the previews you want to use in this browser.
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -120,13 +126,14 @@ export function FeaturePreviewDialog({
                     </Switch.Root>
                   </div>
                 </div>
-                <FeaturePreviewIllustration feature={preview.id} />
+                {preview.id !== 'vocabularyExplorer' && <FeaturePreviewIllustration feature={preview.id} />}
                 <p className="text-sm leading-relaxed">{preview.description}</p>
                 <div className="flex flex-col gap-2 text-sm">
                   <h3 className="font-medium">How to try it</h3>
                   <p className="leading-relaxed text-muted-foreground">
-                    Turn this preview on, close this window, then choose {preview.title} above your model.{' '}
-                    {preview.requirement}
+                    {'instructions' in preview
+                      ? preview.instructions
+                      : `Turn this preview on, close this window, then choose ${preview.title} above your model. ${preview.requirement}`}
                   </p>
                 </div>
               </Tabs.Panel>

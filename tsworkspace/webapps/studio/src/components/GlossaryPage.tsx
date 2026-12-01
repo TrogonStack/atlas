@@ -8,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, getGlossaryTerm, listGlossaryEntries } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
+import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import {
   exactGlossaryId,
   glossaryIdLabel,
@@ -51,6 +52,7 @@ function readLocation(): LocationSelection {
 }
 
 export function GlossaryPage() {
+  const [featureFlags] = useStudioFeatureFlags();
   const [location, setLocation] = useState(readLocation);
   const [pageToken, setPageToken] = useState<string>();
   const [previousPages, setPreviousPages] = useState<(string | undefined)[]>([]);
@@ -117,12 +119,14 @@ export function GlossaryPage() {
           <h1 className="text-lg font-semibold">Glossary</h1>
           <p className="text-xs text-muted-foreground">Vocabulary, evidence and review within each bounded context.</p>
         </div>
-        <a
-          href={withBranchQuery('/vocabularies', branch)}
-          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-        >
-          Vocabulary explorer
-        </a>
+        {featureFlags.vocabularyExplorer && (
+          <a
+            href={withBranchQuery('/vocabularies', branch)}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Vocabulary explorer
+          </a>
+        )}
         <a href={withBranchQuery('/', branch)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Overview
         </a>

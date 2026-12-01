@@ -131,6 +131,22 @@ async function chooseSales() {
 }
 
 describe('glossary review page', () => {
+  it('shows the branch-scoped explorer link only when its preview is enabled', async () => {
+    const key = 'trogon-atlas.studio.feature-flags';
+    window.history.replaceState(null, '', '/glossary?branch=review');
+    render(<GlossaryPage />);
+    await screen.findByRole('option', { name: 'Sales' });
+    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
+    window.localStorage.setItem(key, JSON.stringify({ vocabularyExplorer: true }));
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(screen.getByRole('link', { name: 'Vocabulary explorer' }).getAttribute('href')).toBe(
+      '/vocabularies?branch=review',
+    );
+    window.localStorage.removeItem(key);
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
+  });
+
   it('starts with explicit context selection rather than claiming an empty glossary', () => {
     render(<GlossaryPage />);
     expect(screen.getByRole('heading', { name: 'Glossary', level: 1 })).toBeTruthy();

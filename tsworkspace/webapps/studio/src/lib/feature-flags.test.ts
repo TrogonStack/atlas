@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetFeatureFlagsForTests, useStudioFeatureFlags } from './feature-flags';
 
 const STORAGE_KEY = 'trogon-atlas.studio.feature-flags';
+const disabled = { laneMesh: false, streamTowers: false, stateMachine: false, vocabularyExplorer: false };
 
 function changedStorage(key: string | null = STORAGE_KEY, storageArea = window.localStorage) {
   window.dispatchEvent(new StorageEvent('storage', { key, storageArea }));
@@ -23,29 +24,31 @@ describe('Studio feature flags', () => {
 
   it('starts disabled and preserves independent choices across remounts', () => {
     const { result, unmount } = renderHook(useStudioFeatureFlags);
-    expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual(disabled);
     act(() => result.current[1]('laneMesh', true));
     act(() => result.current[1]('streamTowers', true));
     act(() => result.current[1]('laneMesh', false));
+    act(() => result.current[1]('vocabularyExplorer', true));
     unmount();
+    resetFeatureFlagsForTests();
 
     const reloaded = renderHook(useStudioFeatureFlags);
-    expect(reloaded.result.current[0]).toEqual({ laneMesh: false, streamTowers: true, stateMachine: false });
+    expect(reloaded.result.current[0]).toEqual({ ...disabled, streamTowers: true, vocabularyExplorer: true });
   });
 
-  it.each(['broken', 'null', '[]', 'true', '{"laneMesh":"true","streamTowers":1}'])(
+  it.each(['broken', 'null', '[]', 'true', '{"laneMesh":"true","streamTowers":1,"vocabularyExplorer":"true"}'])(
     'keeps malformed stored flags disabled: %s',
     (stored) => {
       window.localStorage.setItem(STORAGE_KEY, stored);
       const { result } = renderHook(useStudioFeatureFlags);
-      expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: false, stateMachine: false });
+      expect(result.current[0]).toEqual(disabled);
     },
   );
 
   it.each([
-    ['{"laneMesh":true,"unknown":true}', { laneMesh: true, streamTowers: false, stateMachine: false }],
-    ['{"laneMesh":true,"streamTowers":"true"}', { laneMesh: true, streamTowers: false, stateMachine: false }],
-    ['{"laneMesh":1,"streamTowers":true}', { laneMesh: false, streamTowers: true, stateMachine: false }],
+    ['{"laneMesh":true,"unknown":true}', { ...disabled, laneMesh: true }],
+    ['{"laneMesh":true,"streamTowers":"true"}', { ...disabled, laneMesh: true }],
+    ['{"laneMesh":1,"streamTowers":true}', { ...disabled, streamTowers: true }],
   ] as const)('accepts only explicitly enabled known flags from %s', (stored, expected) => {
     window.localStorage.setItem(STORAGE_KEY, stored);
     const { result } = renderHook(useStudioFeatureFlags);
@@ -58,14 +61,14 @@ describe('Studio feature flags', () => {
     const secondSetter = second.result.current[1];
 
     act(() => first.result.current[1]('laneMesh', true));
-    expect(second.result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(second.result.current[0]).toEqual({ ...disabled, laneMesh: true });
     act(() => secondSetter('streamTowers', true));
-    expect(first.result.current[0]).toEqual({ laneMesh: true, streamTowers: true, stateMachine: false });
+    expect(first.result.current[0]).toEqual({ ...disabled, laneMesh: true, streamTowers: true });
     expect(second.result.current[0]).toBe(first.result.current[0]);
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null')).toEqual({
+      ...disabled,
       laneMesh: true,
       streamTowers: true,
-      stateMachine: false,
     });
   });
 
@@ -75,11 +78,11 @@ describe('Studio feature flags', () => {
 
     act(() => result.current[1]('streamTowers', true));
 
-    expect(result.current[0]).toEqual({ laneMesh: true, streamTowers: true, stateMachine: false });
+    expect(result.current[0]).toEqual({ ...disabled, laneMesh: true, streamTowers: true });
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null')).toEqual({
+      ...disabled,
       laneMesh: true,
       streamTowers: true,
-      stateMachine: false,
     });
   });
 
@@ -89,7 +92,7 @@ describe('Studio feature flags', () => {
       window.localStorage.setItem(STORAGE_KEY, '{"laneMesh":false,"streamTowers":true}');
       changedStorage();
     });
-    expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: true, stateMachine: false });
+    expect(result.current[0]).toEqual({ ...disabled, streamTowers: true });
   });
 
   it.each(['remove', 'clear'] as const)('resets mounted flags after an external %s', (operation) => {
@@ -100,7 +103,7 @@ describe('Studio feature flags', () => {
       else window.localStorage.clear();
       changedStorage(operation === 'clear' ? null : STORAGE_KEY);
     });
-    expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual(disabled);
   });
 
   it('ignores unrelated keys and sessionStorage events', () => {
@@ -113,7 +116,7 @@ describe('Studio feature flags', () => {
       changedStorage(STORAGE_KEY, window.sessionStorage);
     });
     expect(result.current[0]).toBe(snapshot);
-    expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual(disabled);
   });
 
   it('keeps snapshot and setter identities stable when values have not changed', () => {
@@ -149,7 +152,7 @@ describe('Studio feature flags', () => {
       }, []);
       return flags;
     });
-    expect(result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual({ ...disabled, laneMesh: true });
   });
 
   it('removes its shared storage listener after the last consumer unmounts', () => {
@@ -171,7 +174,7 @@ describe('Studio feature flags', () => {
       return JSON.stringify(useStudioFeatureFlags()[0]);
     }
     expect(renderToString(createElement(Flags))).toContain(
-      '{&quot;laneMesh&quot;:false,&quot;streamTowers&quot;:false,&quot;stateMachine&quot;:false}',
+      '{&quot;laneMesh&quot;:false,&quot;streamTowers&quot;:false,&quot;stateMachine&quot;:false,&quot;vocabularyExplorer&quot;:false}',
     );
   });
 
@@ -182,14 +185,14 @@ describe('Studio feature flags', () => {
     const first = renderHook(useStudioFeatureFlags);
     const second = renderHook(useStudioFeatureFlags);
     act(() => first.result.current[1]('laneMesh', true));
-    expect(second.result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(second.result.current[0]).toEqual({ ...disabled, laneMesh: true });
     first.unmount();
     second.unmount();
 
     const reloaded = renderHook(useStudioFeatureFlags);
-    expect(reloaded.result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(reloaded.result.current[0]).toEqual({ ...disabled, laneMesh: true });
     act(() => reloaded.result.current[1]('streamTowers', true));
-    expect(reloaded.result.current[0]).toEqual({ laneMesh: true, streamTowers: true, stateMachine: false });
+    expect(reloaded.result.current[0]).toEqual({ ...disabled, laneMesh: true, streamTowers: true });
   });
 
   it('shares in-memory updates when the localStorage getter is blocked', () => {
@@ -199,9 +202,9 @@ describe('Studio feature flags', () => {
     const first = renderHook(useStudioFeatureFlags);
     const second = renderHook(useStudioFeatureFlags);
     act(() => first.result.current[1]('laneMesh', true));
-    expect(second.result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(second.result.current[0]).toEqual({ ...disabled, laneMesh: true });
     act(() => second.result.current[1]('streamTowers', true));
-    expect(first.result.current[0]).toEqual({ laneMesh: true, streamTowers: true, stateMachine: false });
+    expect(first.result.current[0]).toEqual({ ...disabled, laneMesh: true, streamTowers: true });
   });
 
   it('merges pending choices with persisted flags once blocked storage becomes readable', () => {
@@ -215,11 +218,11 @@ describe('Studio feature flags', () => {
 
     act(() => result.current[1]('laneMesh', true));
 
-    expect(result.current[0]).toEqual({ laneMesh: true, streamTowers: true, stateMachine: false });
+    expect(result.current[0]).toEqual({ ...disabled, laneMesh: true, streamTowers: true });
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null')).toEqual({
+      ...disabled,
       laneMesh: true,
       streamTowers: true,
-      stateMachine: false,
     });
   });
 
@@ -232,8 +235,8 @@ describe('Studio feature flags', () => {
     });
 
     const { result } = renderHook(useStudioFeatureFlags);
-    expect(result.current[0]).toEqual({ laneMesh: false, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual(disabled);
     act(() => result.current[1]('laneMesh', true));
-    expect(result.current[0]).toEqual({ laneMesh: true, streamTowers: false, stateMachine: false });
+    expect(result.current[0]).toEqual({ ...disabled, laneMesh: true });
   });
 });

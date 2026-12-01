@@ -346,7 +346,7 @@ describe('VocabularyExplorerPage', () => {
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Edited domain with datasets.');
     expect(await screen.findByRole('heading', { name: 'Selected terms (1)' })).toBeDefined();
     expect((screen.getByLabelText('Vocabulary', { selector: 'select' }) as HTMLSelectElement).value).toBe('dcat');
-    expect(screen.getByRole('tab', { name: 'Idea report (1)' }).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByRole('tab', { name: 'Idea report (1)' })).getAttribute('aria-selected')).toBe('true');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
     expect((screen.getByLabelText('Sample domain') as HTMLSelectElement).value).toBe('');
     restored.unmount();

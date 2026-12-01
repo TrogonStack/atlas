@@ -3,7 +3,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CredentialPrompt } from '@/components/CredentialPrompt';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { buttonVariants } from '@/components/ui/button';
 import { subscribeUnauthenticated } from '@/lib/api';
+import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
+import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { isSafeNamespace } from '../shared/safe-namespace.mjs';
 
 // Route-level code-splitting: each page lands in its own chunk so the
@@ -59,6 +62,20 @@ function parseLocation(): Route {
     }
   }
   return { kind: 'overview' };
+}
+
+function VocabularyRoute() {
+  const [flags] = useStudioFeatureFlags();
+  if (flags.vocabularyExplorer) return <VocabularyExplorerPage />;
+  return (
+    <main className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+      <h1 className="text-xl font-semibold">Vocabulary explorer is turned off</h1>
+      <p>Open Feature Preview on the Overview page to enable Vocabulary explorer in this browser.</p>
+      <a href={withBranchQuery('/', readBranchFromUrl())} className={buttonVariants({ variant: 'outline' })}>
+        Open Overview
+      </a>
+    </main>
+  );
 }
 
 function RouteLoading() {
@@ -170,7 +187,7 @@ export default function App() {
       {authFailure !== null ? <CredentialPrompt message={authFailure} onDismiss={() => setAuthFailure(null)} /> : null}
       <Suspense fallback={<RouteLoading />}>
         {route.kind === 'vocabularies' ? (
-          <VocabularyExplorerPage />
+          <VocabularyRoute />
         ) : route.kind === 'glossary' ? (
           <GlossaryPage />
         ) : route.kind === 'namespaces' ? (
