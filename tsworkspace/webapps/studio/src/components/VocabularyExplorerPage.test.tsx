@@ -123,6 +123,77 @@ describe('VocabularyExplorerPage', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('takes an explicit Search to the report even after live results are ready', async () => {
+    render(<VocabularyExplorerPage />);
+    const heading = await screen.findByRole('heading', { name: 'Discovery report' });
+    const scroll = vi.fn();
+    heading.scrollIntoView = scroll;
+    const input = screen.getByRole('textbox', { name: 'Find vocabulary terms' });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'datasets' } });
+    await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
+    expect(document.activeElement).toBe(input);
+    expect(scroll).not.toHaveBeenCalled();
+    const search = screen.getByRole('button', { name: 'Search' });
+    request.mockClear();
+    for (let click = 1; click <= 2; click++) {
+      search.focus();
+      fireEvent.click(search);
+      expect(document.activeElement).toBe(heading);
+      expect(scroll).toHaveBeenCalledTimes(click);
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('explains an empty Search and accepts a vocabulary filter without text', async () => {
+    render(<VocabularyExplorerPage />);
+    const heading = await screen.findByRole('heading', { name: 'Discovery report' });
+    const search = screen.getByRole('button', { name: 'Search' });
+    const input = screen.getByRole('textbox', { name: 'Find vocabulary terms' });
+    fireEvent.change(input, { target: { value: '   ' } });
+    search.focus();
+    fireEvent.click(search);
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('alert').textContent).toMatch(/domain|term/i);
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Vocabulary' }), { target: { value: 'dcat' } });
+    await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(search);
+    expect(document.activeElement).toBe(heading);
+    expect(request).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('submits new text immediately and reuses an in-flight search', async () => {
+    const pending = deferredReport();
+    request.mockImplementation(async (query) => (query.description ? pending.promise : directory));
+    render(<VocabularyExplorerPage />);
+    const heading = await screen.findByRole('heading', { name: 'Discovery report' });
+    submit('datasets');
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'datasets' }), expect.anything());
+    expect(document.activeElement).toBe(heading);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(request).toHaveBeenCalledTimes(2);
+    const input = screen.getByRole('textbox', { name: 'Find vocabulary terms' });
+    input.focus();
+    await act(async () => pending.resolve(found));
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('retries a failed search when the same text is submitted again', async () => {
+    render(<VocabularyExplorerPage />);
+    const heading = await screen.findByRole('heading', { name: 'Discovery report' });
+    request.mockRejectedValueOnce(new Error('Search unavailable'));
+    submit('datasets');
+    expect((await screen.findByRole('alert')).textContent).toContain('Search unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
+    expect(document.activeElement).toBe(heading);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
   it('browses by vocabulary or concept and returns to the directory', async () => {
     render(<VocabularyExplorerPage />);
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/?branch=review');

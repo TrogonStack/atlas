@@ -43,6 +43,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   const draft = session.description.trim();
   const [appliedDraft, setAppliedDraft] = useState(draft);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [missingSearchInput, setMissingSearchInput] = useState(false);
   const descriptionField = useRef<HTMLTextAreaElement>(null);
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const focusDestination = useRef('');
@@ -97,6 +98,8 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   const preset = catalog?.samples.find((entry) => entry.id === session.sample);
   const sample = preset?.id ?? '';
   const description = session.description || preset?.description || '';
+  const hasSearchInput = Boolean(description.trim() || vocabulary || concept);
+  const showSearchHint = missingSearchInput && !hasSearchInput;
   const applied = appliedDraft || preset?.description.trim() || '';
   useEffect(() => {
     if (catalog && session.sample && !preset) {
@@ -205,7 +208,17 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
           className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs sm:gap-3 sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!hasSearchInput) {
+              setMissingSearchInput(true);
+              descriptionField.current?.focus();
+              return;
+            }
+            setMissingSearchInput(false);
             setAppliedDraft(draft);
+            if (results.state.status === 'failed') results.retry();
+            focusDestination.current = '';
+            reportHeading.current?.focus({ preventScroll: true });
+            reportHeading.current?.scrollIntoView?.({ block: 'start' });
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
@@ -234,6 +247,8 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
             id="term-search"
             ref={descriptionField}
             rows={2}
+            aria-invalid={showSearchHint || undefined}
+            aria-describedby={showSearchHint ? 'search-hint' : undefined}
             value={description}
             onChange={(event) => {
               const text = event.target.value;
@@ -245,6 +260,11 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
             placeholder="Describe your domain or enter a term ID or IRI"
             className="min-h-20 w-full resize-y rounded-lg border border-input bg-background/70 px-3.5 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
+          {showSearchHint && (
+            <p id="search-hint" role="alert" className="text-sm text-(--vocabulary-error)">
+              Describe your domain, enter a term ID or IRI, or choose a sample or filter.
+            </p>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <div
               id="vocabulary-filters"
@@ -377,7 +397,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                     id="report-heading"
                     ref={reportHeading}
                     tabIndex={-1}
-                    className="flex items-center gap-2 rounded text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring sm:text-2xl"
+                    className="flex scroll-mt-4 items-center gap-2 rounded text-xl font-semibold tracking-tight focus:outline-2 focus:outline-offset-2 focus:outline-ring sm:text-2xl"
                   >
                     Discovery report
                   </h2>
