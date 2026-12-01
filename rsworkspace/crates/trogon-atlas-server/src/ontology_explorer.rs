@@ -699,6 +699,7 @@ mod tests {
             ("Bookings overlap", "time:intervalOverlaps"),
             ("Bookings are disjoint", "time:intervalDisjoint"),
             ("Bookings do not overlap", "time:intervalDisjoint"),
+            ("No overlapping bookings", "time:intervalDisjoint"),
             ("Bookings are non-overlapping", "time:intervalDisjoint"),
             (
                 "Morning bookings do not overlap. Evening bookings overlap.",

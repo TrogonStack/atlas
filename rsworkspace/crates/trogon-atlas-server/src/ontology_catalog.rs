@@ -1062,7 +1062,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "intervalDisjoint",
                 "Time",
                 "State that two proper intervals are separated in time.",
-                &["disjoint", "separated in time", "gap between intervals", "not overlap", "not overlapping", "no overlap", "never overlap", "non-overlapping", "don't overlap"],
+                &["disjoint", "separated in time", "gap between intervals", "not overlap", "not overlapping", "no overlap", "no overlapping", "never overlap", "non-overlapping", "don't overlap"],
                 "ex:firstSurvey time:intervalDisjoint ex:secondSurvey .",
             ),
             Term::property(
