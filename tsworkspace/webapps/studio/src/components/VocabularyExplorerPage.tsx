@@ -366,6 +366,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                 vocabulary={vocabulary}
                 browseVocabulary={browseVocabulary}
                 browseConcept={(value) => {
+                  reportHeading.current?.focus();
                   setAppliedDraft(draft);
                   patch({ concept: value, vocabulary: '', onlyMatches: false, view: 'terms' });
                 }}

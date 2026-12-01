@@ -1391,9 +1391,12 @@ async fn run(
     // unreachable --endpoint cannot mask authoring errors.
     match cmd {
         Cmd::ExploreVocabularies(args) => {
+            let request: pb::ExploreVocabulariesRequest = args.into();
+            request
+                .validate_size()
+                .map_err(trogon_atlas_client::failure::invalid_input)?;
             let mut client =
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
-            let request: pb::ExploreVocabulariesRequest = args.into();
             let detail = !request.vocabulary.is_empty() || !request.concept.is_empty();
             let catalog_order = request.catalog_order;
             let response =

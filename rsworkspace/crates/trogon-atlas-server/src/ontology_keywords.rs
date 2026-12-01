@@ -1,11 +1,17 @@
+use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+
 pub(super) const ACTIVITY_PARTICIPATION: &[&str] =
     &["who ran", "carried out by", "performed by", "who performed"];
 
 pub(super) fn normalize(text: &str) -> String {
     let mut normalized = String::with_capacity(text.len() + 2);
     normalized.push(' ');
-    for ch in text.chars().flat_map(char::to_lowercase) {
-        if ch.is_ascii_alphanumeric() || ch == '°' {
+    for ch in text
+        .nfd()
+        .filter(|ch| !is_combining_mark(*ch))
+        .flat_map(char::to_lowercase)
+    {
+        if ch.is_alphanumeric() || ch == '°' {
             normalized.push(ch);
         } else if !normalized.ends_with(' ') {
             normalized.push(' ');
@@ -24,6 +30,14 @@ pub(super) fn matches_keyword(normalized_text: &str, keyword: &str) -> bool {
         return false;
     }
     if normalized_text.match_indices(start).any(|(index, _)| {
+        // Negated overlap describes disjoint intervals. A later positive occurrence can still match.
+        if matches!(keyword, "overlap" | "overlaps" | "overlapping")
+            && [" not", " no", " never", " non", " don t"]
+                .iter()
+                .any(|prefix| normalized_text[..index].ends_with(prefix))
+        {
+            return false;
+        }
         let suffix = &normalized_text[index + start.len()..];
         suffix.starts_with(' ') || suffix.starts_with("s ") || suffix.starts_with("es ")
     }) {

@@ -1062,14 +1062,14 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "intervalDisjoint",
                 "Time",
                 "State that two proper intervals are separated in time.",
-                &["overlap", "conflict", "clash"],
+                &["disjoint", "separated in time", "gap between intervals", "not overlap", "not overlapping", "no overlap", "never overlap", "non-overlapping", "don't overlap"],
                 "ex:firstSurvey time:intervalDisjoint ex:secondSurvey .",
             ),
             Term::property(
                 "intervalOverlaps",
                 "Time",
                 "Describe an interval that starts first and ends inside a later interval.",
-                &["overlaps", "overlapping"],
+                &["overlap", "overlapping"],
                 "ex:calibration time:intervalOverlaps ex:morningShift .",
             ),
             Term::property(

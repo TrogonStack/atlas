@@ -100,7 +100,8 @@ message ExploreVocabulariesResponse {
   repeated OntologyVocabularyScore vocabulary_scores = 8;
   // Ideas with evidence appear first. Ideas without evidence have no suggested term.
   repeated OntologyIdeaReport idea_reports = 9;
-  // Effective input and sample ID ("own" for custom text).
+  // Effective domain text used for matching, including any override of a sample's text.
   string description = 10;
+  // Selected sample ID, even when its text was overridden. "own" means no preset was selected.
   string sample = 11;
 }

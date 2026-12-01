@@ -3962,6 +3962,7 @@ dependencies = [
  "trogon-atlas-semconv",
  "trogon-atlas-store",
  "trogon-atlas-types",
+ "unicode-normalization",
  "uuid",
 ]
 

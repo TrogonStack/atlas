@@ -13,6 +13,33 @@ use tokio::net::TcpListener;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
 
+#[test]
+fn explore_vocabularies_rejects_oversized_inputs_before_connecting() {
+    let description = "é".repeat(8192) + "a";
+    for (flags, message) in [
+        (
+            vec!["--description", description.as_str()],
+            "16384 UTF-8 bytes",
+        ),
+        (
+            ["--select", "schema:Person"].repeat(257),
+            "at most 256 selected_terms",
+        ),
+    ] {
+        let mut args = vec![
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--format",
+            "json",
+            "explore-vocabularies",
+        ];
+        args.extend(flags);
+        let output = trogon_atlas(&args);
+        assert!(!output.status.success());
+        assert!(output.stdout.contains(message), "{}", output.stdout);
+    }
+}
+
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

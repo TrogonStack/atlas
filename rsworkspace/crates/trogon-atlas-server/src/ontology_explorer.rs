@@ -14,9 +14,6 @@ use crate::{
     ontology_samples::samples,
 };
 
-const MAX_DESCRIPTION_BYTES: usize = 16 * 1024;
-const MAX_SELECTED_TERMS: usize = 256;
-
 fn canonical_identifier(id: &str) -> &str {
     match id {
         "qudt:unit" => "qudt:hasUnit",
@@ -276,16 +273,7 @@ fn export_selection(
 pub(super) fn explore(
     request: &pb::ExploreVocabulariesRequest,
 ) -> Result<pb::ExploreVocabulariesResponse, Status> {
-    if request.description.len() > MAX_DESCRIPTION_BYTES {
-        return Err(Status::invalid_argument(format!(
-            "description exceeds {MAX_DESCRIPTION_BYTES} UTF-8 bytes"
-        )));
-    }
-    if request.selected_terms.len() > MAX_SELECTED_TERMS {
-        return Err(Status::invalid_argument(format!(
-            "provide at most {MAX_SELECTED_TERMS} selected_terms"
-        )));
-    }
+    request.validate_size().map_err(Status::invalid_argument)?;
     let prefix = request.vocabulary.as_str();
     if !prefix.is_empty() && !VOCABULARIES.iter().any(|v| v.prefix == prefix) {
         return Err(Status::invalid_argument(
@@ -641,6 +629,7 @@ mod tests {
         };
         let full = explore(&request).unwrap();
         assert_eq!(full.description, request.description);
+        assert_eq!(full.sample, request.sample);
         let preset = explore(&pb::ExploreVocabulariesRequest {
             sample: "ferry-dispatch".into(),
             ..Default::default()
@@ -702,6 +691,55 @@ mod tests {
             .iter()
             .map(|v| v.prefix.as_str())
             .eq(VOCABULARIES.iter().map(|v| v.prefix)));
+    }
+
+    #[test]
+    fn time_comparisons_distinguish_overlapping_and_disjoint_bookings() {
+        for (description, expected) in [
+            ("Bookings overlap", "time:intervalOverlaps"),
+            ("Bookings are disjoint", "time:intervalDisjoint"),
+            ("Bookings do not overlap", "time:intervalDisjoint"),
+            ("Bookings are non-overlapping", "time:intervalDisjoint"),
+            (
+                "Morning bookings do not overlap. Evening bookings overlap.",
+                "",
+            ),
+        ] {
+            let report = explore(&pb::ExploreVocabulariesRequest {
+                description: description.into(),
+                concept: "Time".into(),
+                ..Default::default()
+            })
+            .unwrap();
+            let comparison = report
+                .comparisons
+                .iter()
+                .find(|c| c.concept == "Time")
+                .unwrap();
+            assert_eq!(comparison.suggested_term, expected, "{description}");
+        }
+    }
+
+    #[test]
+    fn accented_role_matches_the_same_terms_in_both_unicode_forms() {
+        let role_matches = |description: &str| {
+            let report = explore(&pb::ExploreVocabulariesRequest {
+                description: description.into(),
+                ..Default::default()
+            })
+            .unwrap();
+            report
+                .vocabularies
+                .into_iter()
+                .flat_map(|v| v.terms)
+                .map(|term| term.id)
+                .collect::<BTreeSet<_>>()
+        };
+        let expected = role_matches("Assign a role");
+        assert!(expected.contains("org:Role") && expected.contains("sioc:Role"));
+        for description in ["Assign a rôle", "Assign a ro\u{302}le"] {
+            assert_eq!(role_matches(description), expected);
+        }
     }
 
     #[test]
@@ -878,11 +916,11 @@ mod tests {
                 ..Default::default()
             },
             pb::ExploreVocabulariesRequest {
-                selected_terms: vec!["schema:Person".into(); MAX_SELECTED_TERMS + 1],
+                selected_terms: vec!["schema:Person".into(); 257],
                 ..Default::default()
             },
             pb::ExploreVocabulariesRequest {
-                description: "é".repeat(MAX_DESCRIPTION_BYTES / 2 + 1),
+                description: "é".repeat(8193),
                 ..Default::default()
             },
         ] {

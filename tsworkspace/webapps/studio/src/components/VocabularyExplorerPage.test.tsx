@@ -137,7 +137,10 @@ describe('VocabularyExplorerPage', () => {
     expect(suggestion.textContent).not.toContain('matching term');
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Concepts' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Dataset' }));
+    const concept = screen.getByRole('button', { name: 'Dataset' });
+    concept.focus();
+    fireEvent.click(concept);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Discovery report' }));
     expect(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' })).toBeDefined();
     expect(request).toHaveBeenLastCalledWith(
       expect.objectContaining({ concept: 'Dataset' }),

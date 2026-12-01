@@ -10,6 +10,24 @@ pub use generated::trogonatlas::{
 
 pub const SCHEMA_VERSION: &str = "trogonatlas.eventmodel.v1alpha1";
 
+impl ExploreVocabulariesRequest {
+    pub fn validate_size(&self) -> Result<(), String> {
+        const MAX_DESCRIPTION_BYTES: usize = 16 * 1024;
+        const MAX_SELECTED_TERMS: usize = 256;
+        if self.description.len() > MAX_DESCRIPTION_BYTES {
+            return Err(format!(
+                "description exceeds {MAX_DESCRIPTION_BYTES} UTF-8 bytes"
+            ));
+        }
+        if self.selected_terms.len() > MAX_SELECTED_TERMS {
+            return Err(format!(
+                "provide at most {MAX_SELECTED_TERMS} selected_terms"
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl AutomationScenario {
     /// The command this scenario issues, or `None` when its outcome is
     /// `no_command` or unset.

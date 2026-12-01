@@ -3318,9 +3318,10 @@ pub struct ExploreVocabulariesResponse {
     /// Ideas with evidence appear first. Ideas without evidence have no suggested term.
     #[prost(message, repeated, tag="9")]
     pub idea_reports: ::prost::alloc::vec::Vec<OntologyIdeaReport>,
-    /// Effective input and sample ID ("own" for custom text).
+    /// Effective domain text used for matching, including any override of a sample's text.
     #[prost(string, tag="10")]
     pub description: ::prost::alloc::string::String,
+    /// Selected sample ID, even when its text was overridden. "own" means no preset was selected.
     #[prost(string, tag="11")]
     pub sample: ::prost::alloc::string::String,
 }
