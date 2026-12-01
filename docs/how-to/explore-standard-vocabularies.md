@@ -20,11 +20,26 @@ catalog on a small screen to see the scores. **Matched words** shows the phrases
 that produced those hits. A term contributes one hit even when several
 keywords fit. Edit the description to see how the evidence changes.
 
-Open a vocabulary to inspect its terms, usage guidance, namespace and related
-vocabularies. Open a term's **Turtle example** to see it used as a class or
-property. Use **Most matches first** to switch between score and catalog
-order, or **Show matching terms only** to narrow the detail. The overall
-scores and idea recommendations still describe the entire domain.
+Describe the action and the fact the model must remember. For example, a
+researcher returning a card in good condition identifies a person. A researcher
+receiving permission to copy a photograph also identifies a party to a policy.
+“Who performed the inspection?” suggests `prov:wasAssociatedWith`, linking
+the activity to its participant. “Who authored the inspection record?”
+suggests `schema:author`. When the description asks for a history of who
+authored that record, Atlas suggests `prov:wasAttributedTo`. Use the terms
+that express the facts your model needs to remember.
+
+Open a vocabulary and read **Use it when** and **Skip it when**. For example,
+PROV-O fits a workflow that traces a result through several activities. For a
+record that needs only its creator and creation date, the profile points to
+`dcterms:creator` and `dcterms:created`. Open **Vocabulary guide** for the
+namespace, maintainer and scope. Each term's **Turtle example** shows it used
+as a class or property.
+
+Use **Most matches first** to switch between score and catalog order, or
+**Show matching terms only** to narrow the current vocabulary. Opening another
+vocabulary shows its full term list, including when no terms matched. The
+overall scores and idea recommendations still describe the entire domain.
 
 ### Compare related vocabularies
 
@@ -43,7 +58,8 @@ specialized option, that group explains what the destination adds.
 
 ### Compare ways to model an idea
 
-Open **Idea report** for modeling questions about people, organizations,
+The **Idea report** tab counts the ideas supported by your description. Open
+it for modeling questions about people, organizations,
 authorship, time, location, categories, measurements, usage rights, datasets
 and discussions. Each indicated idea shows the evidence, alternatives and a
 suggested term with a reason. In **Costume loans**, the wardrobe team needs to
@@ -109,7 +125,10 @@ the ferry dispatch report, matching GeoSPARQL terms and both selection exports.
 
 Select terms in Studio as you browse vocabularies and compare options.
 Your browser remembers the selection and domain for this Atlas branch.
-Preview, copy or download the selection as Turtle or JSON.
+Preview, copy or download the selection as Turtle or JSON. If the browser
+blocks clipboard access, use the copy shortcut on the selected export text.
+When you reopen Studio, it checks saved picks against the current catalog so
+you can still export valid terms if a previously selected term has been retired.
 The Turtle contains example instances for classes, notes on properties and
 a reference to each selected IRI. The JSON uses the `atlas-vocabulary-selection`
 format and records the sample, effective description, namespaces and terms in

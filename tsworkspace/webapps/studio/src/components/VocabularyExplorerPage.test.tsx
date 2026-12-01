@@ -130,6 +130,9 @@ describe('VocabularyExplorerPage', () => {
     expect(await screen.findByRole('link', { name: 'Data Catalog Vocabulary specification' })).toBeDefined();
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ vocabulary: 'dcat' }), expect.anything());
     const suggestion = screen.getByRole('button', { name: /^Open Schema.org/ });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'dcat Data Catalog Vocabulary' }));
+    expect(screen.getByText(dcat.useWhen).closest('details')).toBeNull();
+    expect(screen.getByText(dcat.considerAlternativesWhen).closest('details')).toBeNull();
     expect(suggestion.closest('details')?.open).toBe(true);
     expect(suggestion.textContent).not.toContain('matching term');
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
@@ -147,12 +150,19 @@ describe('VocabularyExplorerPage', () => {
     render(<VocabularyExplorerPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Kiln firings' }));
     await screen.findByRole('heading', { name: 'Ideas matched to your domain (1)' });
-    expect(screen.getByRole('tab', { name: 'Idea report (2)' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Idea report (1)' }).getAttribute('aria-selected')).toBe('true');
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(kilnSample.description);
     expect(request).toHaveBeenLastCalledWith(
       expect.objectContaining({ sample: 'kiln-firings', description: kilnSample.description }),
       expect.anything(),
     );
+    const input = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'My edited firing description.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset sample text' }));
+    expect(input.value).toBe(kilnSample.description);
+    fireEvent.change(screen.getByLabelText('Sample domain'), { target: { value: '' } });
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
   });
 
   it('compares terms, preserves the selection across searches, and downloads the server export', async () => {
@@ -184,7 +194,7 @@ describe('VocabularyExplorerPage', () => {
 
   it('makes all vocabulary scores, idea assessments, and distinct report downloads available', async () => {
     render(<VocabularyExplorerPage />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Idea report (2)' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Idea report (0)' }));
     expect(screen.getByRole('heading', { name: 'Other ideas to consider (2)' })).toBeDefined();
     submit('datasets');
     await screen.findByRole('heading', { name: 'Ideas matched to your domain (1)' });
@@ -201,9 +211,21 @@ describe('VocabularyExplorerPage', () => {
     );
     fireEvent.click(screen.getByText('Dataset discovery'));
     expect(screen.getByText('Supports catalog exchange.')).toBeDefined();
+    const suggested = screen.getByRole('checkbox', { name: 'Select dcat:Dataset' }).closest('li');
+    expect(suggested?.textContent).toContain('Suggested');
+    expect(screen.getByRole('checkbox', { name: 'Select schema:Dataset' }).closest('li')?.textContent).not.toContain(
+      'Suggested',
+    );
     expect(screen.getByRole('checkbox', { name: 'Select schema:Dataset' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Download report (JSON)' }));
     expect(download).toHaveBeenCalledWith('vocabulary-report.json', JSON.stringify(found, null, 2), 'application/json');
+    request.mockResolvedValue({
+      ...found,
+      ideaReports: [found.ideaReports[0], { ...ideas[1], matchedWords: ['date'] }],
+    });
+    submit('datasets with dates');
+    await screen.findByRole('tab', { name: 'Idea report (2)' });
+    expect(screen.getByRole('heading', { name: 'Ideas matched to your domain (2)' })).toBeDefined();
   });
 
   it('keeps catalog navigation and keyboard focus while a sorted report loads', async () => {
@@ -243,14 +265,14 @@ describe('VocabularyExplorerPage', () => {
     );
     fireEvent.change(screen.getByLabelText('Vocabulary', { selector: 'select' }), { target: { value: 'dcat' } });
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Idea report (2)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Idea report (1)' }));
     page.unmount();
     window.sessionStorage.clear();
     const restored = render(<VocabularyExplorerPage />);
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Edited domain with datasets.');
     expect(await screen.findByRole('heading', { name: 'Selected terms (1)' })).toBeDefined();
     expect((screen.getByLabelText('Vocabulary', { selector: 'select' }) as HTMLSelectElement).value).toBe('dcat');
-    expect(screen.getByRole('tab', { name: 'Idea report (2)' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Idea report (1)' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
     expect((screen.getByLabelText('Sample domain') as HTMLSelectElement).value).toBe('');
     restored.unmount();
@@ -258,7 +280,7 @@ describe('VocabularyExplorerPage', () => {
     render(<VocabularyExplorerPage />);
     await screen.findByRole('tab', { name: 'Vocabularies' });
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
-    expect(screen.queryByRole('region', { name: 'Selection' })).toBeNull();
+    expect(screen.getByText('Selected terms (0)')).toBeDefined();
   });
 
   it('drops a retired sample from a saved draft and preserves edits and selected terms', async () => {
@@ -281,6 +303,58 @@ describe('VocabularyExplorerPage', () => {
       description: 'My workshop draft.',
       selected: ['dcat:Dataset'],
     });
+  });
+
+  it('reconciles saved terms against current profiles and exports the surviving IDs in order', async () => {
+    const key = 'atlas.vocabulary-explorer.review';
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        selected: ['qudt:unit', 'dcat:Retired', 'dcat:Dataset', 'qudt:hasUnit', 'removed:Item'],
+      }),
+    );
+    const qudt = { ...dcat, prefix: 'qudt', terms: [{ ...dataset, id: 'qudt:hasUnit' }] };
+    const catalog = { ...directory, vocabularies: [...directory.vocabularies, { ...qudt, terms: [] }] };
+    request.mockImplementation(async (query) => {
+      if (query.selectedTerms?.length) return exported;
+      if (query.vocabulary === 'qudt') return { ...catalog, vocabularies: [qudt] };
+      if (query.vocabulary === 'dcat') return found;
+      return catalog;
+    });
+    render(<VocabularyExplorerPage />);
+    await screen.findByRole('heading', { name: 'Selected terms (2)' });
+    expect(screen.getByText('2 vocabularies')).toBeDefined();
+    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual(['qudt:hasUnit', 'dcat:Dataset']);
+    fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
+    await waitFor(() => expect(download).toHaveBeenCalled());
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selectedTerms: ['qudt:hasUnit', 'dcat:Dataset'] }),
+      expect.anything(),
+    );
+    expect(request.mock.calls.filter(([q]) => q.vocabulary === 'qudt')).toHaveLength(1);
+    expect(request.mock.calls.filter(([q]) => q.vocabulary === 'dcat')).toHaveLength(1);
+    expect(request.mock.calls.some(([q]) => q.vocabulary === 'removed')).toBe(false);
+  });
+
+  it('keeps saved selections after a profile read fails and retries before dropping retired terms', async () => {
+    const key = 'atlas.vocabulary-explorer.review';
+    window.localStorage.setItem(key, JSON.stringify({ selected: ['dcat:Retired'] }));
+    let unavailable = true;
+    request.mockImplementation(async (query) => {
+      if (query.vocabulary !== 'dcat') return directory;
+      if (unavailable) throw new Error('Catalog temporarily unavailable');
+      return found;
+    });
+    render(<VocabularyExplorerPage />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Catalog temporarily unavailable');
+    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual(['dcat:Retired']);
+    unavailable = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(await screen.findByText('Selected terms (0)'));
+    const empty = within(screen.getByRole('region', { name: 'Selection' }));
+    expect(empty.getByText(/choose terms/i)).toBeDefined();
+    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual([]);
+    expect(empty.queryByRole('button', { name: 'Download JSON' })).toBeNull();
   });
 
   it('uses current catalog text for an unedited sample and clears it when the sample is retired', async () => {
@@ -393,10 +467,30 @@ describe('VocabularyExplorerPage', () => {
     expect(screen.queryByText('Also consider')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'foaf FOAF' }));
     expect(request).toHaveBeenLastCalledWith(
-      expect.objectContaining({ vocabulary: 'foaf', description: domain, matchesOnly: true }),
+      expect.objectContaining({ vocabulary: 'foaf', description: domain, matchesOnly: false }),
       expect.objectContaining({ branch: 'review' }),
     );
     expect(screen.getByRole('button', { name: 'Remove dcat:Dataset' })).toBeDefined();
+  });
+
+  it('restores the full vocabulary if a saved matches-only filter now has zero hits', async () => {
+    window.localStorage.setItem(
+      'atlas.vocabulary-explorer.review',
+      JSON.stringify({ description: 'A revised domain', vocabulary: 'dcat', onlyMatches: true }),
+    );
+    request.mockImplementation(async (query) =>
+      query.vocabulary
+        ? {
+            ...directory,
+            vocabularies: [{ ...dcat, terms: query.matchesOnly ? [] : [{ ...dataset, matchedKeywords: [] }] }],
+          }
+        : directory,
+    );
+    render(<VocabularyExplorerPage />);
+    await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
+    const filter = screen.getByRole('checkbox', { name: 'Show matching terms only' }) as HTMLInputElement;
+    expect(filter.disabled).toBe(true);
+    expect(filter.checked).toBe(false);
   });
 
   it('previews and copies the server selection output and clears the basket', async () => {
@@ -416,7 +510,7 @@ describe('VocabularyExplorerPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
       await waitFor(() => expect(writeText).toHaveBeenCalledWith(exported.basketJson));
       fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
-      expect(screen.queryByRole('region', { name: 'Selection' })).toBeNull();
+      expect(screen.getByText('Selected terms (0)')).toBeDefined();
       expect((screen.getByRole('checkbox', { name: 'Select dcat:Dataset' }) as HTMLInputElement).checked).toBe(false);
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard');
@@ -443,6 +537,69 @@ describe('VocabularyExplorerPage', () => {
     expect(signal?.aborted).toBe(true);
     await act(async () => pending.resolve(exported));
     expect(download).not.toHaveBeenCalled();
+  });
+
+  it('exports the visible draft during typing and while its search is still pending', async () => {
+    const pending = deferredReport();
+    const draft = 'The collection publishes kiln temperature readings.';
+    request.mockImplementation(async (query) => {
+      if (query.selectedTerms?.length) return exported;
+      if (query.description === draft) return pending.promise;
+      return query.description ? found : directory;
+    });
+    render(<VocabularyExplorerPage />);
+    await screen.findByRole('tab', { name: 'Vocabularies' });
+    submit('datasets');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' }));
+    const textbox = screen.getByRole('textbox', { name: 'Find vocabulary terms' });
+    fireEvent.change(textbox, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: 'Download Turtle' }));
+    await waitFor(() =>
+      expect(download).toHaveBeenCalledWith('vocabulary-selection.ttl', exported.turtle, 'text/turtle'),
+    );
+    expect(request).toHaveBeenCalledWith({ description: draft, selectedTerms: ['dcat:Dataset'] }, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ description: draft, vocabulary: '' }),
+        expect.anything(),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
+    await waitFor(() =>
+      expect(download).toHaveBeenCalledWith('vocabulary-selection.json', exported.basketJson, 'application/json'),
+    );
+    await act(async () => pending.resolve(found));
+  });
+
+  it('selects just the visible export for manual copying when both clipboard methods are denied', async () => {
+    const denied = () => {
+      throw new Error('Clipboard denied');
+    };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: denied } });
+    const execCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: denied });
+    try {
+      render(<VocabularyExplorerPage />);
+      await screen.findByRole('tab', { name: 'Vocabularies' });
+      submit('datasets');
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Preview exports' }));
+      await screen.findByText(exported.basketJson);
+      for (const [label, content] of [
+        ['Turtle', exported.turtle],
+        ['JSON', exported.basketJson],
+      ]) {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy ' + label }));
+        await waitFor(() => expect(window.getSelection()?.toString()).toBe(content));
+      }
+      expect(screen.getAllByRole('button', { name: /press.+to copy/i })).toHaveLength(2);
+    } finally {
+      window.getSelection()?.removeAllRanges();
+      Reflect.deleteProperty(navigator, 'clipboard');
+      if (execCommand) Object.defineProperty(document, 'execCommand', execCommand);
+      else Reflect.deleteProperty(document, 'execCommand');
+    }
   });
 
   it('shows recoverable errors, refetches when the credential changes, and ignores abandoned search results', async () => {

@@ -19,24 +19,30 @@ async function copyText(text: string): Promise<boolean> {
   ta.style.position = 'fixed';
   ta.style.opacity = '0';
   document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  ta.remove();
-  return ok;
+  try {
+    ta.select();
+    return document.execCommand?.('copy') ?? false;
+  } catch {
+    return false;
+  } finally {
+    ta.remove();
+  }
 }
 
-type CopyState = 'idle' | 'copied' | 'failed';
+type CopyState = 'idle' | 'copied' | 'manual' | 'failed';
 
 export function CopyContextButton({
   getText,
   label = 'Copy context',
   copiedLabel = 'Copied',
+  manualCopyTargetId,
   title,
   className,
 }: {
   getText: () => string;
   label?: string;
   copiedLabel?: string;
+  manualCopyTargetId?: string;
   title?: string;
   className?: string;
 }) {
@@ -54,11 +60,29 @@ export function CopyContextButton({
       title={title}
       onClick={async () => {
         const ok = await copyText(getText());
+        if (!ok && manualCopyTargetId) {
+          const target = document.getElementById(manualCopyTargetId);
+          const selection = window.getSelection();
+          if (target && selection) {
+            const range = document.createRange();
+            range.selectNodeContents(target);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            setCopyState('manual');
+            return;
+          }
+        }
         setCopyState(ok ? 'copied' : 'failed');
       }}
     >
       {state === 'copied' ? <Check /> : state === 'failed' ? <AlertCircle /> : <Copy />}
-      {state === 'copied' ? copiedLabel : state === 'failed' ? 'Copy failed' : label}
+      {state === 'copied'
+        ? copiedLabel
+        : state === 'failed'
+          ? 'Copy failed'
+          : state === 'manual'
+            ? 'Press Ctrl+C or ⌘C to copy'
+            : label}
     </Button>
   );
 }

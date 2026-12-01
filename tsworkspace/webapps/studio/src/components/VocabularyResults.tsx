@@ -42,7 +42,7 @@ export function VocabularyDirectory({
   return (
     <section
       aria-labelledby="directory-heading"
-      className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
+      className="min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
     >
       <div className="flex items-center justify-between gap-2 px-4 py-3.5">
         <h2 id="directory-heading" className="flex items-center gap-2 text-base font-semibold tracking-tight">
@@ -54,7 +54,7 @@ export function VocabularyDirectory({
           aria-controls="catalog-navigation"
           aria-label={expanded ? 'Collapse catalog' : 'Expand catalog'}
           onClick={() => setExpanded(!expanded)}
-          className="rounded p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-ring lg:hidden"
+          className="rounded p-2 text-muted-foreground hover:bg-muted focus-visible:outline-ring lg:hidden"
         >
           <ChevronDown aria-hidden="true" className={expanded ? 'size-4 rotate-180' : 'size-4'} />
         </button>
@@ -66,7 +66,7 @@ export function VocabularyDirectory({
             <TabsTab value="concepts">Concepts</TabsTab>
           </TabsList>
           <TabsPanel value="vocabularies">
-            <label className="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-600">
+            <label className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-xs font-medium text-muted-foreground">
               <input
                 type="checkbox"
                 checked={sortByMatches}
@@ -75,7 +75,7 @@ export function VocabularyDirectory({
               />
               Most matches first
             </label>
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-border">
               {ordered.map((v) => (
                 <li key={v.prefix}>
                   <button
@@ -85,11 +85,11 @@ export function VocabularyDirectory({
                       setExpanded(false);
                       browseVocabulary(v.prefix);
                     }}
-                    className="group flex w-full flex-col gap-1.5 border-l-2 border-transparent px-4 py-2.5 text-left hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:border-blue-600 aria-pressed:bg-blue-50"
+                    className="group flex w-full flex-col gap-1.5 border-l-2 border-transparent px-4 py-2.5 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-accent"
                   >
                     <span className="flex w-full items-baseline justify-between gap-3">
-                      <span className="font-mono text-sm font-semibold text-slate-900">{v.prefix}</span>
-                      <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">
+                      <span className="font-mono text-sm font-semibold text-foreground">{v.prefix}</span>
+                      <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                         {showMatches ? (
                           <>
                             {v.matchedTerms} of {v.totalTerms}
@@ -100,11 +100,11 @@ export function VocabularyDirectory({
                         )}
                       </span>
                     </span>
-                    <span className="text-xs leading-snug text-slate-600">{v.name}</span>
+                    <span className="text-xs leading-snug text-muted-foreground">{v.name}</span>
                     {showMatches && (
-                      <span aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+                      <span aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-muted">
                         <span
-                          className="block h-full rounded-full bg-blue-500"
+                          className="block h-full rounded-full bg-primary"
                           style={{ width: `${v.totalTerms ? (v.matchedTerms / v.totalTerms) * 100 : 0}%` }}
                         />
                       </span>
@@ -114,7 +114,7 @@ export function VocabularyDirectory({
               ))}
             </ul>
           </TabsPanel>
-          <TabsPanel value="concepts" className="border-t border-slate-200 p-4">
+          <TabsPanel value="concepts" className="border-t border-border p-4">
             <ul className="flex flex-wrap gap-2">
               {concepts.map((concept) => (
                 <li key={concept}>
@@ -138,11 +138,16 @@ export function VocabularyDirectory({
   );
 }
 
-function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermSelection) {
+function TermList({
+  terms,
+  selected,
+  toggle,
+  suggestedTerm,
+}: { terms: OntologyTerm[]; suggestedTerm?: string } & TermSelection) {
   return (
     <ul className="divide-y divide-border">
       {terms.map((term) => (
-        <li key={term.id} className="flex items-start gap-3 px-4 py-4 has-checked:bg-blue-50/50 sm:px-5">
+        <li key={term.id} className="flex items-start gap-3 px-4 py-4 has-checked:bg-accent/50 sm:px-5">
           <input
             type="checkbox"
             aria-label={`Select ${term.id}`}
@@ -152,15 +157,17 @@ function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermS
           />
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="break-all font-mono text-sm font-semibold text-slate-900">{term.id}</span>
-              <Badge
-                variant="secondary"
-                className={term.kind === 'class' ? 'bg-violet-50 text-violet-800' : 'bg-teal-50 text-teal-800'}
-              >
+              <span className="break-all font-mono text-sm font-semibold text-foreground">{term.id}</span>
+              <Badge variant="secondary" className={term.kind === 'class' ? 'vocabulary-class' : 'vocabulary-property'}>
                 {term.kind}
               </Badge>
+              {term.id === suggestedTerm && (
+                <Badge variant="secondary" className="bg-accent text-primary">
+                  Suggested
+                </Badge>
+              )}
             </div>
-            <p className="text-sm leading-relaxed text-slate-700">{term.guidance}</p>
+            <p className="text-sm leading-relaxed text-foreground">{term.guidance}</p>
             <a
               href={/^https?:\/\//i.test(term.iri) ? term.iri : undefined}
               target="_blank"
@@ -170,13 +177,13 @@ function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermS
               {term.iri}
             </a>
             {term.matchedKeywords.length > 0 && (
-              <span className="flex items-center gap-1.5 wrap-anywhere text-xs text-blue-800">
+              <span className="flex items-center gap-1.5 wrap-anywhere text-xs text-accent-foreground">
                 <Check aria-hidden="true" className="size-3" /> Matched {term.matchedKeywords.join(', ')}
               </span>
             )}
             {term.exampleTurtle && (
               <details className="w-full text-xs">
-                <summary className="w-fit cursor-pointer rounded py-1 font-medium text-slate-600">
+                <summary className="w-fit cursor-pointer rounded py-1 font-medium text-muted-foreground">
                   <Code2 aria-hidden="true" className="mr-1 inline size-3.5" /> Turtle example
                 </summary>
                 <pre className="overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-slate-100">
@@ -191,36 +198,44 @@ function TermList({ terms, selected, toggle }: { terms: OntologyTerm[] } & TermS
   );
 }
 
-function VocabularyProfile({ vocabulary: v }: { vocabulary: OntologyVocabulary }) {
-  return (
-    <details className="border-b border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm sm:px-5">
-      <summary className="w-fit cursor-pointer text-xs font-semibold text-slate-600">Vocabulary guide</summary>
-      <div className="mt-3 flex flex-col gap-3">
-        <p>{v.overview}</p>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <dt className="font-medium">Namespace</dt>
-            <dd className="break-all font-mono text-xs">{v.namespace}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Maintainer</dt>
-            <dd>{v.maintainer}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Size</dt>
-            <dd>{v.sizeNote}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Use when</dt>
-            <dd>{v.useWhen}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">Consider alternatives when</dt>
-            <dd>{v.considerAlternativesWhen}</dd>
-          </div>
-        </dl>
+function VocabularyProfile({ vocabulary: v, opened }: { vocabulary: OntologyVocabulary; opened: boolean }) {
+  const suitability = (
+    <dl className="grid gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-1">
+        <dt className="font-semibold">Use it when</dt>
+        <dd>{v.useWhen}</dd>
       </div>
-    </details>
+      <div className="flex flex-col gap-1">
+        <dt className="font-semibold">Skip it when</dt>
+        <dd>{v.considerAlternativesWhen}</dd>
+      </div>
+    </dl>
+  );
+  return (
+    <>
+      {opened && <div className="border-b border-border px-4 py-3 text-sm sm:px-5">{suitability}</div>}
+      <details className="border-b border-border bg-background/70 px-4 py-2.5 text-sm sm:px-5">
+        <summary className="w-fit cursor-pointer text-xs font-semibold text-muted-foreground">Vocabulary guide</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <p>{v.overview}</p>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className="font-medium">Namespace</dt>
+              <dd className="break-all font-mono text-xs">{v.namespace}</dd>
+            </div>
+            <div>
+              <dt className="font-medium">Maintainer</dt>
+              <dd>{v.maintainer}</dd>
+            </div>
+            <div>
+              <dt className="font-medium">Size</dt>
+              <dd>{v.sizeNote}</dd>
+            </div>
+          </dl>
+          {!opened && suitability}
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -247,15 +262,15 @@ function RelatedVocabularies({
   if (!links.length) return null;
   const relations = [...new Set(links.map((link) => link.relation))];
   return (
-    <details open={expanded} className="group/related border-b border-slate-200 bg-slate-50/70">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+    <details open={expanded} className="group/related border-b border-border bg-background/70">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
         Also consider
-        <ChevronDown aria-hidden="true" className="size-4 text-slate-500 group-open/related:rotate-180" />
+        <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground group-open/related:rotate-180" />
       </summary>
       <div className="flex flex-col gap-4 px-4 pb-4 sm:px-5">
         {relations.map((relation) => (
           <div key={relation} className="flex flex-col gap-1.5">
-            <h4 className="text-xs font-semibold text-slate-600">{relationLabels[relation] ?? relation}</h4>
+            <h4 className="text-xs font-semibold text-muted-foreground">{relationLabels[relation] ?? relation}</h4>
             <ul className="grid gap-2 sm:grid-cols-2">
               {links
                 .filter((link) => link.relation === relation)
@@ -270,16 +285,16 @@ function RelatedVocabularies({
                         aria-label={`Open ${name}`}
                         aria-describedby={reasonId}
                         onClick={() => browse(link.prefix)}
-                        className="flex h-full w-full flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3 text-left hover:border-blue-300 hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:outline-ring"
+                        className="flex h-full w-full flex-col gap-1.5 rounded-lg border border-border bg-card p-3 text-left hover:border-primary/60 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
                       >
-                        <span className="flex w-full items-baseline justify-between gap-2 text-sm font-semibold text-blue-800">
+                        <span className="flex w-full items-baseline justify-between gap-2 text-sm font-semibold text-accent-foreground">
                           <span>{name}</span>
                           <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 self-center" />
                         </span>{' '}
-                        <span id={reasonId} className="flex flex-col gap-1.5 text-xs leading-relaxed text-slate-700">
+                        <span id={reasonId} className="flex flex-col gap-1.5 text-xs leading-relaxed text-foreground">
                           {link.reason}{' '}
                           {showMatches && score && (
-                            <span className="tabular-nums text-slate-600">
+                            <span className="tabular-nums text-muted-foreground">
                               {score.matchedTerms} {score.matchedTerms === 1 ? 'matching term' : 'matching terms'}
                             </span>
                           )}
@@ -299,38 +314,41 @@ function RelatedVocabularies({
 function IdeaGroup({ title, ideas, selected, toggle }: { title: string; ideas: OntologyIdeaReport[] } & TermSelection) {
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <h3 className="text-sm font-semibold text-slate-700">
+      <h3 className="text-sm font-semibold text-foreground">
         {title} ({ideas.length})
       </h3>
       {ideas.map((idea) => (
         <details
           key={idea.idea}
-          className="group/idea overflow-hidden rounded-lg border border-slate-200 bg-white text-sm open:border-blue-200"
+          className="group/idea overflow-hidden rounded-lg border border-border bg-card text-sm open:border-primary/30"
         >
-          <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-4 [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5 hover:bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-4 [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-between md:gap-4">
               <span className="flex min-w-0 flex-col gap-1">
-                <strong className="text-sm text-slate-900">{idea.idea}</strong>
-                <span className="text-xs leading-relaxed text-slate-600">{idea.question}</span>
+                <strong className="text-sm text-foreground">{idea.idea}</strong>
+                <span className="text-xs leading-relaxed text-muted-foreground">{idea.question}</span>
               </span>
               {idea.suggestedTerm && (
-                <span className="flex w-fit max-w-full items-center gap-1.5 rounded bg-blue-50 px-2 py-1 text-xs text-blue-800">
+                <span className="flex w-fit max-w-full items-center gap-1.5 rounded bg-accent px-2 py-1 text-xs text-accent-foreground">
                   <span>Suggested</span> <strong className="break-all font-mono">{idea.suggestedTerm}</strong>
                 </span>
               )}
             </span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-open/idea:rotate-180" />
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground group-open/idea:rotate-180"
+            />
           </summary>
-          <div className="flex flex-col gap-2 border-y border-slate-200 bg-slate-50 px-4 py-3">
+          <div className="flex flex-col gap-2 border-y border-border bg-background px-4 py-3">
             {idea.reason && <p className="leading-relaxed">{idea.reason}</p>}
             {idea.matchedWords.length > 0 && (
-              <p className="text-xs text-slate-600">Matched words {idea.matchedWords.join(', ')}</p>
+              <p className="text-xs text-muted-foreground">Matched words {idea.matchedWords.join(', ')}</p>
             )}
             {!idea.reason && idea.matchedWords.length === 0 && (
-              <p className="text-xs text-slate-600">No keyword evidence in this description.</p>
+              <p className="text-xs text-muted-foreground">No keyword evidence in this description.</p>
             )}
           </div>
-          <TermList terms={idea.options} selected={selected} toggle={toggle} />
+          <TermList terms={idea.options} selected={selected} toggle={toggle} suggestedTerm={idea.suggestedTerm} />
         </details>
       ))}
     </section>
@@ -365,6 +383,7 @@ export function VocabularyResults({
   const groups = report.vocabularies.filter((v) => filtered || v.terms.length > 0);
   const showToggle = filtered && Boolean(description);
   const count = groups.reduce((total, v) => total + v.terms.length, 0);
+  const matchedIdeas = report.ideaReports.filter((idea) => idea.matchedWords.length > 0);
   return (
     <Tabs
       value={view}
@@ -376,7 +395,7 @@ export function VocabularyResults({
       <TabsList aria-label="Discovery results" variant="underline" className="flex-wrap">
         <TabsTab value="terms">Terms ({count})</TabsTab>
         <TabsTab value="compare">Compare ({report.comparisons.length})</TabsTab>
-        <TabsTab value="ideas">Idea report ({report.ideaReports.length})</TabsTab>
+        <TabsTab value="ideas">Idea report ({matchedIdeas.length})</TabsTab>
       </TabsList>
       <TabsPanel value="terms" className="flex flex-col gap-3">
         {showToggle && (
@@ -384,6 +403,7 @@ export function VocabularyResults({
             <input
               type="checkbox"
               checked={onlyMatches}
+              disabled={!groups.some((v) => v.matchedTerms > 0)}
               onChange={(event) => changeOnlyMatches(event.target.checked)}
               className="accent-primary"
             />
@@ -398,10 +418,10 @@ export function VocabularyResults({
           </div>
         )}
         {count === 0 && !description && !filtered && (
-          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
             <div className="flex flex-col gap-1">
               <h3 className="text-base font-semibold">Start with a sample domain</h3>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted-foreground">
                 Choose a sample to open its recommendations, or enter your own description above.
               </p>
             </div>
@@ -411,9 +431,9 @@ export function VocabularyResults({
                   <button
                     type="button"
                     onClick={() => chooseSample(sample.id)}
-                    className="group flex h-full w-full items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2.5 text-left text-sm font-medium hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-ring"
+                    className="group flex h-full w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-2.5 text-left text-sm font-medium hover:border-primary/60 hover:bg-accent focus-visible:outline-ring"
                   >
-                    {sample.label} <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-blue-600" />
+                    {sample.label} <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
                   </button>
                 </li>
               ))}
@@ -429,15 +449,15 @@ export function VocabularyResults({
           <section
             key={v.prefix}
             aria-label={v.name}
-            className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+            className="overflow-hidden rounded-xl border border-border bg-card"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
               <h3
                 id={`vocabulary-heading-${v.prefix}`}
                 tabIndex={-1}
                 className="flex scroll-mt-4 items-center gap-2 rounded text-base font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <span className="rounded bg-blue-50 px-2 py-1 font-mono text-xs font-semibold text-blue-800">
+                <span className="rounded bg-accent px-2 py-1 font-mono text-xs font-semibold text-accent-foreground">
                   {v.prefix}
                 </span>{' '}
                 {v.name}
@@ -452,7 +472,7 @@ export function VocabularyResults({
                 Specification <ArrowUpRight aria-hidden="true" className="size-3" />
               </a>
             </div>
-            <VocabularyProfile vocabulary={v} />
+            <VocabularyProfile vocabulary={v} opened={filtered && groups.length === 1} />
             <RelatedVocabularies
               links={v.relatedVocabularies}
               scores={report.vocabularyScores}
@@ -472,7 +492,7 @@ export function VocabularyResults({
           <section
             key={comparison.concept}
             aria-label={comparison.concept}
-            className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+            className="overflow-hidden rounded-xl border border-border bg-card"
           >
             <div className="flex flex-col items-start gap-1 border-b border-border px-4 py-3">
               <h3 className="text-sm font-semibold">{comparison.concept}</h3>
@@ -482,17 +502,17 @@ export function VocabularyResults({
                 </p>
               )}
             </div>
-            <TermList terms={comparison.options} selected={selected} toggle={toggle} />
+            <TermList
+              terms={comparison.options}
+              selected={selected}
+              toggle={toggle}
+              suggestedTerm={comparison.suggestedTerm}
+            />
           </section>
         ))}
       </TabsPanel>
       <TabsPanel value="ideas" className="flex flex-col gap-4">
-        <IdeaGroup
-          title="Ideas matched to your domain"
-          ideas={report.ideaReports.filter((idea) => idea.matchedWords.length > 0)}
-          selected={selected}
-          toggle={toggle}
-        />
+        <IdeaGroup title="Ideas matched to your domain" ideas={matchedIdeas} selected={selected} toggle={toggle} />
         <IdeaGroup
           title="Other ideas to consider"
           ideas={report.ideaReports.filter((idea) => idea.matchedWords.length === 0)}

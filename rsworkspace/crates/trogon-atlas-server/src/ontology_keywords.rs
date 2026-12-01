@@ -1,3 +1,6 @@
+pub(super) const ACTIVITY_PARTICIPATION: &[&str] =
+    &["who ran", "carried out by", "performed by", "who performed"];
+
 pub(super) fn normalize(text: &str) -> String {
     let mut normalized = String::with_capacity(text.len() + 2);
     normalized.push(' ');

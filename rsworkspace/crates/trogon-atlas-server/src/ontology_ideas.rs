@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use trogon_atlas_proto as pb;
 
-use crate::ontology_keywords::{matches_keyword, normalize, term_match};
+use crate::ontology_keywords::{matches_keyword, normalize, term_match, ACTIVITY_PARTICIPATION};
 
 struct Recommendation {
     term: &'static str,
@@ -70,12 +70,17 @@ const IDEAS: &[Idea] = &[
             ("dcterms:creator", "Identify the creator in a catalog or collection record."),
             ("foaf:maker", "Associate a resource with the agent that made it."),
             ("prov:wasAttributedTo", "Record which agent bears responsibility for an entity in a provenance graph."),
+            ("prov:wasAssociatedWith", "Connect an activity to an agent that took part in it."),
             ("sioc:has_creator", "Connect an online contribution to the account that posted it."),
         ],
         triggers: &["creator", "author", "wrote", "written", "made", "entered", "created", "posts", "produced", "generated"],
         rules: &[
             Rule {
-                keywords: &["history", "audit", "audits", "derived", "script", "generated", "who ran", "changed", "signed off", "wrote it"],
+                keywords: ACTIVITY_PARTICIPATION,
+                choice: Recommendation { term: "prov:wasAssociatedWith", reason: "The record identifies who participated in an activity." },
+            },
+            Rule {
+                keywords: &["history", "audit", "audits", "audited", "provenance", "derived", "script", "generated", "changed", "signed off", "wrote it"],
                 choice: Recommendation { term: "prov:wasAttributedTo", reason: "The creation record needs an attributable agent as part of its provenance." },
             },
             Rule {
@@ -135,7 +140,7 @@ const IDEAS: &[Idea] = &[
                 choice: Recommendation { term: "schema:GeoCoordinates", reason: "A point with coordinates is sufficient for plotting the location." },
             },
             Rule {
-                keywords: &["premises", "sites", "offices", "branches"],
+                keywords: &["premises", "facility", "fabrication site", "maker space", "sites", "offices", "branches"],
                 choice: Recommendation { term: "org:Site", reason: "ORG sites describe the facilities an organization occupies." },
             },
         ],
@@ -344,8 +349,61 @@ mod tests {
     }
 
     #[test]
+    fn facility_and_activity_reports_identify_the_relationship_in_the_description() {
+        for (description, idea, expected) in [
+            (
+                "The company operates a fabrication site.",
+                "Where",
+                "org:Site",
+            ),
+            (
+                "We record who ran the equipment inspection.",
+                "Who made it",
+                "prov:wasAssociatedWith",
+            ),
+            (
+                "We trace the history of who entered the inspection note.",
+                "Who made it",
+                "prov:wasAttributedTo",
+            ),
+            (
+                "Who authored the inspection record?",
+                "Who made it",
+                "schema:author",
+            ),
+            (
+                "Identify the authorship of the record.",
+                "Who made it",
+                "schema:author",
+            ),
+            (
+                "Who authored the maintenance record in this audited workflow?",
+                "Who made it",
+                "prov:wasAttributedTo",
+            ),
+            (
+                "The person who performed the inspection.",
+                "Who made it",
+                "prov:wasAssociatedWith",
+            ),
+            ("Who authored the novel?", "Who made it", "schema:author"),
+            ("Book authorship", "Who made it", "schema:author"),
+            ("Author", "Who made it", "schema:author"),
+        ] {
+            let rows = reports(description);
+            let row = rows
+                .iter()
+                .find(|row| row.idea == idea)
+                .expect("known idea");
+            assert_eq!(row.suggested_term, expected, "{description}");
+        }
+    }
+
+    #[test]
     fn all_comparison_options_and_suggestions_exist_in_the_catalog() {
-        for (idea, row) in IDEAS.iter().zip(reports("")) {
+        let rows = reports("");
+        assert_eq!(rows.len(), IDEAS.len());
+        for (idea, row) in IDEAS.iter().zip(rows) {
             assert_eq!(row.idea, idea.name);
             assert_eq!(row.options.len(), idea.options.len(), "{}", idea.name);
             assert_eq!(row.matched_words, Vec::<String>::new());

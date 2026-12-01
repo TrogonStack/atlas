@@ -1,3 +1,5 @@
+use crate::ontology_keywords::ACTIVITY_PARTICIPATION;
+
 pub(super) struct Vocabulary {
     pub prefix: &'static str,
     pub name: &'static str,
@@ -128,7 +130,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "Person",
                 "Person",
                 "Describe someone in a web-facing record, such as a customer or an author.",
-                &["person", "people", "patient", "customer", "member", "performer", "volunteer", "staff", "doctor", "nurse", "collector", "engineer", "writer", "musician", "artist", "collaborator", "editor"],
+                &["person", "people", "patient", "customer", "member", "performer", "volunteer", "staff", "doctor", "nurse", "collector", "engineer", "researcher", "writer", "musician", "artist", "collaborator", "editor"],
                 "ex:editor a schema:Person ; schema:name \"Avery Chen\" .",
             ),
             Term::class(
@@ -184,14 +186,14 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "Product",
                 "Product",
                 "Describe a product offered to shoppers.",
-                &["product", "merchandise", "goods for sale", "stock keeping unit", "sku"],
+                &["product", "merchandise", "for sale", "stock keeping unit", "sku"],
                 "ex:fieldGuide a schema:Product ; schema:name \"Coastal field guide\" .",
             ),
             Term::class(
                 "IndividualProduct",
                 "Product",
                 "Distinguish one physical item, such as a purchase identified by serial number.",
-                &["copy", "copies", "serial"],
+                &["physical copy", "individual product", "serial number"],
                 "ex:meter19 a schema:IndividualProduct ; schema:serialNumber \"M-019\" .",
             ),
             Term::class(
@@ -282,7 +284,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "author",
                 "Creator",
                 "Identify the author of a creative work or rating.",
-                &["author", "creator"],
+                &["author", "creator", "authored", "authorship"],
                 "ex:essay schema:author ex:editor .",
             ),
             Term::property(
@@ -443,7 +445,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "maker",
                 "Creator",
                 "Identify the agent who made a resource.",
-                &["creator", "made", "maker"],
+                &["creator", "made", "maker of"],
                 "ex:routeNotes foaf:maker ex:guide .",
             ),
         ],
@@ -457,7 +459,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "W3C Government Linked Data Working Group (W3C Recommendation)",
         size_note: "The organization ontology declares 9 classes and 35 properties for organizational structure, membership and change.",
         use_when: "Record which unit owns a post, which agent holds it and where the unit operates.",
-        consider_alternatives_when: "A directory entry needs only a business name and contact address.",
+        consider_alternatives_when: "For a business directory, schema:Organization can carry the name and address of each entry.",
         related: &[
             RelatedVocabulary {
                 prefix: "foaf",
@@ -501,7 +503,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "Site",
                 "Location",
                 "Identify a site used by an organization.",
-                &["site", "clinic", "warehouse", "office"],
+                &["site", "premises", "facility", "maker space", "clinic", "warehouse", "office"],
                 "ex:ridgeStation a org:Site ; org:siteOf ex:observatory .",
             ),
             Term::class(
@@ -846,7 +848,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "W3C Provenance Working Group (W3C Recommendation)",
         size_note: "The PROV-O ontology declares 30 classes and 65 properties across its starting-point, expanded and qualified terms.",
         use_when: "Trace how a published result was derived and identify the people or software involved.",
-        consider_alternatives_when: "A record needs only a creator and publication date.",
+        consider_alternatives_when: "For a record of who created a resource and when, use dcterms:creator for the creator and dcterms:created for the creation date.",
         related: &[
             RelatedVocabulary {
                 prefix: "dcterms",
@@ -932,7 +934,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "wasAssociatedWith",
                 "Provenance",
                 "Name an agent involved in carrying out an activity.",
-                &["ran"],
+                ACTIVITY_PARTICIPATION,
                 "ex:correction prov:wasAssociatedWith ex:reviewer .",
             ),
             Term::property(
@@ -974,7 +976,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "W3C and Open Geospatial Consortium Spatial Data on the Web Working Group",
         size_note: "The OWL-Time vocabulary declares 20 classes and 58 properties for instants, durations and temporal relations.",
         use_when: "Query whether intervals meet, overlap or fall inside another interval across a schedule.",
-        consider_alternatives_when: "An event listing needs only the timestamp at which it starts.",
+        consider_alternatives_when: "For an event listing, schema:startDate can hold the start timestamp as an xsd:dateTime literal.",
         related: &[
             RelatedVocabulary {
                 prefix: "schema",
@@ -1095,7 +1097,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "Open Geospatial Consortium",
         size_note: "GeoSPARQL 1.1 declares 6 classes and 54 properties. The standard also defines geometry datatypes and spatial query functions.",
         use_when: "Ask spatial questions about boundaries, intersections, containment or measured distances.",
-        consider_alternatives_when: "Only a human-readable address or coordinates for a map marker are needed.",
+        consider_alternatives_when: "Use schema:GeoCoordinates for the latitude and longitude of a map pin, or schema:PostalAddress for a mailing address.",
         related: &[
             RelatedVocabulary {
                 prefix: "schema",
@@ -1307,7 +1309,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "W3C Permissions and Obligations Expression Working Group (W3C Recommendation)",
         size_note: "ODRL 2.2 declares 26 classes and 58 properties. Its common vocabulary also identifies more than 60 policy actions.",
         use_when: "Specify what a party may do with an asset and which duties or constraints accompany an action.",
-        consider_alternatives_when: "The requirement is satisfied by a link to published terms of use.",
+        consider_alternatives_when: "Use dcterms:license to link a resource to its license, or dcterms:rights to record a broader rights statement.",
         related: &[
             RelatedVocabulary {
                 prefix: "dcterms",
@@ -1331,7 +1333,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "Rights",
                 "Identify the policy that groups rules applying to assets and parties.",
                 &["policy", "rules", "rule"],
-                "ex:accessPolicy a odrl:Policy ; odrl:permission ex:viewRule .",
+                "ex:accessPolicy a odrl:Policy, odrl:Set ; odrl:permission [ odrl:action odrl:display ; odrl:target ex:scan ] .",
             ),
             Term::class(
                 "Set",
@@ -1372,7 +1374,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "Constraint",
                 "Rights",
                 "Describe a condition that limits when or how a rule applies.",
-                &["constraint", "condition", "conditions"],
+                &["constraint", "license condition", "policy condition", "condition of use", "conditions of use"],
                 "ex:beforeClosure a odrl:Constraint ; odrl:leftOperand odrl:dateTime ; odrl:operator odrl:lt ; odrl:rightOperand \"2027-01-01\"^^xsd:date .",
             ),
             Term::property(
@@ -1400,7 +1402,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
                 "assignee",
                 "Agent",
                 "Identify the party receiving the rights or obligations of the rule.",
-                &["assignee", "licensee", "grantee"],
+                &["assignee", "licensee", "grantee", "receives permission", "granted permission to"],
                 "ex:viewRule odrl:assignee ex:researchTeam .",
             ),
             Term::property(
@@ -1421,7 +1423,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "QUDT project and QUDT.org",
         size_note: "Separate from its schema, QUDT publishes about 2,950 units and 1,240 quantity kinds.",
         use_when: "Work with instruments, datasets or calculations requiring explicit units and conversion metadata.",
-        consider_alternatives_when: "The application displays a single value and unit label without processing the measurement.",
+        consider_alternatives_when: "For a measurement displayed as a number and unit, schema:QuantitativeValue can carry both the value and its unit code.",
         related: &[
             RelatedVocabulary {
                 prefix: "schema",
@@ -1514,7 +1516,7 @@ pub(super) const VOCABULARIES: &[Vocabulary] = &[
         maintainer: "SIOC Project",
         size_note: "The core SIOC ontology declares 11 classes and 84 properties for community sites, posts and accounts.",
         use_when: "Represent threaded discussions, accounts, replies and their containers across sites.",
-        consider_alternatives_when: "You only need basic comments on one web page or a general-purpose personal profile.",
+        consider_alternatives_when: "Use schema:Comment for a comment on a page. A contributor who only needs a public profile can be described with schema:Person.",
         related: &[
             RelatedVocabulary {
                 prefix: "foaf",

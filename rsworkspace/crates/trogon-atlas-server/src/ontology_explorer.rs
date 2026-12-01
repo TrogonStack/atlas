@@ -705,6 +705,71 @@ mod tests {
     }
 
     #[test]
+    fn modeling_choices_follow_the_role_an_object_or_person_plays() {
+        let cases = [
+            (
+                "A researcher returned a card in good condition.",
+                "schema:Person",
+                &["schema:Product", "odrl:assignee", "odrl:Constraint"][..],
+            ),
+            ("A card is offered for sale.", "schema:Product", &[][..]),
+            (
+                "A researcher receives permission to copy a photograph.",
+                "odrl:assignee",
+                &["schema:IndividualProduct"][..],
+            ),
+            (
+                "Each physical copy has an inventory tag.",
+                "schema:IndividualProduct",
+                &[][..],
+            ),
+            (
+                "Who authored the inspection record?",
+                "schema:author",
+                &["prov:wasAttributedTo", "prov:wasAssociatedWith"][..],
+            ),
+            (
+                "The person who performed the inspection.",
+                "prov:wasAssociatedWith",
+                &["prov:wasAttributedTo"][..],
+            ),
+            (
+                "Who authored the novel?",
+                "schema:author",
+                &["prov:wasAttributedTo"][..],
+            ),
+            (
+                "A license condition limits where a recording may be played.",
+                "odrl:Constraint",
+                &[][..],
+            ),
+            (
+                "The club operates a maker space.",
+                "org:Site",
+                &["foaf:maker"][..],
+            ),
+        ];
+        for (description, expected, excluded) in cases {
+            let report = explore(&pb::ExploreVocabulariesRequest {
+                description: description.into(),
+                ..Default::default()
+            })
+            .unwrap();
+            let hits: BTreeSet<_> = report
+                .vocabularies
+                .iter()
+                .flat_map(|v| &v.terms)
+                .map(|t| t.id.as_str())
+                .collect();
+            assert!(hits.contains(expected), "{description}: {hits:?}");
+            assert!(
+                excluded.iter().all(|id| !hits.contains(id)),
+                "{description}: {hits:?}"
+            );
+        }
+    }
+
+    #[test]
     fn odrl_related_vocabulary_scores_match_the_terms_at_each_destination() {
         let request = pb::ExploreVocabulariesRequest {
             description: "Each product has a license that grants permission for reuse.".into(),

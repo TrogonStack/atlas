@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
+@import "./vocabulary-workspace.css";
 
 :root {
   --background: oklch(0.985 0.002 247);

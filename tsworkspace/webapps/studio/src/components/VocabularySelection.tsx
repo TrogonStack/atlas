@@ -1,5 +1,5 @@
 import { Bookmark, Download, SquareCode, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CopyContextButton } from '@/components/CopyContextButton';
 import { Button } from '@/components/ui/button';
 import { exploreVocabularies } from '@/lib/api';
@@ -14,6 +14,7 @@ export function VocabularySelection({
   description,
   sample,
   branch,
+  checkingSavedTerms,
   remove,
   clear,
 }: {
@@ -22,9 +23,11 @@ export function VocabularySelection({
   description: string;
   sample: string;
   branch?: string;
+  checkingSavedTerms: boolean;
   remove: (id: string) => void;
   clear: () => void;
 }) {
+  const previewId = useId();
   const active = useRef<AbortController | null>(null);
   const [output, setOutput] = useState<SelectionOutput | null>(null);
   const [preview, setPreview] = useState(false);
@@ -66,15 +69,32 @@ export function VocabularySelection({
       }
     }
   }
+  if (selected.length === 0) {
+    return (
+      <section aria-label="Selection">
+        <details className="rounded-lg border border-border bg-card px-4 py-2.5 text-sm">
+          <summary className="w-fit cursor-pointer rounded font-medium text-muted-foreground">
+            Selected terms (0)
+          </summary>
+          <p className="pt-2 text-muted-foreground">
+            Choose terms in a vocabulary or an idea report to export them as Turtle or JSON.
+          </p>
+        </details>
+      </section>
+    );
+  }
   return (
     <section
       aria-label="Selection"
-      className="flex min-w-0 flex-col gap-4 rounded-xl border border-blue-200 bg-white px-4 py-4 shadow-xs sm:px-5"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border border-primary/30 bg-card px-4 py-4 shadow-xs sm:px-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/20 pb-3">
         <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
-          <Bookmark aria-hidden="true" className="size-4 text-blue-700" /> Selected terms ({selected.length})
+          <Bookmark aria-hidden="true" className="size-4 text-primary" /> Selected terms ({selected.length})
         </h2>
+        <span className="mr-auto text-xs text-muted-foreground">
+          {groups.size} {groups.size === 1 ? 'vocabulary' : 'vocabularies'}
+        </span>
         <Button size="sm" variant="ghost" onClick={clear}>
           Clear selection
         </Button>
@@ -102,21 +122,31 @@ export function VocabularySelection({
         <Button
           size="sm"
           variant="outline"
-          disabled={pending}
+          disabled={pending || checkingSavedTerms}
           onClick={() => (preview ? setPreview(false) : void exportTerms('preview'))}
         >
           <SquareCode aria-hidden="true" /> {preview ? 'Hide exports' : 'Preview exports'}
         </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void exportTerms('turtle')}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending || checkingSavedTerms}
+          onClick={() => void exportTerms('turtle')}
+        >
           <Download aria-hidden="true" /> Download Turtle
         </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => void exportTerms('basketJson')}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending || checkingSavedTerms}
+          onClick={() => void exportTerms('basketJson')}
+        >
           <Download aria-hidden="true" /> Download JSON
         </Button>
       </div>
       {pending && <output className="text-xs">Preparing selection…</output>}
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-(--vocabulary-error)">
           {error}
         </p>
       )}
@@ -128,9 +158,17 @@ export function VocabularySelection({
               <div key={key} className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold">{title}</h3>
-                  <CopyContextButton getText={() => output[key]} label={`Copy ${title}`} className="w-auto" />
+                  <CopyContextButton
+                    getText={() => output[key]}
+                    manualCopyTargetId={`${previewId}-${key}`}
+                    label={`Copy ${title}`}
+                    className="w-auto"
+                  />
                 </div>
-                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs text-slate-100">
+                <pre
+                  id={`${previewId}-${key}`}
+                  className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs text-slate-100"
+                >
                   {output[key]}
                 </pre>
               </div>

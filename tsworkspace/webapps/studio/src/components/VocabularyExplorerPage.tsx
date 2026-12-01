@@ -9,7 +9,12 @@ import { getCredential, subscribeCredential } from '@/lib/credential';
 import { download } from '@/lib/download';
 import type { OntologyQuery } from '@/lib/ontology-explorer';
 import { useGlossaryRead } from '@/lib/useGlossaryRead';
-import { readVocabularySession, saveVocabularySession, type VocabularySession } from '@/lib/vocabulary-session';
+import {
+  readVocabularySession,
+  resolveSavedTerms,
+  saveVocabularySession,
+  type VocabularySession,
+} from '@/lib/vocabulary-session';
 
 const selectClass =
   'h-9 min-w-0 max-w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -17,7 +22,7 @@ const selectClass =
 function ReadFailure({ error, retry }: { error: string; retry: () => void }) {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-      <span className="text-red-700">{error}</span>
+      <span className="text-(--vocabulary-error)">{error}</span>
       <Button size="sm" variant="outline" onClick={retry}>
         Retry
       </Button>
@@ -34,11 +39,13 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   const storageKey = `atlas.vocabulary-explorer.${branch ?? ''}`;
   const [session, setSession] = useState(() => readVocabularySession(storageKey));
   const { vocabulary, concept, view, onlyMatches, sortByMatches, selected } = session;
+  const [savedSelection, setSavedSelection] = useState(selected);
   const draft = session.description.trim();
   const [appliedDraft, setAppliedDraft] = useState(draft);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const descriptionField = useRef<HTMLTextAreaElement>(null);
   const reportHeading = useRef<HTMLHeadingElement>(null);
-  const relatedDestination = useRef('');
+  const focusDestination = useRef('');
   const editing = draft !== appliedDraft;
   const [identityRevision, setIdentityRevision] = useState(0);
   const patch = (changes: Partial<VocabularySession>) => setSession((previous) => ({ ...previous, ...changes }));
@@ -61,6 +68,32 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   const loadDirectory = useCallback((signal: AbortSignal) => exploreVocabularies({}, { signal, branch }), [branch]);
   const directory = useGlossaryRead(JSON.stringify([identityRevision, branch]), loadDirectory);
   const catalog = directory.state.status === 'ready' ? directory.state.value : null;
+  const loadSavedSelection = useCallback(
+    (signal: AbortSignal) =>
+      catalog
+        ? resolveSavedTerms(savedSelection, catalog, (vocabulary) =>
+            exploreVocabularies({ vocabulary }, { signal, branch }),
+          )
+        : Promise.resolve(new Map<string, string | null>()),
+    [savedSelection, catalog, branch],
+  );
+  const checkingSelection = catalog && savedSelection.some((id) => selected.includes(id));
+  const restoration = useGlossaryRead(
+    checkingSelection ? JSON.stringify([branch, identityRevision]) : null,
+    loadSavedSelection,
+  );
+  useEffect(() => {
+    if (restoration.state.status !== 'ready') return;
+    const resolved = restoration.state.value;
+    setSession((previous) => {
+      const remaining = previous.selected.flatMap((id) => {
+        const current = resolved.get(id);
+        return current === null ? [] : (current ?? id);
+      });
+      return { ...previous, selected: [...new Set(remaining)] };
+    });
+    setSavedSelection([]);
+  }, [restoration.state]);
   const preset = catalog?.samples.find((entry) => entry.id === session.sample);
   const sample = preset?.id ?? '';
   const description = session.description || preset?.description || '';
@@ -86,20 +119,32 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
   );
   const report = editing ? null : !hasQuery ? catalog : results.state.status === 'ready' ? results.state.value : null;
   useEffect(() => {
-    const destination = relatedDestination.current;
+    if (matchesOnly && report && !report.vocabularies.some((v) => v.matchedTerms > 0)) {
+      setSession((previous) => ({ ...previous, onlyMatches: false }));
+    }
+  }, [matchesOnly, report]);
+  useEffect(() => {
+    const destination = focusDestination.current;
     if (!destination || !report) return;
-    relatedDestination.current = '';
+    focusDestination.current = '';
     if (destination === vocabulary && document.activeElement === reportHeading.current) {
       document.getElementById(`vocabulary-heading-${destination}`)?.focus();
     }
-  }, [report, vocabulary]);
+  }, [report, vocabulary, view]);
   function browseVocabulary(prefix: string) {
+    if (report && vocabulary === prefix && !concept && view === 'terms' && !onlyMatches) {
+      document.getElementById(`vocabulary-heading-${prefix}`)?.focus();
+      return;
+    }
+    focusDestination.current = prefix;
+    reportHeading.current?.focus({ preventScroll: true });
     setAppliedDraft(draft);
-    patch({ vocabulary: prefix, concept: '', view: 'terms' });
+    patch({ vocabulary: prefix, concept: '', onlyMatches: false, view: 'terms' });
   }
   function chooseSample(id: string, view = session.view) {
     patch({ sample: id, description: '', view });
     setAppliedDraft('');
+    if (!id) descriptionField.current?.focus();
   }
   function toggle(id: string) {
     setSession((previous) => ({
@@ -110,7 +155,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
     }));
   }
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="vocabulary-workspace min-h-screen bg-background text-foreground">
       <header className="border-b-4 border-blue-500 bg-slate-950 text-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 pt-2.5 pb-3 sm:gap-6 sm:px-8 sm:pt-4 sm:pb-7">
           <nav aria-label="Studio navigation" className="flex items-center justify-between gap-3">
@@ -129,7 +174,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
             <div className="flex flex-col gap-2">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">Vocabulary explorer</h1>
               <p className="hidden max-w-xl text-sm leading-relaxed text-slate-300 sm:block">
-                Match domain language to standard RDF terms and compare how to model each idea.
+                Match keywords in your description to standard RDF terms and compare ways to model each idea.
               </p>
             </div>
             {catalog && (
@@ -157,7 +202,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-3 sm:gap-6 sm:px-8 sm:py-6">
         <form
           aria-label="Search vocabularies"
-          className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:gap-3 sm:p-5"
+          className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs sm:gap-3 sm:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             setAppliedDraft(draft);
@@ -168,7 +213,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
               <Search aria-hidden="true" className="size-4.5 text-primary" />
               Find vocabulary terms
             </label>
-            <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
               Sample domain
               <select
                 className={selectClass}
@@ -187,6 +232,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
           </div>
           <textarea
             id="term-search"
+            ref={descriptionField}
             rows={2}
             value={description}
             onChange={(event) => {
@@ -197,7 +243,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
               });
             }}
             placeholder="Describe your domain or enter a term ID or IRI"
-            className="min-h-20 w-full resize-y rounded-lg border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed placeholder:text-slate-500 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-20 w-full resize-y rounded-lg border border-input bg-background/70 px-3.5 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex flex-wrap items-end gap-3">
             <div
@@ -208,7 +254,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                   : 'hidden sm:flex sm:flex-wrap sm:gap-3'
               }
             >
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-600 sm:w-60 sm:max-w-full">
+              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground sm:w-60 sm:max-w-full">
                 Vocabulary
                 <select
                   className={selectClass}
@@ -216,7 +262,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                   disabled={!catalog}
                   onChange={(event) => {
                     setAppliedDraft(draft);
-                    patch({ vocabulary: event.target.value, view: 'terms' });
+                    patch({ vocabulary: event.target.value, onlyMatches: false, view: 'terms' });
                   }}
                 >
                   <option value="">All vocabularies</option>
@@ -227,7 +273,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                   ))}
                 </select>
               </label>
-              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-slate-600 sm:w-60 sm:max-w-full">
+              <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground sm:w-60 sm:max-w-full">
                 Concept
                 <select
                   className={selectClass}
@@ -235,7 +281,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                   disabled={!catalog}
                   onChange={(event) => {
                     setAppliedDraft(draft);
-                    patch({ concept: event.target.value, view: 'terms' });
+                    patch({ concept: event.target.value, onlyMatches: false, view: 'terms' });
                   }}
                 >
                   <option value="">All concepts</option>
@@ -262,6 +308,11 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                 <Search aria-hidden="true" />
                 Search
               </Button>
+              {preset && description !== preset.description && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => chooseSample(preset.id)}>
+                  Reset sample text
+                </Button>
+              )}
               {(hasQuery || description) && (
                 <Button
                   type="button"
@@ -269,7 +320,8 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                   size="sm"
                   onClick={() => {
                     setAppliedDraft('');
-                    patch({ description: '', sample: '', vocabulary: '', concept: '' });
+                    patch({ description: '', sample: '', vocabulary: '', concept: '', onlyMatches: false });
+                    descriptionField.current?.focus();
                   }}
                 >
                   Clear search
@@ -282,18 +334,28 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
         {directory.state.status === 'loading' && <output className="text-sm">Loading vocabularies…</output>}
         {catalog && (
           <>
-            {report && selected.length > 0 && (
-              <VocabularySelection
-                key={JSON.stringify([selected, applied, sample, branch, identityRevision])}
-                branch={branch}
-                selected={selected}
-                scores={report.vocabularyScores}
-                description={applied}
-                sample={sample}
-                remove={toggle}
-                clear={() => patch({ selected: [] })}
+            {restoration.state.status === 'loading' && <output className="text-sm">Checking saved terms…</output>}
+            {restoration.state.status === 'failed' && (
+              <ReadFailure
+                error={`Could not check saved terms. ${restoration.state.error}`}
+                retry={restoration.retry}
               />
             )}
+            <VocabularySelection
+              key={
+                selected.length
+                  ? JSON.stringify([selected, description.trim(), sample, branch, identityRevision])
+                  : 'empty'
+              }
+              branch={branch}
+              selected={selected}
+              scores={catalog.vocabularyScores}
+              description={description.trim()}
+              checkingSavedTerms={Boolean(checkingSelection)}
+              sample={sample}
+              remove={toggle}
+              clear={() => patch({ selected: [] })}
+            />
             <div className="grid min-w-0 items-start gap-3 sm:gap-5 lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:gap-7">
               <VocabularyDirectory
                 scores={report?.vocabularyScores ?? catalog.vocabularyScores}
@@ -305,7 +367,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                 browseVocabulary={browseVocabulary}
                 browseConcept={(value) => {
                   setAppliedDraft(draft);
-                  patch({ concept: value, vocabulary: '', view: 'terms' });
+                  patch({ concept: value, vocabulary: '', onlyMatches: false, view: 'terms' });
                 }}
               />
               <section aria-labelledby="report-heading" className="flex min-w-0 flex-col gap-4">
@@ -334,15 +396,15 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                 {(editing || results.state.status === 'loading') && <output className="text-sm">Finding terms…</output>}
                 {results.state.status === 'failed' && <ReadFailure error={results.state.error} retry={results.retry} />}
                 {report && Boolean(applied) && (
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-slate-200 py-3 text-sm text-slate-600">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-border py-3 text-sm text-muted-foreground">
                     <span>
-                      <strong className="text-slate-950">
+                      <strong className="text-foreground">
                         {report.vocabularyScores.reduce((total, v) => total + v.matchedTerms, 0)}
                       </strong>{' '}
                       matching terms
                     </span>
                     <span>
-                      <strong className="text-slate-950">
+                      <strong className="text-foreground">
                         {report.vocabularyScores.filter((v) => v.matchedTerms > 0).length}
                       </strong>{' '}
                       matching vocabularies
@@ -354,7 +416,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                         </summary>
                         <ul className="flex flex-wrap gap-1.5 pt-2">
                           {report.matchedWords.map((word) => (
-                            <li key={word} className="rounded bg-blue-50 px-2 py-1 text-blue-800">
+                            <li key={word} className="rounded bg-accent px-2 py-1 text-accent-foreground">
                               {word}
                             </li>
                           ))}
@@ -374,11 +436,7 @@ function VocabularyExplorer({ branch }: { branch?: string }) {
                     changeView={(value) => patch({ view: value })}
                     onlyMatches={onlyMatches}
                     changeOnlyMatches={(value) => patch({ onlyMatches: value })}
-                    browseVocabulary={(prefix) => {
-                      relatedDestination.current = prefix;
-                      reportHeading.current?.focus({ preventScroll: true });
-                      browseVocabulary(prefix);
-                    }}
+                    browseVocabulary={browseVocabulary}
                     selected={selected}
                     toggle={toggle}
                   />
