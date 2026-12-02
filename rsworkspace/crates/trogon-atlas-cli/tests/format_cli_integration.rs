@@ -13,6 +13,33 @@ use tokio::net::TcpListener;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
 
+#[test]
+fn explore_vocabularies_rejects_oversized_inputs_before_connecting() {
+    let description = "é".repeat(8192) + "a";
+    for (flags, message) in [
+        (
+            vec!["--description", description.as_str()],
+            "16384 UTF-8 bytes",
+        ),
+        (
+            ["--select", "schema:Person"].repeat(257),
+            "at most 256 selected_terms",
+        ),
+    ] {
+        let mut args = vec![
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--format",
+            "json",
+            "explore-vocabularies",
+        ];
+        args.extend(flags);
+        let output = trogon_atlas(&args);
+        assert!(!output.status.success());
+        assert!(output.stdout.contains(message), "{}", output.stdout);
+    }
+}
+
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -179,4 +206,144 @@ async fn branch_list_format_json_reports_a_structured_empty_list() {
     let value = one_outcome_line(&out.stdout);
     assert_eq!(value["ok"], true);
     assert_eq!(value["data"]["branches"], serde_json::json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explore_vocabularies_formats_the_filtered_catalog_and_cross_vocabulary_selection() {
+    let endpoint = start_server().await;
+    let out = trogon_atlas(&[
+        "--endpoint",
+        &endpoint,
+        "--format",
+        "json",
+        "explore-vocabularies",
+        "--sample",
+        "ferry-dispatch",
+        "--description",
+        "The ferry's location is within the harbor boundary.",
+        "--vocabulary",
+        "geo",
+        "--matches-only",
+        "--catalog-order",
+        "--concept",
+        "Location",
+        "--select",
+        "schema:Place",
+        "--select",
+        "geo:sfWithin",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    let value = one_outcome_line(&out.stdout);
+    assert_eq!(value["ok"], true);
+    let report = &value["data"];
+    let vocabularies = report["vocabularies"].as_array().unwrap();
+    assert_eq!(vocabularies.len(), 1);
+    assert_eq!(vocabularies[0]["prefix"], "geo");
+    let term_ids: Vec<_> = vocabularies[0]["terms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|term| term["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(term_ids, ["geo:Geometry", "geo:asWKT", "geo:sfWithin"]);
+    assert_eq!(report["vocabularyScores"].as_array().unwrap().len(), 12);
+    assert!(report["vocabularyScores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["matchedTerms"] == 0));
+    assert_eq!(
+        report["ideaReports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["idea"] == "Where")
+            .unwrap()["suggestedTerm"],
+        "geo:hasGeometry"
+    );
+    let basket: Value = serde_json::from_str(report["basketJson"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        basket["description"],
+        "The ferry's location is within the harbor boundary."
+    );
+    assert_eq!(basket["domain"], "ferry-dispatch");
+    assert_eq!(basket["terms"][0]["id"], "schema:Place");
+    assert_eq!(basket["terms"][1]["id"], "geo:sfWithin");
+
+    let text = trogon_atlas(&[
+        "--endpoint",
+        &endpoint,
+        "explore-vocabularies",
+        "--vocabulary",
+        "schema",
+        "--description",
+        "zzzzzz",
+    ]);
+    assert!(text.status.success(), "{text:?}");
+    assert!(text.stdout.contains("No terms matched the description."));
+    assert!(text.stdout.contains("schema:Person [class]"));
+    assert!(text.stdout.contains("https://schema.org/Person"));
+    assert!(text.stdout.contains("Other modeling ideas"));
+    assert!(text.stdout.contains("@prefix schema:"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explore_vocabularies_shows_related_targets_even_when_the_open_vocabulary_has_no_matches() {
+    let endpoint = start_server().await;
+    let run = |format: &str, description: &str| {
+        let out = trogon_atlas(&[
+            "--endpoint",
+            &endpoint,
+            "--format",
+            format,
+            "explore-vocabularies",
+            "--vocabulary",
+            "odrl",
+            "--matches-only",
+            "--description",
+            description,
+        ]);
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    };
+    let json = one_outcome_line(&run("json", "dcterms:license"));
+    let report = &json["data"];
+    let [odrl] = report["vocabularies"].as_array().unwrap().as_slice() else {
+        panic!("expected just the ODRL profile");
+    };
+    assert_eq!(odrl["prefix"], "odrl");
+    assert_eq!(odrl["terms"], serde_json::json!([]));
+    let text = run("text", "dcterms:license");
+    let (_, related) = text.split_once("Also consider\n").unwrap();
+    for (prefix, kind, label, matched) in [
+        ("dcterms", "overlap", "Overlaps with", 1),
+        ("schema", "overlap", "Overlaps with", 0),
+        ("foaf", "complement", "Works alongside", 0),
+    ] {
+        let link = odrl["relatedVocabularies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["prefix"] == prefix)
+            .unwrap();
+        assert_eq!(link["relation"], kind);
+        let reason = link["reason"].as_str().unwrap();
+        assert_ne!(reason, "");
+        let target = report["vocabularyScores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["prefix"] == prefix)
+            .unwrap();
+        assert_eq!(target["matchedTerms"], matched);
+        let name = target["name"].as_str().unwrap();
+        let total = target["totalTerms"].as_u64().unwrap();
+        assert!(related.contains(&format!(
+            "{label}  {name} ({prefix})  {matched} of {total} terms matched\n    {reason}"
+        )));
+    }
+    let browse = run("text", " ");
+    assert!(browse.contains("Vocabulary catalog\n"));
+    assert!(browse.contains("Also consider\n"));
+    assert!(!browse.contains("terms matched"));
 }

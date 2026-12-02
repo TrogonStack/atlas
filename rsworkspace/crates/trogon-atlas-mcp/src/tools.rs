@@ -47,6 +47,33 @@ pub struct EmptyParams {}
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ExploreVocabulariesParams {
+    /// Optional sample ID from the catalog returned by an empty request. Description overrides its text.
+    #[serde(default)]
+    pub sample: String,
+    /// Hide unmatched terms even when browsing a vocabulary or concept.
+    #[serde(default)]
+    pub matches_only: bool,
+    /// Keep vocabularies and terms in catalog order.
+    #[serde(default)]
+    pub catalog_order: bool,
+    /// Domain description, exact compact term ID, or full term IRI (up to 16 KiB). Omit to browse.
+    #[serde(default)]
+    pub description: String,
+    /// Vocabulary prefix to inspect, such as skos. Includes every curated term for that prefix.
+    #[serde(default)]
+    pub vocabulary: String,
+    /// Browse a concept across vocabularies. An empty request lists the available concept names.
+    #[serde(default)]
+    pub concept: String,
+    /// Compact term IDs to export as Turtle and a JSON basket, such as schema:Person.
+    #[serde(default)]
+    #[schemars(length(max = 256))]
+    pub selected_terms: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListEntitiesParams {
     #[schemars(description = "Restrict by entity kind (optional)")]
     pub kind: Option<String>,

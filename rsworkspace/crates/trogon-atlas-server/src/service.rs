@@ -4354,6 +4354,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 impact_classification: true,
                 entity_protection: true,
                 as_of_time: true,
+                explore_vocabularies: true,
             }),
             limits: Some(pb::get_server_info_response::Limits {
                 max_page_size: ADVERTISED_MAX_PAGE_SIZE,
@@ -11370,6 +11371,13 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
         Ok(Response::new(pb::ListEntityKindsResponse {
             kinds: validation::entity_kind_catalog(),
         }))
+    }
+
+    async fn explore_vocabularies(
+        &self,
+        req: Request<pb::ExploreVocabulariesRequest>,
+    ) -> Result<Response<pb::ExploreVocabulariesResponse>, Status> {
+        crate::ontology_explorer::explore(req.get_ref()).map(Response::new)
     }
 
     async fn list_entities_by_domain(

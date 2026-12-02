@@ -28,6 +28,7 @@ import "trogonatlas/api/eventmodel/v1alpha1/source_integration.proto";
 import "trogonatlas/api/eventmodel/v1alpha1/validation_attestation.proto";
 import "trogonatlas/api/eventmodel/v1alpha1/term_domains.proto";
 import "trogonatlas/api/eventmodel/v1alpha1/glossary.proto";
+import "trogonatlas/api/eventmodel/v1alpha1/ontology_explorer.proto";
 
 import "trogonatlas/api/eventmodel/v1alpha1/channel_messages.proto";
 import "trogonatlas/api/eventmodel/v1alpha1/human_interactions.proto";
@@ -885,6 +886,7 @@ message GetServerInfoResponse {
     bool entity_protection = 19;              // ProtectEntity, UnprotectEntity; writes to a protected identity refuse with ENTITY_PROTECTED, or PROTECTION_STATE_UNKNOWN when its row cannot be read; ProtectionAnnotation is never stored
     bool impact_classification = 20;          // ClassifyImpact
     bool as_of_time = 21;                     // GetEventModelProjection.as_of_time; an older server would return the current model
+    bool explore_vocabularies = 22;           // ExploreVocabularies
   }
   Features features = 3;
 
@@ -1557,6 +1559,9 @@ service EventModelService {
 
   // Static catalog of every EntityKind the system stores.
   rpc ListEntityKinds(ListEntityKindsRequest) returns (ListEntityKindsResponse);
+
+  // Explore standard RDF vocabularies against a caller-supplied description.
+  rpc ExploreVocabularies(ExploreVocabulariesRequest) returns (ExploreVocabulariesResponse);
 
   // List every entity scoped to a Domain (walks the EM->BC->Subdomain->Domain
   // realizes chain server-side so clients don't have to).

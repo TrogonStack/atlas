@@ -11,6 +11,7 @@ use trogon_atlas_client::{
 use trogon_atlas_proto as pb;
 
 mod glossary;
+mod ontology_explorer;
 
 /// kubectl-style CLI for the trogon-atlas server: declarative YAML manifests
 /// in, idempotent BatchMutate out.
@@ -106,6 +107,8 @@ enum ArtifactCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Browse standard RDF vocabularies, compare terms, and export a selection.
+    ExploreVocabularies(ontology_explorer::ExploreArgs),
     /// Review and inspect contextual vocabulary, source evidence and usage policy.
     Glossary {
         #[command(subcommand)]
@@ -1387,6 +1390,24 @@ async fn run(
     // Local validation (paths, flags, kind parse) runs before connect so an
     // unreachable --endpoint cannot mask authoring errors.
     match cmd {
+        Cmd::ExploreVocabularies(args) => {
+            let request: pb::ExploreVocabulariesRequest = args.into();
+            request
+                .validate_size()
+                .map_err(trogon_atlas_client::failure::invalid_input)?;
+            let mut client =
+                connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
+            let detail = !request.vocabulary.is_empty() || !request.concept.is_empty();
+            let catalog_order = request.catalog_order;
+            let response =
+                trogon_atlas_client::ontology_explorer::explore(&mut client, request).await?;
+            if text {
+                ontology_explorer::print_report(&response, detail, catalog_order);
+                return Ok((ExitCode::SUCCESS, None));
+            }
+            let result = trogon_atlas_client::ontology_explorer::response_json(&response)?;
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
         Cmd::Glossary { command } => {
             let command = command.prepare()?;
             let mut client = match command.mutation_preview() {

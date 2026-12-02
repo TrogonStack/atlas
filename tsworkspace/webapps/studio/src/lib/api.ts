@@ -2,6 +2,7 @@ import type { HumanInteractionRequest, HumanInteractionResponse } from '@/lib/hu
 import type { CatalogInspection, CatalogSubject, DocumentSelection } from '@/lib/decision-document';
 import { authHeaders, onUnauthenticated } from '@/lib/credential';
 import type { EntityId } from '@/lib/model';
+import type { OntologyQuery, OntologyReport } from '@/lib/ontology-explorer';
 import type {
   GlossaryComparison,
   GlossaryDocumentRef,
@@ -494,6 +495,10 @@ export function getTeamContacts(team: DirectoryRef, includeMembers = false, opts
 
 function catalogQuery(query: string, request: unknown, opts: FetchOptions): Promise<CatalogInspection> {
   return getJson(`/api/catalog/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+}
+
+export function exploreVocabularies(request: OntologyQuery, opts: FetchOptions = {}): Promise<OntologyReport> {
+  return postJson('/api/vocabularies/explore', request, opts);
 }
 
 export function listGlossaryEntries(

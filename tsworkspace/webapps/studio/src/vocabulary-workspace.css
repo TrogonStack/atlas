@@ -1,0 +1,37 @@
+.vocabulary-workspace {
+  color-scheme: light dark;
+  --background: light-dark(var(--color-slate-50), var(--color-slate-950));
+  --foreground: light-dark(var(--color-slate-900), var(--color-slate-100));
+  --card: light-dark(white, var(--color-slate-900));
+  --card-foreground: var(--foreground);
+  --primary: light-dark(var(--color-blue-700), var(--color-blue-300));
+  --primary-foreground: light-dark(white, var(--color-slate-950));
+  --secondary: light-dark(var(--color-slate-100), var(--color-slate-800));
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: light-dark(var(--color-slate-600), var(--color-slate-300));
+  --accent: light-dark(var(--color-blue-50), var(--color-blue-950));
+  --accent-foreground: light-dark(var(--color-blue-800), var(--color-blue-200));
+  --border: light-dark(var(--color-slate-200), var(--color-slate-700));
+  --input: light-dark(var(--color-slate-500), var(--color-slate-400));
+  --ring: var(--primary);
+  --vocabulary-error: light-dark(var(--color-red-700), var(--color-red-300));
+}
+
+:root[data-theme="light"] .vocabulary-workspace {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] .vocabulary-workspace {
+  color-scheme: dark;
+}
+
+.vocabulary-workspace .vocabulary-class {
+  background-color: light-dark(var(--color-violet-50), var(--color-violet-950));
+  color: light-dark(var(--color-violet-800), var(--color-violet-200));
+}
+
+.vocabulary-workspace .vocabulary-property {
+  background-color: light-dark(var(--color-teal-50), var(--color-teal-950));
+  color: light-dark(var(--color-teal-800), var(--color-teal-200));
+}

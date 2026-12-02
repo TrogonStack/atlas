@@ -30,6 +30,7 @@ vi.mock('@/components/canvas/DomainChartBoard', async () => {
 vi.mock('@/components/canvas/ContextMapBoard', () => ({
   ContextMapBoard: () => <div data-testid="context-map-board" />,
 }));
+vi.mock('@/components/FeaturePreviewIllustration', () => ({ FeaturePreviewIllustration: () => null }));
 vi.mock('@xyflow/react', () => ({
   ReactFlowProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -94,11 +95,19 @@ describe('OverviewPage', () => {
     cleanup();
   });
 
-  it('links to glossary review while preserving the branch context', async () => {
+  it('shows the glossary and exposes the vocabulary explorer only after opting in', async () => {
     window.history.replaceState(null, '', '/?branch=review');
     render(<OverviewPage />);
     expect((await screen.findByRole('link', { name: 'Glossary' })).getAttribute('href')).toBe(
       '/glossary?branch=review',
+    );
+    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Feature Preview' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Vocabulary explorer' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Vocabulary explorer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Feature Preview' }));
+    expect(screen.getByRole('link', { name: 'Vocabulary explorer' }).getAttribute('href')).toBe(
+      '/vocabularies?branch=review',
     );
   });
 

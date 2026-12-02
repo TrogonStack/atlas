@@ -29,11 +29,11 @@ use crate::{
         CompileTypeLibraryParams, CreateBranchParams, DeleteBranchParams, DeleteByQueryParams,
         DeleteEntityParams, DeleteNamespaceParams, DiffBranchParams, DiffEntitiesParams,
         DiffManifestsParams, EmptyParams, EntitySchemaParams, EntitySpec,
-        EventModelProjectionParams, ExportAttestedModelParams, ExportNamespaceParams,
-        ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams,
-        GetEntityHistoryParams, GetEntityProtectionParams, GetLatestVersionParams,
-        GetOperationParams, GetSnapshotIdParams, ImpactParams, JsonOpts, ListChangesParams,
-        ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
+        EventModelProjectionParams, ExploreVocabulariesParams, ExportAttestedModelParams,
+        ExportNamespaceParams, ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams,
+        GetChangesetParams, GetEntityHistoryParams, GetEntityProtectionParams,
+        GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
+        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
         ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
         ProjectionParams, ProtectEntityParams, PutEntityJsonParams, PutEntityParams,
         ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams, ResolveTypeParams,
@@ -777,6 +777,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         rpcs: &["DeleteByQuery"],
         min_role: ToolRole::Admin,
         area: ToolArea::Administration,
+    },
+    ToolPolicy {
+        tool: "explore_vocabularies",
+        rpcs: &["ExploreVocabularies", "GetServerInfo"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Discovery,
     },
     ToolPolicy {
         tool: "list_entity_kinds",
@@ -5413,6 +5419,36 @@ impl McpServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(
             body.to_string(),
         )]))
+    }
+
+    #[tool(
+        description = "Report how standard RDF vocabularies fit a domain. An empty request lists vocabularies, sample domains and concepts. Supply a sample or description for global match counts, evidence, modeling questions and recommendations. Browse a vocabulary by prefix for fit guidance, related standards and Turtle examples. Look up an exact compact ID or IRI in description. Supply selected_terms for Turtle and JSON selection exports. Returns proto3 JSON.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn explore_vocabularies(
+        &self,
+        Parameters(p): Parameters<ExploreVocabulariesParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::ontology_explorer;
+        let request = pb::ExploreVocabulariesRequest {
+            description: p.description,
+            sample: p.sample,
+            matches_only: p.matches_only,
+            catalog_order: p.catalog_order,
+            vocabulary: p.vocabulary,
+            concept: p.concept,
+            selected_terms: p.selected_terms,
+        };
+        let response = ontology_explorer::explore(&mut self.client(), request)
+            .await
+            .and_then(|report| ontology_explorer::response_json(&report))
+            .map_err(McpError::from)?;
+        Ok(CallToolResult::structured(response))
     }
 
     #[tool(

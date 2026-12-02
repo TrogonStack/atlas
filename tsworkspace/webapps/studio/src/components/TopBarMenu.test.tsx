@@ -35,6 +35,7 @@ describe('TopBarMenu', () => {
       laneMesh: false,
       streamTowers: false,
       stateMachine: false,
+      vocabularyExplorer: false,
     });
     return (
       <TopBarMenu
@@ -68,6 +69,14 @@ describe('TopBarMenu', () => {
     expect(towers.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(towers);
     expect(towers.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(previews.getByRole('tab', { name: 'Vocabulary explorer' }));
+    const vocabulary = previews.getByRole('switch', { name: 'Enable Vocabulary explorer' });
+    expect(vocabulary.getAttribute('aria-checked')).toBe('false');
+    expect(previews.getByText(/open Vocabulary explorer from Overview or Glossary/)).toBeDefined();
+    fireEvent.click(vocabulary);
+    expect(vocabulary.getAttribute('aria-checked')).toBe('true');
+
     fireEvent.click(previews.getByRole('tab', { name: 'Lane mesh' }));
     expect(previews.getByRole('switch', { name: 'Enable Lane mesh' }).getAttribute('aria-checked')).toBe('true');
 

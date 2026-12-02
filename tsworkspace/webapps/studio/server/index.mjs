@@ -90,6 +90,7 @@ const CORS_ORIGINS = (process.env.TROGON_ATLAS_STUDIO_CORS_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
+const VOCABULARY_EXPLORER_PATH = "/vocabularies/explore";
 const NATS_WS_AUTH_TOKEN = process.env.NATS_WS_AUTH_TOKEN ?? "";
 // Used to restrict the CSP connect-src directive to the configured NATS WS
 // origin rather than allowing bare `ws:` / `wss:` scheme wildcards.
@@ -322,6 +323,7 @@ function currentPrincipalToken() {
 // An allowlist rather than a denylist, so an RPC added to the proto later is
 // refused here until someone decides it is a read.
 const READ_RPCS = new Set([
+  "exploreVocabularies",
   "getSourceRegistration",
   "listGlossaryEntries",
   "getGlossaryTerm",
@@ -824,7 +826,7 @@ app.use((/** @type {AppRequest} */ req, /** @type {Res} */ res, /** @type {Next}
   if (allowed) {
     res.setHeader("Access-Control-Allow-Origin", allowed);
     res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", req.path === `/api${VOCABULARY_EXPLORER_PATH}` ? "POST, OPTIONS" : "GET, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
       "Content-Type, Authorization, X-Request-Id, x-trogon-atlas-branch",
@@ -983,13 +985,13 @@ function globalApiAuth(req, res, next) {
 // Refuse every method that could carry a change, before any credential
 // is checked. Studio observes; agents mutate through CLI/MCP, so no
 // route here accepts a write and none that is added later can by accident.
-// Compiling a type library is a dry run that writes nothing; it takes a
-// POST only because the source text does not fit in a query string.
+// Source text, domain descriptions and term selections travel in request
+// bodies on these read-only routes.
 const OBSERVATION_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const DRY_RUN_POSTS = new Set(["/type-libraries/compile"]);
+const READ_POSTS = new Set(["/type-libraries/compile", VOCABULARY_EXPLORER_PATH]);
 app.use("/api", (/** @type {AppRequest} */ req, /** @type {Res} */ res, /** @type {Next} */ next) => {
   if (OBSERVATION_METHODS.has(req.method)) return next();
-  if (req.method === "POST" && DRY_RUN_POSTS.has(req.path)) return next();
+  if (req.method === "POST" && READ_POSTS.has(req.path)) return next();
   res.status(403).json({ error: "studio is read-only; changes are made by agents through the CLI or MCP" });
 });
 
@@ -1990,6 +1992,24 @@ const GLOSSARY_QUERIES = new Map([
   ["refresh", "inspectGlossaryRefresh"],
   ["usage", "getEntity"],
 ]);
+
+app.post(
+  `/api${VOCABULARY_EXPLORER_PATH}`,
+  express.json({ limit: "128kb" }),
+  branchHandler(async (req) => {
+    const requestType = protoRoot.lookupType("trogonatlas.api.eventmodel.v1alpha1.ExploreVocabulariesRequest");
+    try { validateSourceRequest(requestType, req.body); }
+    catch { throw badRequest("invalid vocabulary explorer request"); }
+    if (req.body.selectedTerms?.length > 256) throw badRequest("select at most 256 terms");
+    const info = /** @type {{ features?: { exploreVocabularies?: boolean } }} */ (await call("getServerInfo", {}));
+    if (!info.features?.exploreVocabularies) {
+      throw Object.assign(new Error("This Atlas server does not support vocabulary exploration."), { status: 501 });
+    }
+    const report = /** @type {Record<string, unknown>} */ (await call("exploreVocabularies", req.body));
+    const responseType = protoRoot.lookupType("trogonatlas.api.eventmodel.v1alpha1.ExploreVocabulariesResponse");
+    return responseType.toObject(responseType.fromObject(report), { defaults: true });
+  }),
+);
 
 app.get("/api/glossary/:query", branchHandler(async (req) => {
   const method = GLOSSARY_QUERIES.get(String(req.params.query));

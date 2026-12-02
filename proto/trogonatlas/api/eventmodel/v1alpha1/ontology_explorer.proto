@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package trogonatlas.api.eventmodel.v1alpha1;
+
+message ExploreVocabulariesRequest {
+  // Domain description for keyword matching, or an exact compact term ID or full term IRI.
+  // Accepts up to 16 KiB.
+  string description = 1;
+  // Return all terms of this vocabulary, for example "skos".
+  string vocabulary = 2;
+  // Export up to 256 compact identifiers from any vocabulary, for example "skos:Concept".
+  repeated string selected_terms = 3;
+  // Browse a named idea across vocabularies, for example "Dataset".
+  string concept = 4;
+  // Use a catalog sample as the domain. A supplied description overrides its text.
+  string sample = 5;
+  // Limit terms to those matched by the input, including when browsing a vocabulary.
+  bool matches_only = 6;
+  // Preserve catalog order in the vocabulary and term lists.
+  bool catalog_order = 7;
+}
+
+message OntologyTerm {
+  string id = 1;
+  string iri = 2;
+  // RDF term kind, either "class" or "property".
+  string kind = 3;
+  string concept = 4;
+  string guidance = 5;
+  repeated string matched_keywords = 6;
+  string example_turtle = 7;
+}
+
+message OntologyVocabulary {
+  string prefix = 1;
+  string name = 2;
+  string namespace = 3;
+  string specification = 4;
+  repeated OntologyTerm terms = 5;
+  uint32 matched_terms = 6;
+  string overview = 7;
+  string maintainer = 8;
+  string size_note = 9;
+  string use_when = 10;
+  string consider_alternatives_when = 11;
+  repeated OntologyRelatedVocabulary related_vocabularies = 12;
+  uint32 total_terms = 13;
+}
+
+message OntologyRelatedVocabulary {
+  string prefix = 1;
+  // overlap, complement or stepup
+  string relation = 2;
+  string reason = 3;
+}
+
+message OntologySample {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+}
+
+message OntologyVocabularyScore {
+  string prefix = 1;
+  string name = 2;
+  uint32 matched_terms = 3;
+  uint32 total_terms = 4;
+}
+
+message OntologyIdeaReport {
+  string idea = 1;
+  string question = 2;
+  repeated string matched_words = 3;
+  repeated OntologyTerm options = 4;
+  string suggested_term = 5;
+  string reason = 6;
+}
+
+message OntologyComparison {
+  string concept = 1;
+  repeated OntologyTerm options = 2;
+  // Set only when the input distinguishes one option by keyword evidence.
+  string suggested_term = 3;
+  string reason = 4;
+}
+
+message ExploreVocabulariesResponse {
+  repeated OntologyVocabulary vocabularies = 1;
+  repeated OntologyComparison comparisons = 2;
+  // Starter Turtle document for the selected terms.
+  string turtle = 3;
+  // JSON basket for the selected terms.
+  string basket_json = 4;
+  // Names available to browse by concept. Populated for an unfiltered catalog.
+  repeated string concepts = 5;
+  // Available samples when browsing the unfiltered catalog.
+  repeated OntologySample samples = 6;
+  // Global evidence and scores always describe the entire input, including under a browse filter.
+  repeated string matched_words = 7;
+  repeated OntologyVocabularyScore vocabulary_scores = 8;
+  // Ideas with evidence appear first. Ideas without evidence have no suggested term.
+  repeated OntologyIdeaReport idea_reports = 9;
+  // Effective domain text used for matching, including any override of a sample's text.
+  string description = 10;
+  // Selected sample ID, even when its text was overridden. "own" means no preset was selected.
+  string sample = 11;
+}

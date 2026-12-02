@@ -12,6 +12,10 @@ swimlane below), rendered live from the gRPC store.
   events → read model → UI, read models → processor → command).
 - **Inspector**: entity doc, fields, and slice membership.
 - **Search**: server-side Tantivy search.
+- Open **Vocabulary explorer** from Overview or Glossary to match a domain
+  description to standard RDF terms, review scores and recommendations,
+  and download a discovery report or a selection. See the
+  [vocabulary guide](../../../docs/how-to/explore-standard-vocabularies.md).
 - **Live**: polls the change feed and refreshes the board when the model
   changes.
 - **Export HTML**: saves the open board as one HTML file that opens from
@@ -22,13 +26,18 @@ swimlane below), rendered live from the gRPC store.
 
 ## Feature Preview
 
-Open a model's **More actions** menu and choose **Feature Preview**. Select
-**Lane mesh**, **Stream towers** or **State machine** to see its preview and
-turn its switch on. All start off. Each preference applies immediately and is
-saved in your browser for Studio at the same address.
+Open **Feature Preview** from **Overview** or from a model's **More actions**
+menu. Select a feature and turn its switch on. All previews start off. Each
+preference applies immediately and is saved in your browser for Studio at the
+same address.
 
-Each preview uses the same view as its model tab, with fictional example
-data. In the 3D previews, drag to rotate, right-drag to pan, or scroll to zoom.
+Turn on **Vocabulary explorer** to open it from **Overview** or **Glossary**.
+See [Explore standard vocabularies for a domain](../../../docs/how-to/explore-standard-vocabularies.md)
+for search, reports and export.
+
+**Lane mesh**, **Stream towers** and **State machine** show their model tabs
+with fictional example data in the dialog. In the 3D previews, drag to rotate,
+right-drag to pan, or scroll to zoom.
 
 Lane mesh appears when the model has slices. Stream towers appears when a
 swimlane holds events. State machine appears when a swimlane declares
@@ -42,9 +51,8 @@ bridge: it loads the canonical proto directly from
 `../../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto` with `@grpc/grpc-js` and exposes
 JSON endpoints over `/api/`. Every route is read-only: Studio is an
 observation surface, and agents make every change through the CLI or MCP.
-The bridge refuses any other method with `403` and forwards only read RPCs,
-and it should hold a `reader` key so the server refuses writes from that
-credential too. The Vite dev server proxies `/api` to it. See [`server/README.md`](./server/README.md) for the
+The bridge forwards only read RPCs. It should hold a `reader` key so the
+server enforces that policy for the credential too. The Vite dev server proxies `/api` to it. See [`server/README.md`](./server/README.md) for the
 full route table and authentication documentation.
 
 ## Run

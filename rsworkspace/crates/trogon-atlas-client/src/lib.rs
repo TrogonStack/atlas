@@ -27,6 +27,7 @@ pub mod human_interaction;
 pub mod impact;
 pub mod manifest;
 pub mod manifest_schema;
+pub mod ontology_explorer;
 pub mod openslo;
 pub mod openslo_bindings;
 pub mod operation;

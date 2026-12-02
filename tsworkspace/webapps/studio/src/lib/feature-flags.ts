@@ -5,6 +5,7 @@ const studioFeatureFlagsSchema = z.object({
   laneMesh: z.boolean().catch(false),
   streamTowers: z.boolean().catch(false),
   stateMachine: z.boolean().catch(false),
+  vocabularyExplorer: z.boolean().catch(false),
 });
 
 export type StudioFeatureFlags = Readonly<z.infer<typeof studioFeatureFlagsSchema>>;
@@ -12,7 +13,12 @@ export type StudioFeatureFlags = Readonly<z.infer<typeof studioFeatureFlagsSchem
 export type StudioFeatureFlag = keyof StudioFeatureFlags;
 
 const STORAGE_KEY = 'trogon-atlas.studio.feature-flags';
-const DEFAULT_FLAGS: StudioFeatureFlags = Object.freeze({ laneMesh: false, streamTowers: false, stateMachine: false });
+const DEFAULT_FLAGS: StudioFeatureFlags = Object.freeze({
+  laneMesh: false,
+  streamTowers: false,
+  stateMachine: false,
+  vocabularyExplorer: false,
+});
 const FLAG_NAMES = Object.keys(DEFAULT_FLAGS) as StudioFeatureFlag[];
 const listeners = new Set<() => void>();
 let snapshot = DEFAULT_FLAGS;

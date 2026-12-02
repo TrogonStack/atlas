@@ -5028,6 +5028,7 @@ dependencies = [
  "trogon-atlas-store",
  "trogon-atlas-testsupport",
  "trogon-atlas-types",
+ "unicode-normalization",
  "uuid",
  "wiremock",
 ]

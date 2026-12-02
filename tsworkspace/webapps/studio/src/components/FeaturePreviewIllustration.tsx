@@ -4,14 +4,13 @@ import type { Selection } from '@/components/canvas/Board';
 import { StateMachineBoard } from '@/components/canvas/StateMachineBoard';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { BoardEmptyState } from '@/components/ui/empty-state';
-import type { StudioFeatureFlag } from '@/lib/feature-flags';
 import { buildFeaturePreviewModel, buildStateMachinePreviewModel } from '@/lib/feature-preview-model';
 
 const ThreeView = lazy(() => import('@/components/canvas/ThreeView').then((module) => ({ default: module.ThreeView })));
 const EXAMPLE_MODEL = buildFeaturePreviewModel();
 const LIFECYCLE_MODEL = buildStateMachinePreviewModel();
 
-export function FeaturePreviewIllustration({ feature }: { feature: StudioFeatureFlag }) {
+export function FeaturePreviewIllustration({ feature }: { feature: 'laneMesh' | 'streamTowers' | 'stateMachine' }) {
   const [selections, setSelections] = useState<Selection[]>([]);
   return (
     <figure className="shrink-0 overflow-hidden rounded-lg border border-border bg-background">

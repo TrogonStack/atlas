@@ -3374,6 +3374,7 @@ async fn get_server_info_returns_version_and_features() {
     assert!(features.validate_only);
     assert!(features.branch_scoped_requests);
     assert!(features.state_preconditions);
+    assert!(features.explore_vocabularies);
     assert_eq!(resp.contract_revision, pb::CONTRACT_REVISION);
     assert_eq!(
         resp.min_client_contract_revision,
@@ -3402,6 +3403,30 @@ async fn list_entity_kinds_returns_non_empty_catalog() {
     );
     let has_event = resp.kinds.iter().any(|k| k.json_key == "event");
     assert!(has_event, "catalog must include 'event'");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn explore_vocabularies_browses_and_exports_with_no_model_entities() {
+    let svc = svc().await;
+    let response = svc
+        .explore_vocabularies(Request::new(pb::ExploreVocabulariesRequest {
+            description: String::new(),
+            vocabulary: "skos".into(),
+            selected_terms: vec!["schema:Person".into()],
+            ..Default::default()
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+
+    let [skos] = response.vocabularies.as_slice() else {
+        panic!("expected the requested vocabulary");
+    };
+    assert_eq!(skos.prefix, "skos");
+    assert!(skos.terms.iter().any(|term| term.id == "skos:Concept"));
+    assert!(response.turtle.contains("schema:Person"));
+    let basket: serde_json::Value = serde_json::from_str(&response.basket_json).unwrap();
+    assert_eq!(basket["terms"][0]["id"], "schema:Person");
 }
 
 // ===== ListValidationRules tests =====

@@ -51,6 +51,7 @@ aws-sdk-s3 = { version = "1.160.0", default-features = false, features = [
 ] }
 mime = "0.3"
 tracing = { workspace = true }
+unicode-normalization = "0.1"
 tracing-subscriber = { workspace = true, features = ["env-filter", "fmt", "json"] }
 clap = { workspace = true }
 anyhow = { workspace = true }
