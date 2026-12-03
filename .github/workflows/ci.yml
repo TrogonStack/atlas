@@ -29,6 +29,19 @@ jobs:
   runs-on:
     uses: ./.github/workflows/runs-on.yml
 
+  # Places the heavy jobs on an idle sunny-go runner when one is free. Fork pull requests, and any
+  # run before the Baton environment holds its secrets, keep every job on a hosted runner.
+  runner:
+    needs: runs-on
+    uses: ./.github/workflows/runner-fallback.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      pool-name: ${{ needs.runs-on.outputs.pool-name }}
+      runs-on: ${{ needs.runs-on.outputs.runs-on }}
+      job-names: rust rust-coverage studio semconv proto
+
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -53,9 +66,9 @@ jobs:
 
   rust:
     name: Rust
-    needs: [runs-on, changes]
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner, changes]
+    if: ${{ !cancelled() && needs.runner.result == 'success' && needs.changes.outputs.rust != 'false' }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).rust }}
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -72,6 +85,7 @@ jobs:
           install_args: rust buf github:bnjbvr/cargo-machete
 
       - name: Reclaim runner disk
+        if: runner.environment == 'github-hosted'
         run: mise run github:workflows:ci:reclaim-disk
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -99,9 +113,9 @@ jobs:
 
   rust-coverage:
     name: Coverage
-    needs: [runs-on, changes]
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner, changes]
+    if: ${{ !cancelled() && needs.runner.result == 'success' && needs.changes.outputs.rust != 'false' }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).rust-coverage }}
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -121,6 +135,7 @@ jobs:
           install_args: rust buf github:taiki-e/cargo-llvm-cov
 
       - name: Reclaim runner disk
+        if: runner.environment == 'github-hosted'
         run: mise run github:workflows:ci:reclaim-disk
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -163,9 +178,9 @@ jobs:
 
   proto:
     name: Proto
-    needs: [runs-on, changes]
-    if: ${{ !cancelled() && needs.changes.outputs.proto != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner, changes]
+    if: ${{ !cancelled() && needs.runner.result == 'success' && needs.changes.outputs.proto != 'false' }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).proto }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -192,8 +207,8 @@ jobs:
 
   semconv:
     name: Semantic conventions
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner]
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).semconv }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -250,9 +265,9 @@ jobs:
 
   studio:
     name: Studio
-    needs: [runs-on, changes]
-    if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner, changes]
+    if: ${{ !cancelled() && needs.runner.result == 'success' && needs.changes.outputs.studio != 'false' }}
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).studio }}
     permissions:
       contents: read
       id-token: write
@@ -296,6 +311,7 @@ jobs:
     name: E2E
     needs: [runs-on, changes]
     if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
+    # Stays hosted: installing Chromium's system packages needs sudo, which a sunny-go slot lacks.
     runs-on: ${{ needs.runs-on.outputs.runs-on }}
 
     steps:

@@ -1,0 +1,75 @@
+name: Runner fallback
+
+on:
+  workflow_call:
+    inputs:
+      pool-name:
+        description: >-
+          Pool runs-on.yml selected. Only `auto` looks for an idle self-hosted runner; a pool
+          somebody asked for by label keeps the label runs-on.yml resolved for it.
+        required: true
+        type: string
+      runs-on:
+        description: Label runs-on.yml resolved for the pool, which the jobs keep when nothing is idle.
+        required: true
+        type: string
+      job-names:
+        description: >-
+          Jobs to place on an idle self-hosted runner, longest first, separated by spaces. Each
+          idle runner takes one, and the rest take the hosted label.
+        required: true
+        type: string
+    outputs:
+      runs-on-by-job:
+        description: JSON object mapping each name in job-names to its runs-on label array
+        value: ${{ jobs.choose-runner.outputs.runs-on-by-job }}
+
+permissions: {}
+
+jobs:
+  # Listing self-hosted runners needs the Baton app, whose key is readable from main and from pull
+  # requests opened from a branch of this repository. A fork pull request declares no environment,
+  # so it gets no token and no runner labels, and its jobs stay on the hosted label.
+  #
+  # Declaring the environment is also what the Workload Identity grant keys on, so this file is the
+  # only one the key is readable from (devops/infra/terraform/gcp/straw-hat-llc/_bootstrap/baton.tf
+  # in the infrastructure repository). Renaming it means changing that grant first.
+  choose-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.pool-name == 'auto' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && 'github-app-baton' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      runs-on-by-job: ${{ steps.choose-runner.outputs.runs-on-by-job }}
+    steps:
+      # return-empty-token: a failure gives an empty token, and a run that declared no environment,
+      # or one whose environment holds no secrets yet, reads the provider empty and skips every
+      # step. Either way the next step keeps every job on the hosted label.
+      - name: Baton token
+        id: baton-token
+        uses: TrogonStack/github-actions/actions/github-app-token/gcp-secret-manager@6ae8d6965cca4cc2eb558cb3705d523459ad9ce9 # github-app-token-gcp-secret-manager@v0.0.1
+        with:
+          on-failure: return-empty-token
+          gcp-workload-identity-provider: ${{ secrets.BATON_WORKLOAD_IDENTITY_PROVIDER }}
+          gcp-project-id: ${{ secrets.BATON_PROJECT_ID }}
+          gcp-private-key-secret: ${{ secrets.BATON_PRIVATE_KEY_SECRET }}
+          github-app-client-id: ${{ secrets.BATON_APP_CLIENT_ID }}
+          # The installation holds no repository, so the token is the organization's: its only
+          # permission is reading self-hosted runners.
+          permission-organization-self-hosted-runners: read
+
+      # Falls back on its own for a missing token and API errors, so a failure here is a bad input
+      # and fails the job rather than leave runs-on unset. The fallback label is the pool's, which
+      # is ubuntu-latest for auto and github, and the self-hosted label for sunny-go, so asking for
+      # that pool by label still lands on it even when it is busy.
+      - name: Choose runner
+        id: choose-runner
+        uses: TrogonStack/github-actions/actions/runs-on-fallback@a0991af3376f69ef203fe9a8ceab3aa666cf04ec # runs-on-fallback@v0.1.0
+        with:
+          runner-list-token: ${{ steps.baton-token.outputs.token }}
+          self-hosted-labels: ${{ inputs.pool-name == 'auto' && vars.SELF_HOSTED_RUNNER_LABELS || '' }}
+          fallback-labels: ${{ inputs.runs-on }}
+          runner-scope: organization
+          job-names: ${{ inputs.job-names }}

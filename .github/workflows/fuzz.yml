@@ -15,10 +15,21 @@ jobs:
   runs-on:
     uses: ./.github/workflows/runs-on.yml
 
+  runner:
+    needs: runs-on
+    uses: ./.github/workflows/runner-fallback.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      pool-name: ${{ needs.runs-on.outputs.pool-name }}
+      runs-on: ${{ needs.runs-on.outputs.runs-on }}
+      job-names: fuzz
+
   fuzz:
     name: Fuzz
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: [runs-on, runner]
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs-on-by-job).fuzz }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -24,8 +24,14 @@ jobs:
       - id: pick
         uses: TrogonStack/github-actions/actions/runs-on-selector@266fc0eaedf8ec0711fa87f8de24d3ba18087a85
         with:
-          default-pool-name: github
+          default-pool-name: auto
+          # auto is what a pull request gets without a label. It resolves to the hosted label here,
+          # and runner-fallback.yml is what moves the jobs that opted in onto an idle sunny-go
+          # runner, so every job that reads this output directly stays hosted. github pins a run
+          # to hosted runners and sunny-go pins it to the self-hosted ones, even when they are busy.
           pools-json: |
             {
-              "github": "ubuntu-latest"
+              "auto": "ubuntu-latest",
+              "github": "ubuntu-latest",
+              "sunny-go": "sunny-go-trogonstack-linux-x64"
             }
