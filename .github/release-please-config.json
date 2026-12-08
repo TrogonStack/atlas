@@ -5,11 +5,19 @@
   "packages": {
     "devops/helm/charts/trogon-atlas-server": {
       "release-type": "helm",
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "component": "trogon-atlas-server",
+      "include-component-in-tag": true,
+      "include-v-in-tag": true,
+      "tag-separator": "@"
     },
     "devops/helm/charts/trogon-atlas-studio": {
       "release-type": "helm",
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "component": "trogon-atlas-studio",
+      "include-component-in-tag": true,
+      "include-v-in-tag": true,
+      "tag-separator": "@"
     }
   }
 }

@@ -54,7 +54,7 @@ request may not break what `main` already serves. CI sets the baseline with
 `main`.
 
 Once releases exist, the supported released contract becomes the baseline.
-Tag each release (for example `trogon-atlas-v1.2.0`), and point
+Tag each release (for example `trogon-atlas-server@v1.2.0`), and point
 `TROGON_ATLAS_PROTO_BASELINE_REF` at the oldest release still supported, in a
 second CI step next to the `main` comparison. Comparing against `main` alone
 would let a break land in two steps that each look compatible with the
