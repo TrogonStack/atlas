@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - v*
+      - '*@v*'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -50,7 +50,12 @@ jobs:
           IMAGES_REGISTRY: ghcr.io/trogonstack/images/atlas
           IMAGE: ${{ matrix.image }}
           TAG: ${{ github.ref_name }}
-        run: mise run github:workflows:release:image "$IMAGE" "${TAG#v}" "$(git rev-parse 'HEAD^{commit}')"
+        run: |
+          if [ "${TAG%@v*}" != "$IMAGE" ]; then
+            echo "skipping $IMAGE ($TAG releases ${TAG%@v*})" >&2
+            exit 0
+          fi
+          mise run github:workflows:release:image "$IMAGE" "${TAG##*@v}" "$(git rev-parse 'HEAD^{commit}')"
 
   charts:
     name: Charts
