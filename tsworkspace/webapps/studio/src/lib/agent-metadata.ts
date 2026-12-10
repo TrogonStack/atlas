@@ -414,6 +414,60 @@ export function projectResourceGroupsAnnotation(
   return { groups, issues };
 }
 
+const RECORD_TEMPLATE_LABELS: Record<string, string> = {
+  RECORD_TEMPLATE_NYGARD: 'Nygard',
+  RECORD_TEMPLATE_MADR: 'MADR',
+  RECORD_TEMPLATE_OTHER: 'Other',
+};
+
+export interface RecordAnnotationViewModel {
+  log?: string;
+  recordId?: string;
+  /** The source's own status wording; it never states the native Decision status. */
+  sourceStatus?: string;
+  template?: string;
+  source?: { document: EntityRefPresentation; digest?: string };
+  issues: ProjectionIssue[];
+}
+
+export function projectRecordAnnotation(data: Record<string, unknown>, model: Model): RecordAnnotationViewModel {
+  const issues = decodeIssues(data);
+  const log = readRequiredText(data.log, 'Record log');
+  const recordId = readRequiredText(data.recordId ?? data.record_id, 'Record ID');
+  const sourceStatus = readOptionalText(data.sourceStatus ?? data.source_status, 'Source status');
+  for (const part of [log, recordId, sourceStatus]) {
+    if (!part.ok) issues.push(part.issue);
+  }
+
+  // The template and the source are optional: an unset value is a valid
+  // profile, so only a value outside the known set is reported.
+  const template = data.template ?? 'RECORD_TEMPLATE_UNSPECIFIED';
+  const templateLabel = RECORD_TEMPLATE_LABELS[String(template)];
+  if (!templateLabel && template !== 'RECORD_TEMPLATE_UNSPECIFIED' && template !== 0) {
+    issues.push({ code: 'METADATA_MALFORMED', detail: 'Record template is unknown' });
+  }
+
+  let source: RecordAnnotationViewModel['source'];
+  if (data.source !== undefined && data.source !== null) {
+    const raw = record(data.source);
+    const document = presentEntityRef(model, { kind: 'ENTITY_KIND_DOCUMENT', id: record(raw.document).id });
+    if (document.state === 'malformed')
+      issues.push({ code: 'METADATA_MALFORMED', detail: 'Source document is malformed' });
+    const digest = readRequiredText(raw.digest, 'Source digest');
+    if (!digest.ok) issues.push(digest.issue);
+    source = { document, digest: digest.ok ? digest.value : undefined };
+  }
+
+  return {
+    log: log.ok ? log.value : undefined,
+    recordId: recordId.ok ? recordId.value : undefined,
+    sourceStatus: sourceStatus.ok ? sourceStatus.value : undefined,
+    template: templateLabel,
+    source,
+    issues,
+  };
+}
+
 export function metadataIssueSummary(issues: ProjectionIssue[]): string | undefined {
   if (issues.length === 0) return undefined;
   return issues.map((i) => i.detail).join('; ');

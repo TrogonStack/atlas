@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package trogonatlas.api.adr.v1alpha1;
+
+import "trogonatlas/adr/v1alpha1/record.proto";
+import "trogonatlas/api/eventmodel/v1alpha1/decision_documents.proto";
+import "trogonatlas/eventmodel/v1alpha1/catalog_values.proto";
+import "trogonatlas/eventmodel/v1alpha1/decision_document.proto";
+import "trogonatlas/eventmodel/v1alpha1/event_model.proto";
+import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/calendar_date.proto";
+
+// Decision log queries. A decision log is derived, never stored: it is the
+// set of Decision families in one namespace whose record profile names the
+// same log. Every query reads the caller's authorized view of one branch,
+// bounds its work and reports what it checked. A hidden or failed lookup is
+// never a verified empty log.
+service DecisionLogService {
+  // Lists every visible decision log in the requested namespaces.
+  rpc ListDecisionLogs(ListDecisionLogsRequest) returns (ListDecisionLogsResponse);
+  // Lists the records of one decision log in `record_id` byte order.
+  rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
+  // Reads one record with its source Document and its neighbors.
+  rpc GetDecisionRecord(GetDecisionRecordRequest) returns (GetDecisionRecordResponse);
+}
+
+// How a record's retained source compares with its pinned digest. Computed on
+// every read from the current view and never stored.
+enum SourceState {
+  SOURCE_STATE_UNSPECIFIED = 0;
+  // The source Document resolves and its retained digest equals the pin.
+  SOURCE_STATE_CURRENT = 1;
+  // The source Document resolves and its retained digest differs from the pin.
+  SOURCE_STATE_STALE = 2;
+  // The source Document is missing or hidden. The two are indistinguishable.
+  SOURCE_STATE_UNAVAILABLE = 3;
+  // The record profile declares no source.
+  SOURCE_STATE_UNDECLARED = 4;
+}
+
+// How a neighbor relates to the record it is reported for.
+enum DecisionRecordRelation {
+  DECISION_RECORD_RELATION_UNSPECIFIED = 0;
+  // The record names the neighbor in `replaced_by`.
+  DECISION_RECORD_RELATION_REPLACED_BY = 1;
+  // The neighbor names the record in `replaced_by`.
+  DECISION_RECORD_RELATION_REPLACES = 2;
+  // The record names the neighbor in `amends`.
+  DECISION_RECORD_RELATION_AMENDS = 3;
+  // The neighbor names the record in `amends`.
+  DECISION_RECORD_RELATION_AMENDED_BY = 4;
+}
+
+message DecisionStatusCount {
+  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 1;
+  uint32 count = 2;
+}
+
+// One visible decision log. `status_counts` lists each native status that at
+// least one record holds, in enum number order, and sums to `record_count`.
+message DecisionLog {
+  string namespace = 1;
+  trogonatlas.adr.v1alpha1.LogName log = 2;
+  uint32 record_count = 3;
+  repeated DecisionStatusCount status_counts = 4;
+}
+
+// One record of a decision log: the current version of a Decision family
+// that carries a record profile.
+message DecisionRecord {
+  trogonatlas.eventmodel.v1alpha1.DecisionRef decision = 1;
+  string owner_uid = 2;
+  trogonatlas.adr.v1alpha1.RecordAnnotation profile = 3;
+  trogonatlas.eventmodel.v1alpha1.CatalogTitle title = 4;
+  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 5;
+  trogonatlas.type.v1alpha1.CalendarDate authored_on = 6;
+  trogonatlas.type.v1alpha1.CalendarDate decided_on = 7;
+  SourceState source_state = 8;
+}
+
+// Exact decision maker selector. Matches a record whose Decision lists the
+// same person or team reference among its decision makers.
+message DecisionMakerSelector {
+  oneof assignee {
+    trogonatlas.eventmodel.v1alpha1.PersonRef person = 1;
+    trogonatlas.eventmodel.v1alpha1.TeamRef team = 2;
+  }
+}
+
+message ListDecisionLogsRequest {
+  // Namespaces to inspect. Empty selects every namespace the caller may read.
+  repeated string namespaces = 1;
+}
+
+// Logs are ordered by namespace, then log name, both in byte order.
+message ListDecisionLogsResponse {
+  repeated DecisionLog logs = 1;
+  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 2;
+  bool incomplete = 3;
+  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 4;
+}
+
+// Every filter is optional and filters combine with AND. An unset filter
+// excludes nothing.
+message ListDecisionRecordsRequest {
+  string namespace = 1;
+  trogonatlas.adr.v1alpha1.LogName log = 2;
+  // Native Decision status. Unspecified applies no status filter.
+  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 3;
+  // Inclusive lower bound on `decided_on`. A record without `decided_on`
+  // never matches a bounded range.
+  trogonatlas.type.v1alpha1.CalendarDate decided_from = 4;
+  // Inclusive upper bound on `decided_on`.
+  trogonatlas.type.v1alpha1.CalendarDate decided_to = 5;
+  DecisionMakerSelector decision_maker = 6;
+  // Unspecified applies no source state filter.
+  SourceState source_state = 7;
+  uint32 page_size = 8;
+  string page_token = 9;
+}
+
+// Records are ordered by `profile.record_id` in byte order.
+message ListDecisionRecordsResponse {
+  repeated DecisionRecord records = 1;
+  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 2;
+  string next_page_token = 3;
+  bool incomplete = 4;
+  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 5;
+}
+
+message GetDecisionRecordRequest {
+  string namespace = 1;
+  trogonatlas.adr.v1alpha1.LogName log = 2;
+  trogonatlas.adr.v1alpha1.RecordId record_id = 3;
+}
+
+// A Decision the record replaces, is replaced by, amends or is amended by.
+// `title`, `status` and `profile` are present only when `state` is resolved.
+// `profile` is absent when the neighbor is a Decision without a record
+// profile.
+message DecisionRecordNeighbor {
+  DecisionRecordRelation relation = 1;
+  trogonatlas.eventmodel.v1alpha1.DecisionRef decision = 2;
+  trogonatlas.api.eventmodel.v1alpha1.CatalogResolutionState state = 3;
+  string owner_uid = 4;
+  trogonatlas.eventmodel.v1alpha1.CatalogTitle title = 5;
+  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 6;
+  trogonatlas.adr.v1alpha1.RecordAnnotation profile = 7;
+}
+
+// `source_document` is the resolved source Document and is present only when
+// `record.source_state` is current or stale. Neighbors are ordered by
+// relation number, then Decision reference.
+message GetDecisionRecordResponse {
+  DecisionRecord record = 1;
+  trogonatlas.eventmodel.v1alpha1.Entity decision = 2;
+  string etag = 3;
+  trogonatlas.eventmodel.v1alpha1.Entity source_document = 4;
+  repeated DecisionRecordNeighbor neighbors = 5;
+  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 6;
+  bool incomplete = 7;
+  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 8;
+}

@@ -9,7 +9,10 @@ use rmcp::{
 use trogon_atlas_client::{
     apply::ApplyRejected,
     branch::Resolution,
-    client::{client_for_transport, Client, ConnectOptions, Transport},
+    client::{
+        client_for_transport, decision_log_client_for_transport, Client, ConnectOptions,
+        DecisionLogClient, Transport,
+    },
     compat::{self, MutationIntent},
     precondition::{BranchEntryState, StalePlan},
     protection,
@@ -333,6 +336,24 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     ToolPolicy {
         tool: "get_decision_detail",
         rpcs: &["GetDecisionDetail"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "list_decision_logs",
+        rpcs: &["ListDecisionLogs"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "list_decision_records",
+        rpcs: &["ListDecisionRecords"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "get_decision_record",
+        rpcs: &["GetDecisionRecord"],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
     },
@@ -950,6 +971,9 @@ pub struct McpServer {
     /// carries no credential; `for_caller` swaps in one carrying the
     /// caller's own bearer token for the duration of a request.
     client: Client,
+    /// The decision log service lives beside the event model service, so it
+    /// needs its own client built from the same credential and branch.
+    decision_log_client: DecisionLogClient,
     /// Whether every request carries `x-trogon-atlas-branch`, which a server
     /// must honor before this adapter lets an agent mutate through it.
     branch_scoped: bool,
@@ -970,11 +994,14 @@ impl McpServer {
     /// names its own.
     pub fn new(transport: Transport, options: ConnectOptions) -> Result<Self> {
         let client = client_for_transport(transport.clone(), None, &options)?;
+        let decision_log_client =
+            decision_log_client_for_transport(transport.clone(), None, &options)?;
         Ok(Self {
             transport,
             branch_scoped: options.branch.is_some(),
             options,
             client,
+            decision_log_client,
             profile: None,
             tool_router: Self::tool_router(),
         })
@@ -1040,8 +1067,15 @@ impl McpServer {
             &options,
         )
         .map_err(|e| rmcp::ErrorData::invalid_request(e.to_string(), None))?;
+        let decision_log_client = decision_log_client_for_transport(
+            self.transport.clone(),
+            caller.token.as_ref().map(CallerToken::as_str),
+            &options,
+        )
+        .map_err(|e| rmcp::ErrorData::invalid_request(e.to_string(), None))?;
         Ok(Self {
             client,
+            decision_log_client,
             branch_scoped: options.branch.is_some(),
             options,
             profile,
@@ -1094,6 +1128,10 @@ impl McpServer {
     /// single mutex.
     fn client(&self) -> Client {
         self.client.clone()
+    }
+
+    fn decision_log_client(&self) -> DecisionLogClient {
+        self.decision_log_client.clone()
     }
 
     /// The scope this server's writes land in, named in every mutating
@@ -3249,6 +3287,117 @@ impl McpServer {
         .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
         let result = trogon_atlas_client::decision_document::list_subject_documents(
             &mut self.client(),
+            request,
+        )
+        .await
+        .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            result.to_string(),
+        )]))
+    }
+
+    #[tool(
+        description = "ListDecisionLogs: list decision logs with record counts and per-status counts over the caller's authorized view. An empty namespaces list means every readable namespace. Incomplete or failed results do not prove an empty log.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_decision_logs(
+        &self,
+        Parameters(p): Parameters<CatalogQueryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let text = p.request_json.to_json_text();
+        if text.len() > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                "request_json exceeds the 4 MiB limit",
+                None,
+            ));
+        }
+        let json = serde_json::from_str(&text).map_err(|error| {
+            rmcp::ErrorData::invalid_params(format!("invalid request JSON: {error}"), None)
+        })?;
+        let request =
+            trogon_atlas_client::decision_log::parse_request("ListDecisionLogsRequest", &json)
+                .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        let result = trogon_atlas_client::decision_log::list_decision_logs(
+            &mut self.decision_log_client(),
+            request,
+        )
+        .await
+        .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            result.to_string(),
+        )]))
+    }
+
+    #[tool(
+        description = "ListDecisionRecords: page through the records of one decision log, filtered by native status, decided-on range, decision maker and source state, ordered by record id. The page token is bound to the request and the checked revision.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_decision_records(
+        &self,
+        Parameters(p): Parameters<CatalogQueryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let text = p.request_json.to_json_text();
+        if text.len() > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                "request_json exceeds the 4 MiB limit",
+                None,
+            ));
+        }
+        let json = serde_json::from_str(&text).map_err(|error| {
+            rmcp::ErrorData::invalid_params(format!("invalid request JSON: {error}"), None)
+        })?;
+        let request =
+            trogon_atlas_client::decision_log::parse_request("ListDecisionRecordsRequest", &json)
+                .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        let result = trogon_atlas_client::decision_log::list_decision_records(
+            &mut self.decision_log_client(),
+            request,
+        )
+        .await
+        .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            result.to_string(),
+        )]))
+    }
+
+    #[tool(
+        description = "GetDecisionRecord: inspect one decision record with its Decision, source Document when current or stale, and replacement and amendment neighbors. A record that is hidden is indistinguishable from one that does not exist.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_decision_record(
+        &self,
+        Parameters(p): Parameters<CatalogQueryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let text = p.request_json.to_json_text();
+        if text.len() > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                "request_json exceeds the 4 MiB limit",
+                None,
+            ));
+        }
+        let json = serde_json::from_str(&text).map_err(|error| {
+            rmcp::ErrorData::invalid_params(format!("invalid request JSON: {error}"), None)
+        })?;
+        let request =
+            trogon_atlas_client::decision_log::parse_request("GetDecisionRecordRequest", &json)
+                .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        let result = trogon_atlas_client::decision_log::get_decision_record(
+            &mut self.decision_log_client(),
             request,
         )
         .await
@@ -6828,6 +6977,9 @@ mod tests {
     use trogon_atlas_server::auth::{required_role, Role};
 
     const EVENT_MODEL_SERVICE: &str = "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/";
+    const DECISION_LOG_SERVICE: &str = "/trogonatlas.api.adr.v1alpha1.DecisionLogService/";
+    /// Every service a tool's RPC may belong to. RPC names are unique across them.
+    const TOOL_RPC_SERVICES: &[&str] = &[EVENT_MODEL_SERVICE, DECISION_LOG_SERVICE];
 
     impl From<Role> for ToolRole {
         fn from(role: Role) -> Self {
@@ -6929,8 +7081,15 @@ mod tests {
                 .rpcs
                 .iter()
                 .map(|rpc| {
-                    let path = format!("{EVENT_MODEL_SERVICE}{rpc}");
-                    required_role(&path).unwrap_or_else(|| {
+                    let mut roles = TOOL_RPC_SERVICES
+                        .iter()
+                        .filter_map(|service| required_role(&format!("{service}{rpc}")));
+                    let role = roles.next();
+                    assert!(
+                        roles.next().is_none(),
+                        "tool {name}: RPC {rpc} is in more than one service's role map"
+                    );
+                    role.unwrap_or_else(|| {
                         panic!(
                             "tool {name}: RPC {rpc} is not in auth::required_role \
                              (new RPC missing from the server's role map?)"

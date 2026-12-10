@@ -738,6 +738,33 @@ describe('Inspector: validation findings', () => {
     expect(onTabChange).toHaveBeenCalledWith('validation');
   });
 
+  it('renders the decision record profile on a Decision', () => {
+    const model = buildModel([
+      {
+        decision: {
+          id: mkId('adr', 'platform-0007'),
+          title: 'Use NATS',
+          metadata: [
+            {
+              '@type': 'type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation',
+              log: { value: 'platform' },
+              recordId: { value: '0007' },
+              sourceStatus: { value: 'Accepted' },
+              template: 'RECORD_TEMPLATE_NYGARD',
+              source: { document: { id: mkId('adr', 'source') }, digest: { value: 'b'.repeat(64) } },
+            },
+          ],
+        },
+      },
+    ] as never);
+    const decision = mustFind(model.entities.find((e) => e.id.slug === 'platform-0007'));
+    render(<Inspector model={model} entity={decision} onClose={vi.fn()} onSelect={vi.fn()} />);
+    const section = screen.getByRole('region', { name: 'Decision record' });
+    expect(section.textContent).toContain('platform');
+    expect(section.textContent).toContain('Nygard');
+    expect(section.textContent).toContain('b'.repeat(64));
+  });
+
   it('renders agent and shared metadata annotations from decoded fixtures', () => {
     const model = buildModel([
       { component: { id: mkId('agents', 'worker'), title: 'Worker agent' } },

@@ -5,6 +5,7 @@ import {
   projectAgentAnnotation,
   projectBadgesAnnotation,
   projectLifecycleAnnotation,
+  projectRecordAnnotation,
   projectResourceGroupsAnnotation,
   type EntityRefPresentation,
   type ProjectionIssue,
@@ -213,5 +214,45 @@ export function ResourceGroupsAnnotationDetails({
       </ol>
       <MalformedBanner issues={view.issues} />
     </div>
+  );
+}
+
+export function RecordAnnotationDetails({
+  annotation,
+  model,
+  onSelect,
+}: {
+  annotation: Annotation;
+  model: Model;
+  onSelect: (key: string) => void;
+}) {
+  const view = projectRecordAnnotation(annotation.data, model);
+  return (
+    <section
+      className="rounded-md border border-border px-2 py-1.5 text-xs"
+      data-testid="record-annotation"
+      aria-labelledby="record-annotation-heading"
+    >
+      <h4 id="record-annotation-heading" className="font-semibold">
+        Decision record
+      </h4>
+      <dl className="mt-1 space-y-0.5">
+        {view.log ? <Row label="Log">{view.log}</Row> : null}
+        {view.recordId ? <Row label="Record ID">{view.recordId}</Row> : null}
+        {view.sourceStatus ? <Row label="Source status (source's own label)">{view.sourceStatus}</Row> : null}
+        {view.template ? <Row label="Template">{view.template}</Row> : null}
+        {view.source ? (
+          <Row label="Source document">
+            <EntityRefRow target={view.source.document} onSelect={onSelect} />
+          </Row>
+        ) : null}
+        {view.source?.digest ? (
+          <Row label="Source digest (SHA-256)">
+            <span className="font-mono">{view.source.digest}</span>
+          </Row>
+        ) : null}
+      </dl>
+      <MalformedBanner issues={view.issues} />
+    </section>
   );
 }

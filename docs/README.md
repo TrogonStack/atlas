@@ -83,6 +83,10 @@ Resource contracts and acceptance:
 - [Responsibility acceptance criteria](reference/responsibility-acceptance.md)
 - [Decision and Document contracts](reference/decision-and-document-contracts.md)
 - [Decision and Document acceptance requirements](reference/decision-and-document-acceptance.md)
+- [Decision record profile contracts](reference/decision-record-profile-contracts.md)
+- [Decision record profile acceptance](reference/decision-record-profile-acceptance.md)
+- [Decision log contracts](reference/decision-log-contracts.md)
+- [Decision log acceptance](reference/decision-log-acceptance.md)
 - [Design graph topology contracts](reference/design-topology-contracts.md)
 - [Design graph topology acceptance](reference/design-topology-acceptance.md)
 - [Visual-state contracts (proposed)](reference/visual-state-contracts.md)
@@ -100,7 +104,7 @@ Resource contracts and acceptance:
 Understand how Atlas works and why:
 
 - [Atlas principles](explanation/principles/README.md)
-- [Architecture decision records (proposed)](explanation/architecture-decision-records.md)
+- [Architecture decision records (partly proposed)](explanation/architecture-decision-records.md)
 - [Architecture resource roadmap](explanation/architecture-resource-roadmap.md)
 - [Attested export](explanation/attested-export.md)
 - [Authorization design](explanation/authorization.md)

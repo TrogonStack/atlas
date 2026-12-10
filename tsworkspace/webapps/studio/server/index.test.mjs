@@ -240,6 +240,15 @@ describe('Security headers', () => {
     expect(res.headers['content-security-policy']).toContain("default-src 'self'");
   });
 
+  it('allows WebAssembly compilation without allowing eval', async () => {
+    const res = await request(app).get('/api/info');
+    const csp = res.headers['content-security-policy'] ?? '';
+    const scriptSrc = csp.match(/script-src\s+([^;]+)/)?.[1] ?? '';
+    expect(scriptSrc).toContain("'wasm-unsafe-eval'");
+    expect(scriptSrc).not.toContain("'unsafe-eval'");
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+  });
+
   it('sets X-Frame-Options', async () => {
     const res = await request(app).get('/api/info');
     expect(res.headers['x-frame-options']).toBe('DENY');

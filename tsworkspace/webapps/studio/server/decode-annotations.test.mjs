@@ -18,6 +18,7 @@ beforeAll(async () => {
   await root.load([
     path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'),
     path.join(protoRoot, 'trogonatlas/annotation/v1alpha1/annotations.proto'),
+    path.join(protoRoot, 'trogonatlas/adr/v1alpha1/record.proto'),
   ]);
 });
 
@@ -66,11 +67,28 @@ describe('decodeAnnotations', () => {
     expect(group.items.map((item) => item.target.id.version)).toEqual(['18446744073709551615', '18446744073709551615']);
   });
 
+  it('decodes a decision record profile with its source pin and enum name', () => {
+    const name = 'trogonatlas.adr.v1alpha1.RecordAnnotation';
+    const payload = {
+      log: { value: 'platform' },
+      recordId: { value: '0007' },
+      sourceStatus: { value: 'Superseded by 0012' },
+      template: 'RECORD_TEMPLATE_MADR',
+      source: {
+        document: { id: { namespace: 'adr', slug: 'platform-0007', version: '3' } },
+        digest: { value: 'a'.repeat(64) },
+      },
+    };
+    const [decoded] = decodeAnnotations([{ typeUrl: `type.googleapis.com/${name}`, value: encode(name, payload) }]);
+    expect(decoded).toEqual({ '@type': `type.googleapis.com/${name}`, ...payload });
+  });
+
   it.each([
     `${PKG}.AgentAnnotation`,
     'trogonatlas.annotation.v1alpha1.LifecycleAnnotation',
     'trogonatlas.annotation.v1alpha1.BadgesAnnotation',
     'trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation',
+    'trogonatlas.adr.v1alpha1.RecordAnnotation',
   ])('keeps malformed known annotation %s visible as a decode failure', (name) => {
     const [decoded] = decodeAnnotations([{ typeUrl: `type.googleapis.com/${name}`, value: Buffer.from([0xff]) }]);
     expect(decoded).toMatchObject({ '@type': `type.googleapis.com/${name}`, '@decodeError': 'Malformed native annotation' });

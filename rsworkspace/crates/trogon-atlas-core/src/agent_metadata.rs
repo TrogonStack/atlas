@@ -12,11 +12,12 @@ pub const AGENT: &str = "trogonatlas.eventmodel.v1alpha1.AgentAnnotation";
 pub const LIFECYCLE: &str = "trogonatlas.annotation.v1alpha1.LifecycleAnnotation";
 pub const BADGES: &str = "trogonatlas.annotation.v1alpha1.BadgesAnnotation";
 pub const GROUPS: &str = "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
+pub const RECORD: &str = "trogonatlas.adr.v1alpha1.RecordAnnotation";
 const SCHEMA: &str = "trogonatlas.eventmodel.v1alpha1.Schema";
 
 pub fn known_type(url: &str) -> Option<&str> {
     let name = url.rsplit('/').next()?;
-    [AGENT, LIFECYCLE, BADGES, GROUPS]
+    [AGENT, LIFECYCLE, BADGES, GROUPS, RECORD]
         .contains(&name)
         .then_some(name)
 }
@@ -27,6 +28,7 @@ pub fn validate(entity: &Entity) -> Result<(), MetadataError> {
     let message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
     validate_tree(&message, "", 0)?;
+    validate_record_source(entity)?;
     crate::connections::validate_connection_ids(entity).map_err(|e| MetadataError(e.to_string()))
 }
 
@@ -50,6 +52,7 @@ fn validate_tree(message: &DynamicMessage, path: &str, depth: usize) -> Result<(
                         || field.name() != "metadata"
                         || !seen.insert(name.to_owned())
                         || (name == AGENT && message.descriptor().name() != "Component")
+                        || (name == RECORD && message.descriptor().name() != "Decision")
                     {
                         return Err(MetadataError(locator));
                     }
@@ -157,8 +160,8 @@ pub(crate) fn reject_unknown(message: &DynamicMessage) -> Result<(), MetadataErr
 
 fn validate_payload(name: &str, bytes: &[u8]) -> Result<(), MetadataError> {
     use trogon_atlas_proto::{
-        AgentAnnotation, BadgesAnnotation, EntityKind, LifecycleAnnotation,
-        ResourceGroupsAnnotation,
+        AgentAnnotation, BadgesAnnotation, EntityKind, LifecycleAnnotation, RecordAnnotation,
+        RecordTemplate, ResourceGroupsAnnotation,
     };
     let error = || MetadataError("payload".into());
     let descriptor = crate::transcode::message_descriptor(name).map_err(|_| error())?;
@@ -274,19 +277,105 @@ fn validate_payload(name: &str, bytes: &[u8]) -> Result<(), MetadataError> {
                 }
             }
         }
+        RECORD => {
+            let a = RecordAnnotation::decode(bytes).map_err(|_| error())?;
+            let log = a.log.ok_or_else(error)?.value;
+            text(&log, 256, false)?;
+            if log.contains(['/', '\\']) {
+                return Err(error());
+            }
+            text(&a.record_id.ok_or_else(error)?.value, 128, false)?;
+            if let Some(v) = a.source_status {
+                text(&v.value, 256, false)?;
+            }
+            if RecordTemplate::try_from(a.template).is_err() {
+                return Err(error());
+            }
+            if let Some(source) = a.source {
+                crate::decision_document::exact(
+                    source.document.as_ref().and_then(|r| r.id.as_ref()),
+                )
+                .map_err(|_| error())?;
+                let digest = source.digest.ok_or_else(error)?;
+                if !crate::decision_document::is_sha256_hex(&digest.value) {
+                    return Err(error());
+                }
+            }
+        }
         _ => {}
     }
     Ok(())
+}
+
+/// The record profile of a Decision, when it carries one.
+pub fn record_profile(
+    entity: &Entity,
+) -> Result<Option<trogon_atlas_proto::RecordAnnotation>, MetadataError> {
+    let Some(trogon_atlas_proto::entity::Kind::Decision(decision)) = &entity.kind else {
+        return Ok(None);
+    };
+    decision
+        .metadata
+        .iter()
+        .find(|any| known_type(&any.type_url) == Some(RECORD))
+        .map(|any| {
+            trogon_atlas_proto::RecordAnnotation::decode(any.value.as_slice())
+                .map_err(|_| MetadataError("metadata".into()))
+        })
+        .transpose()
+}
+
+/// The profile's pin must select a document the same Decision already lists,
+/// so removing that entry cannot leave a dangling pin.
+fn validate_record_source(entity: &Entity) -> Result<(), MetadataError> {
+    let Some(trogon_atlas_proto::entity::Kind::Decision(decision)) = &entity.kind else {
+        return Ok(());
+    };
+    let Some(pinned) = record_profile(entity)?
+        .and_then(|record| record.source)
+        .and_then(|source| source.document)
+        .and_then(|document| document.id)
+    else {
+        return Ok(());
+    };
+    let listed = decision.documents.iter().any(|entry| {
+        matches!(
+            entry.document.as_ref().and_then(|d| d.selection.as_ref()),
+            Some(trogon_atlas_proto::document_selection::Selection::Document(r))
+                if r.id.as_ref() == Some(&pinned)
+        )
+    });
+    if listed {
+        Ok(())
+    } else {
+        Err(MetadataError("record source".into()))
+    }
 }
 
 pub(crate) fn map_groups(
     entity: &mut Entity,
     callback: &mut impl FnMut(&mut trogon_atlas_proto::ResourceGroupsAnnotation, &str),
 ) -> Result<(), MetadataError> {
-    fn walk(
+    map_payloads(entity, GROUPS, callback)
+}
+
+pub(crate) fn map_records(
+    entity: &mut Entity,
+    callback: &mut impl FnMut(&mut trogon_atlas_proto::RecordAnnotation, &str),
+) -> Result<(), MetadataError> {
+    map_payloads(entity, RECORD, callback)
+}
+
+fn map_payloads<M: Message + Default>(
+    entity: &mut Entity,
+    wanted: &str,
+    callback: &mut impl FnMut(&mut M, &str),
+) -> Result<(), MetadataError> {
+    fn walk<M: Message + Default>(
         message: &mut DynamicMessage,
         path: &str,
-        callback: &mut impl FnMut(&mut trogon_atlas_proto::ResourceGroupsAnnotation, &str),
+        wanted: &str,
+        callback: &mut impl FnMut(&mut M, &str),
     ) -> Result<(), MetadataError> {
         if message.descriptor().full_name() == "google.protobuf.Any" {
             let mut any = prost_types::Any::decode(message.encode_to_vec().as_slice())
@@ -297,12 +386,11 @@ pub(crate) fn map_groups(
                 let payload = DynamicMessage::decode(descriptor, any.value.as_slice())
                     .map_err(|_| MetadataError(path.into()))?;
                 reject_unknown(&payload)?;
-                if name == GROUPS {
-                    let mut groups =
-                        trogon_atlas_proto::ResourceGroupsAnnotation::decode(any.value.as_slice())
-                            .map_err(|_| MetadataError(path.into()))?;
-                    callback(&mut groups, path);
-                    any.value = groups.encode_to_vec();
+                if name == wanted {
+                    let mut value =
+                        M::decode(any.value.as_slice()).map_err(|_| MetadataError(path.into()))?;
+                    callback(&mut value, path);
+                    any.value = value.encode_to_vec();
                     *message = DynamicMessage::decode(
                         message.descriptor(),
                         any.encode_to_vec().as_slice(),
@@ -324,11 +412,11 @@ pub(crate) fn map_groups(
                 format!("{path}.{}", f.name())
             };
             match message.get_field_mut(&f) {
-                Value::Message(child) => walk(child, &path, callback)?,
+                Value::Message(child) => walk(child, &path, wanted, callback)?,
                 Value::List(values) => {
                     for (i, v) in values.iter_mut().enumerate() {
                         if let Value::Message(child) = v {
-                            walk(child, &format!("{path}[{i}]"), callback)?;
+                            walk(child, &format!("{path}[{i}]"), wanted, callback)?;
                         }
                     }
                 }
@@ -341,7 +429,7 @@ pub(crate) fn map_groups(
         .map_err(|_| MetadataError("entity".into()))?;
     let mut message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
-    walk(&mut message, "", callback)?;
+    walk(&mut message, "", wanted, callback)?;
     *entity = Entity::decode(message.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
     Ok(())
@@ -365,6 +453,27 @@ pub fn group_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Meta
                     }
                 }
             }
+        }
+    })?;
+    Ok(refs)
+}
+
+/// The record profile's pinned Document. A plain reference: the profile has no
+/// connection identity.
+pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, MetadataError> {
+    let mut refs = Vec::new();
+    map_records(&mut entity.clone(), &mut |record, path| {
+        if let Some(id) = record
+            .source
+            .as_ref()
+            .and_then(|s| s.document.as_ref())
+            .and_then(|d| d.id.as_ref())
+        {
+            refs.push(crate::refs::OutboundRef {
+                to_kind: Some(trogon_atlas_proto::EntityKind::Document),
+                to_id: id.clone(),
+                from_field: format!("{path}.source.document"),
+            });
         }
     })?;
     Ok(refs)
@@ -404,6 +513,27 @@ pub(crate) fn retarget_groups(
                         paths.push(format!("{path}.groups[{g}].items[{i}].target"));
                     }
                 }
+            }
+        }
+    })?;
+    Ok(paths)
+}
+
+pub(crate) fn retarget_records(
+    entity: &mut Entity,
+    kind: trogon_atlas_proto::EntityKind,
+    from: &trogon_atlas_proto::Id,
+    to: &trogon_atlas_proto::Id,
+) -> Result<Vec<String>, MetadataError> {
+    let mut paths = Vec::new();
+    if kind != trogon_atlas_proto::EntityKind::Document || from == to {
+        return Ok(paths);
+    }
+    map_records(entity, &mut |record, path| {
+        if let Some(document) = record.source.as_mut().and_then(|s| s.document.as_mut()) {
+            if document.id.as_ref() == Some(from) {
+                document.id = Some(to.clone());
+                paths.push(format!("{path}.source.document"));
             }
         }
     })?;

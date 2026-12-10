@@ -1,10 +1,16 @@
 # Architecture decision records
 
-Status: proposed product capability and architecture. The record profile,
-Markdown planner, decision log queries and Studio view described here require
-implementation. Names below specify the intended model, not existing protobuf
-fields, RPCs, commands or manifest syntax. Publishing this page does not
-implement them or settle their wire shapes.
+Status: the record profile, the decision log queries and the Studio decision
+log are implemented. The profile
+[contract](../reference/decision-record-profile-contracts.md) and
+[acceptance reference](../reference/decision-record-profile-acceptance.md) are
+authoritative for the profile and its admission rules. The decision log
+[contract](../reference/decision-log-contracts.md) and
+[acceptance reference](../reference/decision-log-acceptance.md) are
+authoritative for the queries and the Studio pages. The Markdown planner
+described here is proposed and requires implementation. For it, names below
+specify the intended model, not existing commands or manifest syntax.
+Publishing this page does not implement it or settle its shapes.
 
 The existing [Decision and Document contract](../reference/decision-and-document-contracts.md)
 and its [catalog context additions](../reference/catalog-context-contracts.md)
@@ -107,14 +113,23 @@ re-export list in `trogon-atlas-proto`, the Studio protobuf load list, the
 Studio native metadata type list and the closed lists that validate and decode
 known annotations.
 
+A server that predates the record package stores the profile as an unknown
+annotation with only a warning and enforces none of its rules. The record
+profile therefore raised the contract revision and the minimum server revision
+for mutations, as [wire compatibility](wire-compatibility.md) describes.
+
 ## Record profile
+
+This section summarizes the implemented profile. The
+[contract](../reference/decision-record-profile-contracts.md) holds the exact
+values, limits and rejections.
 
 `trogonatlas.adr.v1alpha1.RecordAnnotation` is valid only in the top-level
 `metadata` of a Decision, at most once.
 
 | Field | Contract |
 | --- | --- |
-| `log` | Required logical decision log name, nonblank UTF-8, at most 256 bytes. It names a log, such as a repository's ADR directory. It is never a URL or filesystem path. |
+| `log` | Required logical decision log name, nonblank UTF-8, at most 256 bytes, with no `/` or `\`. It names a log, such as a repository's ADR directory. It is never a URL or filesystem path. |
 | `record_id` | Required source-assigned identifier, kept verbatim, such as `0007`. Nonblank UTF-8 without control characters, at most 128 bytes. |
 | `source_status` | Optional verbatim source status label, at most 256 bytes. Descriptive only. It never sets, implies or overrides the Decision's native status. |
 | `template` | Optional source convention: NYGARD, MADR or OTHER. Descriptive only. |
@@ -123,13 +138,15 @@ known annotations.
 Rules:
 
 - `(log, record_id)` is unique among Decision families in one namespace. Every
-  version of one Decision slug shares its record identity. A second slug
-  claiming the same pair rejects.
+  version of one Decision slug that carries a profile shares its record
+  identity. A second slug claiming the same pair rejects, and so does a
+  version claiming a different pair.
 - `source.document` must equal the whole-document selection of one entry in
   the same Decision's `documents`. Removing that entry requires removing or
   repointing `source` in the same write.
-- The selected Document must have a retained body when the write is admitted.
-  An external link cannot be a record source, because its bytes are unverified.
+- The selected Document must have a retained body. An external link cannot be
+  a record source, because its bytes are unverified. A later write cannot turn
+  a pinned Document into a link while a live Decision still pins it.
 - The profile's `DocumentRef` is decoded explicitly into reference discovery
   and retargeting, as `ResourceGroupsAnnotation` targets are, so a retarget
   moves the association and the pin together. No other payload value becomes a
@@ -145,7 +162,9 @@ that fails to record leaves a gap while the write still commits.
 
 ### Source state
 
-A record's source state is computed on read, never stored:
+The decision log queries compute a record's source state on read; it is never
+stored. The [decision log contract](../reference/decision-log-contracts.md)
+holds the exact rules:
 
 | State | Meaning |
 | --- | --- |
@@ -260,7 +279,10 @@ decision, listed below.
 ## Decision log queries
 
 `trogonatlas.api.adr.v1alpha1.DecisionLogService` reads Decisions that carry
-the record profile. It adds no stored index contract.
+the record profile. It adds no stored index contract. The queries and the
+Studio decision log are implemented; the
+[decision log contract](../reference/decision-log-contracts.md) is
+authoritative for them and this section keeps the design intent.
 
 | RPC | Input and result |
 | --- | --- |
@@ -293,12 +315,15 @@ Each slice is reviewable alone and leaves Atlas coherent.
 
 | Slice | Delivers | Complete when |
 | --- | --- | --- |
-| 1. Record profile | The `trogonatlas.adr.v1alpha1` package, admission rules, explicit reference decoding, manifest round trip and Studio decoding. | A Decision with a valid profile round-trips through manifest, CLI and MCP. Every rule above has a rejecting test. Reference and acceptance pages exist. |
+| 1. Record profile (implemented) | The `trogonatlas.adr.v1alpha1` package, admission rules, explicit reference decoding, manifest round trip and Studio decoding. | A Decision with a valid profile round-trips through manifest, CLI and MCP. Every rule above has a rejecting test. Reference and acceptance pages exist. |
 | 2. Planner | `adr plan`, the mapping file, the report and a how-to. | A fixture log in Nygard and MADR form plans, dry-runs and applies. Every gap class above is reported and never guessed. |
-| 3. Log queries | The query service with CLI and MCP surfaces. | Connected acceptance covers filters, ordering, source states, restricted views and budget exhaustion. |
-| 4. Studio decision log | The log list and record page. | Component and connected evidence cover a log with replaced, amended, stale and unavailable records. |
+| 3. Log queries (implemented) | The query service with CLI and MCP surfaces. | Connected acceptance covers filters, ordering, source states, restricted views and budget exhaustion. |
+| 4. Studio decision log (implemented) | The log list and record page. | Component and connected evidence cover a log with replaced, amended, stale and unavailable records. |
 
 ## Decisions to settle before dependent implementation
+
+The record profile settles none of these. Each still applies to the slices
+that remain.
 
 - **Deprecated records.** An adopted decision that no longer governs new work
   and has no replacement has no native status. Mapping it to ACCEPTED keeps
@@ -323,9 +348,9 @@ Each slice is reviewable alone and leaves Atlas coherent.
 - **Record identity scope.** Uniqueness per namespace keeps the check inside
   one authorization boundary. A log spanning namespaces would need a different
   rule.
-- **Record identifier ordering and slugs.** Zero-padded numbers order
-  bytewise. Unpadded or mixed identifiers need a defined collation, and the
-  slug-safe form needs an exact rule.
+- **Record identifier ordering and slugs.** The queries order by bytes, so
+  zero-padded numbers read in number order. Unpadded or mixed identifiers
+  would need a defined collation, and the slug-safe form needs an exact rule.
 - **Decision log as a resource.** A log is only a name in this proposal. A log
   with its own title, owner and documentation would need an owning entity.
 - **Source runs.** Whether decision logs should later use source registrations

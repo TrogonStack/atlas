@@ -329,6 +329,24 @@ enum Cmd {
         #[arg(long)]
         request: String,
     },
+    /// List decision logs with record and status counts using proto3 JSON `ListDecisionLogsRequest`.
+    ListDecisionLogs {
+        /// Proto3 JSON `ListDecisionLogsRequest`.
+        #[arg(long)]
+        request: String,
+    },
+    /// List the records of one decision log using proto3 JSON `ListDecisionRecordsRequest`.
+    ListDecisionRecords {
+        /// Proto3 JSON `ListDecisionRecordsRequest`.
+        #[arg(long)]
+        request: String,
+    },
+    /// Inspect one decision record using proto3 JSON `GetDecisionRecordRequest`.
+    GetDecisionRecord {
+        /// Proto3 JSON `GetDecisionRecordRequest`.
+        #[arg(long)]
+        request: String,
+    },
     /// Inspect a whole Document or anchor using proto3 JSON `GetDocumentDetailRequest`.
     GetDocumentDetail {
         /// Proto3 JSON `GetDocumentDetailRequest`.
@@ -1181,6 +1199,25 @@ async fn connect_client(
     branch: Option<String>,
 ) -> Result<client::Client> {
     client::connect_with_options(
+        endpoint,
+        auth_token,
+        rpc_timeout_secs,
+        client::ConnectOptions {
+            request_id_prefix: Some("trogon-atlas"),
+            max_message_bytes: None,
+            branch,
+        },
+    )
+    .await
+}
+
+async fn connect_decision_log_client(
+    endpoint: &str,
+    auth_token: Option<&str>,
+    rpc_timeout_secs: u64,
+    branch: Option<String>,
+) -> Result<client::DecisionLogClient> {
+    client::connect_decision_log(
         endpoint,
         auth_token,
         rpc_timeout_secs,
@@ -2420,6 +2457,78 @@ async fn run(
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
             let result =
                 trogon_atlas_client::decision_document::get_decision_detail(&mut client, request)
+                    .await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::ListDecisionLogs { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request =
+                trogon_atlas_client::decision_log::parse_request("ListDecisionLogsRequest", &json)?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::list_decision_logs(&mut client, request).await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::ListDecisionRecords { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request = trogon_atlas_client::decision_log::parse_request(
+                "ListDecisionRecordsRequest",
+                &json,
+            )?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::list_decision_records(&mut client, request)
+                    .await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::GetDecisionRecord { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request = trogon_atlas_client::decision_log::parse_request(
+                "GetDecisionRecordRequest",
+                &json,
+            )?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::get_decision_record(&mut client, request)
                     .await?;
             if text {
                 println!("{}", serde_json::to_string_pretty(&result)?);

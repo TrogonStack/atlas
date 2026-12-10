@@ -18,6 +18,7 @@ pub mod client;
 pub mod compat;
 pub mod data_product;
 pub mod decision_document;
+pub mod decision_log;
 pub mod design_topology;
 pub mod export;
 pub mod failure;

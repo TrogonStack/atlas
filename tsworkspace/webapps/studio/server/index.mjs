@@ -19,6 +19,7 @@ import { rateLimit as expressRateLimit } from "express-rate-limit";
 import protobuf from "protobufjs";
 import { validateCatalogRequest } from "./decision-document-request.mjs";
 import { validateSourceRequest } from "./source-request.mjs";
+import { DECISION_LOG_QUERIES, validateDecisionLogRequest } from "./decision-log-request.mjs";
 import { validateResponsibilityRequest } from "./responsibility-request.mjs";
 import { isChangesetId, isSafeBranchName, isSafeNamespace } from "../shared/safe-namespace.mjs";
 
@@ -35,6 +36,12 @@ const PROTO_PATH =
 // Proto imports are rooted four segments above service.proto, wherever the
 // server is deployed.
 const PROTO_INCLUDES = [path.resolve(path.dirname(PROTO_PATH), "../../../..")];
+// A second service in its own package, so it is loaded next to service.proto
+// rather than imported by it.
+const DECISION_LOG_PROTO_PATH = path.resolve(
+  PROTO_INCLUDES[0],
+  "trogonatlas/api/adr/v1alpha1/decision_log.proto",
+);
 
 const GRPC_ENDPOINT = process.env.TROGON_ATLAS_GRPC ?? "http://127.0.0.1:50069";
 const AUTH_TOKEN = process.env.TROGON_ATLAS_AUTH_TOKEN ?? "";
@@ -208,9 +215,10 @@ if (AUTH_PASSTHROUGH) {
   });
 }
 
+/** @type {import("@grpc/proto-loader").PackageDefinition} */
 let definition;
 try {
-  definition = protoLoader.loadSync(PROTO_PATH, {
+  definition = protoLoader.loadSync([PROTO_PATH, DECISION_LOG_PROTO_PATH], {
     keepCase: false,
     longs: String,
     enums: String,
@@ -236,10 +244,31 @@ const target = GRPC_ENDPOINT.replace(/^https?:\/\//, "");
 const credentials = useTls
   ? grpc.credentials.createSsl()
   : grpc.credentials.createInsecure();
-const client = new pkg.EventModelService(target, credentials, {
+const clientOptions = {
   "grpc.max_receive_message_length": 36 * 1024 * 1024,
   "grpc.max_send_message_length": 36 * 1024 * 1024,
-});
+};
+const client = new pkg.EventModelService(target, credentials, clientOptions);
+
+// `DecisionLogService` lives in its own package, so it needs its own stub. It
+// is built on first use and shares the first stub's channel, so it reaches the
+// same upstream with the same credentials and an older server's missing
+// service surfaces as UNIMPLEMENTED rather than as a second connection.
+/** @type {Record<string, Function> | undefined} */
+let decisionLogClientStub;
+function decisionLogClient() {
+  if (!decisionLogClientStub) {
+    const adr = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas.api.adr.v1alpha1;
+    const channel = /** @type {any} */ (client).getChannel?.();
+    decisionLogClientStub = new adr.DecisionLogService(
+      target,
+      credentials,
+      channel ? { ...clientOptions, channelOverride: channel } : clientOptions,
+    );
+  }
+  return decisionLogClientStub;
+}
+const DECISION_LOG_RPCS = new Set(["listDecisionLogs", "listDecisionRecords", "getDecisionRecord"]);
 
 /**
  * @param {string | undefined} requestId
@@ -324,6 +353,9 @@ function currentPrincipalToken() {
 // refused here until someone decides it is a read.
 const READ_RPCS = new Set([
   "exploreVocabularies",
+  "listDecisionLogs",
+  "listDecisionRecords",
+  "getDecisionRecord",
   "getSourceRegistration",
   "listGlossaryEntries",
   "getGlossaryTerm",
@@ -395,7 +427,9 @@ function call(method, request, { timeoutMs = GRPC_DEADLINE_MS, requestId, branch
       : {};
     const effectiveId = requestId ?? currentRequestId();
     const effectiveBranch = branch ?? currentBranch();
-    client[method](
+    /** @type {Record<string, Function>} */
+    const stub = DECISION_LOG_RPCS.has(method) ? /** @type {Record<string, Function>} */ (decisionLogClient()) : client;
+    stub[method](
       request,
       metadata(effectiveId, effectiveBranch, { allowBridgeIdentity }),
       options,
@@ -501,6 +535,8 @@ try {
   protoRoot = await protoBundleRoot.load([
     PROTO_PATH,
     path.resolve(PROTO_INCLUDES[0], "trogonatlas/annotation/v1alpha1/annotations.proto"),
+    path.resolve(PROTO_INCLUDES[0], "trogonatlas/adr/v1alpha1/record.proto"),
+    DECISION_LOG_PROTO_PATH,
   ]);
 } catch (err) {
   logEvent("error", "protobufjs_load_failed", {
@@ -597,6 +633,7 @@ const NATIVE_METADATA_TYPES = new Set([
   "trogonatlas.annotation.v1alpha1.LifecycleAnnotation",
   "trogonatlas.annotation.v1alpha1.BadgesAnnotation",
   "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation",
+  "trogonatlas.adr.v1alpha1.RecordAnnotation",
 ]);
 
 /** @param {string} typeUrl @param {unknown} value @param {number} [depth] */
@@ -697,7 +734,7 @@ app.use((/** @type {AppRequest} */ req, /** @type {Res} */ res, /** @type {Next}
     : "'self'";
   res.setHeader(
     "Content-Security-Policy",
-    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'`,
+    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'`,
   );
   // HSTS is only meaningful over TLS; omit in non-production environments to
   // avoid locking out local HTTP dev flows.
@@ -2048,6 +2085,35 @@ app.get(
     const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
     validateCatalogRequest(requestType, input);
     return call(method, input);
+  }),
+);
+
+// Decision logs: `logs`, `records` and `record` map to the three
+// `DecisionLogService` reads. The request is the proto JSON of the matching
+// request message, like the catalog routes.
+app.get(
+  "/api/decision-log/:query",
+  branchHandler(async (req) => {
+    const method = DECISION_LOG_QUERIES.get(String(req.params.query));
+    /** @param {string} message */
+    const reject = (message) => {
+      const error = /** @type {HttpError} */ (new Error(message));
+      error.status = 400;
+      throw error;
+    };
+    if (!method) return reject("unknown decision log query");
+    if (req.query.asOf !== undefined) return reject("historical decision log inspection unavailable");
+    if (typeof req.query.request !== "string" || Buffer.byteLength(req.query.request) > 65536) {
+      return reject("request must be a JSON object");
+    }
+    let input;
+    try { input = JSON.parse(req.query.request); }
+    catch { return reject("request must be a JSON object"); }
+    const requestType = protoRoot.lookupType(`trogonatlas.api.adr.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
+    validateDecisionLogRequest(method, requestType, input);
+    const response = await call(method, input);
+    // The Decision and source Document are entities whose metadata is Any.
+    return method === "getDecisionRecord" ? decodeAnnotations(response) : response;
   }),
 );
 

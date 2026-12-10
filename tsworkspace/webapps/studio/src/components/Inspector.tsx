@@ -14,6 +14,7 @@ import {
   AgentAnnotationDetails,
   BadgesAnnotationDetails,
   LifecycleAnnotationDetails,
+  RecordAnnotationDetails,
   ResourceGroupsAnnotationDetails,
 } from '@/components/AgentMetadataDetails';
 import { SystemGroupDetails } from '@/components/SystemGroupDetails';
@@ -423,6 +424,8 @@ function AnnotationView({
       return <LifecycleAnnotationDetails annotation={annotation} />;
     case 'BadgesAnnotation':
       return <BadgesAnnotationDetails annotation={annotation} />;
+    case 'RecordAnnotation':
+      return <RecordAnnotationDetails annotation={annotation} model={model} onSelect={onSelect} />;
     case 'ResourceGroupsAnnotation':
       return <ResourceGroupsAnnotationDetails annotation={annotation} model={model} onSelect={onSelect} />;
     case 'FailureModeAnnotation':
