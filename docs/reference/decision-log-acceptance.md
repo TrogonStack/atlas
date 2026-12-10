@@ -87,7 +87,10 @@ Covered by the page tests.
 | People | The record page groups participants by role with verdicts and dates, and states that a verdict is descriptive. An empty profile says no participants are recorded. |
 | Record page | The record is requested by its exact identifiers. The structured Decision sits beside the source in one grid that stacks on narrow screens. |
 | Rendered Decision text | Context, rationale, option descriptions and consequence text render as Markdown. Raw HTML creates no element, a `javascript:` or `data:` link has no `href`, external links carry `rel="noopener noreferrer"`, and no `img` is created. Covered by `DecisionMarkdown.test.tsx` and `DecisionRecordPage.test.tsx`. |
-| Inert source | Markdown containing links, HTML and a script tag creates no link, element or script and is shown unchanged. |
+| Inert source | Raw is the default: Markdown containing links, HTML and a script tag creates no link, element or script and is shown unchanged. |
+| Rendered source | The Raw and Rendered control is a pressed-state button group synced to `?source=`. Rendered creates no script, img or iframe and renders headings and lists. Covered by `DecisionRecordPage.test.tsx` and the native e2e. |
+| Board links | The record page links to the Decision on the board with the Inspector focused, to the source Document and to each listed Document. Covered by `board-links.test.ts` and `DecisionRecordPage.test.tsx`. |
+| Inspector scope | The "Decision record" section appears only for a Decision and links to the record page. Covered by `Inspector.render.test.tsx` and `AgentMetadataDetails.test.tsx`. |
 | Source label | The source status label is marked descriptive only, apart from the native status. |
 | Source state | An unavailable source shows no source text and says why. An unknown state is not vouched for. |
 | Neighbors | Neighbors are grouped by relation. Record neighbors link to their record page, unavailable ones are shown explicitly, and repeated occurrences are kept. |
@@ -105,4 +108,8 @@ Covered by the page tests.
 - The output budget boundary. Only the work budget is exercised.
 - A role below reader refused over the wire. No such role exists in the test
   registry, so the reader requirement is asserted on the role table.
-- Deployed-browser evidence for the Studio pages.
+- Deployed-browser evidence for the Studio pages. The native e2e
+  `decision-log.native.spec.ts` covers dashboard to log to record navigation,
+  a filter, rendered structured text, both source views and console errors
+  against a real server and NATS, but not a deployed environment, other
+  browsers or authenticated access.

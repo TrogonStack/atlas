@@ -171,8 +171,21 @@ request before it reaches the server.
   link, external links open with `rel="noopener noreferrer"`, and images are
   shown as their alt text and never loaded. Titles, option names and record
   identifiers stay plain text.
-- **Inert source.** Retained Markdown is shown as preformatted text. Links,
-  HTML and scripts in it are never activated or rendered.
+- **Inert source.** Retained Markdown is shown as preformatted text by
+  default, and links, HTML and scripts in it are never activated. A Raw and
+  Rendered control, synced to the `source` query parameter, switches to the
+  same Markdown rendering as the structured text. Rendered source creates no
+  script, image or iframe element, gives unsafe link schemes no `href`, and
+  shows images as their alt text. Raw stays the default for a missing or
+  unknown `source` value.
+- **Board links.** The record page links read-only to the Decision, the pinned
+  source Document and each Document in the Decision's `documents` on the
+  board, opened on the first visible Event Model that lists the entity with
+  the Inspector focused on it. An entity no visible board lists is shown as
+  text with the reason.
+- **Inspector scope.** The Inspector shows the "Decision record" section only
+  for a Decision, with a link to the record page. The annotation on any other
+  entity is not interpreted.
 - **Native status apart from the source label.** The source status label is
   marked descriptive only and never stands in for the native status.
 - **Completeness.** An incomplete answer shows a notice with what was found.

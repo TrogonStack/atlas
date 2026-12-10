@@ -1,11 +1,22 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  type RenderOptions,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const recordMock = vi.hoisted(() => vi.fn());
+const overviewMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, getDecisionRecord: recordMock };
+  return { ...actual, getDecisionRecord: recordMock, api: { ...actual.api, overview: overviewMock } };
 });
 
 import { ApiStatusError } from '@/lib/api';
@@ -60,6 +71,9 @@ function response(over: Record<string, unknown> = {}) {
   };
 }
 
+const render = (ui: ReactElement, options?: Omit<RenderOptions, 'queries'>) =>
+  rtlRender(ui, { wrapper: withNuqsTestingAdapter(), ...options });
+
 function renderRecord() {
   return render(<DecisionRecordPage namespace="platform" log="adr" recordId="0007" />);
 }
@@ -68,6 +82,8 @@ describe('DecisionRecordPage', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/decisions/platform/adr/0007');
     recordMock.mockReset();
+    overviewMock.mockReset();
+    overviewMock.mockResolvedValue({ entities: [] });
     (window as unknown as { __pwned?: boolean }).__pwned = undefined;
   });
   afterEach(cleanup);
@@ -360,7 +376,141 @@ describe('DecisionRecordPage', () => {
     recordMock.mockResolvedValue(response());
     renderRecord();
     await screen.findByRole('region', { name: 'Structured Decision' });
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Refresh']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Refresh', 'Raw', 'Rendered']);
+  });
+
+  describe('retained source view', () => {
+    const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+    it('defaults to raw and shows script source text verbatim without creating an element', async () => {
+      recordMock.mockResolvedValue(response());
+      renderRecord();
+      const source = await screen.findByLabelText('Retained source text');
+      expect(pressed('Raw')).toBe('true');
+      expect(pressed('Rendered')).toBe('false');
+      expect(source.textContent).toContain('<script>window.__pwned = true</script>');
+      expect(source.querySelector('script')).toBeNull();
+      expect(document.querySelector('script')).toBeNull();
+      expect(screen.queryByLabelText('Rendered retained source')).toBeNull();
+    });
+
+    it('renders Markdown on request without creating script, img or iframe elements', async () => {
+      const content = [
+        '# Heading one',
+        '',
+        '- first item',
+        '- second item',
+        '',
+        '<script>window.__pwned = true</script>',
+        '',
+        '<iframe src="https://evil.example"></iframe>',
+        '',
+        '<img src=x onerror="window.__pwned = true">',
+        '',
+        '![diagram](https://evil.example/x.png)',
+        '',
+        '[js](javascript:alert(1))',
+      ].join('\n');
+      recordMock.mockResolvedValue(response({ sourceDocument: { document: { retained: { content } } } }));
+      renderRecord();
+      await screen.findByLabelText('Retained source text');
+      fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
+      const rendered = await screen.findByLabelText('Rendered retained source');
+      expect(pressed('Rendered')).toBe('true');
+      expect(screen.queryByLabelText('Retained source text')).toBeNull();
+      expect(rendered.querySelector('script, img, iframe')).toBeNull();
+      expect(document.querySelector('script, iframe, img[src="x"]')).toBeNull();
+      expect(rendered.querySelector('[data-markdown="h1"]')?.textContent).toBe('Heading one');
+      expect(rendered.querySelectorAll('li')).toHaveLength(2);
+      expect(rendered.textContent).toContain('[image: diagram]');
+      expect(within(rendered).queryByRole('link', { name: 'js' })).toBeNull();
+      expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();
+    });
+
+    it('toggles back to raw', async () => {
+      recordMock.mockResolvedValue(response());
+      renderRecord();
+      await screen.findByLabelText('Retained source text');
+      fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
+      await screen.findByLabelText('Rendered retained source');
+      fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+      expect((await screen.findByLabelText('Retained source text')).textContent).toBe(HOSTILE);
+    });
+
+    it('opens in rendered mode from the URL', async () => {
+      recordMock.mockResolvedValue(response());
+      render(<DecisionRecordPage namespace="platform" log="adr" recordId="0007" />, {
+        wrapper: withNuqsTestingAdapter({ searchParams: '?source=rendered' }),
+      });
+      expect(await screen.findByLabelText('Rendered retained source')).toBeDefined();
+    });
+  });
+
+  describe('board links', () => {
+    const boardModel = (members: unknown[]) => ({
+      entities: [{ eventModel: { id: decisionId('orders-board').id, title: 'Orders', members } }],
+    });
+    const member = (kind: string, slug: string) => ({ kind, id: decisionId(slug).id });
+    const body = (documents: unknown[]) => {
+      const base = response();
+      return response({
+        decision: { decision: { ...base.decision.decision, documents } },
+        record: {
+          ...base.record,
+          profile: {
+            ...base.record.profile,
+            source: { document: { id: { namespace: 'platform', slug: 'src-doc', version: '2' } } },
+          },
+        },
+      });
+    };
+    const supporting = (slug: string) => ({ document: { document: decisionId(slug) } });
+
+    it('links the Decision and its Documents to the board with the Inspector focus', async () => {
+      overviewMock.mockResolvedValue(
+        boardModel([
+          member('ENTITY_KIND_DECISION', 'adr-0007'),
+          member('ENTITY_KIND_DOCUMENT', 'src-doc'),
+          member('ENTITY_KIND_DOCUMENT', 'extra-doc'),
+        ]),
+      );
+      recordMock.mockResolvedValue(body([supporting('extra-doc'), supporting('lost-doc')]));
+      renderRecord();
+      const decisionLink = await screen.findByRole('link', { name: 'Decision' });
+      expect(decisionLink.getAttribute('href')).toBe('/em/platform/orders-board?focus=decision%3Aplatform%2Fadr-0007');
+      expect(screen.getByRole('link', { name: 'Source Document' }).getAttribute('href')).toBe(
+        '/em/platform/orders-board?focus=document%3Aplatform%2Fsrc-doc',
+      );
+      const supportingList = screen.getByRole('list', { name: 'Supporting Documents' });
+      const links = within(supportingList).getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute('href')).toBe('/em/platform/orders-board?focus=document%3Aplatform%2Fextra-doc');
+      expect(within(supportingList).getByText('(not on any visible event model board)')).toBeDefined();
+    });
+
+    it('keeps the branch in board links', async () => {
+      window.history.replaceState(null, '', '/decisions/platform/adr/0007?branch=review');
+      overviewMock.mockResolvedValue(boardModel([member('ENTITY_KIND_DECISION', 'adr-0007')]));
+      recordMock.mockResolvedValue(response());
+      renderRecord();
+      const link = await screen.findByRole('link', { name: 'Decision' });
+      expect(link.getAttribute('href')).toBe(
+        '/em/platform/orders-board?focus=decision%3Aplatform%2Fadr-0007&branch=review',
+      );
+      expect(overviewMock.mock.calls[0][0]).toMatchObject({ branch: 'review' });
+    });
+
+    it('says plainly when no board lists the Decision, and when boards cannot be read', async () => {
+      overviewMock.mockResolvedValue(boardModel([]));
+      recordMock.mockResolvedValue(response());
+      renderRecord();
+      expect(await screen.findByText('(not on any visible event model board)')).toBeDefined();
+      expect(screen.queryByRole('link', { name: 'Decision' })).toBeNull();
+      cleanup();
+      overviewMock.mockRejectedValue(new Error('down'));
+      renderRecord();
+      expect(await screen.findByText('(boards could not be read)')).toBeDefined();
+    });
   });
 
   it('groups participants by role with descriptive verdicts and dates, apart from the Decision makers', async () => {

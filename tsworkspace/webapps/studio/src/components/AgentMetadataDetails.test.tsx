@@ -348,6 +348,29 @@ describe('AgentMetadataDetails', () => {
       expect(onSelect).toHaveBeenCalledWith('document:adr/platform-0007@3');
     });
 
+    it('links to the record page when the owner namespace is known, and only then', () => {
+      const { rerender } = render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', profile)}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+          namespace="adr"
+        />,
+      );
+      expect(screen.getByRole('link', { name: 'Open record page' }).getAttribute('href')).toBe(
+        '/decisions/adr/platform/0007',
+      );
+      rerender(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', { log: profile.log })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+          namespace="adr"
+        />,
+      );
+      expect(screen.queryByRole('link', { name: 'Open record page' })).toBeNull();
+    });
+
     it('keeps a gateway decode failure visible', () => {
       render(
         <RecordAnnotationDetails

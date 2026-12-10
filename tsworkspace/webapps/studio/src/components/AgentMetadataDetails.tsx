@@ -10,6 +10,8 @@ import {
   type EntityRefPresentation,
   type ProjectionIssue,
 } from '@/lib/agent-metadata';
+import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
+import { recordHref } from '@/lib/decision-log';
 import type { Annotation, Model } from '@/lib/model';
 import { Badge } from '@/components/ui/badge';
 
@@ -221,12 +223,15 @@ export function RecordAnnotationDetails({
   annotation,
   model,
   onSelect,
+  namespace,
 }: {
   annotation: Annotation;
   model: Model;
   onSelect: (key: string) => void;
+  namespace?: string;
 }) {
   const view = projectRecordAnnotation(annotation.data, model);
+  const pageHref = namespace && view.log && view.recordId ? recordHref(namespace, view.log, view.recordId) : undefined;
   return (
     <section
       className="rounded-md border border-border px-2 py-1.5 text-xs"
@@ -270,6 +275,14 @@ export function RecordAnnotationDetails({
             ))}
           </ul>
         </div>
+      ) : null}
+      {pageHref ? (
+        <a
+          href={withBranchQuery(pageHref, readBranchFromUrl())}
+          className="mt-1 inline-block text-[10px] font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Open record page
+        </a>
       ) : null}
       <MalformedBanner issues={view.issues} />
     </section>

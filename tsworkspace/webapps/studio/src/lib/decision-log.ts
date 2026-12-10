@@ -433,6 +433,7 @@ export interface DecisionBody {
   selectedOption: string | undefined;
   consequences: { kind: EnumPresentation; text: string | undefined }[];
   decisionMakers: string[];
+  documents: WireId[];
 }
 
 export function projectDecisionBody(entity: GetDecisionRecordResponse['decision']): DecisionBody | undefined {
@@ -466,6 +467,11 @@ export function projectDecisionBody(entity: GetDecisionRecordResponse['decision'
       if (person) return `Person ${formatId(person)}`;
       if (team) return `Team ${formatId(team)}`;
       return 'Unrecognized decision maker';
+    }),
+    documents: list<Record<string, unknown>>(raw.documents).flatMap((supporting) => {
+      const selection = object(object(supporting).document);
+      const id = (object(selection.document).id ?? object(object(selection.anchor).document).id) as WireId | undefined;
+      return id ? [id] : [];
     }),
   };
 }

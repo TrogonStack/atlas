@@ -3,13 +3,16 @@
 //
 // Two things are easy to get wrong here, so the page is explicit about both.
 // The source status label is the source's own wording and never the Decision's
-// status. And the retained text is shown as plain text only: it is untrusted
+// status. And the retained text is plain text by default: it is untrusted
 // content from a repository, so links, HTML and script tags in it are text.
+// Rendered Markdown is an explicit choice and uses the same safe renderer.
 // Structured Decision text is Markdown: raw HTML is omitted and unsafe link
 // schemes are rejected by the renderer.
 import { ChevronRight, Circle, CircleCheck, FileText } from 'lucide-react';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type ReactNode, useMemo } from 'react';
 import { DecisionMarkdown } from '@/components/DecisionMarkdown';
+import { DecisionRecordLinks } from '@/components/DecisionRecordLinks';
 import {
   CompletenessNotice,
   ConsequenceKindBadge,
@@ -243,7 +246,39 @@ function Neighbor({ item, branch }: { item: NeighborView; branch: string | undef
   );
 }
 
+const SOURCE_VIEWS = ['raw', 'rendered'] as const;
+const SOURCE_VIEW_LABELS: Record<(typeof SOURCE_VIEWS)[number], string> = { raw: 'Raw', rendered: 'Rendered' };
+const sourceViewParser = parseAsStringLiteral(SOURCE_VIEWS).withDefault('raw');
+
+function SourceViewToggle({
+  view,
+  onChange,
+}: {
+  view: (typeof SOURCE_VIEWS)[number];
+  onChange: (view: (typeof SOURCE_VIEWS)[number]) => void;
+}) {
+  return (
+    <fieldset aria-label="Retained source view" className="m-0 inline-flex w-fit rounded-md border border-border p-0.5">
+      {SOURCE_VIEWS.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={view === option}
+          onClick={() => onChange(option)}
+          className={cn(
+            'rounded px-3 py-1 text-xs font-medium',
+            view === option ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
+          )}
+        >
+          {SOURCE_VIEW_LABELS[option]}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 export function DecisionRecordPage({ namespace, log, recordId }: { namespace: string; log: string; recordId: string }) {
+  const [sourceView, setSourceView] = useQueryState('source', sourceViewParser);
   const [state, reload, branch] = useDecisionLogRead(
     (opts) => getDecisionRecord({ namespace, log: { value: log }, recordId: { value: recordId } }, opts),
     `${namespace}\u0000${log}\u0000${recordId}`,
@@ -348,18 +383,38 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
               </section>
               {source.kind === 'text' ? (
                 <>
-                  <p className="text-xs text-muted-foreground">
-                    Shown as plain text. Markdown is not rendered, and links and markup in it are not activated.
-                  </p>
-                  {/* A scrollable region must be reachable by keyboard, or long source text cannot be read without a pointer. */}
-                  <pre
-                    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-                    tabIndex={0}
-                    aria-label="Retained source text"
-                    className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed"
-                  >
-                    {source.text}
-                  </pre>
+                  <SourceViewToggle view={sourceView} onChange={setSourceView} />
+                  {sourceView === 'rendered' ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Rendered as Markdown. Raw HTML is omitted, links with an unsafe scheme get no link, and images
+                        show as their alt text.
+                      </p>
+                      <section
+                        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                        tabIndex={0}
+                        aria-label="Rendered retained source"
+                        className="max-h-[70vh] overflow-auto rounded-md border border-border bg-muted/40 p-3"
+                      >
+                        <DecisionMarkdown>{source.text}</DecisionMarkdown>
+                      </section>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Shown as plain text. Markdown is not rendered, and links and markup in it are not activated.
+                      </p>
+                      {/* A scrollable region must be reachable by keyboard, or long source text cannot be read without a pointer. */}
+                      <pre
+                        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                        tabIndex={0}
+                        aria-label="Retained source text"
+                        className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed"
+                      >
+                        {source.text}
+                      </pre>
+                    </>
+                  )}
                 </>
               ) : source.kind === 'not-text' ? (
                 <output className="block text-sm text-muted-foreground">{source.reason}</output>
@@ -370,6 +425,13 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
               )}
             </section>
           </div>
+
+          <DecisionRecordLinks
+            decision={data.record?.decision?.id}
+            sourceDocument={data.record?.profile?.source?.document?.id}
+            documents={body?.documents ?? []}
+            branch={branch}
+          />
 
           <section aria-labelledby="related-records" className={cn(cardClass, 'flex flex-col gap-4')}>
             <h2 id="related-records" className="text-base font-semibold">
