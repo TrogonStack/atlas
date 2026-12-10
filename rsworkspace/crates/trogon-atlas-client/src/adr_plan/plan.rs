@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use trogon_atlas_core::authored_date::AuthoredDate;
+use trogon_atlas_core::{agent_metadata::MAX_PARTICIPANTS, authored_date::AuthoredDate};
 use trogon_atlas_proto as pb;
 
 use super::{
@@ -42,8 +42,7 @@ pub struct Draft {
     pub replacement: Option<Target>,
     pub amends: Vec<Target>,
     pub values: Vec<PlannedValue>,
-    pub consulted: Vec<String>,
-    pub informed: Vec<String>,
+    pub participants: Vec<pb::RecordParticipant>,
     pub notes: Vec<String>,
 }
 
@@ -54,7 +53,7 @@ pub struct Resolver<'a> {
 }
 
 pub struct Usage {
-    pub deciders: BTreeSet<String>,
+    pub people: BTreeSet<String>,
     pub external: BTreeSet<String>,
 }
 
@@ -526,15 +525,15 @@ pub fn draft(
         ));
     } else {
         for name in &parsed.deciders {
-            match mapping.deciders.get(name) {
+            match mapping.people.get(name) {
                 None => gaps.push(Gap::new(
                     GapClass::UnresolvedLinks,
                     "decision_makers",
-                    format!("decider {name:?} has no mapping deciders entry"),
+                    format!("decider {name:?} has no mapping people entry"),
                 )),
                 Some(decider) => match decider.to_maker("decider") {
                     Ok(assignee) => {
-                        usage.deciders.insert(name.clone());
+                        usage.people.insert(name.clone());
                         if !makers.contains(&assignee) {
                             makers.push(assignee);
                         }
@@ -552,6 +551,61 @@ pub fn draft(
                 },
             }
         }
+    }
+
+    let mut participants: Vec<pb::RecordParticipant> = Vec::new();
+    for (names, role, label) in [
+        (
+            &parsed.consulted,
+            pb::ParticipantRole::Consulted,
+            "consulted",
+        ),
+        (&parsed.informed, pb::ParticipantRole::Informed, "informed"),
+    ] {
+        for name in names {
+            let Some(person) = mapping.people.get(name) else {
+                gaps.push(Gap::new(
+                    GapClass::UnresolvedLinks,
+                    "participants",
+                    format!("{label} {name:?} has no mapping people entry"),
+                ));
+                continue;
+            };
+            match person.to_participant(label) {
+                Ok(assignee) => {
+                    usage.people.insert(name.clone());
+                    let participant = pb::RecordParticipant {
+                        assignee: Some(assignee),
+                        role: role as i32,
+                        verdict: pb::ReviewVerdict::Unspecified as i32,
+                        verdict_on: None,
+                    };
+                    if !participants.contains(&participant) {
+                        participants.push(participant);
+                        values.push(PlannedValue {
+                            field: "participants".into(),
+                            origin: Origin::ReviewerSupplied,
+                            detail: Some(format!("{label} {name:?} resolved by the mapping")),
+                        });
+                    }
+                }
+                Err(error) => gaps.push(Gap::new(
+                    GapClass::UnresolvedLinks,
+                    "participants",
+                    error.to_string(),
+                )),
+            }
+        }
+    }
+    if participants.len() > MAX_PARTICIPANTS {
+        gaps.push(Gap::new(
+            GapClass::OversizedContent,
+            "participants",
+            format!(
+                "{} participants, above the limit of {MAX_PARTICIPANTS}",
+                participants.len()
+            ),
+        ));
     }
 
     let mut replacement = None;
@@ -650,8 +704,7 @@ pub fn draft(
         replacement,
         amends,
         values,
-        consulted: parsed.consulted.clone(),
-        informed: parsed.informed.clone(),
+        participants,
         notes,
     })
 }

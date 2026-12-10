@@ -90,5 +90,7 @@ branch writes, landing, restore, conflict resolution and generic retarget.
 ## Boundaries not covered
 
 - No deployed-browser proof is claimed for Studio.
-- Source state, decision log queries and Markdown planning are not
-  implemented, so nothing here verifies them.
+- Decision log queries, including source state, are covered by the
+  [decision log acceptance](decision-log-acceptance.md). Markdown planning is
+  covered by the `adr_plan` tests in `trogon-atlas-client` and the planner
+  integration tests in `trogon-atlas-cli` and `trogon-atlas-mcp`.

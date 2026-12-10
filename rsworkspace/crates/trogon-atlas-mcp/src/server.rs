@@ -6026,7 +6026,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Plan architecture decision records from Markdown, offline: Nygard and MADR files in, ordinary Document and Decision manifests and a mapping report out, without reading the store. Returns manifests (multi-document YAML to save and load with apply dry-run, then apply) and report (planned records, each value marked source-derived, reviewer-supplied or planner-structured; left-out records with every gap and the records that depend on them; MADR consulted and informed as parsed, not planned). A gap is reported, never guessed, and leaves the record out. Replacements and amendments outside the files come only from the mapping external_records, and nothing here is checked against a server: admission at apply dry-run does the final check.",
+        description = "Plan architecture decision records from Markdown, offline: Nygard and MADR files in, ordinary Document and Decision manifests and a mapping report out, without reading the store. Returns manifests (multi-document YAML to save and load with apply dry-run, then apply) and report (planned records, each value marked source-derived, reviewer-supplied or planner-structured; left-out records with every gap and the records that depend on them). A gap is reported, never guessed, and leaves the record out. Replacements and amendments outside the files come only from the mapping external_records, and nothing here is checked against a server: admission at apply dry-run does the final check.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

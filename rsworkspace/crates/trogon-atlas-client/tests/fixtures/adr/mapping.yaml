@@ -21,7 +21,7 @@ records:
     consequences:
       "1": benefit
       "2": cost
-deciders:
+people:
   Ada Lovelace:
     person:
       namespace: platform
@@ -31,4 +31,14 @@ deciders:
     team:
       namespace: platform
       slug: platform-team
+      version: 1
+  Grace Hopper:
+    person:
+      namespace: platform
+      slug: grace
+      version: 1
+  Everyone:
+    team:
+      namespace: platform
+      slug: everyone
       version: 1

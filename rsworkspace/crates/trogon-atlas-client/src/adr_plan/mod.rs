@@ -15,13 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
 pub use mapping::{
-    ConsequenceKind, DeciderInput, ExactId, Mapping, NativeStatus, RecordInput, SubjectInput,
+    ConsequenceKind, ExactId, Mapping, NativeStatus, PersonInput, RecordInput, SubjectInput,
     MAPPING_VERSION,
 };
 pub use parse::Template;
 pub use report::{
-    Gap, GapClass, LeftOutRecord, Origin, ParsedNotPlanned, PlannedRecord, PlannedValue, Report,
-    OFFLINE_NOTICE,
+    Gap, GapClass, LeftOutRecord, Origin, PlannedRecord, PlannedValue, Report, OFFLINE_NOTICE,
 };
 pub use sources::read_sources;
 use trogon_atlas_core::{id_component::validate_id_component, transcode::TranscodePool};
@@ -179,7 +178,7 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         .collect();
     let resolver = plan::Resolver::new(&pairs, &mapping.external_records);
     let mut usage = plan::Usage {
-        deciders: BTreeSet::new(),
+        people: BTreeSet::new(),
         external: BTreeSet::new(),
     };
     let mut drafts = BTreeMap::new();
@@ -243,10 +242,6 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
             source_status: draft.source_status.clone(),
             status: draft.status,
             values: draft.values.clone(),
-            parsed_not_planned: ParsedNotPlanned {
-                consulted: draft.consulted.clone(),
-                informed: draft.informed.clone(),
-            },
             unchecked_references: unchecked,
             notes,
         });
@@ -260,9 +255,9 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
             unused.push(format!("records[{key:?}] matches no source record"));
         }
     }
-    for key in mapping.deciders.keys() {
-        if !usage.deciders.contains(key) {
-            unused.push(format!("deciders[{key:?}] is not named by any record"));
+    for key in mapping.people.keys() {
+        if !usage.people.contains(key) {
+            unused.push(format!("people[{key:?}] is not named by any record"));
         }
     }
     for key in mapping.external_records.keys() {

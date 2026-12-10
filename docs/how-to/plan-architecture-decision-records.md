@@ -45,11 +45,13 @@ records:
     consequences:
       "1": benefit
       "2": cost
-deciders:
+people:
   Ada Lovelace:
     person: {namespace: platform, slug: ada, version: 1}
   Platform Team:
     team: {namespace: platform, slug: platform-team, version: 1}
+  Grace Hopper:
+    person: {namespace: platform, slug: grace, version: 1}
 external_records:
   "12": {namespace: platform, slug: platform-12, version: 1}
 ```
@@ -62,7 +64,7 @@ external_records:
 | `records.<id>.subjects` | Subjects for one record, replacing the default. The key is the record identifier as the planner reports it. |
 | `records.<id>.status` | A native status chosen by the reviewer: `proposed`, `accepted`, `rejected`, `superseded` or `withdrawn`. It replaces the status the source label maps to. |
 | `records.<id>.consequences` | One-based consequence position to `benefit`, `cost` or `risk`. |
-| `deciders` | A decider name as written in the source to exactly one of `person` or `team`. |
+| `people` | A name as written in the source to exactly one of `person` or `team`. One directory resolves deciders, consulted and informed names. |
 | `external_records` | A record number that appears in a link but is not among the source files, to the exact Decision that already exists. |
 
 Unknown keys are rejected. A blank or absent mapping is an empty one: every
@@ -100,8 +102,6 @@ The report has these parts:
   `source-derived`, `reviewer-supplied` or `planner-structured`. The last
   marks values the planner had to shape, such as the single option it creates
   from a decision text with no listed options.
-- **parsed, not planned.** MADR `consulted` and `informed` are read and shown,
-  but the record profile has nowhere to keep them, so they are not planned.
 - **Left out.** Each record that cannot be planned lists every gap, with the
   field and what to supply. A gap is reported, never guessed.
 - **Left out because a record they depend on is left out.** A record that
@@ -121,8 +121,9 @@ stored record from `external_records`. A replacement outside the plan comes
 only from `external_records`.
 
 The planner is offline. It cannot see the store, so references through
-`external_records`, subjects, deciders and the replacement chain of an external
-record are listed as unchecked. Admission checks them at `apply --dry-run`.
+`external_records`, subjects, deciders, participants and the replacement
+chain of an external record are listed as unchecked. Admission checks them at
+`apply --dry-run`.
 
 ## Identifiers
 

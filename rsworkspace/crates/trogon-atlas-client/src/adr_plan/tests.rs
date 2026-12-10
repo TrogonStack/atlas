@@ -377,17 +377,98 @@ fn consequence_kinds_come_from_the_madr_prefix_or_the_mapping() {
     assert_eq!(planned_ids(&output), ["0007"]);
 }
 
-#[test]
-fn madr_consulted_and_informed_are_parsed_not_planned() {
-    let output = run(&fixture_sources(), &fixture_mapping());
-    let row = output
-        .report
-        .planned
+fn participants_of(output: &PlanOutput, slug: &str) -> Vec<trogon_atlas_proto::RecordParticipant> {
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    let item = loaded
         .iter()
-        .find(|row| row.record_id == "0004")
+        .find(|item| {
+            item.id.slug == slug
+                && matches!(
+                    item.entity.kind,
+                    Some(trogon_atlas_proto::entity::Kind::Decision(_))
+                )
+        })
         .unwrap();
-    assert_eq!(row.parsed_not_planned.consulted, ["Grace Hopper"]);
-    assert_eq!(row.parsed_not_planned.informed, ["Everyone"]);
+    trogon_atlas_core::agent_metadata::record_profile(&item.entity)
+        .unwrap()
+        .unwrap()
+        .participants
+}
+
+fn madr(consulted: &str, informed: &str) -> String {
+    format!(
+        "---\nstatus: accepted\ndate: 2024-03-01\nconsulted: {consulted}\ninformed: {informed}\n---\n# Choose a queue\n\n## Context and Problem Statement\n\nWe need a queue.\n\n## Considered Options\n\n* Kafka\n* NATS\n\n## Decision Outcome\n\nChosen option: \"NATS\", because it is small.\n\n### Consequences\n\n* Good, because it is fast.\n"
+    )
+}
+
+fn person_mapping(names: &[&str]) -> Mapping {
+    let mut mapping = mapping_with_subject();
+    for (index, name) in names.iter().enumerate() {
+        mapping.people.insert(
+            (*name).to_string(),
+            PersonInput {
+                person: Some(ExactId {
+                    namespace: "platform".into(),
+                    slug: format!("p{index}"),
+                    version: 1,
+                }),
+                team: None,
+            },
+        );
+    }
+    mapping
+}
+
+#[test]
+fn madr_consulted_and_informed_become_participants() {
+    use trogon_atlas_proto::{record_participant::Assignee, ParticipantRole};
+    let output = run(&fixture_sources(), &fixture_mapping());
+    assert!(!output.report.render_text().contains("not planned"));
+    let found = participants_of(&output, "platform-0004");
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].role, ParticipantRole::Consulted as i32);
+    assert!(matches!(found[0].assignee, Some(Assignee::Person(_))));
+    assert_eq!(found[1].role, ParticipantRole::Informed as i32);
+    assert!(matches!(found[1].assignee, Some(Assignee::Team(_))));
+    assert!(found
+        .iter()
+        .all(|p| p.verdict == 0 && p.verdict_on.is_none()));
+}
+
+#[test]
+fn unresolved_consulted_and_informed_names_are_gaps() {
+    let mapping = person_mapping(&["Known"]);
+    let output = run(
+        &[source("0001-a.md", &madr("Known, Stranger", "Nobody"))],
+        &mapping,
+    );
+    assert_eq!(left_out_classes(&output, "0001").len(), 2);
+    assert!(left_out_classes(&output, "0001")
+        .iter()
+        .all(|class| *class == GapClass::UnresolvedLinks));
+}
+
+#[test]
+fn duplicate_participants_collapse() {
+    let mapping = person_mapping(&["Ada"]);
+    let output = run(&[source("0001-a.md", &madr("Ada, Ada", "Ada"))], &mapping);
+    let found = participants_of(&output, "platform-0001");
+    assert_eq!(found.len(), 2);
+}
+
+#[test]
+fn more_than_the_participant_limit_is_a_gap() {
+    let names: Vec<String> = (0..=128).map(|n| format!("N{n}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mapping = person_mapping(&refs);
+    let output = run(
+        &[source("0001-a.md", &madr(&names.join(", "), ""))],
+        &mapping,
+    );
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::OversizedContent]
+    );
 }
 
 #[test]
@@ -460,7 +541,6 @@ fn report_text_marks_origin_and_offline() {
     assert!(text.contains("reviewer-supplied"));
     assert!(text.contains("source-derived"));
     assert!(text.contains("offline"));
-    assert!(text.contains("parsed, not planned"));
 }
 
 #[test]

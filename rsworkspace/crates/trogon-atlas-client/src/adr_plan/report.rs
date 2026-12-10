@@ -77,12 +77,6 @@ pub struct PlannedValue {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ParsedNotPlanned {
-    pub consulted: Vec<String>,
-    pub informed: Vec<String>,
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct PlannedRecord {
     pub record_id: String,
@@ -95,7 +89,6 @@ pub struct PlannedRecord {
     pub source_status: Option<String>,
     pub status: NativeStatus,
     pub values: Vec<PlannedValue>,
-    pub parsed_not_planned: ParsedNotPlanned,
     pub unchecked_references: Vec<String>,
     pub notes: Vec<String>,
 }
@@ -118,7 +111,7 @@ pub struct Report {
     pub unused_mapping: Vec<String>,
 }
 
-pub const OFFLINE_NOTICE: &str = "This plan was made offline. Nothing was checked against a server: replacements and amendments outside the plan, subjects, deciders and the replacement chain of external records are checked by admission at `apply --dry-run`.";
+pub const OFFLINE_NOTICE: &str = "This plan was made offline. Nothing was checked against a server: replacements and amendments outside the plan, subjects, deciders, participants and the replacement chain of external records are checked by admission at `apply --dry-run`.";
 
 impl Report {
     pub fn render_text(&self) -> String {
@@ -165,21 +158,6 @@ impl Report {
                             let _ = writeln!(out, "    {}: {}", value.field, value.origin.name());
                         }
                     }
-                }
-                let parsed = &record.parsed_not_planned;
-                if !parsed.consulted.is_empty() {
-                    let _ = writeln!(
-                        out,
-                        "    consulted: parsed, not planned ({})",
-                        parsed.consulted.join(", ")
-                    );
-                }
-                if !parsed.informed.is_empty() {
-                    let _ = writeln!(
-                        out,
-                        "    informed: parsed, not planned ({})",
-                        parsed.informed.join(", ")
-                    );
                 }
                 for reference in &record.unchecked_references {
                     let _ = writeln!(out, "    unchecked until dry-run: {reference}");

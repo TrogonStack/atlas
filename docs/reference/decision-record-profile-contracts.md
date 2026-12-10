@@ -156,7 +156,9 @@ as, or merged with, the Decision's native status.
   [decision log contract](decision-log-contracts.md).
 - **Planning from Markdown.** The profile contract defines no planner. The
   `adr plan` command and `plan_decision_records` tool produce manifests that
-  carry it; see the [planning how-to](../how-to/plan-architecture-decision-records.md).
+  carry it. MADR consulted and informed names become participants with the
+  consulted and informed roles. See the
+  [planning how-to](../how-to/plan-architecture-decision-records.md).
 - **Verdict as a gate.** A reviewer verdict never blocks, sets or implies a
   native status, and Atlas enforces no approval workflow.
 - **Record ordering.** The profile defines no collation for `record_id`. The

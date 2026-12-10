@@ -699,8 +699,8 @@ enum AdrCmd {
         /// recursive, in name order). Repeatable.
         #[arg(long = "source", required = true, num_args = 1..)]
         sources: Vec<PathBuf>,
-        /// Mapping YAML: subjects, statuses, consequence kinds, deciders and
-        /// external record references.
+        /// Mapping YAML: subjects, statuses, consequence kinds, people (deciders,
+        /// consulted and informed) and external record references.
         #[arg(long)]
         mapping: Option<PathBuf>,
         /// File to write the planned manifests into.

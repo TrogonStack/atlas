@@ -65,6 +65,16 @@ apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: platform, name: platform-team}
 spec: {title: {value: Platform team}}
+---
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Person
+metadata: {namespace: platform, name: grace}
+spec: {title: {value: Grace}}
+---
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Team
+metadata: {namespace: platform, name: everyone}
+spec: {title: {value: Everyone}}
 ";
 
 fn plan(endpoint: &str, source: &Path, output: &Path, extra: &[&str]) -> String {
@@ -119,7 +129,7 @@ fn plan_runs_offline_and_reports_in_both_formats() {
     let source = fixtures().join("log");
     let text = plan("http://127.0.0.1:1", &source, &output, &[]);
     assert!(text.contains("5 planned, 2 left out"), "{text}");
-    assert!(text.contains("parsed, not planned"), "{text}");
+    assert!(!text.contains("not planned"), "{text}");
     assert!(std::fs::read_to_string(&output)
         .unwrap()
         .contains("kind: Decision"));

@@ -128,6 +128,7 @@ pub fn entities(draft: &Draft, log: &str, namespace: &str, repo: &str) -> (pb::E
             }),
             digest: Some(pb::Sha256Digest { value: sha256 }),
         }),
+        participants: draft.participants.clone(),
     };
 
     let decision = pb::Decision {

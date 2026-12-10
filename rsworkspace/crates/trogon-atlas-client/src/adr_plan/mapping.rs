@@ -24,9 +24,10 @@ pub struct Mapping {
     pub subjects: Vec<SubjectInput>,
     #[serde(default)]
     pub records: BTreeMap<String, RecordInput>,
-    /// Decider name as written in the source, to a Person or Team.
+    /// Name as written in the source (deciders, consulted and informed), to
+    /// a Person or Team.
     #[serde(default)]
-    pub deciders: BTreeMap<String, DeciderInput>,
+    pub people: BTreeMap<String, PersonInput>,
     /// Record identifier as written in a link, to a Decision that already
     /// exists outside this plan.
     #[serde(default)]
@@ -66,7 +67,7 @@ pub struct ExactId {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct DeciderInput {
+pub struct PersonInput {
     #[serde(default)]
     pub person: Option<ExactId>,
     #[serde(default)]
@@ -193,7 +194,7 @@ impl SubjectInput {
     }
 }
 
-impl DeciderInput {
+impl PersonInput {
     pub fn to_maker(&self, what: &str) -> Result<pb::decision_maker::Assignee> {
         match (&self.person, &self.team) {
             (Some(person), None) => Ok(pb::decision_maker::Assignee::Person(pb::PersonRef {
@@ -206,6 +207,19 @@ impl DeciderInput {
                 "{what}: name exactly one of person or team"
             ))),
         }
+    }
+}
+
+impl PersonInput {
+    pub fn to_participant(&self, what: &str) -> Result<pb::record_participant::Assignee> {
+        Ok(match self.to_maker(what)? {
+            pb::decision_maker::Assignee::Person(person) => {
+                pb::record_participant::Assignee::Person(person)
+            }
+            pb::decision_maker::Assignee::Team(team) => {
+                pb::record_participant::Assignee::Team(team)
+            }
+        })
     }
 }
 
@@ -228,7 +242,7 @@ impl Mapping {
             repo: None,
             subjects: Vec::new(),
             records: BTreeMap::new(),
-            deciders: BTreeMap::new(),
+            people: BTreeMap::new(),
             external_records: BTreeMap::new(),
         }
     }
@@ -288,8 +302,8 @@ impl Mapping {
                 }
             }
         }
-        for (name, decider) in &self.deciders {
-            decider.to_maker(&format!("mapping deciders[{name:?}]"))?;
+        for (name, person) in &self.people {
+            person.to_maker(&format!("mapping people[{name:?}]"))?;
         }
         for (key, id) in &self.external_records {
             id.to_id(&format!("mapping external_records[{key:?}]"))?;
@@ -314,7 +328,7 @@ records:
     subjects:
       - {kind: event, namespace: platform, slug: receipt, version: 2}
     consequences: {"1": benefit, "2": cost, "3": risk}
-deciders:
+people:
   Ada Lovelace: {person: {namespace: people, slug: ada, version: 1}}
   Platform Team: {team: {namespace: people, slug: platform, version: 1}}
 external_records:
@@ -326,7 +340,7 @@ external_records:
         let mapping = Mapping::parse(FULL).unwrap();
         assert_eq!(mapping.repo.as_deref(), Some("platform-docs"));
         assert_eq!(mapping.records["0007"].consequences.len(), 3);
-        assert_eq!(mapping.deciders.len(), 2);
+        assert_eq!(mapping.people.len(), 2);
         assert_eq!(mapping.external_records["0003"].version, 1);
     }
 
@@ -381,11 +395,11 @@ external_records:
                 "must not be empty",
             ),
             (
-                "version: 1\ndeciders: {Ada: {}}\n",
+                "version: 1\npeople: {Ada: {}}\n",
                 "exactly one of person or team",
             ),
             (
-                "version: 1\ndeciders: {Ada: {person: {namespace: a, slug: b, version: 1}, team: {namespace: a, slug: b, version: 1}}}\n",
+                "version: 1\npeople: {Ada: {person: {namespace: a, slug: b, version: 1}, team: {namespace: a, slug: b, version: 1}}}\n",
                 "exactly one of person or team",
             ),
             (
