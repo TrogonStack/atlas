@@ -1,0 +1,34 @@
+version: 1
+subjects:
+  - kind: event
+    namespace: platform
+    slug: receipt
+    version: 1
+records:
+  "1":
+    consequences:
+      "1": benefit
+  "2":
+    consequences:
+      "1": benefit
+  "3":
+    consequences:
+      "1": benefit
+  "7":
+    consequences:
+      "1": benefit
+  "0004":
+    consequences:
+      "1": benefit
+      "2": cost
+deciders:
+  Ada Lovelace:
+    person:
+      namespace: platform
+      slug: ada
+      version: 1
+  Platform Team:
+    team:
+      namespace: platform
+      slug: platform-team
+      version: 1

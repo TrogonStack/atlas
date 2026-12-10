@@ -4,7 +4,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use trogon_atlas_client::{
-    apply, attested, branch, client, compat, export, failure::Failure, fmt, manifest,
+    adr_plan, apply, attested, branch, client, compat, export, failure::Failure, fmt, manifest,
     manifest_schema, openslo, openslo_bindings::BindingsConfig, outcome::CommandOutcome,
     precondition::BranchEntryState, validate, view, walk,
 };
@@ -569,6 +569,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: OpensloCmd,
     },
+    /// Plan architecture decision records from Markdown, offline.
+    Adr {
+        #[command(subcommand)]
+        cmd: AdrCmd,
+    },
     /// Print the manifest JSON Schema (draft 2020-12), derived from the
     /// proto descriptors. No server connection is needed; wire the output
     /// into yaml-language-server for editor completion/validation.
@@ -674,6 +679,33 @@ enum ProtectionCmd {
         /// Only identities in this namespace.
         #[arg(long)]
         namespace: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum AdrCmd {
+    /// Turn Nygard and MADR Markdown into Document and Decision manifests
+    /// plus a mapping report. Offline: nothing is checked against a
+    /// server, so load the output with `apply --dry-run` before `apply`.
+    /// The report is printed as text, or as JSON with `--format json`.
+    Plan {
+        /// Decision log name written into every record.
+        #[arg(long)]
+        log: String,
+        /// Namespace for the planned Documents and Decisions.
+        #[arg(long)]
+        namespace: String,
+        /// Markdown file, or directory whose `*.md` files are read (not
+        /// recursive, in name order). Repeatable.
+        #[arg(long = "source", required = true, num_args = 1..)]
+        sources: Vec<PathBuf>,
+        /// Mapping YAML: subjects, statuses, consequence kinds, deciders and
+        /// external record references.
+        #[arg(long)]
+        mapping: Option<PathBuf>,
+        /// File to write the planned manifests into.
+        #[arg(short = 'o', long = "output")]
+        output: PathBuf,
     },
 }
 
@@ -1547,6 +1579,43 @@ async fn run(
                 println!("{}", serde_json::to_string_pretty(&result)?);
             }
             Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::Adr {
+            cmd:
+                AdrCmd::Plan {
+                    log,
+                    namespace,
+                    sources,
+                    mapping,
+                    output,
+                },
+        } => {
+            let mapping = match &mapping {
+                Some(path) => {
+                    adr_plan::Mapping::parse(&std::fs::read_to_string(path).map_err(|e| {
+                        trogon_atlas_client::failure::invalid_input(format!(
+                            "{}: {e}",
+                            path.display()
+                        ))
+                    })?)?
+                }
+                None => adr_plan::Mapping::empty(),
+            };
+            let files = adr_plan::read_sources(&sources)?;
+            let planned = adr_plan::plan_records(&adr_plan::PlanRequest {
+                log: &log,
+                namespace: &namespace,
+                sources: &files,
+                mapping: &mapping,
+            })?;
+            std::fs::write(&output, &planned.manifests)?;
+            if text {
+                print!("{}", planned.report.render_text());
+            }
+            Ok((
+                ExitCode::SUCCESS,
+                Some(serde_json::to_value(&planned.report)?),
+            ))
         }
         Cmd::Schema => {
             let schema = manifest_schema::generate()?;

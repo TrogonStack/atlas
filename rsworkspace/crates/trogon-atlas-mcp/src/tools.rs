@@ -1512,6 +1512,35 @@ pub struct VerifyAttestedBundleParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PlanDecisionRecordFile {
+    #[schemars(
+        description = "File name as it appears in links between records, for example 0002-use-postgres.md. Names must be unique."
+    )]
+    pub name: String,
+    #[schemars(description = "The Markdown text of the record.")]
+    pub content: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanDecisionRecordsParams {
+    #[schemars(description = "Decision log name written into every record.")]
+    pub log: String,
+    #[schemars(description = "Namespace for the planned Documents and Decisions.")]
+    pub namespace: String,
+    #[schemars(
+        description = "The Nygard and MADR Markdown files of the log, at most 500 files and 4 MiB of text together with the mapping."
+    )]
+    pub files: Vec<PlanDecisionRecordFile>,
+    #[serde(default)]
+    #[schemars(
+        description = "Mapping YAML (version 1): default and per-record subjects, status overrides, consequence kinds, decider names to Person or Team, and external record references. Omit for an empty mapping, which leaves out every record that needs reviewer input."
+    )]
+    pub mapping: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UnprotectEntityParams {
     #[schemars(description = "Entity kind in snake_case, e.g. event or read_model.")]
     pub kind: String,

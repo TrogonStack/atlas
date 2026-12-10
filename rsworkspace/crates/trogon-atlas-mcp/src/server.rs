@@ -38,12 +38,13 @@ use crate::{
         GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
         ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
         ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
-        ProjectionParams, ProtectEntityParams, PutEntityJsonParams, PutEntityParams,
-        ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams, ResolveTypeParams,
-        ResponsibilityQueryParams, RetargetReferencesParams, RevertChangesetParams, SearchParams,
-        SliceProjectionParams, SourceRequestParams, SupersessionChainParams, UnprotectEntityParams,
-        UpdateBranchParams, ValidateEventModelParams, ValidateProjectParams,
-        VerifyAttestedBundleParams, WalkScenariosParams,
+        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PutEntityJsonParams,
+        PutEntityParams, ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams,
+        ResolveTypeParams, ResponsibilityQueryParams, RetargetReferencesParams,
+        RevertChangesetParams, SearchParams, SliceProjectionParams, SourceRequestParams,
+        SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
+        ValidateEventModelParams, ValidateProjectParams, VerifyAttestedBundleParams,
+        WalkScenariosParams,
     },
 };
 
@@ -861,6 +862,15 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     // never reaches the server, so any role may use it.
     ToolPolicy {
         tool: "verify_attested_bundle",
+        rpcs: &[],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    // plan_decision_records turns the supplied Markdown and mapping into
+    // manifests and a report and never reaches the server, so any role may
+    // use it.
+    ToolPolicy {
+        tool: "plan_decision_records",
         rpcs: &[],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
@@ -6016,6 +6026,58 @@ impl McpServer {
     }
 
     #[tool(
+        description = "Plan architecture decision records from Markdown, offline: Nygard and MADR files in, ordinary Document and Decision manifests and a mapping report out, without reading the store. Returns manifests (multi-document YAML to save and load with apply dry-run, then apply) and report (planned records, each value marked source-derived, reviewer-supplied or planner-structured; left-out records with every gap and the records that depend on them; MADR consulted and informed as parsed, not planned). A gap is reported, never guessed, and leaves the record out. Replacements and amendments outside the files come only from the mapping external_records, and nothing here is checked against a server: admission at apply dry-run does the final check.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn plan_decision_records(
+        &self,
+        Parameters(p): Parameters<PlanDecisionRecordsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let size = p.files.iter().map(|f| f.content.len()).sum::<usize>()
+            + p.mapping.as_ref().map_or(0, String::len);
+        if size > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                format!("files and mapping exceed the 4 MiB limit ({size} bytes)"),
+                None,
+            ));
+        }
+        let invalid = |e: anyhow::Error| rmcp::ErrorData::invalid_params(e.to_string(), None);
+        let mapping = match &p.mapping {
+            Some(text) => trogon_atlas_client::adr_plan::Mapping::parse(text).map_err(invalid)?,
+            None => trogon_atlas_client::adr_plan::Mapping::empty(),
+        };
+        let files: Vec<_> = p
+            .files
+            .into_iter()
+            .map(|f| trogon_atlas_client::adr_plan::SourceFile {
+                name: f.name,
+                content: f.content,
+            })
+            .collect();
+        let planned = trogon_atlas_client::adr_plan::plan_records(
+            &trogon_atlas_client::adr_plan::PlanRequest {
+                log: &p.log,
+                namespace: &p.namespace,
+                sources: &files,
+                mapping: &mapping,
+            },
+        )
+        .map_err(invalid)?;
+        let body = serde_json::json!({
+            "manifests": planned.manifests,
+            "report": planned.report,
+        });
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            body.to_string(),
+        )]))
+    }
+
+    #[tool(
         description = "Create a new branch (Phase 1: Isolation): a server-side overlay of copy-on-write deltas over the baseline store. Fails if a branch with this name already exists. Scope subsequent tool calls to it by sending the branch name in the x-trogon-atlas-branch HTTP header on each MCP request.",
         annotations(
             read_only_hint = false,
@@ -7002,7 +7064,7 @@ mod tests {
 
     /// Tools that work only on their input and never call the server, so
     /// they have no RPC to take a role from and are offered to every role.
-    const OFFLINE_TOOLS: &[&str] = &["verify_attested_bundle"];
+    const OFFLINE_TOOLS: &[&str] = &["verify_attested_bundle", "plan_decision_records"];
 
     #[test]
     fn tool_policy_names_are_unique() {

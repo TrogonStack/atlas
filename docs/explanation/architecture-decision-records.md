@@ -1,16 +1,15 @@
 # Architecture decision records
 
-Status: the record profile, the decision log queries and the Studio decision
-log are implemented. The profile
+Status: the record profile, the Markdown planner, the decision log queries and
+the Studio decision log are implemented. The profile
 [contract](../reference/decision-record-profile-contracts.md) and
 [acceptance reference](../reference/decision-record-profile-acceptance.md) are
 authoritative for the profile and its admission rules. The decision log
 [contract](../reference/decision-log-contracts.md) and
 [acceptance reference](../reference/decision-log-acceptance.md) are
-authoritative for the queries and the Studio pages. The Markdown planner
-described here is proposed and requires implementation. For it, names below
-specify the intended model, not existing commands or manifest syntax.
-Publishing this page does not implement it or settle its shapes.
+authoritative for the queries and the Studio pages. The
+[planning how-to](../how-to/plan-architecture-decision-records.md) is
+authoritative for the planner commands, the mapping file and the report.
 
 The existing [Decision and Document contract](../reference/decision-and-document-contracts.md)
 and its [catalog context additions](../reference/catalog-context-contracts.md)
@@ -182,7 +181,8 @@ today.
 
 ## From Markdown to manifests
 
-The first way in is a planner in the CLI, with a matching MCP tool:
+The first way in is the `adr plan` planner in the CLI, with the matching
+`plan_decision_records` MCP tool:
 
 ```sh
 trogon-atlas adr plan --log platform --namespace platform-decisions \
@@ -202,7 +202,7 @@ Structural mapping is deterministic:
 | Source element | Planned value |
 | --- | --- |
 | File bytes | One Document with a retained `text/markdown` body, its digest and a `CodeRefAnnotation`. |
-| File number | `record_id` verbatim. The Decision and Document slugs derive from the log name and a slug-safe form of the identifier, so retitling a record keeps its identity. |
+| File number | `record_id` verbatim. The Decision and Document slugs are `{log}-{record_id}`, so retitling a record keeps its identity. |
 | Title | `title`. |
 | Status line or front matter status | `source_status` verbatim, and the native status from the status table below. |
 | Context section | `context`. |
@@ -243,7 +243,8 @@ supplies the value explicitly:
   matching Person or Team. A record that
   depends on a record left out of the plan is left out too.
 - **Missing required text.** No context, no decision text or a blank title.
-- **Unusable identifier.** A record identifier with no slug-safe form.
+- **Unusable identifier.** A record with no number, a number that is not 1 to
+  64 ASCII digits, or a number claimed by more than one file.
 - **Oversized content.** A section above the 16 KiB text limit, or a file above
   the 256 KiB retained content limit. Nothing is truncated.
 
@@ -318,7 +319,7 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | Slice | Delivers | Complete when |
 | --- | --- | --- |
 | 1. Record profile (implemented) | The `trogonatlas.adr.v1alpha1` package, admission rules, explicit reference decoding, manifest round trip and Studio decoding. | A Decision with a valid profile round-trips through manifest, CLI and MCP. Every rule above has a rejecting test. Reference and acceptance pages exist. |
-| 2. Planner | `adr plan`, the mapping file, the report and a how-to. | A fixture log in Nygard and MADR form plans, dry-runs and applies. Every gap class above is reported and never guessed. |
+| 2. Planner (implemented) | `adr plan`, the mapping file, the report and a how-to. | A fixture log in Nygard and MADR form plans, dry-runs and applies. Every gap class above is reported and never guessed. |
 | 3. Log queries (implemented) | The query service with CLI and MCP surfaces. | Connected acceptance covers filters, ordering, source states, restricted views and budget exhaustion. |
 | 4. Studio decision log (implemented) | The log list and record page. | Component and connected evidence cover a log with replaced, amended, stale and unavailable records. |
 
@@ -350,9 +351,11 @@ that remain.
 - **Record identity scope.** Uniqueness per namespace keeps the check inside
   one authorization boundary. A log spanning namespaces would need a different
   rule.
-- **Record identifier ordering and slugs.** The queries order by bytes, so
-  zero-padded numbers read in number order. Unpadded or mixed identifiers
-  would need a defined collation, and the slug-safe form needs an exact rule.
+- **Record identifier ordering.** The queries order by bytes, so zero-padded
+  numbers read in number order. Unpadded or mixed identifiers would need a
+  defined collation. The planner settles the slug part: a record identifier is
+  1 to 64 ASCII digits with leading zeros significant, and the Decision and
+  Document slug is `{log}-{record_id}`.
 - **Decision log as a resource.** A log is only a name in this proposal. A log
   with its own title, owner and documentation would need an owning entity.
 - **Source runs.** Whether decision logs should later use source registrations

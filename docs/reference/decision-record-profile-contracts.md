@@ -8,7 +8,8 @@ manifest, CLI and MCP round trips and Studio decoding are covered by automated
 tests. This is the first delivery slice of
 [architecture decision records](../explanation/architecture-decision-records.md).
 The [decision log queries and the Studio decision log](decision-log-contracts.md)
-build on it. The Markdown planner in that page is not implemented.
+build on it. The [planning how-to](../how-to/plan-architecture-decision-records.md)
+covers the Markdown planner that produces these profiles.
 
 Contract revision is 31 and the minimum server revision for mutations is 31.
 A server below that revision stores the profile as an unknown annotation with
@@ -153,8 +154,9 @@ as, or merged with, the Decision's native status.
   `source.digest` and nothing else about its source. Comparing it with the
   Document's digest, and listing logs and records, belong to the
   [decision log contract](decision-log-contracts.md).
-- **Planning from Markdown.** No command or tool produces profiles from source
-  files.
+- **Planning from Markdown.** The profile contract defines no planner. The
+  `adr plan` command and `plan_decision_records` tool produce manifests that
+  carry it; see the [planning how-to](../how-to/plan-architecture-decision-records.md).
 - **Verdict as a gate.** A reviewer verdict never blocks, sets or implies a
   native status, and Atlas enforces no approval workflow.
 - **Record ordering.** The profile defines no collation for `record_id`. The

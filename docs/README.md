@@ -27,6 +27,7 @@ Solve a specific problem:
 - [Migrate legacy entity fields into `schema`](how-to/migrate-legacy-entity-fields.md)
 - [Model a multi-step workflow](how-to/model-a-multi-step-workflow.md)
 - [Model runtime code as an Event Model](how-to/model-runtime-code-as-an-event-model.md)
+- [Plan architecture decision records from Markdown](how-to/plan-architecture-decision-records.md)
 - [Protect a published entity](how-to/protect-a-published-entity.md)
 - [Register a type library](how-to/register-a-type-library.md)
 - [Repair a validation finding](how-to/repair-validation-findings.md)
@@ -104,7 +105,7 @@ Resource contracts and acceptance:
 Understand how Atlas works and why:
 
 - [Atlas principles](explanation/principles/README.md)
-- [Architecture decision records (partly proposed)](explanation/architecture-decision-records.md)
+- [Architecture decision records](explanation/architecture-decision-records.md)
 - [Architecture resource roadmap](explanation/architecture-resource-roadmap.md)
 - [Attested export](explanation/attested-export.md)
 - [Authorization design](explanation/authorization.md)
