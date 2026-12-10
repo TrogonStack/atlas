@@ -527,3 +527,73 @@ async fn record_profile_mcp_apply_get_and_duplicate_identity_refusal() {
     client.cancel().await.unwrap();
     service.cancel().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn participants_mcp_apply_get_and_dangling_refusal() {
+    let (client, service, _) = start_mcp_client().await;
+    let namespace = "catalog-participants";
+    let api = trogon_atlas_client::manifest::API_VERSION;
+    let mut records = record_manifests(namespace, "platform-0007", "0007");
+    records[2]["spec"]["metadata"][0]["participants"] = json!([
+        {"person":{"id":{"namespace":namespace,"slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_AUTHOR"},
+        {"person":{"id":{"namespace":namespace,"slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_REVIEWER","verdict":"REVIEW_VERDICT_APPROVED","verdictOn":{"value":"2026-03-04"}},
+        {"team":{"id":{"namespace":namespace,"slug":"platform","version":"1"}},"role":"PARTICIPANT_ROLE_INFORMED"}
+    ]);
+    let decision = records.remove(2);
+    for manifest in &records {
+        let result = tool(
+            &client,
+            "apply_manifests",
+            &[("manifests_yaml", json!(manifest.to_string()))],
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error.unwrap_or(false), "{result:?}");
+    }
+    let dangling = tool(
+        &client,
+        "apply_manifests",
+        &[("manifests_yaml", json!(decision.to_string()))],
+    )
+    .await;
+    assert!(
+        dangling.is_err() || dangling.as_ref().is_ok_and(|r| r.is_error.unwrap_or(false)),
+        "{dangling:?}"
+    );
+    for manifest in [
+        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":namespace,"name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
+        json!({"apiVersion":api,"kind":"Team","metadata":{"namespace":namespace,"name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
+        decision,
+    ] {
+        let result = tool(
+            &client,
+            "apply_manifests",
+            &[("manifests_yaml", json!(manifest.to_string()))],
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error.unwrap_or(false), "{result:?}");
+    }
+    let fetched = tool(
+        &client,
+        "get_entity_json",
+        &[
+            ("kind", json!("decision")),
+            ("namespace", json!(namespace)),
+            ("slug", json!("platform-0007")),
+            ("version", json!(1)),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(!fetched.is_error.unwrap_or(false), "{fetched:?}");
+    let body = call_tool_result_text(&fetched);
+    let participants = &body["json"]["decision"]["metadata"][0]["participants"];
+    assert_eq!(participants.as_array().unwrap().len(), 3);
+    assert_eq!(participants[1]["role"], "PARTICIPANT_ROLE_REVIEWER");
+    assert_eq!(participants[1]["verdict"], "REVIEW_VERDICT_APPROVED");
+    assert_eq!(participants[1]["verdictOn"]["value"], "2026-03-04");
+    assert_eq!(participants[2]["team"]["id"]["slug"], "platform");
+    client.cancel().await.unwrap();
+    service.cancel().await.unwrap();
+}

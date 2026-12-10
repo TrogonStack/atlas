@@ -474,3 +474,75 @@ async fn record_profile_cli_apply_get_export_and_duplicate_identity_refusal() {
     assert!(!String::from_utf8_lossy(&refused.stderr).contains("platform-0007"));
     assert_eq!(cli(&endpoint, &["get", address]), before);
 }
+
+fn participant_manifests() -> Vec<serde_json::Value> {
+    let api = trogon_atlas_client::manifest::API_VERSION;
+    let mut values = vec![
+        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":"catalog","name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
+        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":"catalog","name":"grace","version":1},"spec":{"title":{"value":"Grace"}}}),
+        json!({"apiVersion":api,"kind":"Team","metadata":{"namespace":"catalog","name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
+    ];
+    let mut records = record_manifests("platform-0007", "0007");
+    records[2]["spec"]["metadata"][0]["participants"] = json!([
+        {"person":{"id":{"namespace":"catalog","slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_AUTHOR"},
+        {"person":{"id":{"namespace":"catalog","slug":"grace","version":"1"}},"role":"PARTICIPANT_ROLE_REVIEWER","verdict":"REVIEW_VERDICT_REJECTED","verdictOn":{"value":"2026-03-04"}},
+        {"team":{"id":{"namespace":"catalog","slug":"platform","version":"1"}},"role":"PARTICIPANT_ROLE_CONSULTED"}
+    ]);
+    values.extend(records);
+    values
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn participants_cli_apply_get_export_and_dangling_refusal() {
+    let endpoint = start_server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("participants.yaml");
+    let write = |values: &[serde_json::Value]| {
+        let text: Vec<String> = values.iter().map(ToString::to_string).collect();
+        std::fs::write(&path, text.join("\n---\n")).unwrap();
+    };
+
+    let mut dangling = participant_manifests();
+    dangling.remove(1);
+    write(&dangling);
+    let refused = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"))
+        .args([
+            "--endpoint",
+            &endpoint,
+            "apply",
+            "-f",
+            path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+
+    write(&participant_manifests());
+    cli(&endpoint, &["apply", "-f", path.to_str().unwrap()]);
+    let address = "decision/catalog/platform-0007@1";
+    let before = cli(&endpoint, &["get", address]);
+    for expected in [
+        "PARTICIPANT_ROLE_REVIEWER",
+        "REVIEW_VERDICT_REJECTED",
+        "2026-03-04",
+    ] {
+        assert!(before.contains(expected), "{expected}: {before}");
+    }
+    cli(&endpoint, &["diff", "-f", path.to_str().unwrap()]);
+    let described = cli(&endpoint, &["--format", "json", "describe", address]);
+    assert!(described.contains("participants"), "{described}");
+    let export_dir = dir.path().join("export");
+    cli(
+        &endpoint,
+        &[
+            "export",
+            "--namespace",
+            "catalog",
+            "-o",
+            export_dir.to_str().unwrap(),
+        ],
+    );
+    cli(&endpoint, &["diff", "-f", export_dir.to_str().unwrap()]);
+    cli(&endpoint, &["apply", "-f", export_dir.to_str().unwrap()]);
+    assert_eq!(cli(&endpoint, &["get", address]), before);
+}

@@ -72,8 +72,13 @@ and filters combine with AND.
 | `source_state` | Records whose computed source state equals it. Unspecified applies no filter. |
 
 Each row carries the exact Decision reference, the owner UID, the record
-profile, the title, the native status, `authored_on`, `decided_on` and the
-source state.
+profile, the title, the native status, `authored_on`, `decided_on`, the
+source state and the Decision's `decision_makers` (field 9). The profile
+includes its `participants`. A reviewer or other participant never matches the
+`decision_maker` filter, which compares decision makers only.
+
+The output budget charges one unit per record plus one per decision maker and
+per participant it carries.
 
 Rows are ordered by `record_id` in byte order. Zero-padded identifiers such as
 `0007` and `0010` therefore read in number order, and unpadded ones do not:
@@ -149,8 +154,8 @@ edits stay in the CLI and MCP.
 | URL | Shows |
 | --- | --- |
 | `/decisions` | Every visible log, grouped by namespace, with its record count and native status breakdown. |
-| `/decisions/<namespace>/<log>` | The records of one log in server order: record number, title, native status, source status label, decided date and source state. Filters for native status, source state and decided date range map to the request filters. Paging uses the server tokens. |
-| `/decisions/<namespace>/<log>/<record_id>` | The retained source beside the structured Decision, the source state with its meaning, and the neighbors grouped by relation. |
+| `/decisions/<namespace>/<log>` | The records of one log in server order: record number, title, native status, source status label, decided date and source state. Filters for native status, source state, decision maker and decided date range map to the request filters; the decision maker filter is the `maker` URL parameter. A Decision makers column lists each maker by display name, falling back to its slug. Paging uses the server tokens. |
+| `/decisions/<namespace>/<log>/<record_id>` | The retained source beside the structured Decision, the source state with its meaning, the neighbors grouped by relation, and a People section with authors, reviewers, consulted and informed participants. Reviewer verdicts show with their date and are descriptive only; they never set or imply the native status. |
 
 The Overview page links to `/decisions`. A record page links back to its log
 and a log page links back to the dashboard.

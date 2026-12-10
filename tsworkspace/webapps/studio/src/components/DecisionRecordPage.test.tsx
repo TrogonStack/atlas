@@ -362,4 +362,88 @@ describe('DecisionRecordPage', () => {
     await screen.findByRole('region', { name: 'Structured Decision' });
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Refresh']);
   });
+
+  it('groups participants by role with descriptive verdicts and dates, apart from the Decision makers', async () => {
+    const person = (slug: string) => ({ person: decisionId(slug) });
+    recordMock.mockResolvedValue(
+      response({
+        record: {
+          ...response().record,
+          profile: {
+            log: { value: 'adr' },
+            recordId: { value: '0007' },
+            participants: [
+              { ...person('grace'), role: 'PARTICIPANT_ROLE_INFORMED' },
+              { ...person('ada'), role: 'PARTICIPANT_ROLE_AUTHOR' },
+              {
+                ...person('linus'),
+                role: 'PARTICIPANT_ROLE_REVIEWER',
+                verdict: 'REVIEW_VERDICT_APPROVED',
+                verdictOn: { value: '2026-02-01' },
+              },
+              {
+                team: decisionId('core'),
+                role: 'PARTICIPANT_ROLE_REVIEWER',
+                verdict: 'REVIEW_VERDICT_REJECTED',
+                verdictOn: { value: '2026-02-03' },
+              },
+              { ...person('ada'), role: 'PARTICIPANT_ROLE_CONSULTED' },
+            ],
+          },
+        },
+      }),
+    );
+    renderRecord();
+    const card = await screen.findByRole('region', { name: 'Structured Decision' });
+    const people = within(card).getByRole('region', { name: 'People' });
+    const groupNames = within(people)
+      .getAllByRole('list')
+      .map((list) => list.getAttribute('aria-label'));
+    expect(groupNames).toEqual(['Authors', 'Reviewers', 'Consulted', 'Informed']);
+    const reviewers = within(people).getByRole('list', { name: 'Reviewers' });
+    const [approved, rejected] = within(reviewers).getAllByRole('listitem');
+    expect(within(approved).getByText('Person platform/linus@1')).toBeDefined();
+    expect(within(approved).getByText('Approved')).toBeDefined();
+    expect(within(approved).getByText('on 2026-02-01')).toBeDefined();
+    expect(within(rejected).getByText('Team platform/core@1')).toBeDefined();
+    expect(within(rejected).getByText('Rejected')).toBeDefined();
+    expect(within(rejected).getByText('on 2026-02-03')).toBeDefined();
+    expect(within(within(people).getByRole('list', { name: 'Authors' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(people).getByText(/never sets or implies the native status/)).toBeDefined();
+    expect(within(card).getByText('Decision makers')).toBeDefined();
+    expect(screen.getByRole('list', { name: 'Record summary' })).toBeDefined();
+    expect(screen.getByLabelText('Retained source text')).toBeDefined();
+  });
+
+  it('says plainly when no participant is recorded', async () => {
+    recordMock.mockResolvedValue(response());
+    renderRecord();
+    const people = await screen.findByRole('region', { name: 'People' });
+    expect(within(people).getByText(/No authors, reviewers or other participants recorded/)).toBeDefined();
+  });
+
+  it('shows an unknown role and verdict as unknown, never as a known one', async () => {
+    recordMock.mockResolvedValue(
+      response({
+        record: {
+          ...response().record,
+          profile: {
+            log: { value: 'adr' },
+            recordId: { value: '0007' },
+            participants: [
+              {
+                person: decisionId('ada'),
+                role: 'PARTICIPANT_ROLE_FUTURE',
+                verdict: 'REVIEW_VERDICT_FUTURE',
+              },
+            ],
+          },
+        },
+      }),
+    );
+    renderRecord();
+    const people = await screen.findByRole('region', { name: 'People' });
+    expect(within(people).getByText('Unknown value (PARTICIPANT_ROLE_FUTURE)')).toBeDefined();
+    expect(within(people).getByText('Unknown value (REVIEW_VERDICT_FUTURE)')).toBeDefined();
+  });
 });

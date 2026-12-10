@@ -252,6 +252,25 @@ export function RecordAnnotationDetails({
           </Row>
         ) : null}
       </dl>
+      {view.participants.length > 0 ? (
+        <div className="mt-1" data-testid="record-participants">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">People</div>
+          <ul className="space-y-0.5">
+            {view.participants.map((participant, index) => (
+              // The same assignee may hold several roles, so the position keeps entries distinct.
+              // oxlint-disable-next-line react/no-array-index-key
+              <li key={index} className="flex flex-wrap items-center gap-1">
+                <span className="font-semibold">{participant.role}</span>
+                <EntityRefRow target={participant.assignee} onSelect={onSelect} />
+                {participant.verdict ? <Badge variant="outline">{participant.verdict}</Badge> : null}
+                {participant.verdictOn ? (
+                  <span className="text-muted-foreground">on {participant.verdictOn}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <MalformedBanner issues={view.issues} />
     </section>
   );

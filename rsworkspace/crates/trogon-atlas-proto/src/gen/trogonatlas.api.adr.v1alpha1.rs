@@ -22,7 +22,7 @@ pub struct DecisionLog {
 }
 /// One record of a decision log: the current version of a Decision family
 /// that carries a record profile.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DecisionRecord {
     #[prost(message, optional, tag="1")]
     pub decision: ::core::option::Option<super::super::super::eventmodel::v1alpha1::DecisionRef>,
@@ -40,6 +40,10 @@ pub struct DecisionRecord {
     pub decided_on: ::core::option::Option<super::super::super::r#type::v1alpha1::CalendarDate>,
     #[prost(enumeration="SourceState", tag="8")]
     pub source_state: i32,
+    /// The Decision's own decision makers, in declared order. People who wrote,
+    /// reviewed or were consulted about the record are in `profile.participants`.
+    #[prost(message, repeated, tag="9")]
+    pub decision_makers: ::prost::alloc::vec::Vec<super::super::super::eventmodel::v1alpha1::DecisionMaker>,
 }
 /// Exact decision maker selector. Matches a record whose Decision lists the
 /// same person or team reference among its decision makers.
@@ -131,7 +135,7 @@ pub struct GetDecisionRecordRequest {
 /// `title`, `status` and `profile` are present only when `state` is resolved.
 /// `profile` is absent when the neighbor is a Decision without a record
 /// profile.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DecisionRecordNeighbor {
     #[prost(enumeration="DecisionRecordRelation", tag="1")]
     pub relation: i32,

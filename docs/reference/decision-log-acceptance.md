@@ -34,6 +34,7 @@ Covered by the backend query tests.
 | Empty namespace | A readable namespace with no records | An empty list, complete, with no failure. |
 | Ordering | Identifiers `0007`, `0010`, `10` and `9` | Rows follow byte order, not number order. |
 | Filters | Each of status, decided range, decision maker and source state alone, then combined | Each filter narrows as the contract states. A record without `decided_on` never matches a bounded range. |
+| Decision makers and participants | A Decision with decision makers and authors, reviewers with verdicts, consulted and informed participants | Rows carry `decision_makers` and the profile participants. A reviewer does not match the `decision_maker` filter. |
 | Source states | A matching pin, a changed digest, a missing or hidden Document and no `source` | Current, stale, unavailable and undeclared respectively. |
 | Pinned version | A newer version of the pinned Document | The state is unchanged. |
 | Stale detail | `GetDecisionRecord` on a stale record | The pinned Document is still returned. |
@@ -82,6 +83,8 @@ Covered by the page tests.
 | Records table | Replaced, amended, stale and unavailable records are listed in server order with all six columns. |
 | Filters | Each filter maps to the request, resets paging and is mirrored in the URL. A reversed date range is named and not queried. |
 | Paging | Forward and back use the server tokens. |
+| Decision makers | The table shows each row's decision makers. The Decision maker filter maps to the request, resets paging and is mirrored in the `maker` URL parameter. |
+| People | The record page groups participants by role with verdicts and dates, and states that a verdict is descriptive. An empty profile says no participants are recorded. |
 | Record page | The record is requested by its exact identifiers. The structured Decision sits beside the source in one grid that stacks on narrow screens. |
 | Rendered Decision text | Context, rationale, option descriptions and consequence text render as Markdown. Raw HTML creates no element, a `javascript:` or `data:` link has no `href`, external links carry `rel="noopener noreferrer"`, and no `img` is created. Covered by `DecisionMarkdown.test.tsx` and `DecisionRecordPage.test.tsx`. |
 | Inert source | Markdown containing links, HTML and a script tag creates no link, element or script and is shown unchanged. |

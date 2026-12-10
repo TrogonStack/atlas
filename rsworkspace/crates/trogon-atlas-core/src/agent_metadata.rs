@@ -301,8 +301,62 @@ fn validate_payload(name: &str, bytes: &[u8]) -> Result<(), MetadataError> {
                     return Err(error());
                 }
             }
+            participants(&a.participants).map_err(|_| error())?;
         }
         _ => {}
+    }
+    Ok(())
+}
+
+pub const MAX_PARTICIPANTS: usize = 128;
+
+/// The Person or Team a participant names, as an exact reference.
+fn participant_target(
+    participant: &trogon_atlas_proto::RecordParticipant,
+) -> Result<trogon_atlas_proto::EntityRef, MetadataError> {
+    use trogon_atlas_proto::{record_participant::Assignee, EntityKind};
+    let (kind, id) = match &participant.assignee {
+        Some(Assignee::Person(reference)) => (EntityKind::Person, &reference.id),
+        Some(Assignee::Team(reference)) => (EntityKind::Team, &reference.id),
+        None => return Err(MetadataError("participant assignee".into())),
+    };
+    crate::decision_document::exact(id.as_ref())
+        .map_err(|_| MetadataError("participant assignee".into()))?;
+    Ok(trogon_atlas_proto::EntityRef {
+        kind: kind as i32,
+        id: id.clone(),
+    })
+}
+
+fn participants(list: &[trogon_atlas_proto::RecordParticipant]) -> Result<(), MetadataError> {
+    use trogon_atlas_proto::{ParticipantRole, ReviewVerdict};
+    let error = || MetadataError("participant".into());
+    if list.len() > MAX_PARTICIPANTS {
+        return Err(error());
+    }
+    let mut seen = HashSet::new();
+    for participant in list {
+        let role = ParticipantRole::try_from(participant.role)
+            .ok()
+            .filter(|role| *role != ParticipantRole::Unspecified)
+            .ok_or_else(error)?;
+        let target = participant_target(participant)?;
+        if !seen.insert((target.encode_to_vec(), role as i32)) {
+            return Err(error());
+        }
+        let verdict = ReviewVerdict::try_from(participant.verdict).map_err(|_| error())?;
+        match (verdict, &participant.verdict_on) {
+            (ReviewVerdict::Unspecified, None) => {}
+            (ReviewVerdict::Unspecified, Some(_)) | (_, None) => return Err(error()),
+            (_, Some(date)) => {
+                if role != ParticipantRole::Reviewer {
+                    return Err(error());
+                }
+                date.value
+                    .parse::<crate::authored_date::AuthoredDate>()
+                    .map_err(|_| error())?;
+            }
+        }
     }
     Ok(())
 }
@@ -458,8 +512,8 @@ pub fn group_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Meta
     Ok(refs)
 }
 
-/// The record profile's pinned Document. A plain reference: the profile has no
-/// connection identity.
+/// The record profile's pinned Document and participants. Plain references:
+/// the profile has no connection identity.
 pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, MetadataError> {
     let mut refs = Vec::new();
     map_records(&mut entity.clone(), &mut |record, path| {
@@ -474,6 +528,15 @@ pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Met
                 to_id: id.clone(),
                 from_field: format!("{path}.source.document"),
             });
+        }
+        for (i, participant) in record.participants.iter().enumerate() {
+            if let Ok(target) = participant_target(participant) {
+                refs.push(crate::refs::OutboundRef {
+                    to_kind: trogon_atlas_proto::EntityKind::try_from(target.kind).ok(),
+                    to_id: target.id.unwrap_or_default(),
+                    from_field: format!("{path}.participants[{i}].{}", assignee_field(participant)),
+                });
+            }
         }
     })?;
     Ok(refs)
@@ -519,6 +582,13 @@ pub(crate) fn retarget_groups(
     Ok(paths)
 }
 
+fn assignee_field(participant: &trogon_atlas_proto::RecordParticipant) -> &'static str {
+    match participant.assignee {
+        Some(trogon_atlas_proto::record_participant::Assignee::Team(_)) => "team",
+        _ => "person",
+    }
+}
+
 pub(crate) fn retarget_records(
     entity: &mut Entity,
     kind: trogon_atlas_proto::EntityKind,
@@ -526,16 +596,38 @@ pub(crate) fn retarget_records(
     to: &trogon_atlas_proto::Id,
 ) -> Result<Vec<String>, MetadataError> {
     let mut paths = Vec::new();
-    if kind != trogon_atlas_proto::EntityKind::Document || from == to {
+    if from == to {
         return Ok(paths);
     }
-    map_records(entity, &mut |record, path| {
-        if let Some(document) = record.source.as_mut().and_then(|s| s.document.as_mut()) {
-            if document.id.as_ref() == Some(from) {
-                document.id = Some(to.clone());
-                paths.push(format!("{path}.source.document"));
+    map_records(entity, &mut |record, path| match kind {
+        trogon_atlas_proto::EntityKind::Document => {
+            if let Some(document) = record.source.as_mut().and_then(|s| s.document.as_mut()) {
+                if document.id.as_ref() == Some(from) {
+                    document.id = Some(to.clone());
+                    paths.push(format!("{path}.source.document"));
+                }
             }
         }
+        trogon_atlas_proto::EntityKind::Person | trogon_atlas_proto::EntityKind::Team => {
+            use trogon_atlas_proto::record_participant::Assignee;
+            for (i, participant) in record.participants.iter_mut().enumerate() {
+                let (same_kind, reference) = match &mut participant.assignee {
+                    Some(Assignee::Person(r)) => {
+                        (kind == trogon_atlas_proto::EntityKind::Person, &mut r.id)
+                    }
+                    Some(Assignee::Team(r)) => {
+                        (kind == trogon_atlas_proto::EntityKind::Team, &mut r.id)
+                    }
+                    None => continue,
+                };
+                if same_kind && reference.as_ref() == Some(from) {
+                    *reference = Some(to.clone());
+                    let field = assignee_field(participant);
+                    paths.push(format!("{path}.participants[{i}].{field}"));
+                }
+            }
+        }
+        _ => {}
     })?;
     Ok(paths)
 }

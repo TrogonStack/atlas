@@ -27,8 +27,9 @@ stays authoritative for every field it defines.
 The profile lives in the `trogonatlas.adr.v1alpha1` package. No message, enum,
 field or RPC is added to `trogonatlas.eventmodel.v1alpha1` or
 `trogonatlas.api.eventmodel.v1alpha1`, and neither imports the new package. The
-package imports one existing type, `DocumentRef` from `identity.proto`, as the
-shared annotation package does for its reference types.
+package imports `DocumentRef`, `PersonRef` and `TeamRef` from `identity.proto`,
+as the shared annotation package does for its reference types, and
+`CalendarDate` from the shared type package.
 
 The profile grants no approval authority, sets no native status and causes no
 network request, repository access or filesystem access.
@@ -48,10 +49,29 @@ of type `trogonatlas.adr.v1alpha1.RecordAnnotation` in its top-level
 | `source` | Optional `RecordSource`. When present, both of its fields are required. |
 | `source.document` | Exact `DocumentRef`: namespace, slug and positive version. |
 | `source.digest` | `Sha256Digest`: exactly 64 lowercase hexadecimal characters, the digest of the bytes the structured fields were mapped from. |
+| `participants` | Optional repeated `RecordParticipant`, at most 128, in declared order. See [Participants](#participants). |
 
 Ceilings count encoded UTF-8 bytes. Unknown wire fields in the profile or in
 `source` reject, as do truncated or malformed payload bytes. A known type URL
 with invalid bytes never reads as an absent profile.
+
+## Participants
+
+A participant records who took part in a record besides its decision makers.
+
+| Field | Contract |
+| --- | --- |
+| `person` or `team` | Exactly one assignee: an exact `PersonRef` or `TeamRef` (namespace, slug and positive version). |
+| `role` | Required `ParticipantRole`: `PARTICIPANT_ROLE_AUTHOR`, `PARTICIPANT_ROLE_REVIEWER`, `PARTICIPANT_ROLE_CONSULTED` or `PARTICIPANT_ROLE_INFORMED`. Unspecified or a number outside the enum rejects. |
+| `verdict` | Optional `ReviewVerdict`: `REVIEW_VERDICT_APPROVED` or `REVIEW_VERDICT_REJECTED`. Valid only on a `REVIEWER`. |
+| `verdict_on` | `CalendarDate` in `YYYY-MM-DD` form. Required with a verdict and forbidden without one. |
+
+Decision makers are not a role. They stay in the Decision's own
+`decision_makers`, which this profile neither copies nor overrides.
+
+A verdict is descriptive. It never gates, sets or implies the Decision's native
+status, and no verdict is required for any status. A record may be `ACCEPTED`
+with a rejecting reviewer or `PROPOSED` with only approvals.
 
 ## Admission rules
 
@@ -69,6 +89,11 @@ writes, landing, restore, conflict resolution and generic retarget.
 | Listed source | `source.document` must equal the whole-document selection of one entry in the same Decision's `documents`. An anchor selection does not satisfy it. Removing that entry requires removing or repointing `source` in the same write. |
 | Retained source | The selected Document must exist in the final state of the write and hold a retained body. A Document whose body is an external link, or that has no body, cannot be a record source. |
 | Source stays retained | A write that leaves a Document without a retained body rejects while any live Decision still pins it as a record source, including a Decision the writer cannot see. |
+| Participant shape | Each participant needs a known role and exactly one exact assignee. A missing assignee, an inexact id or an unknown role rejects. |
+| Participant assignee | The Person or Team must exist in the final state of the write. A dangling participant rejects like any other reference. |
+| Participant verdict | A verdict on a role other than `REVIEWER`, a verdict without `verdict_on`, a `verdict_on` without a verdict, an unknown verdict or a `verdict_on` that is not a real calendar date rejects. |
+| Participant uniqueness | The same assignee may not hold the same role twice. The same assignee may hold several different roles. |
+| Participant count | More than 128 participants rejects. 128 is accepted. |
 
 Identity checks read the final state of the write: stored Decisions in the
 namespace with the proposed changes applied. A batch cannot claim one pair
@@ -85,10 +110,12 @@ rejects with `RESOURCE_EXHAUSTED` instead of admitting an unchecked claim.
 ## References and retargeting
 
 `source.document` is decoded explicitly into an outgoing reference from the
-Decision to the Document, at a field path ending in `source.document`. No other
-payload value becomes a reference, and arbitrary strings in the profile are
-never scanned. The reference is a plain one: the profile has no connection
-identity of its own.
+Decision to the Document, at a field path ending in `source.document`. Each
+participant assignee is decoded the same way into a reference to its Person or
+Team, at a path of the form `participants[i].person` or `participants[i].team`.
+No other payload value becomes a reference, and arbitrary strings in the
+profile are never scanned. These references are plain ones: the profile has no
+connection identity of its own.
 
 - Reference, reverse-reference and impact queries report the pin beside the
   `documents` entry it mirrors.
@@ -98,6 +125,10 @@ identity of its own.
   pin together, then validates the edited Decision. Retargeting to a Document
   without a retained body rejects.
 - Retargeting another kind, or another Document, leaves the pin unchanged.
+- Safe delete of a Person or Team that a participant names is blocked, and
+  reverse-reference and impact queries report the participant.
+- Generic entity retarget of a Person or Team moves every participant that
+  names it, then validates the edited Decision.
 
 ## Source isolation
 
@@ -111,7 +142,7 @@ apply to it unchanged: Source writes cannot create, replace or clear it.
 | --- | --- |
 | Manifest and CLI | A Decision manifest carries the profile as expanded JSON `Any` with `@type` `type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation`. Apply, exact get, export and reapply preserve every field. |
 | MCP | The native create, update and get tools carry the same expanded JSON. Schema validation checks only the `@type` discriminator; semantic rejection comes from the backend. |
-| Studio | The gateway decodes the profile through the canonical proto tree. The Inspector shows it read-only on the Decision: log, record identifier, the source's own status label, template, the source Document as a selectable reference and the source digest. A payload that fails to decode stays visible as malformed. Studio never edits the profile. |
+| Studio | The gateway decodes the profile through the canonical proto tree. The Inspector shows it read-only on the Decision: log, record identifier, the source's own status label, template, the source Document as a selectable reference, the source digest and the participants with their role, verdict and verdict date. A payload that fails to decode stays visible as malformed. Studio never edits the profile. |
 
 Studio labels `source_status` as the source's own wording. It is never shown
 as, or merged with, the Decision's native status.
@@ -124,6 +155,8 @@ as, or merged with, the Decision's native status.
   [decision log contract](decision-log-contracts.md).
 - **Planning from Markdown.** No command or tool produces profiles from source
   files.
+- **Verdict as a gate.** A reviewer verdict never blocks, sets or implies a
+  native status, and Atlas enforces no approval workflow.
 - **Record ordering.** The profile defines no collation for `record_id`. The
   decision log queries order by bytes.
 - **Logs as resources.** A log is only a name. It has no title, owner or
@@ -143,6 +176,8 @@ as, or merged with, the Decision's native status.
 - `rsworkspace/crates/trogon-atlas-server/src/architecture_admission.rs`:
   record identity, the retained source rule and protection of pinned
   Documents.
+- `rsworkspace/crates/trogon-atlas-core/src/agent_metadata.rs` also holds the
+  participant rules, their reference extraction and retargeting.
 - `tsworkspace/webapps/studio/server/index.mjs`: the protobuf load list and
   the native metadata type list.
 - `tsworkspace/webapps/studio/src/lib/agent-metadata.ts`: the read-only

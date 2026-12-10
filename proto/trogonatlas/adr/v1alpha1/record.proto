@@ -3,6 +3,7 @@ syntax = "proto3";
 package trogonatlas.adr.v1alpha1;
 
 import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/calendar_date.proto";
 
 // Architecture decision record profile. A record is a Decision: this package
 // adds only what places a Decision in a named decision log and ties it to the
@@ -39,6 +40,38 @@ message RecordSource {
   Sha256Digest digest = 2;
 }
 
+// How a Person or Team took part in writing or reviewing a record. Decision
+// makers are not a role: they stay in `Decision.decision_makers`.
+enum ParticipantRole {
+  PARTICIPANT_ROLE_UNSPECIFIED = 0;
+  PARTICIPANT_ROLE_AUTHOR = 1;
+  PARTICIPANT_ROLE_REVIEWER = 2;
+  PARTICIPANT_ROLE_CONSULTED = 3;
+  PARTICIPANT_ROLE_INFORMED = 4;
+}
+
+// Outcome of one review. Descriptive only: it never gates, sets or implies
+// the Decision's native status.
+enum ReviewVerdict {
+  REVIEW_VERDICT_UNSPECIFIED = 0;
+  REVIEW_VERDICT_APPROVED = 1;
+  REVIEW_VERDICT_REJECTED = 2;
+}
+
+// One Person or Team in one role. Exactly one assignee is required and it must
+// name an existing Person or Team. `verdict` is valid only on a reviewer and
+// requires `verdict_on`, the date the review happened. The same assignee may
+// appear once per role.
+message RecordParticipant {
+  oneof assignee {
+    trogonatlas.eventmodel.v1alpha1.PersonRef person = 1;
+    trogonatlas.eventmodel.v1alpha1.TeamRef team = 2;
+  }
+  ParticipantRole role = 3;
+  ReviewVerdict verdict = 4;
+  trogonatlas.type.v1alpha1.CalendarDate verdict_on = 5;
+}
+
 // Marks a Decision as one record of a named decision log. Valid only in the
 // top-level metadata of a Decision, at most once. `(log, record_id)` is
 // unique among Decision families in one namespace.
@@ -48,4 +81,6 @@ message RecordAnnotation {
   SourceStatusLabel source_status = 3;
   RecordTemplate template = 4;
   RecordSource source = 5;
+  // At most 128 participants.
+  repeated RecordParticipant participants = 6;
 }

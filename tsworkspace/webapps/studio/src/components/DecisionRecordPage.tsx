@@ -21,6 +21,7 @@ import {
   SourceStateBadge,
   StatusBadge,
   tableClass,
+  VerdictBadge,
 } from '@/components/DecisionLogParts';
 import { getDecisionRecord } from '@/lib/api';
 import { withBranchQuery } from '@/lib/branch';
@@ -28,8 +29,10 @@ import {
   DECISIONS_PATH,
   type DecisionBody,
   groupNeighbors,
+  groupParticipants,
   logHref,
   type NeighborView,
+  type ParticipantGroup,
   projectDecisionBody,
   projectRecordRow,
   projectSourceText,
@@ -160,6 +163,48 @@ function DecisionFields({ body }: { body: DecisionBody }) {
   );
 }
 
+function People({ groups }: { groups: ParticipantGroup[] }) {
+  return (
+    <section aria-labelledby="record-people" className="flex flex-col gap-3 border-t border-border pt-4">
+      <p id="record-people" className="text-sm font-semibold">
+        People
+      </p>
+      {groups.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No authors, reviewers or other participants recorded.</p>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            A reviewer verdict is descriptive. It never sets or implies the native status.
+          </p>
+          {groups.map((group) => (
+            <div key={group.role.value ?? 'unspecified'} className="flex flex-col gap-2">
+              <p className={captionClass}>{group.role.label}</p>
+              <ul aria-label={group.role.label} className="flex flex-col gap-1.5">
+                {group.items.map((item, index) => (
+                  <li
+                    // Unrecognized participants share no token, so the position keeps them distinct.
+                    // oxlint-disable-next-line react/no-array-index-key
+                    key={`${item.assignee?.token ?? 'unknown'}-${index}`}
+                    className="flex flex-wrap items-center gap-2 text-sm"
+                  >
+                    <span className="rounded-full border border-border bg-muted/50 px-2.5 py-1 text-xs">
+                      {item.assignee
+                        ? `${item.assignee.kind === 'person' ? 'Person' : 'Team'} ${item.assignee.id}`
+                        : 'Unrecognized participant'}
+                    </span>
+                    {item.verdict ? <VerdictBadge verdict={item.verdict} /> : null}
+                    {item.verdictOn ? <span className="text-xs text-muted-foreground">on {item.verdictOn}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Neighbor({ item, branch }: { item: NeighborView; branch: string | undefined }) {
   const href = item.record ? recordHref(item.record.namespace, item.record.log, item.record.recordId) : undefined;
   const label = item.title ?? item.decision;
@@ -209,6 +254,7 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
   const body = useMemo(() => (data ? projectDecisionBody(data.decision) : undefined), [data]);
   const source = useMemo(() => (data ? projectSourceText(data) : undefined), [data]);
   const groups = useMemo(() => (data ? groupNeighbors(data.neighbors) : []), [data]);
+  const people = useMemo(() => groupParticipants(data?.record?.profile), [data]);
   const title = row?.title ?? body?.title;
   const decidedOn = row?.decidedOn ?? body?.decidedOn;
 
@@ -268,7 +314,10 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
                 Decision
               </h2>
               {body ? (
-                <DecisionFields body={body} />
+                <>
+                  <DecisionFields body={body} />
+                  <People groups={people} />
+                </>
               ) : (
                 <output className="block text-sm text-muted-foreground">
                   The server did not return the Decision for this record.

@@ -76,6 +76,9 @@ message DecisionRecord {
   trogonatlas.type.v1alpha1.CalendarDate authored_on = 6;
   trogonatlas.type.v1alpha1.CalendarDate decided_on = 7;
   SourceState source_state = 8;
+  // The Decision's own decision makers, in declared order. People who wrote,
+  // reviewed or were consulted about the record are in `profile.participants`.
+  repeated trogonatlas.eventmodel.v1alpha1.DecisionMaker decision_makers = 9;
 }
 
 // Exact decision maker selector. Matches a record whose Decision lists the

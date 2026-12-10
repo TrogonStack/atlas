@@ -75,11 +75,23 @@ async fn decision_log_cli_lists_logs_and_records_and_gets_one_record() {
         "metadata": {"namespace": "log-surfaces", "name": "receipt"},
         "spec": {"title": "Receipt"},
     });
+    let ada = json!({
+        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "kind": "Person",
+        "metadata": {"namespace": "log-surfaces", "name": "ada", "version": 1},
+        "spec": {"title": {"value": "Ada"}},
+    });
+    let person = json!({"id": {"namespace": "log-surfaces", "slug": "ada", "version": "1"}});
+    let mut seven = record("platform-0007", "0007");
+    seven["spec"]["decisionMakers"] = json!([{"person": person.clone()}]);
+    seven["spec"]["metadata"][0]["participants"] =
+        json!([{"person": person, "role": "PARTICIPANT_ROLE_AUTHOR"}]);
     let manifest = [
         event,
+        ada,
         record("platform-9", "9"),
         record("platform-10", "10"),
-        record("platform-0007", "0007"),
+        seven,
     ]
     .iter()
     .map(Value::to_string)
@@ -121,6 +133,15 @@ async fn decision_log_cli_lists_logs_and_records_and_gets_one_record() {
         records["records"][0]["sourceState"],
         "SOURCE_STATE_UNDECLARED"
     );
+    assert_eq!(
+        records["records"][0]["decisionMakers"][0]["person"]["id"]["slug"],
+        "ada"
+    );
+    assert_eq!(
+        records["records"][0]["profile"]["participants"][0]["role"],
+        "PARTICIPANT_ROLE_AUTHOR"
+    );
+    assert!(records["records"][1]["decisionMakers"].is_null());
 
     let detail: Value = serde_json::from_str(&cli(
         &endpoint,

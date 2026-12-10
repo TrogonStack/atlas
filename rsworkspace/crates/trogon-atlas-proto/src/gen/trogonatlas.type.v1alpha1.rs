@@ -75,16 +75,16 @@ pub struct Id {
     #[prost(uint64, tag="3")]
     pub version: u64,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CalendarDate {
+    #[prost(string, tag="1")]
+    pub value: ::prost::alloc::string::String,
+}
 /// Stable occurrence identity, scoped to the exact owning entity version.
 /// Values are non-nil lowercase hyphenated UUIDs. Reordering and annotation
 /// edits preserve identity; changing the connection endpoint requires a new ID.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ConnectionId {
-    #[prost(string, tag="1")]
-    pub value: ::prost::alloc::string::String,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct CalendarDate {
     #[prost(string, tag="1")]
     pub value: ::prost::alloc::string::String,
 }

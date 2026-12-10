@@ -365,3 +365,215 @@ fn profile_counts_as_a_native_addition() {
     assert!(is_native_addition(&any(RECORD, profile().encode_to_vec())).unwrap());
     assert!(has_native_additions(&decision(&profile())).unwrap());
 }
+
+fn actor_id(slug: &str) -> Id {
+    Id {
+        namespace: "people".into(),
+        slug: slug.into(),
+        version: 1,
+    }
+}
+
+fn person(slug: &str, role: ParticipantRole) -> RecordParticipant {
+    RecordParticipant {
+        assignee: Some(record_participant::Assignee::Person(PersonRef {
+            id: Some(actor_id(slug)),
+        })),
+        role: role as i32,
+        ..Default::default()
+    }
+}
+
+fn team(slug: &str, role: ParticipantRole) -> RecordParticipant {
+    RecordParticipant {
+        assignee: Some(record_participant::Assignee::Team(TeamRef {
+            id: Some(actor_id(slug)),
+        })),
+        role: role as i32,
+        ..Default::default()
+    }
+}
+
+fn review(slug: &str, verdict: ReviewVerdict, on: Option<&str>) -> RecordParticipant {
+    RecordParticipant {
+        verdict: verdict as i32,
+        verdict_on: on.map(|value| CalendarDate {
+            value: value.into(),
+        }),
+        ..person(slug, ParticipantRole::Reviewer)
+    }
+}
+
+fn with_participants(participants: Vec<RecordParticipant>) -> Entity {
+    let mut record = profile();
+    record.participants = participants;
+    decision(&record)
+}
+
+fn accepted(participants: Vec<RecordParticipant>) -> bool {
+    validate(&with_participants(participants)).is_ok()
+}
+
+#[test]
+fn participants_accept_every_role_for_people_and_teams() {
+    assert!(accepted(vec![]));
+    assert!(accepted(vec![
+        person("ada", ParticipantRole::Author),
+        team("platform", ParticipantRole::Author),
+        person("grace", ParticipantRole::Reviewer),
+        person("linus", ParticipantRole::Consulted),
+        team("security", ParticipantRole::Informed),
+    ]));
+}
+
+#[test]
+fn participant_needs_a_role_and_exactly_one_assignee() {
+    assert!(!accepted(vec![person("ada", ParticipantRole::Unspecified)]));
+    let mut unknown = person("ada", ParticipantRole::Author);
+    unknown.role = 99;
+    assert!(!accepted(vec![unknown]));
+    let mut bare = person("ada", ParticipantRole::Author);
+    bare.assignee = None;
+    assert!(!accepted(vec![bare]));
+    let mut inexact = person("ada", ParticipantRole::Author);
+    inexact.assignee = Some(record_participant::Assignee::Person(PersonRef {
+        id: Some(Id {
+            version: 0,
+            ..actor_id("ada")
+        }),
+    }));
+    assert!(!accepted(vec![inexact]));
+    let mut idless = person("ada", ParticipantRole::Author);
+    idless.assignee = Some(record_participant::Assignee::Person(PersonRef { id: None }));
+    assert!(!accepted(vec![idless]));
+}
+
+#[test]
+fn the_same_assignee_may_hold_a_role_once_but_several_roles() {
+    assert!(accepted(vec![
+        person("ada", ParticipantRole::Author),
+        person("ada", ParticipantRole::Reviewer),
+    ]));
+    assert!(!accepted(vec![
+        person("ada", ParticipantRole::Author),
+        person("ada", ParticipantRole::Author),
+    ]));
+    assert!(accepted(vec![
+        person("ada", ParticipantRole::Author),
+        team("ada", ParticipantRole::Author),
+    ]));
+}
+
+#[test]
+fn participant_count_is_bounded() {
+    let many = |count: usize| {
+        (0..count)
+            .map(|i| person(&format!("p{i}"), ParticipantRole::Informed))
+            .collect::<Vec<_>>()
+    };
+    assert!(accepted(many(128)));
+    assert!(!accepted(many(129)));
+}
+
+#[test]
+fn a_verdict_belongs_to_a_reviewer_and_needs_a_valid_date() {
+    assert!(accepted(vec![review(
+        "grace",
+        ReviewVerdict::Approved,
+        Some("2026-03-04")
+    )]));
+    assert!(accepted(vec![review(
+        "grace",
+        ReviewVerdict::Rejected,
+        Some("2026-03-04")
+    )]));
+    assert!(accepted(vec![review(
+        "grace",
+        ReviewVerdict::Unspecified,
+        None
+    )]));
+    assert!(!accepted(vec![review(
+        "grace",
+        ReviewVerdict::Approved,
+        None
+    )]));
+    assert!(!accepted(vec![review(
+        "grace",
+        ReviewVerdict::Unspecified,
+        Some("2026-03-04")
+    )]));
+    for bad in ["2026-02-30", "03/04/2026", "", "2026-3-4"] {
+        assert!(
+            !accepted(vec![review("grace", ReviewVerdict::Approved, Some(bad))]),
+            "{bad}"
+        );
+    }
+    let mut unknown = review("grace", ReviewVerdict::Approved, Some("2026-03-04"));
+    unknown.verdict = 99;
+    assert!(!accepted(vec![unknown]));
+    for role in [
+        ParticipantRole::Author,
+        ParticipantRole::Consulted,
+        ParticipantRole::Informed,
+    ] {
+        let misplaced = RecordParticipant {
+            verdict: ReviewVerdict::Approved as i32,
+            verdict_on: Some(CalendarDate {
+                value: "2026-03-04".into(),
+            }),
+            ..person("ada", role)
+        };
+        assert!(!accepted(vec![misplaced]), "{role:?}");
+    }
+}
+
+#[test]
+fn participants_become_plain_references_to_people_and_teams() {
+    let entity = with_participants(vec![
+        person("ada", ParticipantRole::Author),
+        team("platform", ParticipantRole::Informed),
+    ]);
+    let refs = try_outbound_refs(&entity).unwrap();
+    let people: Vec<_> = refs
+        .iter()
+        .filter(|r| r.from_field.contains(".participants["))
+        .collect();
+    assert_eq!(people.len(), 2);
+    assert_eq!(people[0].to_kind, Some(EntityKind::Person));
+    assert_eq!(people[0].to_id, actor_id("ada"));
+    assert!(people[0].from_field.ends_with("participants[0].person"));
+    assert_eq!(people[1].to_kind, Some(EntityKind::Team));
+    assert!(people[1].from_field.ends_with("participants[1].team"));
+    assert_eq!(outbound_refs(&entity).len(), 4);
+}
+
+#[test]
+fn retargeting_a_person_or_team_moves_the_participant() {
+    let mut entity = with_participants(vec![
+        person("ada", ParticipantRole::Author),
+        person("ada", ParticipantRole::Reviewer),
+        team("ada", ParticipantRole::Informed),
+    ]);
+    let to = actor_id("ada-renamed");
+    let paths = try_retarget_refs(&mut entity, EntityKind::Person, &actor_id("ada"), &to).unwrap();
+    assert_eq!(paths.len(), 2);
+    let Some(entity::Kind::Decision(value)) = &entity.kind else {
+        unreachable!()
+    };
+    let record = RecordAnnotation::decode(value.metadata[0].value.as_slice()).unwrap();
+    assert_eq!(
+        record.participants[0].assignee,
+        Some(record_participant::Assignee::Person(PersonRef {
+            id: Some(to.clone())
+        }))
+    );
+    assert_eq!(
+        record.participants[2].assignee,
+        Some(record_participant::Assignee::Team(TeamRef {
+            id: Some(actor_id("ada"))
+        }))
+    );
+    let paths = try_retarget_refs(&mut entity, EntityKind::Team, &actor_id("ada"), &to).unwrap();
+    assert_eq!(paths.len(), 1);
+    assert!(validate(&entity).is_ok());
+}

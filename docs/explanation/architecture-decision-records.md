@@ -134,6 +134,7 @@ values, limits and rejections.
 | `source_status` | Optional verbatim source status label, at most 256 bytes. Descriptive only. It never sets, implies or overrides the Decision's native status. |
 | `template` | Optional source convention: NYGARD, MADR or OTHER. Descriptive only. |
 | `source` | Optional `RecordSource`: an exact `DocumentRef`, plus the SHA-256 digest of the bytes the structured fields were mapped from. |
+| `participants` | Optional `RecordParticipant` entries, at most 128. Each names a Person or Team and a role: author, reviewer, consulted or informed. A reviewer may carry a verdict, Approved or Rejected, with the date it was given. Decision makers stay in `Decision.decision_makers`; they are not a role. A verdict is descriptive and never gates the native status. |
 
 Rules:
 
@@ -210,6 +211,7 @@ Structural mapping is deterministic:
 | Decision section without listed options | One option, titled with the record title, whose description is the decision text. The report marks it as planner-structured. |
 | Consequences stated as good or bad | BENEFIT or COST consequences. |
 | Date and deciders front matter | `decided_on` and `decision_makers`, when deciders resolve to exact Person or Team entities. |
+| Consulted and informed front matter | `participants` with the consulted and informed roles, when each name resolves to an exact Person or Team entity. |
 | "Superseded by" and "Amends" links to another record in the log | `replaced_by` and `amends`. |
 
 Native status is set only from an exact, case-insensitive label match:

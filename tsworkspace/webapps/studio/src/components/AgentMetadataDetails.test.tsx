@@ -289,6 +289,55 @@ describe('AgentMetadataDetails', () => {
       expect(screen.queryByTestId('metadata-projection-issue')).toBeNull();
     });
 
+    it('lists participants with their role, verdict and date, and links loaded people', () => {
+      const onSelect = vi.fn();
+      const model = buildModel([{ person: { id: mkId('platform', 'ada', '1'), title: { value: 'Ada' } } }] as never);
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', {
+            ...profile,
+            participants: [
+              { person: { id: mkId('platform', 'ada', '1') }, role: 'PARTICIPANT_ROLE_AUTHOR' },
+              {
+                team: { id: mkId('platform', 'core', '2') },
+                role: 'PARTICIPANT_ROLE_REVIEWER',
+                verdict: 'REVIEW_VERDICT_REJECTED',
+                verdictOn: { value: '2026-02-03' },
+              },
+            ],
+          })}
+          model={model}
+          onSelect={onSelect}
+        />,
+      );
+      const list = screen.getByTestId('record-participants');
+      const [author, reviewer] = within(list).getAllByRole('listitem');
+      expect(within(author).getByText('Author')).toBeDefined();
+      fireEvent.click(within(author).getByRole('button', { name: 'person:platform/ada@1' }));
+      expect(onSelect).toHaveBeenCalledWith('person:platform/ada@1');
+      expect(within(reviewer).getByText('Reviewer')).toBeDefined();
+      expect(within(reviewer).getByText('team:platform/core@2 (not loaded)')).toBeDefined();
+      expect(within(reviewer).getByText('Rejected')).toBeDefined();
+      expect(within(reviewer).getByText('on 2026-02-03')).toBeDefined();
+      expect(screen.queryByTestId('metadata-projection-issue')).toBeNull();
+    });
+
+    it('reports a participant with an unknown role or verdict', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', {
+            ...profile,
+            participants: [{ person: { id: mkId('platform', 'ada', '1') }, role: 'PARTICIPANT_ROLE_X', verdict: 'V' }],
+          })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      const issue = screen.getByTestId('metadata-projection-issue').textContent ?? '';
+      expect(issue).toContain('Participant role is unknown');
+      expect(issue).toContain('Participant verdict is unknown');
+    });
+
     it('selects the source document when it is loaded', () => {
       const onSelect = vi.fn();
       const model = buildModel([{ document: { id: mkId('adr', 'platform-0007', '3'), title: 'Source' } }] as never);

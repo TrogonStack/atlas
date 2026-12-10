@@ -598,6 +598,308 @@ async fn retarget_to_a_link_document_is_refused() {
     assert_eq!(rejected.code(), Code::InvalidArgument, "{rejected}");
 }
 
+fn person(slug: &str) -> pb::Entity {
+    entity(pb::entity::Kind::Person(pb::Person {
+        id: Some(id(slug)),
+        title: Some(pb::DirectoryDisplayName { value: slug.into() }),
+        ..Default::default()
+    }))
+}
+
+fn team(slug: &str) -> pb::Entity {
+    entity(pb::entity::Kind::Team(pb::Team {
+        id: Some(id(slug)),
+        title: Some(pb::DirectoryDisplayName { value: slug.into() }),
+        ..Default::default()
+    }))
+}
+
+fn person_participant(slug: &str, role: pb::ParticipantRole) -> pb::RecordParticipant {
+    pb::RecordParticipant {
+        assignee: Some(pb::record_participant::Assignee::Person(pb::PersonRef {
+            id: Some(id(slug)),
+        })),
+        role: role as i32,
+        ..Default::default()
+    }
+}
+
+fn team_participant(slug: &str, role: pb::ParticipantRole) -> pb::RecordParticipant {
+    pb::RecordParticipant {
+        assignee: Some(pb::record_participant::Assignee::Team(pb::TeamRef {
+            id: Some(id(slug)),
+        })),
+        role: role as i32,
+        ..Default::default()
+    }
+}
+
+fn with_participants(
+    slug: &str,
+    record: &str,
+    participants: Vec<pb::RecordParticipant>,
+) -> pb::Entity {
+    let mut value = decision(slug, "people", record, None);
+    let Some(pb::entity::Kind::Decision(decision)) = &mut value.kind else {
+        unreachable!()
+    };
+    decision.metadata = vec![prost_types::Any {
+        type_url: RECORD.into(),
+        value: pb::RecordAnnotation {
+            log: Some(pb::LogName {
+                value: "people".into(),
+            }),
+            record_id: Some(pb::RecordId {
+                value: record.into(),
+            }),
+            participants,
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    }];
+    value
+}
+
+fn actor(kind: pb::EntityKind, slug: &str) -> pb::EntityRef {
+    pb::EntityRef {
+        kind: kind as i32,
+        id: Some(id(slug)),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn participants_must_name_an_existing_person_or_team() {
+    let service = seeded().await;
+    let authored = vec![person_participant("ada", pb::ParticipantRole::Author)];
+    let rejected = try_put(
+        &service,
+        with_participants("adr", "1", authored.clone()),
+        None,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(rejected.code(), Code::InvalidArgument, "{rejected}");
+    put(&service, person("ada"), None).await;
+    put(&service, with_participants("adr", "1", authored), None).await;
+
+    let informed = vec![team_participant("platform", pb::ParticipantRole::Informed)];
+    assert!(try_put(
+        &service,
+        with_participants("adr-2", "2", informed.clone()),
+        None
+    )
+    .await
+    .is_err());
+    put(&service, team("platform"), None).await;
+    put(&service, with_participants("adr-2", "2", informed), None).await;
+
+    let wrong_kind = vec![team_participant("ada", pb::ParticipantRole::Informed)];
+    assert!(
+        try_put(&service, with_participants("adr-3", "3", wrong_kind), None)
+            .await
+            .is_err(),
+        "a Team ref must not resolve to a Person"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn malformed_participants_are_refused_at_admission() {
+    let service = seeded().await;
+    put(&service, person("ada"), None).await;
+    let duplicate = vec![
+        person_participant("ada", pb::ParticipantRole::Author),
+        person_participant("ada", pb::ParticipantRole::Author),
+    ];
+    let misplaced_verdict = pb::RecordParticipant {
+        verdict: pb::ReviewVerdict::Approved as i32,
+        verdict_on: Some(pb::CalendarDate {
+            value: "2026-03-04".into(),
+        }),
+        ..person_participant("ada", pb::ParticipantRole::Author)
+    };
+    let dateless_verdict = pb::RecordParticipant {
+        verdict: pb::ReviewVerdict::Rejected as i32,
+        ..person_participant("ada", pb::ParticipantRole::Reviewer)
+    };
+    let roleless = person_participant("ada", pb::ParticipantRole::Unspecified);
+    for (index, participants) in [
+        duplicate,
+        vec![misplaced_verdict],
+        vec![dateless_verdict],
+        vec![roleless],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rejected = try_put(
+            &service,
+            with_participants("adr", &index.to_string(), participants),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            rejected.code(),
+            Code::InvalidArgument,
+            "{index}: {rejected}"
+        );
+    }
+    let reviewed = pb::RecordParticipant {
+        verdict: pb::ReviewVerdict::Approved as i32,
+        verdict_on: Some(pb::CalendarDate {
+            value: "2026-03-04".into(),
+        }),
+        ..person_participant("ada", pb::ParticipantRole::Reviewer)
+    };
+    put(
+        &service,
+        with_participants("adr", "ok", vec![reviewed]),
+        None,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_participant_is_protected_and_reported_by_the_reference_tools() {
+    let service = seeded().await;
+    put(&service, person("ada"), None).await;
+    put(&service, team("platform"), None).await;
+    put(
+        &service,
+        with_participants(
+            "adr",
+            "1",
+            vec![
+                person_participant("ada", pb::ParticipantRole::Consulted),
+                team_participant("platform", pb::ParticipantRole::Informed),
+            ],
+        ),
+        None,
+    )
+    .await;
+    for (kind, slug) in [
+        (pb::EntityKind::Person, "ada"),
+        (pb::EntityKind::Team, "platform"),
+    ] {
+        let blocked = service
+            .delete_entity(Request::new(pb::DeleteEntityRequest {
+                kind: kind as i32,
+                id: Some(id(slug)),
+                mode: pb::delete_entity_request::Mode::FailIfReferenced as i32,
+                ..Default::default()
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            blocked.code(),
+            Code::FailedPrecondition,
+            "{slug}: {blocked}"
+        );
+        assert!(exists(&service, kind, id(slug), None).await);
+
+        let incoming = service
+            .get_incoming_references(Request::new(pb::GetReferencesRequest {
+                kind: kind as i32,
+                id: Some(id(slug)),
+                page_size: 50,
+                ..Default::default()
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(incoming.references.len(), 1, "{slug}");
+        assert!(
+            incoming.references[0].from_field.contains(".participants[")
+                && incoming.references[0].from_field.ends_with(match kind {
+                    pb::EntityKind::Person => ".person",
+                    _ => ".team",
+                }),
+            "{:?}",
+            incoming.references[0].from_field
+        );
+
+        let impact = service
+            .get_impact(Request::new(pb::GetImpactRequest {
+                root: Some(actor(kind, slug)),
+                ..Default::default()
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert!(
+            impact.nodes.iter().any(|node| node
+                .entity
+                .as_ref()
+                .and_then(|entity| entity.id.as_ref())
+                .is_some_and(|node_id| node_id.slug == "adr")),
+            "{slug} impact misses the record"
+        );
+    }
+    let outgoing = service
+        .get_outgoing_references(Request::new(pb::GetReferencesRequest {
+            kind: pb::EntityKind::Decision as i32,
+            id: Some(id("adr")),
+            page_size: 50,
+            ..Default::default()
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        outgoing
+            .references
+            .iter()
+            .filter(|edge| edge.from_field.contains(".participants["))
+            .count(),
+        2
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn retargeting_a_person_moves_the_participant() {
+    let service = seeded().await;
+    put(&service, person("old"), None).await;
+    put(&service, person("new"), None).await;
+    put(
+        &service,
+        with_participants(
+            "adr",
+            "1",
+            vec![person_participant("old", pb::ParticipantRole::Author)],
+        ),
+        None,
+    )
+    .await;
+    service
+        .retarget_references(Request::new(pb::RetargetReferencesRequest {
+            from: Some(actor(pb::EntityKind::Person, "old")),
+            to: Some(actor(pb::EntityKind::Person, "new")),
+            ..Default::default()
+        }))
+        .await
+        .unwrap();
+    let stored = service
+        .get_entity(Request::new(pb::GetEntityRequest {
+            kind: pb::EntityKind::Decision as i32,
+            id: Some(id("adr")),
+        }))
+        .await
+        .unwrap()
+        .into_inner()
+        .entity
+        .unwrap();
+    let Some(pb::entity::Kind::Decision(value)) = &stored.kind else {
+        unreachable!()
+    };
+    let profile = pb::RecordAnnotation::decode(value.metadata[0].value.as_slice()).unwrap();
+    assert_eq!(
+        profile.participants[0].assignee,
+        Some(pb::record_participant::Assignee::Person(pb::PersonRef {
+            id: Some(id("new"))
+        }))
+    );
+}
+
 async fn stored(
     service: &EventModelServiceImpl,
     kind: pb::EntityKind,

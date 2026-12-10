@@ -420,7 +420,28 @@ const RECORD_TEMPLATE_LABELS: Record<string, string> = {
   RECORD_TEMPLATE_OTHER: 'Other',
 };
 
+const PARTICIPANT_ROLE_LABELS: Record<string, string> = {
+  PARTICIPANT_ROLE_AUTHOR: 'Author',
+  PARTICIPANT_ROLE_REVIEWER: 'Reviewer',
+  PARTICIPANT_ROLE_CONSULTED: 'Consulted',
+  PARTICIPANT_ROLE_INFORMED: 'Informed',
+};
+
+const REVIEW_VERDICT_LABELS: Record<string, string> = {
+  REVIEW_VERDICT_APPROVED: 'Approved',
+  REVIEW_VERDICT_REJECTED: 'Rejected',
+};
+
+export interface RecordParticipantView {
+  role: string;
+  assignee: EntityRefPresentation;
+  /** A reviewer's descriptive verdict; it never states the native Decision status. */
+  verdict?: string;
+  verdictOn?: string;
+}
+
 export interface RecordAnnotationViewModel {
+  participants: RecordParticipantView[];
   log?: string;
   recordId?: string;
   /** The source's own status wording; it never states the native Decision status. */
@@ -458,7 +479,32 @@ export function projectRecordAnnotation(data: Record<string, unknown>, model: Mo
     source = { document, digest: digest.ok ? digest.value : undefined };
   }
 
+  const participants: RecordParticipantView[] = [];
+  for (const raw of list(data.participants, 'Participants', issues)) {
+    const body = record(raw);
+    const kind = body.person !== undefined ? 'ENTITY_KIND_PERSON' : 'ENTITY_KIND_TEAM';
+    const assignee = presentEntityRef(model, { kind, id: record(body.person ?? body.team).id });
+    if (assignee.state === 'malformed')
+      issues.push({ code: 'METADATA_MALFORMED', detail: 'Participant assignee is malformed' });
+    const role = PARTICIPANT_ROLE_LABELS[String(body.role)];
+    if (!role) issues.push({ code: 'METADATA_MALFORMED', detail: 'Participant role is unknown' });
+    let verdict: string | undefined;
+    if (body.verdict !== undefined && body.verdict !== 'REVIEW_VERDICT_UNSPECIFIED' && body.verdict !== 0) {
+      verdict = REVIEW_VERDICT_LABELS[String(body.verdict)];
+      if (!verdict) issues.push({ code: 'METADATA_MALFORMED', detail: 'Participant verdict is unknown' });
+    }
+    const verdictOn = readOptionalText(body.verdictOn ?? body.verdict_on, 'Verdict date');
+    if (!verdictOn.ok) issues.push(verdictOn.issue);
+    participants.push({
+      role: role ?? 'Unknown role',
+      assignee,
+      verdict,
+      verdictOn: verdictOn.ok ? verdictOn.value : undefined,
+    });
+  }
+
   return {
+    participants,
     log: log.ok ? log.value : undefined,
     recordId: recordId.ok ? recordId.value : undefined,
     sourceStatus: sourceStatus.ok ? sourceStatus.value : undefined,

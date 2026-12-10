@@ -361,7 +361,25 @@ impl EventModelServiceImpl {
             authored_on: decision.authored_on.clone(),
             decided_on: decision.decided_on.clone(),
             source_state: state as i32,
+            decision_makers: decision.decision_makers.clone(),
         })
+    }
+
+    /// One unit per record plus one per decision maker and participant it
+    /// carries, so a wide row costs what it ships.
+    fn charge_record(
+        budget: &mut crate::decision_document_resources::CatalogBudget,
+        record: &api::DecisionRecord,
+    ) -> Result<(), Status> {
+        let nested = record.decision_makers.len()
+            + record
+                .profile
+                .as_ref()
+                .map_or(0, |profile| profile.participants.len());
+        for _ in 0..=nested {
+            budget.output()?;
+        }
+        Ok(())
     }
 
     pub(super) async fn decision_logs(
@@ -557,12 +575,10 @@ impl EventModelServiceImpl {
                         .0
                 }
             };
-            query.budget.output()?;
-            records.push(Self::decision_record(
-                &query.rows[candidate.index],
-                &candidate.profile,
-                state,
-            )?);
+            let record =
+                Self::decision_record(&query.rows[candidate.index], &candidate.profile, state)?;
+            Self::charge_record(&mut query.budget, &record)?;
+            records.push(record);
         }
         Ok(api::ListDecisionRecordsResponse {
             records,
@@ -720,7 +736,7 @@ impl EventModelServiceImpl {
         for _ in &neighbors {
             scan.query.budget.output()?;
         }
-        scan.query.budget.output()?;
+        Self::charge_record(&mut scan.query.budget, &record)?;
         let failures = scan.failures();
         Ok(api::GetDecisionRecordResponse {
             record: Some(record),

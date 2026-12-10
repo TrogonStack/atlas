@@ -736,6 +736,101 @@ async fn each_filter_alone_and_combined() {
     );
 }
 
+fn assignees(makers: &[pb::DecisionMaker]) -> Vec<Option<pb::decision_maker::Assignee>> {
+    makers.iter().map(|maker| maker.assignee.clone()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rows_carry_decision_makers_and_the_profile_carries_participants() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    for slug in ["ana", "bo"] {
+        fx.put(person(slug)).await;
+    }
+    fx.put(team("core")).await;
+
+    let mut value = spec("r1", "platform", "0001");
+    value.makers = vec![person_maker("ana"), team_maker("core")];
+    let mut entity = build(&value, 1);
+    let participants = vec![
+        pb::RecordParticipant {
+            assignee: Some(pb::record_participant::Assignee::Person(pb::PersonRef {
+                id: Some(id("bo")),
+            })),
+            role: pb::ParticipantRole::Reviewer as i32,
+            verdict: pb::ReviewVerdict::Approved as i32,
+            verdict_on: date("2024-05-06"),
+        },
+        pb::RecordParticipant {
+            assignee: Some(pb::record_participant::Assignee::Team(pb::TeamRef {
+                id: Some(id("core")),
+            })),
+            role: pb::ParticipantRole::Informed as i32,
+            ..Default::default()
+        },
+    ];
+    let Some(pb::entity::Kind::Decision(decision)) = &mut entity.kind else {
+        unreachable!()
+    };
+    decision.metadata = vec![prost_types::Any {
+        type_url: RECORD.into(),
+        value: pb::RecordAnnotation {
+            log: log_name("platform"),
+            record_id: Some(pb::RecordId {
+                value: "0001".into(),
+            }),
+            participants: participants.clone(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    }];
+    fx.put(entity).await;
+    fx.record(&spec("r2", "platform", "0002")).await;
+
+    let listed = fx
+        .list_records(query("platform"), READER, None)
+        .await
+        .unwrap();
+    assert_eq!(listed.records.len(), 2);
+    assert_eq!(
+        assignees(&listed.records[0].decision_makers),
+        [person_maker("ana").assignee, team_maker("core").assignee]
+    );
+    assert_eq!(
+        listed.records[0].profile.as_ref().unwrap().participants,
+        participants
+    );
+    assert!(listed.records[1].decision_makers.is_empty());
+    assert!(listed.records[1]
+        .profile
+        .as_ref()
+        .unwrap()
+        .participants
+        .is_empty());
+
+    let detail = fx.get_record(NS, "platform", "0001", READER).await.unwrap();
+    let record = detail.record.unwrap();
+    assert_eq!(
+        assignees(&record.decision_makers),
+        [person_maker("ana").assignee, team_maker("core").assignee]
+    );
+    assert_eq!(record.profile.unwrap().participants, participants);
+
+    let by_maker = api::ListDecisionRecordsRequest {
+        decision_maker: Some(team_selector("core")),
+        ..query("platform")
+    };
+    assert_eq!(ids_for(&mut fx, by_maker).await, ["0001"]);
+    let by_reviewer = api::ListDecisionRecordsRequest {
+        decision_maker: Some(person_selector("bo")),
+        ..query("platform")
+    };
+    assert!(
+        ids_for(&mut fx, by_reviewer).await.is_empty(),
+        "a reviewer is not a decision maker"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_newer_document_version_neither_refreshes_nor_stales_the_pin() {
     let mut fx = fixture().await;

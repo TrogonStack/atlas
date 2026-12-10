@@ -83,6 +83,25 @@ describe('decodeAnnotations', () => {
     expect(decoded).toEqual({ '@type': `type.googleapis.com/${name}`, ...payload });
   });
 
+  it('decodes record participants with enum names, assignees and the verdict date', () => {
+    const name = 'trogonatlas.adr.v1alpha1.RecordAnnotation';
+    const payload = {
+      log: { value: 'platform' },
+      recordId: { value: '0007' },
+      participants: [
+        { person: { id: { namespace: 'adr', slug: 'ada', version: '1' } }, role: 'PARTICIPANT_ROLE_AUTHOR' },
+        {
+          team: { id: { namespace: 'adr', slug: 'core', version: '2' } },
+          role: 'PARTICIPANT_ROLE_REVIEWER',
+          verdict: 'REVIEW_VERDICT_REJECTED',
+          verdictOn: { value: '2026-02-03' },
+        },
+      ],
+    };
+    const [decoded] = decodeAnnotations([{ typeUrl: `type.googleapis.com/${name}`, value: encode(name, payload) }]);
+    expect(decoded.participants).toEqual(payload.participants);
+  });
+
   it.each([
     `${PKG}.AgentAnnotation`,
     'trogonatlas.annotation.v1alpha1.LifecycleAnnotation',

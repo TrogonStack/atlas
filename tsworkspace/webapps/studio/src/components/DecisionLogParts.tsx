@@ -188,6 +188,11 @@ const CONSEQUENCE_TONE: Record<string, Tone> = {
   KIND_RISK: { badge: 'border-red-200 bg-red-50 text-red-800', dot: 'bg-red-500' },
 };
 
+const VERDICT_TONE: Record<string, Tone> = {
+  REVIEW_VERDICT_APPROVED: { badge: 'border-emerald-200 bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
+  REVIEW_VERDICT_REJECTED: { badge: 'border-rose-200 bg-rose-50 text-rose-800', dot: 'bg-rose-500' },
+};
+
 function toneFor(presentation: EnumPresentation, tones: Record<string, Tone>): Tone {
   // A value this build does not know is amber, never styled as known.
   if (!presentation.known) return UNKNOWN_TONE;
@@ -230,6 +235,11 @@ export function StatusBadge({ presentation, className }: { presentation: EnumPre
 
 export function SourceStateBadge({ state }: { state: EnumPresentation }) {
   return <ToneBadge presentation={state} tones={SOURCE_STATE_TONE} />;
+}
+
+/** A reviewer's verdict. It is descriptive and never the Decision's native status. */
+export function VerdictBadge({ verdict }: { verdict: EnumPresentation }) {
+  return <ToneBadge presentation={verdict} tones={VERDICT_TONE} />;
 }
 
 export function ConsequenceKindBadge({ kind }: { kind: EnumPresentation }) {

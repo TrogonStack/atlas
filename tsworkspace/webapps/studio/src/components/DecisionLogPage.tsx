@@ -6,7 +6,7 @@
 // filter starts again from the first page, because a token is only meaningful
 // for the request that produced it.
 import { ScrollText, SearchX, TriangleAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CompletenessNotice,
   captionClass,
@@ -20,13 +20,17 @@ import {
 } from '@/components/DecisionLogParts';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { listDecisionRecords } from '@/lib/api';
-import { withBranchQuery } from '@/lib/branch';
+import { api, listDecisionRecords } from '@/lib/api';
+import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import {
+  assigneeLabel,
   DECISIONS_PATH,
   dateRangeError,
   listRecordsRequest,
   NO_FILTERS,
+  namesOf,
+  type PersonOption,
+  projectPeople,
   projectRecordRow,
   type RecordFilters,
   readFilters,
@@ -51,6 +55,23 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
   const [tokens, setTokens] = useState<string[]>(['']);
   const page = tokens.length - 1;
   const rangeError = dateRangeError(filters);
+
+  const [people, setPeople] = useState<PersonOption[]>([]);
+  const branchParam = readBranchFromUrl();
+  useEffect(() => {
+    const controller = new AbortController();
+    api.model([namespace], { signal: controller.signal, branch: branchParam }).then(
+      (res) => {
+        if (!controller.signal.aborted) setPeople(projectPeople(res?.entities));
+      },
+      () => {
+        // Names and filter options are a convenience: without them the page shows ref slugs and the filter keeps only the selected value.
+        if (!controller.signal.aborted) setPeople([]);
+      },
+    );
+    return () => controller.abort();
+  }, [namespace, branchParam]);
+  const names = useMemo(() => namesOf(people), [people]);
 
   const request = useMemo(
     () => listRecordsRequest(namespace, log, filters, tokens[page]),
@@ -131,6 +152,24 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
             {Object.entries(SOURCE_STATE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-48 flex-col gap-1.5">
+          <span className={captionClass}>Decision maker</span>
+          <select
+            className={controlClass}
+            value={filters.decisionMaker}
+            onChange={(event) => change({ decisionMaker: event.target.value })}
+          >
+            <option value="">Any decision maker</option>
+            {filters.decisionMaker !== '' && !people.some((option) => option.token === filters.decisionMaker) ? (
+              <option value={filters.decisionMaker}>{filters.decisionMaker}</option>
+            ) : null}
+            {people.map((option) => (
+              <option key={option.token} value={option.token}>
+                {option.label} ({option.kind === 'person' ? 'person' : 'team'})
               </option>
             ))}
           </select>
@@ -233,6 +272,9 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
                         Source label (descriptive)
                       </th>
                       <th scope="col" className={tableClass.th}>
+                        Decision makers
+                      </th>
+                      <th scope="col" className={tableClass.th}>
                         Decided
                       </th>
                       <th scope="col" className={tableClass.th}>
@@ -275,6 +317,21 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
                           </td>
                           <td className={cn(tableClass.cell, 'text-muted-foreground')}>
                             {row.sourceStatusLabel ?? 'none'}
+                          </td>
+                          <td className={tableClass.cell}>
+                            {row.decisionMakers.length === 0 ? (
+                              <span className="text-muted-foreground">none</span>
+                            ) : (
+                              <ul className="flex flex-wrap gap-1">
+                                {row.decisionMakers.map((maker, makerIndex) => (
+                                  // The same maker may be listed twice, so the position keeps repeats distinct.
+                                  // oxlint-disable-next-line react/no-array-index-key
+                                  <li key={`${maker.token}-${makerIndex}`} title={maker.id}>
+                                    <span className={tableClass.chip}>{assigneeLabel(maker, names)}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </td>
                           <td className={cn(tableClass.cell, 'tabular-nums')}>
                             {row.decidedOn ?? <span className="text-muted-foreground">not decided</span>}

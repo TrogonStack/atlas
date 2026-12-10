@@ -39,6 +39,12 @@ Covered by the core profile tests.
 | References | Reference extraction on the fixture, with a source status that looks like a Document key | Exactly one plain reference to the pinned Document, at a field path ending in `source.document`, beside the `documents` entry. Other profile strings create none. A profile without `source` creates none. |
 | Retarget | Retarget the pinned Document; retarget another Document; retarget another kind | The first moves the `documents` entry and the pin together. The others leave the pin unchanged. |
 | Native addition | Native-addition check on a Decision with a profile | The profile counts as a native addition. |
+| Participant roles | People and teams in each of the four roles | Each is accepted, and the same assignee may hold several roles. |
+| Participant shape | No role, an unknown role, no assignee | Each rejects. |
+| Participant verdict | A verdict on a non-reviewer, a verdict without a date, a date without a verdict, an invalid date | Each rejects. A reviewer with a verdict and a valid date is accepted. |
+| Participant uniqueness and count | The same assignee twice in one role; 128 and 129 participants | The duplicate rejects. 128 is accepted and 129 rejects. |
+| Participant references | Reference extraction on participants | One plain reference per participant, to its Person or Team, at a `participants[i]` path. |
+| Participant retarget | Retarget a named Person or Team | Every participant naming it moves. |
 
 ## Backend admission
 
@@ -59,16 +65,19 @@ branch writes, landing, restore, conflict resolution and generic retarget.
 | Delete and retarget | Safe-delete the pinned Document; retarget it to another retained Document; retarget it to a link Document | Delete is blocked. The first retarget moves entry and pin. The second rejects. |
 | Restore | Restore a deleted Decision whose pair another slug now holds; restore one whose source became a link | Both reject. Restoring a Decision whose pair is free succeeds. |
 | Conflict resolution | A resolution that would duplicate a pair; a resolution that pins or relinks to a Document without a retained body | Both reject. |
+| Participant assignee | A participant naming a Person or Team that does not exist; malformed participants | The dangling one and each malformed one reject with `INVALID_ARGUMENT`. Existing people and teams are accepted. |
+| Participant protection | Safe-delete a named Person; incoming references, impact and outgoing references | Delete is blocked and the tools report the participant. |
+| Participant retarget | Retarget a named Person | The participant moves to the new Person. |
 
 ## Client surfaces
 
 | Surface | Covered assertion |
 | --- | --- |
-| Manifest | A Decision with a profile round-trips through manifest decoding and export with identical profile bytes. An unknown template name and an unknown field in the manifest reject. |
-| CLI | Apply, exact get and export preserve the profile. Applying a second Decision that claims the same pair is refused by the backend. |
-| MCP | Apply and get through the native tools preserve the profile. A duplicate pair is refused by the backend. |
-| Studio gateway | Real packed bytes decode through the canonical proto tree to the profile with its source pin and template enum name. A malformed payload stays visible as a malformed native annotation. |
-| Studio Inspector | The profile renders read-only on a Decision. The source status is labelled as the source's own wording. A loaded source Document is selectable and an unloaded one is shown as not loaded. A profile with only its log and record identifier shows no issue. An unknown template and a missing record identifier are reported. |
+| Manifest | A Decision with a profile round-trips through manifest decoding and export with identical profile bytes, participants included. An unknown template name, an unknown role or verdict name and an unknown field in the manifest reject. |
+| CLI | Apply, exact get and export preserve the profile. Applying a second Decision that claims the same pair is refused by the backend. Participants survive apply, get and export, and a dangling participant is refused. |
+| MCP | Apply and get through the native tools preserve the profile. A duplicate pair is refused by the backend. Participants survive, and a dangling participant is refused. |
+| Studio gateway | Real packed bytes decode through the canonical proto tree to the profile with its source pin and template enum name, and participants decode with enum names, assignees and the verdict date. A malformed payload stays visible as a malformed native annotation. |
+| Studio Inspector | The profile renders read-only on a Decision. The source status is labelled as the source's own wording. A loaded source Document is selectable and an unloaded one is shown as not loaded. A profile with only its log and record identifier shows no issue. An unknown template and a missing record identifier are reported. Participants show role, assignee, verdict and date, and an unknown role or verdict is reported. |
 
 ## Boundaries not covered
 

@@ -10,6 +10,10 @@ import {
   projectDecisionBody,
   projectLogs,
   projectRecordRow,
+  assigneeLabel,
+  groupParticipants,
+  namesOf,
+  projectPeople,
   projectSourceText,
   readFilters,
   recordHref,
@@ -68,6 +72,50 @@ describe('projectRecordRow', () => {
     expect(row.status.label).toBe('Accepted');
     expect(row.sourceStatusLabel).toBe('Superseded by 0009');
     expect(row.sourceState.label).toBe('Stale');
+  });
+});
+
+describe('decision makers and participants', () => {
+  const id = (slug: string) => ({ id: { namespace: 'platform', slug, version: '1' } });
+
+  it('projects row decision makers in declared order and skips an unrecognized one', () => {
+    const row = projectRecordRow({
+      decisionMakers: [{ team: id('core') }, {}, { person: id('ada') }],
+    });
+    expect(row.decisionMakers.map((maker) => maker.token)).toEqual(['team:platform/core@1', 'person:platform/ada@1']);
+  });
+
+  it('names people from a model read and falls back to the slug', () => {
+    const options = projectPeople([
+      { person: { ...id('ada'), title: { value: 'Ada' } } },
+      { team: id('core') },
+      { component: id('x') },
+    ]);
+    const names = namesOf(options);
+    const [ada, core] = projectRecordRow({
+      decisionMakers: [{ person: id('ada') }, { team: id('core') }],
+    }).decisionMakers;
+    expect(assigneeLabel(ada, names)).toBe('Ada');
+    expect(assigneeLabel(core, names)).toBe('core');
+    expect(options.map((option) => option.token)).toEqual(['person:platform/ada@1', 'team:platform/core@1']);
+  });
+
+  it('groups participants by role in the contract order and keeps repeats', () => {
+    const groups = groupParticipants({
+      participants: [
+        { person: id('b'), role: 'PARTICIPANT_ROLE_INFORMED' },
+        { person: id('a'), role: 'PARTICIPANT_ROLE_AUTHOR' },
+        { person: id('a'), role: 'PARTICIPANT_ROLE_AUTHOR' },
+        { person: id('c'), role: 'PARTICIPANT_ROLE_NEW' },
+      ],
+    });
+    expect(groups.map((group) => group.role.label)).toEqual([
+      'Authors',
+      'Informed',
+      'Unknown value (PARTICIPANT_ROLE_NEW)',
+    ]);
+    expect(groups[0].items).toHaveLength(2);
+    expect(groups[2].role.known).toBe(false);
   });
 });
 
@@ -303,6 +351,7 @@ describe('filters', () => {
       sourceState: 'SOURCE_STATE_STALE',
       from: '2026-01-01',
       to: '2026-06-30',
+      decisionMaker: 'team:platform/core@1',
     };
     const search = writeFilters('?branch=review', filters);
     expect(new URLSearchParams(search).get('branch')).toBe('review');
@@ -325,6 +374,7 @@ describe('filters', () => {
           sourceState: 'SOURCE_STATE_UNAVAILABLE',
           from: '2026-01-01',
           to: '2026-02-01',
+          decisionMaker: 'person:platform/ada@3',
         },
         'tok',
       ),
@@ -335,9 +385,18 @@ describe('filters', () => {
       sourceState: 'SOURCE_STATE_UNAVAILABLE',
       decidedFrom: { value: '2026-01-01' },
       decidedTo: { value: '2026-02-01' },
+      decisionMaker: { person: { id: { namespace: 'platform', slug: 'ada', version: '3' } } },
       pageSize: 50,
       pageToken: 'tok',
     });
+  });
+
+  it('drops a decision maker token it cannot address', () => {
+    expect(readFilters('?maker=person%3Aplatform%2Fada')).toEqual(NO_FILTERS);
+    expect(readFilters('?maker=group%3Aplatform%2Fada%401')).toEqual(NO_FILTERS);
+    expect(listRecordsRequest('p', 'adr', { ...NO_FILTERS, decisionMaker: 'bogus' }, '')).not.toHaveProperty(
+      'decisionMaker',
+    );
   });
 
   it('names a reversed date range instead of letting it read as an empty log', () => {

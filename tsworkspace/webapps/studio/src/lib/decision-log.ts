@@ -20,7 +20,17 @@ export interface WireId {
   slug?: string;
   version?: string | number;
 }
+export interface WireAssignee {
+  person?: { id?: WireId };
+  team?: { id?: WireId };
+}
+export interface WireParticipant extends WireAssignee {
+  role?: string;
+  verdict?: string;
+  verdictOn?: WireValue;
+}
 export interface WireProfile {
+  participants?: WireParticipant[];
   log?: WireValue;
   recordId?: WireValue;
   sourceStatus?: WireValue;
@@ -35,6 +45,7 @@ export interface WireRecord {
   authoredOn?: WireValue;
   decidedOn?: WireValue;
   sourceState?: string;
+  decisionMakers?: WireAssignee[];
 }
 export interface WireCheckedScope {
   branch?: string;
@@ -113,6 +124,17 @@ const CONSEQUENCE_LABELS: Record<string, string> = {
   KIND_BENEFIT: 'Benefit',
   KIND_COST: 'Cost',
   KIND_RISK: 'Risk',
+};
+
+export const ROLE_LABELS: Record<string, string> = {
+  PARTICIPANT_ROLE_AUTHOR: 'Authors',
+  PARTICIPANT_ROLE_REVIEWER: 'Reviewers',
+  PARTICIPANT_ROLE_CONSULTED: 'Consulted',
+  PARTICIPANT_ROLE_INFORMED: 'Informed',
+};
+export const VERDICT_LABELS: Record<string, string> = {
+  REVIEW_VERDICT_APPROVED: 'Approved',
+  REVIEW_VERDICT_REJECTED: 'Rejected',
 };
 
 const MAX_TEXT = 4000;
@@ -223,6 +245,65 @@ export function unusableLogCount(response: ListDecisionLogsResponse): number {
   return list(response.logs).length - usable;
 }
 
+export type AssigneeKind = 'person' | 'team';
+
+export interface AssigneeView {
+  kind: AssigneeKind;
+  /** `person:namespace/slug@version`: the identity a filter and a name lookup share. */
+  token: string;
+  slug: string;
+  id: string;
+}
+
+export function projectAssignee(raw: WireAssignee | undefined): AssigneeView | undefined {
+  const person = object(object(raw).person).id as WireId | undefined;
+  const team = object(object(raw).team).id as WireId | undefined;
+  const kind: AssigneeKind | undefined = person ? 'person' : team ? 'team' : undefined;
+  const id = person ?? team;
+  if (kind === undefined || id === undefined) return undefined;
+  return { kind, token: `${kind}:${formatId(id)}`, slug: text(id.slug) ?? '?', id: formatId(id) };
+}
+
+/** What to show for an assignee: the entity's display name when known, else the ref slug. */
+export function assigneeLabel(assignee: AssigneeView, names: ReadonlyMap<string, string>): string {
+  return names.get(assignee.token) ?? assignee.slug;
+}
+
+export interface PersonOption {
+  token: string;
+  kind: AssigneeKind;
+  label: string;
+}
+
+/** Person and Team entities from a model read, for naming assignees and filling the decision maker filter. */
+export function projectPeople(entities: readonly unknown[] | undefined): PersonOption[] {
+  const options: PersonOption[] = [];
+  for (const envelope of list<Record<string, unknown>>(entities)) {
+    for (const kind of ['person', 'team'] as const) {
+      const body = object(object(envelope)[kind]);
+      const id = body.id as WireId | undefined;
+      if (!id || text(id.slug) === undefined) continue;
+      const title = wrapped(body.title);
+      options.push({ token: `${kind}:${formatId(id)}`, kind, label: title ?? (text(id.slug) as string) });
+    }
+  }
+  return options.sort((a, b) => a.label.localeCompare(b.label) || a.token.localeCompare(b.token));
+}
+
+export function namesOf(options: readonly PersonOption[]): Map<string, string> {
+  return new Map(options.map((option) => [option.token, option.label]));
+}
+
+const MAKER_TOKEN = /^(person|team):([^/\s]+)\/([^@\s]+)@([1-9][0-9]{0,19})$/;
+
+/** The wire selector for a filter token, or undefined when the token is not one this build can address. */
+export function makerSelector(token: string): Record<string, unknown> | undefined {
+  const match = MAKER_TOKEN.exec(token);
+  if (!match) return undefined;
+  const [, kind, namespace, slug, version] = match;
+  return { [kind]: { id: { namespace, slug, version } } };
+}
+
 export interface RecordRow {
   recordId: string | undefined;
   decision: string;
@@ -231,6 +312,7 @@ export interface RecordRow {
   sourceStatusLabel: string | undefined;
   decidedOn: string | undefined;
   sourceState: EnumPresentation;
+  decisionMakers: AssigneeView[];
 }
 
 export function projectRecordRow(raw: WireRecord | undefined): RecordRow {
@@ -242,7 +324,38 @@ export function projectRecordRow(raw: WireRecord | undefined): RecordRow {
     sourceStatusLabel: wrapped(raw?.profile?.sourceStatus),
     decidedOn: wrapped(raw?.decidedOn),
     sourceState: presentEnum(raw?.sourceState, SOURCE_STATE_LABELS),
+    decisionMakers: list<WireAssignee>(raw?.decisionMakers).flatMap((maker) => projectAssignee(maker) ?? []),
   };
+}
+
+export interface ParticipantView {
+  assignee: AssigneeView | undefined;
+  verdict: EnumPresentation | undefined;
+  verdictOn: string | undefined;
+}
+
+export interface ParticipantGroup {
+  role: EnumPresentation;
+  items: ParticipantView[];
+}
+
+/** Participants grouped by role in the contract's order, keeping the declared order inside a group. */
+export function groupParticipants(profile: WireProfile | undefined): ParticipantGroup[] {
+  const groups = new Map<string, ParticipantGroup>();
+  for (const raw of list<WireParticipant>(profile?.participants)) {
+    const role = presentEnum(raw?.role, ROLE_LABELS);
+    const key = role.value ?? '';
+    const group = groups.get(key) ?? { role, items: [] };
+    group.items.push({
+      assignee: projectAssignee(raw),
+      verdict: raw?.verdict === undefined ? undefined : presentEnum(raw.verdict, VERDICT_LABELS),
+      verdictOn: wrapped(raw?.verdictOn),
+    });
+    groups.set(key, group);
+  }
+  const known = Object.keys(ROLE_LABELS).flatMap((key) => groups.get(key) ?? []);
+  const rest = [...groups].filter(([key]) => !Object.hasOwn(ROLE_LABELS, key)).map(([, group]) => group);
+  return [...known, ...rest];
 }
 
 export interface NeighborView {
@@ -497,8 +610,10 @@ export interface RecordFilters {
   /** Inclusive `YYYY-MM-DD` bounds, or '' for none. */
   from: string;
   to: string;
+  /** `person:` or `team:` token from `makerSelector`, or '' for no filter. */
+  decisionMaker: string;
 }
-export const NO_FILTERS: RecordFilters = { status: '', sourceState: '', from: '', to: '' };
+export const NO_FILTERS: RecordFilters = { status: '', sourceState: '', from: '', to: '', decisionMaker: '' };
 
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -513,11 +628,13 @@ export function readFilters(search: string): RecordFilters {
   const sourceState = params.get('source') ?? '';
   const from = params.get('from') ?? '';
   const to = params.get('to') ?? '';
+  const decisionMaker = params.get('maker') ?? '';
   return {
     status: Object.hasOwn(STATUS_LABELS, status) ? status : '',
     sourceState: Object.hasOwn(SOURCE_STATE_LABELS, sourceState) ? sourceState : '',
     from: isCalendarDate(from) ? from : '',
     to: isCalendarDate(to) ? to : '',
+    decisionMaker: makerSelector(decisionMaker) ? decisionMaker : '',
   };
 }
 
@@ -529,6 +646,7 @@ export function writeFilters(search: string, filters: RecordFilters): string {
     ['source', filters.sourceState],
     ['from', filters.from],
     ['to', filters.to],
+    ['maker', filters.decisionMaker],
   ];
   for (const [key, value] of entries) {
     if (value === '') params.delete(key);
@@ -553,6 +671,7 @@ export function listRecordsRequest(namespace: string, log: string, filters: Reco
     ...(filters.sourceState === '' ? {} : { sourceState: filters.sourceState }),
     ...(filters.from === '' ? {} : { decidedFrom: { value: filters.from } }),
     ...(filters.to === '' ? {} : { decidedTo: { value: filters.to } }),
+    ...(makerSelector(filters.decisionMaker) ? { decisionMaker: makerSelector(filters.decisionMaker) } : {}),
     pageSize: RECORDS_PAGE_SIZE,
     ...(pageToken === '' ? {} : { pageToken }),
   };

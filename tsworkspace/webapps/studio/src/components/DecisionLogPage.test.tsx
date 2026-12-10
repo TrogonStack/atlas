@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const recordsMock = vi.hoisted(() => vi.fn());
+const modelMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, listDecisionRecords: recordsMock };
+  return { ...actual, api: { ...actual.api, model: modelMock }, listDecisionRecords: recordsMock };
 });
 
 import { ApiStatusError } from '@/lib/api';
@@ -27,6 +28,8 @@ describe('DecisionLogPage', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/decisions/platform/adr');
     recordsMock.mockReset();
+    modelMock.mockReset();
+    modelMock.mockResolvedValue({ entities: [] });
   });
   afterEach(cleanup);
 
@@ -59,6 +62,7 @@ describe('DecisionLogPage', () => {
       'Title',
       'Native status',
       'Source label (descriptive)',
+      'Decision makers',
       'Decided',
       'Source state',
     ]);
@@ -270,5 +274,80 @@ describe('DecisionLogPage', () => {
     render(<DecisionLogPage namespace="platform" log="adr" />);
     await screen.findByRole('table');
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Refresh', 'Previous page', 'Next page']);
+  });
+
+  describe('decision makers', () => {
+    const people = {
+      entities: [
+        { person: { id: { namespace: 'platform', slug: 'ada', version: '3' }, title: { value: 'Ada Lovelace' } } },
+        { team: { id: { namespace: 'platform', slug: 'core', version: '1' }, title: { value: 'Core Team' } } },
+      ],
+    };
+
+    it('shows display names when known and the ref slug otherwise', async () => {
+      modelMock.mockResolvedValue(people);
+      recordsMock.mockResolvedValue({
+        records: [
+          record('0001', {
+            decisionMakers: [
+              { person: { id: { namespace: 'platform', slug: 'ada', version: '3' } } },
+              { team: { id: { namespace: 'platform', slug: 'ghost', version: '1' } } },
+            ],
+          }),
+          record('0002'),
+        ],
+      });
+      render(<DecisionLogPage namespace="platform" log="adr" />);
+      const table = await screen.findByRole('table');
+      const row = within(table).getByRole('rowheader', { name: '0001' }).closest('tr') as HTMLElement;
+      await waitFor(() => expect(within(row).getByText('Ada Lovelace')).toBeDefined());
+      expect(within(row).getByText('ghost')).toBeDefined();
+      const bare = within(table).getByRole('rowheader', { name: '0002' }).closest('tr') as HTMLElement;
+      expect(within(bare).getByText('none')).toBeDefined();
+      expect(modelMock.mock.calls[0][0]).toEqual(['platform']);
+    });
+
+    it('filters by an exact person or team through the request and the URL', async () => {
+      modelMock.mockResolvedValue(people);
+      recordsMock.mockResolvedValue({ records: [record('0001')] });
+      render(<DecisionLogPage namespace="platform" log="adr" />);
+      await screen.findByRole('table');
+      const select = screen.getByLabelText('Decision maker') as HTMLSelectElement;
+      await waitFor(() => expect(within(select).getAllByRole('option').length).toBe(3));
+
+      fireEvent.change(select, { target: { value: 'person:platform/ada@3' } });
+      await waitFor(() =>
+        expect(requestOf(recordsMock.mock.calls.length - 1).decisionMaker).toEqual({
+          person: { id: { namespace: 'platform', slug: 'ada', version: '3' } },
+        }),
+      );
+      expect(window.location.search).toBe('?maker=person%3Aplatform%2Fada%403');
+
+      fireEvent.change(select, { target: { value: 'team:platform/core@1' } });
+      await waitFor(() =>
+        expect(requestOf(recordsMock.mock.calls.length - 1).decisionMaker).toEqual({
+          team: { id: { namespace: 'platform', slug: 'core', version: '1' } },
+        }),
+      );
+    });
+
+    it('starts from the URL, drops a malformed token, and still lists records when names fail to load', async () => {
+      modelMock.mockRejectedValue(new Error('down'));
+      window.history.replaceState(null, '', '/decisions/platform/adr?maker=team%3Aplatform%2Fcore%401');
+      recordsMock.mockResolvedValue({ records: [record('0001')] });
+      render(<DecisionLogPage namespace="platform" log="adr" />);
+      await screen.findByRole('table');
+      expect(requestOf(0).decisionMaker).toEqual({
+        team: { id: { namespace: 'platform', slug: 'core', version: '1' } },
+      });
+      expect((screen.getByLabelText('Decision maker') as HTMLSelectElement).value).toBe('team:platform/core@1');
+      cleanup();
+
+      recordsMock.mockClear();
+      window.history.replaceState(null, '', '/decisions/platform/adr?maker=nonsense');
+      render(<DecisionLogPage namespace="platform" log="adr" />);
+      await screen.findByRole('table');
+      expect(requestOf(0).decisionMaker).toBeUndefined();
+    });
   });
 });

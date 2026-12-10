@@ -41,10 +41,35 @@ pub struct RecordSource {
     #[prost(message, optional, tag="2")]
     pub digest: ::core::option::Option<Sha256Digest>,
 }
+/// One Person or Team in one role. Exactly one assignee is required and it must
+/// name an existing Person or Team. `verdict` is valid only on a reviewer and
+/// requires `verdict_on`, the date the review happened. The same assignee may
+/// appear once per role.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RecordParticipant {
+    #[prost(enumeration="ParticipantRole", tag="3")]
+    pub role: i32,
+    #[prost(enumeration="ReviewVerdict", tag="4")]
+    pub verdict: i32,
+    #[prost(message, optional, tag="5")]
+    pub verdict_on: ::core::option::Option<super::super::r#type::v1alpha1::CalendarDate>,
+    #[prost(oneof="record_participant::Assignee", tags="1, 2")]
+    pub assignee: ::core::option::Option<record_participant::Assignee>,
+}
+/// Nested message and enum types in `RecordParticipant`.
+pub mod record_participant {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Assignee {
+        #[prost(message, tag="1")]
+        Person(super::super::super::eventmodel::v1alpha1::PersonRef),
+        #[prost(message, tag="2")]
+        Team(super::super::super::eventmodel::v1alpha1::TeamRef),
+    }
+}
 /// Marks a Decision as one record of a named decision log. Valid only in the
 /// top-level metadata of a Decision, at most once. `(log, record_id)` is
 /// unique among Decision families in one namespace.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct RecordAnnotation {
     #[prost(message, optional, tag="1")]
     pub log: ::core::option::Option<LogName>,
@@ -56,6 +81,9 @@ pub struct RecordAnnotation {
     pub template: i32,
     #[prost(message, optional, tag="5")]
     pub source: ::core::option::Option<RecordSource>,
+    /// At most 128 participants.
+    #[prost(message, repeated, tag="6")]
+    pub participants: ::prost::alloc::vec::Vec<RecordParticipant>,
 }
 /// Source convention the record was written in. Descriptive only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
@@ -86,6 +114,74 @@ impl RecordTemplate {
             "RECORD_TEMPLATE_NYGARD" => Some(Self::Nygard),
             "RECORD_TEMPLATE_MADR" => Some(Self::Madr),
             "RECORD_TEMPLATE_OTHER" => Some(Self::Other),
+            _ => None,
+        }
+    }
+}
+/// How a Person or Team took part in writing or reviewing a record. Decision
+/// makers are not a role: they stay in `Decision.decision_makers`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ParticipantRole {
+    Unspecified = 0,
+    Author = 1,
+    Reviewer = 2,
+    Consulted = 3,
+    Informed = 4,
+}
+impl ParticipantRole {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PARTICIPANT_ROLE_UNSPECIFIED",
+            Self::Author => "PARTICIPANT_ROLE_AUTHOR",
+            Self::Reviewer => "PARTICIPANT_ROLE_REVIEWER",
+            Self::Consulted => "PARTICIPANT_ROLE_CONSULTED",
+            Self::Informed => "PARTICIPANT_ROLE_INFORMED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PARTICIPANT_ROLE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PARTICIPANT_ROLE_AUTHOR" => Some(Self::Author),
+            "PARTICIPANT_ROLE_REVIEWER" => Some(Self::Reviewer),
+            "PARTICIPANT_ROLE_CONSULTED" => Some(Self::Consulted),
+            "PARTICIPANT_ROLE_INFORMED" => Some(Self::Informed),
+            _ => None,
+        }
+    }
+}
+/// Outcome of one review. Descriptive only: it never gates, sets or implies
+/// the Decision's native status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ReviewVerdict {
+    Unspecified = 0,
+    Approved = 1,
+    Rejected = 2,
+}
+impl ReviewVerdict {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "REVIEW_VERDICT_UNSPECIFIED",
+            Self::Approved => "REVIEW_VERDICT_APPROVED",
+            Self::Rejected => "REVIEW_VERDICT_REJECTED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "REVIEW_VERDICT_UNSPECIFIED" => Some(Self::Unspecified),
+            "REVIEW_VERDICT_APPROVED" => Some(Self::Approved),
+            "REVIEW_VERDICT_REJECTED" => Some(Self::Rejected),
             _ => None,
         }
     }
