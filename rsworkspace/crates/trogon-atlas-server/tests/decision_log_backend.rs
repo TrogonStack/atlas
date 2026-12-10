@@ -678,6 +678,19 @@ async fn each_filter_alone_and_combined() {
     assert!(ids_for(&mut fx, maker(team_selector("ana")))
         .await
         .is_empty());
+    // A filter names the person, so a later version still matches the
+    // versions the Decisions pinned.
+    let later_ana = api::DecisionMakerSelector {
+        assignee: Some(api::decision_maker_selector::Assignee::Person(
+            pb::PersonRef {
+                id: Some(pb::Id {
+                    version: 2,
+                    ..id("ana")
+                }),
+            },
+        )),
+    };
+    assert_eq!(ids_for(&mut fx, maker(later_ana)).await, ["0001", "0003"]);
 
     let source = |state: api::SourceState| api::ListDecisionRecordsRequest {
         source_state: state as i32,

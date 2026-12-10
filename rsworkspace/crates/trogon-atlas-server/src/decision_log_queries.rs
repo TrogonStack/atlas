@@ -189,6 +189,17 @@ fn page_token(context: &str, end: usize) -> Result<String, Status> {
     ))
 }
 
+/// Decision makers are pinned to a version, but a filter asks about the person
+/// or team, so every pinned version of the same entity matches.
+fn same_entity(reference: &pb::EntityRef, wanted: &pb::EntityRef) -> bool {
+    reference.kind == wanted.kind
+        && reference
+            .id
+            .as_ref()
+            .zip(wanted.id.as_ref())
+            .is_some_and(|(a, b)| a.namespace == b.namespace && a.slug == b.slug)
+}
+
 fn well_formed(reference: &pb::DecisionRef) -> bool {
     reference
         .id
@@ -510,7 +521,7 @@ impl EventModelServiceImpl {
             let maker_matches = maker.as_ref().is_none_or(|wanted| {
                 decision.decision_makers.iter().any(|maker| {
                     trogon_atlas_core::decision_document::decision_maker_ref(maker)
-                        .is_ok_and(|reference| &reference == wanted)
+                        .is_ok_and(|reference| same_entity(&reference, wanted))
                 })
             });
             if (status == pb::DecisionStatus::Unspecified || decision.status == status as i32)

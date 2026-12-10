@@ -68,7 +68,7 @@ and filters combine with AND.
 | --- | --- |
 | `status` | Records whose native Decision status equals it. Unspecified applies no filter. |
 | `decided_from`, `decided_to` | Records whose `decided_on` falls in the inclusive range. Either bound may be set alone. A record without `decided_on` never matches a bounded range. A lower bound after the upper bound is `INVALID_ARGUMENT`. |
-| `decision_maker` | Records whose Decision lists the same exact person or team reference among its decision makers. |
+| `decision_maker` | Records whose Decision lists the same person or team among its decision makers, at any pinned version. The selector's version is required but not compared. |
 | `source_state` | Records whose computed source state equals it. Unspecified applies no filter. |
 
 Each row carries the exact Decision reference, the owner UID, the record

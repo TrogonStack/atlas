@@ -45,8 +45,8 @@ pub struct DecisionRecord {
     #[prost(message, repeated, tag="9")]
     pub decision_makers: ::prost::alloc::vec::Vec<super::super::super::eventmodel::v1alpha1::DecisionMaker>,
 }
-/// Exact decision maker selector. Matches a record whose Decision lists the
-/// same person or team reference among its decision makers.
+/// Decision maker selector. Matches a record whose Decision lists the same
+/// person or team among its decision makers, at any pinned version.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DecisionMakerSelector {
     #[prost(oneof="decision_maker_selector::Assignee", tags="1, 2")]

@@ -81,8 +81,8 @@ message DecisionRecord {
   repeated trogonatlas.eventmodel.v1alpha1.DecisionMaker decision_makers = 9;
 }
 
-// Exact decision maker selector. Matches a record whose Decision lists the
-// same person or team reference among its decision makers.
+// Decision maker selector. Matches a record whose Decision lists the same
+// person or team among its decision makers, at any pinned version.
 message DecisionMakerSelector {
   oneof assignee {
     trogonatlas.eventmodel.v1alpha1.PersonRef person = 1;
