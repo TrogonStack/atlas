@@ -103,11 +103,17 @@ Covered by the page tests.
 | Branch and history | The branch is forwarded and kept in every link. A past changeset view is refused. |
 | Read only | No page offers a control that changes a log or a record. |
 
+## Budget and role coverage
+
+| Assertion | Test |
+| --- | --- |
+| Output at the catalog budget is admitted and one more is refused, never truncated. | `output_beyond_the_catalog_budget_is_refused_never_truncated` |
+| A caller without a role is refused on every Decision log RPC over the wire. No role below reader exists, so this exercises the authorization layer with no principal. | `a_caller_without_any_role_is_refused_on_every_decision_log_rpc` |
+
+All three are in `decision_log_backend.rs`.
+
 ## Not covered
 
-- The output budget boundary. Only the work budget is exercised.
-- A role below reader refused over the wire. No such role exists in the test
-  registry, so the reader requirement is asserted on the role table.
 - Deployed-browser evidence for the Studio pages. The native e2e
   `decision-log.native.spec.ts` covers dashboard to log to record navigation,
   a filter, rendered structured text, both source views and console errors

@@ -512,6 +512,18 @@ pub fn group_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Meta
     Ok(refs)
 }
 
+const RECORD_SOURCE_DOCUMENT_SUFFIX: &str = ".source.document";
+
+fn record_source_field(path: &str) -> String {
+    format!("{path}{RECORD_SOURCE_DOCUMENT_SUFFIX}")
+}
+
+/// Whether a reference field path is the record profile's pinned Document, as
+/// stamped by `record_refs`. The producer and this check share one definition.
+pub fn is_record_source_field(from_field: &str) -> bool {
+    from_field.ends_with(RECORD_SOURCE_DOCUMENT_SUFFIX)
+}
+
 /// The record profile's pinned Document and participants. Plain references:
 /// the profile has no connection identity.
 pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, MetadataError> {
@@ -526,7 +538,7 @@ pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Met
             refs.push(crate::refs::OutboundRef {
                 to_kind: Some(trogon_atlas_proto::EntityKind::Document),
                 to_id: id.clone(),
-                from_field: format!("{path}.source.document"),
+                from_field: record_source_field(path),
             });
         }
         for (i, participant) in record.participants.iter().enumerate() {
@@ -604,7 +616,7 @@ pub(crate) fn retarget_records(
             if let Some(document) = record.source.as_mut().and_then(|s| s.document.as_mut()) {
                 if document.id.as_ref() == Some(from) {
                     document.id = Some(to.clone());
-                    paths.push(format!("{path}.source.document"));
+                    paths.push(record_source_field(path));
                 }
             }
         }

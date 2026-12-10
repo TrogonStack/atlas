@@ -79,16 +79,16 @@ branch writes, landing, restore, conflict resolution and generic retarget.
 | Studio gateway | Real packed bytes decode through the canonical proto tree to the profile with its source pin and template enum name, and participants decode with enum names, assignees and the verdict date. A malformed payload stays visible as a malformed native annotation. |
 | Studio Inspector | The profile renders read-only on a Decision. The source status is labelled as the source's own wording. A loaded source Document is selectable and an unloaded one is shown as not loaded. A profile with only its log and record identifier shows no issue. An unknown template and a missing record identifier are reported. Participants show role, assignee, verdict and date, and an unknown role or verdict is reported. |
 
+## Boundary and isolation coverage
+
+| Assertion | Test |
+| --- | --- |
+| The 5,000 Decision identity budget admits 5,000 and refuses 5,001 with `RESOURCE_EXHAUSTED`, and a truncated scan is refused. | `record_identity_budget_admits_5000_decisions_and_refuses_5001`, `record_identity_budget_counts_the_final_state_of_the_write` and `record_identity_budget_refuses_a_truncated_scan` in `architecture_admission.rs` |
+| A Source carrying a record profile stays native only across ownership policies. | `decision_record_profiles_stay_native_only_across_source_ownership` in `source_integration_backend.rs` |
+| A Decision the writer cannot see still blocks relinking its pinned Document, and the refusal does not name it. | `a_hidden_decision_still_blocks_relinking_its_source_and_stays_unnamed` in `decision_record_profile_hidden_backend.rs` |
+
 ## Boundaries not covered
 
-- The 5,000 Decision identity budget is implemented and has no automated test
-  at the boundary.
-- Source isolation for the profile relies on the shared native-addition rule,
-  which the [agent metadata acceptance](agent-metadata-acceptance.md) covers
-  for its annotations. No Source fixture carries a record profile.
-- Reader refusal and hidden-target authorization are inherited from the shared
-  write path and have no profile-specific fixture beyond the hidden identity
-  holder.
 - No deployed-browser proof is claimed for Studio.
 - Source state, decision log queries and Markdown planning are not
   implemented, so nothing here verifies them.

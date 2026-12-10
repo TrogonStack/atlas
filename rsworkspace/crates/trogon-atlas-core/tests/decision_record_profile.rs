@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use prost::Message;
 use trogon_atlas_core::{
-    agent_metadata::{has_native_additions, is_native_addition, validate},
+    agent_metadata::{has_native_additions, is_native_addition, is_record_source_field, validate},
     outbound_refs,
     refs::{try_outbound_refs, try_retarget_refs},
 };
@@ -289,7 +289,7 @@ fn only_the_pinned_document_becomes_a_plain_reference() {
     let refs = try_outbound_refs(&entity).unwrap();
     let pinned: Vec<_> = refs
         .iter()
-        .filter(|r| r.from_field.ends_with("source.document"))
+        .filter(|r| is_record_source_field(&r.from_field))
         .collect();
     assert_eq!(pinned.len(), 1);
     assert_eq!(pinned[0].to_kind, Some(EntityKind::Document));

@@ -2,12 +2,7 @@
 //! real gRPC listener behind the same bearer authentication and authorization
 //! layers `main` mounts, so the auth mapping is proven on the wire rather
 //! than assumed from the handler.
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::assert_is_empty,
-    clippy::unnecessary_wraps
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
 
@@ -132,16 +127,16 @@ fn entity(kind: pb::entity::Kind) -> pb::Entity {
     }
 }
 
-fn date(value: &str) -> Option<pb::CalendarDate> {
-    Some(pb::CalendarDate {
+fn date(value: &str) -> pb::CalendarDate {
+    pb::CalendarDate {
         value: value.into(),
-    })
+    }
 }
 
-fn log_name(value: &str) -> Option<pb::LogName> {
-    Some(pb::LogName {
+fn log_name(value: &str) -> pb::LogName {
+    pb::LogName {
         value: value.into(),
-    })
+    }
 }
 
 fn person(slug: &str) -> pb::Entity {
@@ -245,7 +240,7 @@ fn profile(log: &str, record: &str, source: Option<(&pb::Id, &str)>) -> prost_ty
     prost_types::Any {
         type_url: RECORD.into(),
         value: pb::RecordAnnotation {
-            log: log_name(log),
+            log: Some(log_name(log)),
             record_id: Some(pb::RecordId {
                 value: record.into(),
             }),
@@ -348,7 +343,7 @@ fn build(spec: &Spec, version: u64) -> pb::Entity {
                 decision: reference(target),
                 ..Default::default()
             }),
-        decided_on: spec.decided_on.and_then(date),
+        decided_on: spec.decided_on.map(date),
         decision_makers: spec.makers.clone(),
         amends: spec
             .amends
@@ -456,7 +451,7 @@ impl Fixture {
             .get_decision_record(request(
                 api::GetDecisionRecordRequest {
                     namespace: namespace.into(),
-                    log: log_name(log),
+                    log: Some(log_name(log)),
                     record_id: Some(pb::RecordId {
                         value: record.into(),
                     }),
@@ -472,7 +467,7 @@ impl Fixture {
 fn query(log: &str) -> api::ListDecisionRecordsRequest {
     api::ListDecisionRecordsRequest {
         namespace: NS.into(),
-        log: log_name(log),
+        log: Some(log_name(log)),
         ..Default::default()
     }
 }
@@ -560,15 +555,16 @@ async fn an_empty_namespace_is_an_empty_log_list_not_an_error_or_a_failure() {
     let mut fx = fixture().await;
     fx.seed(NS).await;
     let response = fx.list_logs(&[], READER).await.unwrap();
-    assert!(response.logs.is_empty());
+    assert_eq!(response.logs, Vec::new());
     assert!(!response.incomplete);
-    assert!(response.failures.is_empty());
+    assert_eq!(response.failures, Vec::new());
     let records = fx
         .list_records(query("missing"), READER, None)
         .await
         .unwrap();
-    assert!(records.records.is_empty() && !records.incomplete);
-    assert!(records.next_page_token.is_empty());
+    assert_eq!(records.records, Vec::new());
+    assert!(!records.incomplete);
+    assert_eq!(records.next_page_token, "");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -631,13 +627,14 @@ async fn each_filter_alone_and_combined() {
         ids_for(&mut fx, status(pb::DecisionStatus::Proposed)).await,
         ["0003", "0004"]
     );
-    assert!(ids_for(&mut fx, status(pb::DecisionStatus::Rejected))
-        .await
-        .is_empty());
+    assert_eq!(
+        ids_for(&mut fx, status(pb::DecisionStatus::Rejected)).await,
+        Vec::<String>::new()
+    );
 
     let range = |from: Option<&str>, to: Option<&str>| api::ListDecisionRecordsRequest {
-        decided_from: from.and_then(date),
-        decided_to: to.and_then(date),
+        decided_from: from.map(date),
+        decided_to: to.map(date),
         ..query("platform")
     };
     // Both bounds are inclusive, and a record with no decided_on never
@@ -675,9 +672,10 @@ async fn each_filter_alone_and_combined() {
         ids_for(&mut fx, maker(team_selector("core"))).await,
         ["0002"]
     );
-    assert!(ids_for(&mut fx, maker(team_selector("ana")))
-        .await
-        .is_empty());
+    assert_eq!(
+        ids_for(&mut fx, maker(team_selector("ana"))).await,
+        Vec::<String>::new()
+    );
     // A filter names the person, so a later version still matches the
     // versions the Decisions pinned.
     let later_ana = api::DecisionMakerSelector {
@@ -708,15 +706,16 @@ async fn each_filter_alone_and_combined() {
         ids_for(&mut fx, source(api::SourceState::Undeclared)).await,
         ["0003", "0004"]
     );
-    assert!(ids_for(&mut fx, source(api::SourceState::Unavailable))
-        .await
-        .is_empty());
+    assert_eq!(
+        ids_for(&mut fx, source(api::SourceState::Unavailable)).await,
+        Vec::<String>::new()
+    );
 
     // Combined filters AND together.
     let combined = api::ListDecisionRecordsRequest {
         status: pb::DecisionStatus::Accepted as i32,
-        decided_from: date("2024-01-01"),
-        decided_to: date("2024-02-28"),
+        decided_from: Some(date("2024-01-01")),
+        decided_to: Some(date("2024-02-28")),
         decision_maker: Some(person_selector("ana")),
         source_state: api::SourceState::Current as i32,
         ..query("platform")
@@ -726,7 +725,7 @@ async fn each_filter_alone_and_combined() {
         source_state: api::SourceState::Stale as i32,
         ..combined
     };
-    assert!(ids_for(&mut fx, none).await.is_empty());
+    assert_eq!(ids_for(&mut fx, none).await, Vec::<String>::new());
 
     // Every record reports its own computed state.
     let listed = fx
@@ -772,7 +771,7 @@ async fn rows_carry_decision_makers_and_the_profile_carries_participants() {
             })),
             role: pb::ParticipantRole::Reviewer as i32,
             verdict: pb::ReviewVerdict::Approved as i32,
-            verdict_on: date("2024-05-06"),
+            verdict_on: Some(date("2024-05-06")),
         },
         pb::RecordParticipant {
             assignee: Some(pb::record_participant::Assignee::Team(pb::TeamRef {
@@ -788,7 +787,7 @@ async fn rows_carry_decision_makers_and_the_profile_carries_participants() {
     decision.metadata = vec![prost_types::Any {
         type_url: RECORD.into(),
         value: pb::RecordAnnotation {
-            log: log_name("platform"),
+            log: Some(log_name("platform")),
             record_id: Some(pb::RecordId {
                 value: "0001".into(),
             }),
@@ -813,13 +812,14 @@ async fn rows_carry_decision_makers_and_the_profile_carries_participants() {
         listed.records[0].profile.as_ref().unwrap().participants,
         participants
     );
-    assert!(listed.records[1].decision_makers.is_empty());
-    assert!(listed.records[1]
-        .profile
-        .as_ref()
-        .unwrap()
-        .participants
-        .is_empty());
+    assert_eq!(
+        listed.records[1].decision_makers,
+        Vec::<pb::DecisionMaker>::new()
+    );
+    assert_eq!(
+        listed.records[1].profile.as_ref().unwrap().participants,
+        Vec::<pb::RecordParticipant>::new()
+    );
 
     let detail = fx.get_record(NS, "platform", "0001", READER).await.unwrap();
     let record = detail.record.unwrap();
@@ -884,7 +884,7 @@ async fn pagination_walks_every_record_once_and_tokens_are_bound() {
     };
     let first = fx.list_records(page("", 2), READER, None).await.unwrap();
     assert_eq!(record_ids(&first), ["0001", "0002"]);
-    assert!(!first.next_page_token.is_empty());
+    assert_ne!(first.next_page_token, "");
     let second = fx
         .list_records(page(&first.next_page_token, 2), READER, None)
         .await
@@ -895,7 +895,7 @@ async fn pagination_walks_every_record_once_and_tokens_are_bound() {
         .await
         .unwrap();
     assert_eq!(record_ids(&third), ["0005"]);
-    assert!(third.next_page_token.is_empty());
+    assert_eq!(third.next_page_token, "");
 
     // A token is bound to its filters.
     let foreign = api::ListDecisionRecordsRequest {
@@ -976,7 +976,7 @@ async fn a_filtered_page_does_not_depend_on_which_page_is_asked_for() {
         .await
         .unwrap();
     assert_eq!(record_ids(&second), ["0004"]);
-    assert!(second.next_page_token.is_empty());
+    assert_eq!(second.next_page_token, "");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1148,16 +1148,16 @@ async fn arguments_are_validated() {
             ..query("platform")
         },
         api::ListDecisionRecordsRequest {
-            decided_from: date("not a date"),
+            decided_from: Some(date("not a date")),
             ..query("platform")
         },
         api::ListDecisionRecordsRequest {
-            decided_to: date("2024-13-45"),
+            decided_to: Some(date("2024-13-45")),
             ..query("platform")
         },
         api::ListDecisionRecordsRequest {
-            decided_from: date("2024-05-01"),
-            decided_to: date("2024-04-01"),
+            decided_from: Some(date("2024-05-01")),
+            decided_to: Some(date("2024-04-01")),
             ..query("platform")
         },
         api::ListDecisionRecordsRequest {
@@ -1194,7 +1194,7 @@ async fn arguments_are_validated() {
         .get_decision_record(request(
             api::GetDecisionRecordRequest {
                 namespace: NS.into(),
-                log: log_name("platform"),
+                log: Some(log_name("platform")),
                 record_id: None,
             },
             READER,
@@ -1283,6 +1283,47 @@ async fn work_beyond_the_catalog_budget_is_refused_never_truncated() {
         assert_eq!(error.code(), Code::ResourceExhausted, "{error}");
         assert_eq!(error.message(), "catalog work budget exceeded");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn output_beyond_the_catalog_budget_is_refused_never_truncated() {
+    // A log report charges one output per log and one per visited Decision,
+    // so 2,048 Decisions in 2,048 logs spend the 4,096 budget exactly.
+    const LOGS: usize = 2_048;
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    let seed = |slug: String, log: &str, record: &str| {
+        let mut one = build(&spec(&slug, "unused", record), 1);
+        if let Some(pb::entity::Kind::Decision(decision)) = &mut one.kind {
+            decision.metadata = vec![profile(log, record, None)];
+        }
+        one
+    };
+    for index in 0..LOGS {
+        fx.store
+            .create(
+                pb::EntityKind::Decision,
+                &seed(format!("log-{index}"), &format!("log-{index}"), "0001"),
+                WriteContext::baseline(),
+            )
+            .await
+            .unwrap();
+    }
+    let within = fx.list_logs(&[], READER).await.unwrap();
+    assert_eq!(within.logs.len(), LOGS);
+    assert!(!within.incomplete);
+
+    fx.store
+        .create(
+            pb::EntityKind::Decision,
+            &seed("extra".into(), "log-0", "0002"),
+            WriteContext::baseline(),
+        )
+        .await
+        .unwrap();
+    let error = fx.list_logs(&[], READER).await.unwrap_err();
+    assert_eq!(error.code(), Code::ResourceExhausted, "{error}");
+    assert_eq!(error.message(), "catalog output budget exceeded");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1559,7 +1600,7 @@ async fn authentication_and_roles_gate_every_decision_log_rpc() {
         );
         let mut req = Request::new(api::GetDecisionRecordRequest {
             namespace: NS.into(),
-            log: log_name("platform"),
+            log: Some(log_name("platform")),
             record_id: Some(pb::RecordId {
                 value: "0001".into(),
             }),
@@ -1589,4 +1630,60 @@ async fn authentication_and_roles_gate_every_decision_log_rpc() {
             .code(),
         Code::Unauthenticated
     );
+}
+
+/// `Role` has no variant below `Reader`, so the lowest caller the layer can
+/// meet is one that carries no role at all: a connection that never passed
+/// the credential check and so holds no principal. The real `AuthzLayer` must
+/// refuse it on every decision log RPC rather than trusting the layer in
+/// front of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caller_without_any_role_is_refused_on_every_decision_log_rpc() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    fx.record(&spec("one", "platform", "0001")).await;
+
+    let service = Arc::new(
+        EventModelServiceImpl::try_new(fx.store.clone(), ServerMetrics::default())
+            .unwrap()
+            .with_snapshot_cap(0),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let guarded = tower::ServiceBuilder::new()
+        .layer(AuthzLayer)
+        .service(DecisionLogServiceServer::from_arc(service));
+    tokio::spawn(async move {
+        tonic::transport::Server::builder()
+            .add_service(guarded)
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
+            .await
+            .unwrap();
+    });
+    let mut client = Logs::connect(address).await.unwrap();
+    let refused = [
+        client
+            .list_decision_logs(Request::new(api::ListDecisionLogsRequest::default()))
+            .await
+            .unwrap_err(),
+        client
+            .list_decision_records(Request::new(query("platform")))
+            .await
+            .unwrap_err(),
+        client
+            .get_decision_record(Request::new(api::GetDecisionRecordRequest {
+                namespace: NS.into(),
+                log: Some(log_name("platform")),
+                record_id: Some(pb::RecordId {
+                    value: "0001".into(),
+                }),
+            }))
+            .await
+            .unwrap_err(),
+    ];
+    for error in refused {
+        assert_eq!(error.code(), Code::PermissionDenied, "{error}");
+        assert_eq!(error.message(), "caller role insufficient for this RPC");
+    }
+    assert!(fx.list_logs(&[], READER).await.is_ok());
 }
