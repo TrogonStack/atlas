@@ -153,9 +153,11 @@ A record's source state is computed on read, never stored:
 | `UNAVAILABLE` | The selected Document is missing or hidden from the caller. The two cases are indistinguishable, as in existing detail queries. |
 | `UNDECLARED` | The profile has no `source`. |
 
-`CURRENT` proves that the stored bytes are the ones the mapping used. It does
-not prove that the structured fields restate them faithfully, and it says
-nothing about the file in the repository today.
+`CURRENT` means the stored bytes match the digest the profile declares.
+Admission does not verify that the structured fields were mapped from those
+bytes, so it proves neither which bytes the mapping used nor that the fields
+restate them faithfully. It says nothing about the file in the repository
+today.
 
 ## From Markdown to manifests
 
@@ -213,13 +215,21 @@ supplies the value explicitly:
 - **Unmapped status.** A label outside the table needs an explicit reviewer
   choice.
 - **Unresolved links.** A replacement or amendment target that is neither in
-  the plan nor in the store, a superseded record whose replacement chain does
-  not end at an ACCEPTED Decision, or a decider with no matching Person or
-  Team. A record that depends on a record left out of the plan is left out too.
+  the plan nor a stored record named in the mapping file, a superseded record
+  whose replacement chain inside the plan does not end at an ACCEPTED
+  Decision, or a decider with no matching Person or Team. A record that
+  depends on a record left out of the plan is left out too.
 - **Missing required text.** No context, no decision text or a blank title.
 - **Unusable identifier.** A record identifier with no slug-safe form.
 - **Oversized content.** A section above the 16 KiB text limit, or a file above
   the 256 KiB retained content limit. Nothing is truncated.
+
+The planner never reads the store, so it cannot check what is already
+stored. A replacement or amendment target outside the plan comes only from the
+mapping file, which names its exact Decision. The report lists such targets,
+their replacement chains and the subjects and deciders the mapping supplies as
+unchecked, and admission checks them against the store at `apply --dry-run`
+and again at `apply`.
 
 Reviewer inputs live in a mapping file kept beside the source, so a later run
 reuses them. The report marks every planned value as source-derived or
@@ -253,7 +263,12 @@ the record profile. It adds no stored index contract.
 | --- | --- |
 | `ListDecisionLogs` | Namespaces. Returns each visible log name with its record count per native status. |
 | `ListDecisionRecords` | Namespace and log, with optional filters for native status, `decided_on` range, exact decision maker and source state. Returns the exact Decision reference, owner UID, record profile, title, native status, dates and source state, ordered by `record_id`. |
-| `GetDecisionRecord` | Namespace, log and `record_id`. Returns the same row, the resolved source Document selection and the replacement and amendment neighbors. |
+| `GetDecisionRecord` | Namespace, log and `record_id`. Resolves to the current version of the one Decision family holding that record identity and returns the same row, the resolved source Document selection and the replacement and amendment neighbors. |
+
+A record identity names a Decision family, not a version. Both record queries
+return each family's current version on the branch, and the row's exact
+Decision reference names that version. Reading an earlier version stays with
+the existing exact lookup by `DecisionRef`.
 
 These queries follow the existing typed-query rules: the caller's authorized
 view, the branch header, bounded work with `RESOURCE_EXHAUSTED` on overflow,
