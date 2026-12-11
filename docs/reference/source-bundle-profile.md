@@ -100,7 +100,8 @@ native validity or snapshot acceptance.
 A MiB is 1,048,576 bytes. JSON depth, duplicate keys and collection ceilings
 are checked before typed collection deserialization. Transport metadata is
 bounded separately by the logical-name and media-type limits. Source run,
-retention and publication budgets belong to the proposed control plane.
+retention and publication budgets are enforced by the source control plane; see
+[budgets, retention and privacy](source-integration-contracts.md#budgets-retention-and-privacy).
 
 ## Rust boundary and digests
 
