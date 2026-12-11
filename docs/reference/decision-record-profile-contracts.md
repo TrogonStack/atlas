@@ -104,8 +104,9 @@ against the branch view and again against baseline at landing.
 A competing claim rejects with a message that never names the Decision
 holding the pair.
 
-Identity admission reads the Decisions of each affected namespace within a
-fixed budget. A profile write in a namespace holding more than 5,000 Decisions
+Identity admission reads every stored Decision version of each affected
+namespace within a fixed budget, because each live version carries its family's
+pair. A profile write in a namespace holding more than 5,000 Decision versions
 rejects with `RESOURCE_EXHAUSTED` instead of admitting an unchecked claim.
 
 ## References and retargeting
