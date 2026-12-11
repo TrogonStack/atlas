@@ -2,7 +2,7 @@
 
 Status: implemented in the Rust core `source_bundle` module. This intake boundary
 validates supplied bytes and computes digests. Registration, retained snapshots,
-source overlays and reconciliation remain proposed in the
+source overlays and source runs are implemented separately; see the
 [source integration contract](source-integration-contracts.md).
 
 ## Inventory JSON

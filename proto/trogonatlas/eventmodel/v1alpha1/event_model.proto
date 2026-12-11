@@ -31,9 +31,11 @@ import "google/protobuf/struct.proto";
 //   reliability.proto    ServiceLevelIndicator, ServiceLevelObjective, AlertPolicy,
 //                        AlertNotificationTarget, Connection, Signal
 //
-// Three more packages build on this one. annotation/v1alpha1 and type/v1alpha1 are
-// leaves; catalog/v1alpha1 and api/eventmodel/v1alpha1 layer on top of all of them
-// (dependency direction: api -> catalog -> eventmodel -> {annotation, type}):
+// Three more packages relate to this one. type/v1alpha1 is a leaf that imports
+// nothing. annotation/v1alpha1 imports type/v1alpha1 and this package's identity.proto,
+// and no file here imports it, so there is no cycle. catalog/v1alpha1 and
+// api/eventmodel/v1alpha1 layer on top (dependency direction:
+// api -> catalog -> eventmodel -> type, and annotation -> {eventmodel, type}):
 //
 //   trogonatlas/annotation/v1alpha1/annotations.proto      Note, Link, Tag,
 //                                                     Lifecycle, OpenQuestion,
@@ -100,7 +102,7 @@ import "trogonatlas/eventmodel/v1alpha1/system_group.proto";
 // The gRPC service that exposes this schema as a queryable, denormalized
 // keyspace (EventModelService) lives in trogonatlas.api.eventmodel.v1alpha1,
 // layered on top of this package via trogonatlas.catalog.v1alpha1 (dependency
-// direction: api -> catalog -> eventmodel -> {annotation, type}). An MCP tool is
+// direction: api -> catalog -> eventmodel -> type). An MCP tool is
 // implemented as a thin adapter over that gRPC service: MCP tools call
 // gRPC; the service is the source of truth; this schema is the contract
 // between them. There is no second data model.
