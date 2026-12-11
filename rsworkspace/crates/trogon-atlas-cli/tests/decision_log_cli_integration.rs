@@ -128,7 +128,7 @@ async fn decision_log_cli_lists_logs_and_records_and_gets_one_record() {
         .iter()
         .map(|row| row["profile"]["recordId"]["value"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["0007", "10", "9"]);
+    assert_eq!(ids, ["0007", "9", "10"]);
     assert_eq!(
         records["records"][0]["sourceState"],
         "SOURCE_STATE_UNDECLARED"

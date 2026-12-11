@@ -8,7 +8,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use prost::Message as _;
 use sha2::{Digest, Sha256};
 use tonic::{Code, Request, Response, Status};
-use trogon_atlas_core::{authored_date::AuthoredDate, NamespaceSelection};
+use trogon_atlas_core::{authored_date::AuthoredDate, natural_order, NamespaceSelection};
 use trogon_atlas_proto::{
     decision_log as api, decision_log::decision_log_service_server::DecisionLogService,
 };
@@ -23,6 +23,10 @@ const MAX_PAGE_SIZE: u32 = 500;
 const MAX_PAGE_TOKEN_BYTES: usize = 4096;
 const MAX_LOG_BYTES: usize = 256;
 const MAX_RECORD_ID_BYTES: usize = 128;
+/// Names the record order in page tokens. Records follow the natural order of
+/// `record_id`, so `9` comes before `10`; tokens minted under another order
+/// are refused.
+const RECORD_ORDER: &str = "natural";
 
 /// One current Decision version that carries a readable record profile.
 struct Candidate {
@@ -531,8 +535,9 @@ impl EventModelServiceImpl {
                 selected.push(candidate);
             }
         }
-        selected
-            .sort_by(|a, b| (a.record_id.as_str(), a.index).cmp(&(b.record_id.as_str(), b.index)));
+        selected.sort_by(|a, b| {
+            natural_order::compare(&a.record_id, &b.record_id).then(a.index.cmp(&b.index))
+        });
 
         // Source states are read only for the page unless the filter needs
         // every candidate, so a filtered page never depends on which page the
@@ -551,15 +556,16 @@ impl EventModelServiceImpl {
             }
         }
 
-        // The token binds the caller, the branch, every filter and the
-        // revision of what was checked, so a changed catalog or another
-        // caller's token is refused instead of silently skipping or repeating
-        // records.
+        // The token binds the caller, the branch, every filter, the record
+        // order and the revision of what was checked, so a changed catalog,
+        // another caller's token or a token from an older order is refused
+        // instead of silently skipping or repeating records.
         let revision = query.checked_scope(Some(caller))?.revision;
         let context = page_context(&(
             caller,
             branch,
             "decision-records",
+            RECORD_ORDER,
             &namespace,
             &log,
             req.status,
