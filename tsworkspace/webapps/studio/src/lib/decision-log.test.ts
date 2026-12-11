@@ -252,6 +252,24 @@ describe('projectDecisionBody', () => {
     expect(projectDecisionBody({ decision: {} })).toMatchObject({ options: [], consequences: [], decisionMakers: [] });
   });
 
+  it('renders admitted text in full and never splits a surrogate pair when clipping unexpected input', () => {
+    const admitted = `${'a'.repeat(16 * 1024 - 1)}z`;
+    const body = projectDecisionBody({
+      decision: {
+        context: { value: admitted },
+        options: [{ optionId: { value: 'a' }, description: { value: admitted } }],
+        consequences: [{ text: { value: admitted } }],
+      },
+    });
+    expect(body?.context).toBe(admitted);
+    expect(body?.options[0].description).toBe(admitted);
+    expect(body?.consequences[0].text).toBe(admitted);
+
+    const huge = `${'a'.repeat(16 * 1024 - 1)}\u{1F600}tail`;
+    const clipped = projectDecisionBody({ decision: { rationale: { value: huge } } })?.rationale ?? '';
+    expect(clipped).toBe(`${'a'.repeat(16 * 1024 - 1)}\u2026`);
+  });
+
   it('marks the selected option and names an unrecognized decision maker', () => {
     const body = projectDecisionBody({
       decision: {
@@ -394,6 +412,11 @@ describe('filters', () => {
   it('drops a decision maker token it cannot address', () => {
     expect(readFilters('?maker=person%3Aplatform%2Fada')).toEqual(NO_FILTERS);
     expect(readFilters('?maker=group%3Aplatform%2Fada%401')).toEqual(NO_FILTERS);
+    expect(readFilters('?maker=person%3Aa%2Fb%4099999999999999999999')).toEqual(NO_FILTERS);
+    expect(readFilters('?maker=person%3Aa%2Fb%4018446744073709551616')).toEqual(NO_FILTERS);
+    expect(readFilters('?maker=person%3Aa%2Fb%4018446744073709551615').decisionMaker).toBe(
+      'person:a/b@18446744073709551615',
+    );
     expect(listRecordsRequest('p', 'adr', { ...NO_FILTERS, decisionMaker: 'bogus' }, '')).not.toHaveProperty(
       'decisionMaker',
     );

@@ -117,7 +117,9 @@ or missing is unavailable and carries only the reference the record authored.
 A replacement that is not yet accepted is unresolved, as in
 `GetDecisionDetail`. Neighbors are ordered by relation number, then Decision
 reference. Incoming neighbors come from the caller's authorized view, so a
-hidden Decision never appears.
+hidden Decision never appears. Finding them scans every namespace the caller
+can see, so a large view can exceed the catalog work budget even when the
+record's own namespace is small.
 
 ## Source state
 

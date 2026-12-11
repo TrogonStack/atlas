@@ -137,10 +137,15 @@ export const VERDICT_LABELS: Record<string, string> = {
   REVIEW_VERDICT_REJECTED: 'Rejected',
 };
 
-const MAX_TEXT = 4000;
+// Admitted decision text is at most 16 KiB of UTF-8, and a string's UTF-16 length never exceeds its
+// UTF-8 byte length, so this bound never cuts admitted text. It only guards unexpected input.
+const MAX_TEXT = 16 * 1024;
 
 function clip(text: string, max = MAX_TEXT): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? max - 1 : max;
+  return `${text.slice(0, end)}…`;
 }
 
 export function presentEnum(raw: unknown, labels: Record<string, string>): EnumPresentation {
@@ -295,12 +300,14 @@ export function namesOf(options: readonly PersonOption[]): Map<string, string> {
 }
 
 const MAKER_TOKEN = /^(person|team):([^/\s]+)\/([^@\s]+)@([1-9][0-9]{0,19})$/;
+const MAX_UINT64 = 18446744073709551615n;
 
 /** The wire selector for a filter token, or undefined when the token is not one this build can address. */
 export function makerSelector(token: string): Record<string, unknown> | undefined {
   const match = MAKER_TOKEN.exec(token);
   if (!match) return undefined;
   const [, kind, namespace, slug, version] = match;
+  if (BigInt(version) > MAX_UINT64) return undefined;
   return { [kind]: { id: { namespace, slug, version } } };
 }
 

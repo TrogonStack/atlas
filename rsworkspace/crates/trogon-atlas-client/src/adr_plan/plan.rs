@@ -81,37 +81,75 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    fn lookup(&self, id: &str) -> Option<Target> {
+        if self.ids.contains(id) {
+            return Some(Target::InPlan(id.to_string()));
+        }
+        None
+    }
+
+    /// The linked file decides when it can: by file in the plan, else by
+    /// its leading number. Only a link without a numbered file falls back to
+    /// the numbers in its label or text, and only when they name one record.
     fn resolve(&self, link: &LinkRef, own: &str, usage: &mut Usage) -> Result<Target, String> {
-        let in_plan = link
+        let by_file = link
             .file
             .as_ref()
             .and_then(|file| self.by_file.get(file))
-            .and_then(Clone::clone)
-            .or_else(|| link.ids.iter().find(|id| self.ids.contains(*id)).cloned());
-        if let Some(id) = in_plan {
-            if id == own {
-                return Err(format!("{:?} refers to the record itself", link.display));
+            .and_then(Clone::clone);
+        let candidates: Vec<String> = match (&by_file, &link.file_id) {
+            (Some(id), _) | (None, Some(id)) => vec![id.clone()],
+            (None, None) => {
+                let mut ids = link.ids.clone();
+                ids.sort();
+                ids.dedup();
+                ids
             }
-            return Ok(Target::InPlan(id));
-        }
-        for id in &link.ids {
-            if let Some(external) = self.external.get(id) {
+        };
+        let mut found: Vec<(String, Target)> = Vec::new();
+        for id in &candidates {
+            if let Some(target) = self.lookup(id) {
+                found.push((id.clone(), target));
+            } else if let Some(external) = self.external.get(id) {
                 let exact = external
                     .to_id("external_records")
                     .map_err(|error| error.to_string())?;
-                usage.external.insert(id.clone());
-                return Ok(Target::External(exact));
+                found.push((id.clone(), Target::External(exact)));
             }
         }
-        Err(format!(
-            "{:?} names no record in the plan and has no external_records entry (looked for {})",
-            link.display,
-            if link.ids.is_empty() {
-                "no identifier".to_string()
-            } else {
-                link.ids.join(", ")
+        match found.len() {
+            0 => Err(format!(
+                "{:?} names no record in the plan and has no external_records entry (looked for {})",
+                link.display,
+                if candidates.is_empty() {
+                    "no identifier".to_string()
+                } else {
+                    candidates.join(", ")
+                }
+            )),
+            1 => {
+                let (id, target) = found.remove(0);
+                match target {
+                    Target::InPlan(planned) if planned == own => {
+                        Err(format!("{:?} refers to the record itself", link.display))
+                    }
+                    Target::External(_) => {
+                        usage.external.insert(id);
+                        Ok(target)
+                    }
+                    target @ Target::InPlan(_) => Ok(target),
+                }
             }
-        ))
+            _ => Err(format!(
+                "{:?} could name several records ({}); link the record file by its numbered file name",
+                link.display,
+                found
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
     }
 }
 
