@@ -8,7 +8,8 @@ const MAX_SLUG_BYTES: usize = 200;
 
 /// A record identifier is usable when it is one or more ASCII digits, at
 /// most [`MAX_RECORD_ID_BYTES`] long. Leading zeros are significant: `0007`
-/// and `7` are different records with different slugs.
+/// and `7` have different slugs. One plan still refuses both, because they
+/// name the same number; see [`number_value`].
 pub fn check_record_id(record_id: &str) -> Result<(), String> {
     if record_id.is_empty() {
         return Err("the identifier is empty".into());
@@ -40,6 +41,17 @@ pub fn check_log(log: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The numeric value of a digit-only identifier, spelled without leading
+/// zeros, so `7` and `0007` share one value. All zeros is `0`.
+pub fn number_value(record_id: &str) -> &str {
+    let trimmed = record_id.trim_start_matches('0');
+    if trimmed.is_empty() && !record_id.is_empty() {
+        "0"
+    } else {
+        trimmed
+    }
 }
 
 pub fn record_slug(log: &str, record_id: &str) -> String {
@@ -103,6 +115,15 @@ mod tests {
         }
         assert!(check_record_id(&"1".repeat(MAX_RECORD_ID_BYTES)).is_ok());
         assert!(check_record_id(&"1".repeat(MAX_RECORD_ID_BYTES + 1)).is_err());
+    }
+
+    #[test]
+    fn number_value_ignores_leading_zeros() {
+        assert_eq!(number_value("0007"), "7");
+        assert_eq!(number_value("7"), "7");
+        assert_eq!(number_value("0010"), "10");
+        assert_eq!(number_value("000"), "0");
+        assert_eq!(number_value("0"), "0");
     }
 
     #[test]

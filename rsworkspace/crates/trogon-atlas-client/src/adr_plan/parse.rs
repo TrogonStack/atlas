@@ -54,7 +54,13 @@ pub struct Problem {
 pub struct ParsedRecord {
     pub file: String,
     pub template: Template,
+    /// The number at the start of the file name, else the number of the
+    /// first heading.
     pub record_id: Option<String>,
+    /// The number at the start of the file name, if any.
+    pub file_number: Option<String>,
+    /// The number of the first heading, if any, such as `5` in `# 5. Title`.
+    pub heading_number: Option<String>,
     pub title: Option<String>,
     pub source_status: Option<String>,
     pub status_keyword: Option<String>,
@@ -520,7 +526,11 @@ pub fn parse_record(file: &str, text: &str) -> ParsedRecord {
         Template::Other
     };
 
-    let record_id = heading_number.or_else(|| file_stem_number(file));
+    // The file name decides: tools name files by record number, and the
+    // heading is free text a person may renumber by hand. The planner reports
+    // a heading whose number differs.
+    let file_number = file_stem_number(file);
+    let record_id = file_number.clone().or_else(|| heading_number.clone());
 
     let status_source = match front.as_ref().and_then(|map| map.get("status")) {
         Some(Value::String(label)) => status_lines(std::iter::once(label.as_str())),
@@ -634,6 +644,8 @@ pub fn parse_record(file: &str, text: &str) -> ParsedRecord {
         file: file.to_string(),
         template,
         record_id,
+        file_number,
+        heading_number,
         title,
         source_status: status_source.label,
         status_keyword,
@@ -674,7 +686,9 @@ mod tests {
     fn parses_the_nygard_template() {
         let record = parse_record("docs/adr/0005-use-event-sourcing.md", NYGARD);
         assert_eq!(record.template, Template::Nygard);
-        assert_eq!(record.record_id.as_deref(), Some("5"));
+        assert_eq!(record.record_id.as_deref(), Some("0005"));
+        assert_eq!(record.file_number.as_deref(), Some("0005"));
+        assert_eq!(record.heading_number.as_deref(), Some("5"));
         assert_eq!(record.title.as_deref(), Some("Use event sourcing"));
         assert_eq!(record.source_status.as_deref(), Some("Accepted"));
         assert_eq!(record.status_keyword.as_deref(), Some("Accepted"));
@@ -722,6 +736,17 @@ mod tests {
         );
         assert_eq!(record.consequences.len(), 2);
         assert_eq!(record.consequences[1].kind, Some(ConsequenceKind::Cost));
+    }
+
+    #[test]
+    fn a_file_without_a_number_takes_the_heading_number() {
+        let record = parse_record(
+            "use-x.md",
+            "# 12. Use X\n\n## Status\n\nAccepted\n\n## Context\n\nc\n",
+        );
+        assert_eq!(record.record_id.as_deref(), Some("12"));
+        assert_eq!(record.file_number, None);
+        assert_eq!(record.heading_number.as_deref(), Some("12"));
     }
 
     #[test]

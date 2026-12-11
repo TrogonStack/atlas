@@ -192,7 +192,10 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
     );
     assert_eq!(record_ids(&endpoint).len(), 0);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 
     let logs: Value = serde_json::from_str(&cli(
         &endpoint,
@@ -213,19 +216,22 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
             &json!({
                 "namespace": "platform",
                 "log": {"value": "platform"},
-                "recordId": {"value": "2"},
+                "recordId": {"value": "0002"},
             })
             .to_string(),
         ],
     ))
     .unwrap();
-    assert_eq!(detail["record"]["profile"]["recordId"]["value"], "2");
+    assert_eq!(detail["record"]["profile"]["recordId"]["value"], "0002");
     assert_eq!(detail["record"]["status"], "DECISION_STATUS_SUPERSEDED");
 
     plan(&endpoint, &log, &planned, &[]);
     assert_eq!(std::fs::read_to_string(&planned).unwrap(), first);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 
     let edited = log.join("0003-add-a-message-queue.md");
     let text = std::fs::read_to_string(&edited).unwrap();
@@ -240,5 +246,8 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
     plan(&endpoint, &log, &planned, &[]);
     assert_ne!(std::fs::read_to_string(&planned).unwrap(), first);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 }

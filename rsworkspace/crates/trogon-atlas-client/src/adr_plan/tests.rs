@@ -53,11 +53,11 @@ fn nygard(number: &str, status: &str, extra: &str) -> String {
 
 const SUBJECT: &str = "version: 1\nsubjects:\n  - kind: event\n    namespace: platform\n    slug: receipt\n    version: 1\n";
 
-fn mapping_with_subject() -> Mapping {
+fn mapping_for(ids: &[&str]) -> Mapping {
     let mut mapping = Mapping::parse(SUBJECT).unwrap();
-    for id in ["1", "2"] {
+    for id in ids {
         mapping.records.insert(
-            id.to_string(),
+            (*id).to_string(),
             RecordInput {
                 consequences: BTreeMap::from([("1".to_string(), "benefit".to_string())]),
                 ..RecordInput::default()
@@ -65,6 +65,10 @@ fn mapping_with_subject() -> Mapping {
         );
     }
     mapping
+}
+
+fn mapping_with_subject() -> Mapping {
+    mapping_for(&["0001", "0002"])
 }
 
 fn left_out_classes(output: &PlanOutput, record_id: &str) -> Vec<GapClass> {
@@ -92,17 +96,23 @@ fn planned_ids(output: &PlanOutput) -> Vec<&str> {
 #[test]
 fn fixture_log_plans_both_templates_and_leaves_gaps_out() {
     let output = run(&fixture_sources(), &fixture_mapping());
-    assert_eq!(planned_ids(&output), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        planned_ids(&output),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
     assert_eq!(output.report.left_out.len(), 2);
-    assert!(left_out_classes(&output, "6").contains(&GapClass::UnmappedStatus));
-    assert_eq!(left_out_classes(&output, "7"), [GapClass::DependsOnLeftOut]);
+    assert!(left_out_classes(&output, "0006").contains(&GapClass::UnmappedStatus));
+    assert_eq!(
+        left_out_classes(&output, "0007"),
+        [GapClass::DependsOnLeftOut]
+    );
     let templates: Vec<_> = output
         .report
         .planned
         .iter()
         .map(|row| row.template.name())
         .collect();
-    assert_eq!(templates, ["madr", "madr", "nygard", "nygard", "nygard"]);
+    assert_eq!(templates, ["nygard", "nygard", "nygard", "madr", "madr"]);
 }
 
 #[test]
@@ -128,7 +138,7 @@ fn superseded_is_native_only_when_the_chain_ends_accepted() {
             .unwrap()
             .status
     };
-    assert_eq!(status("2"), NativeStatus::Superseded);
+    assert_eq!(status("0002"), NativeStatus::Superseded);
     assert_eq!(status("0004"), NativeStatus::Accepted);
     assert_eq!(status("0005"), NativeStatus::Proposed);
 }
@@ -207,32 +217,35 @@ fn record_without_subjects_is_left_out() {
         &Mapping::empty(),
     );
     assert!(output.report.planned.is_empty());
-    assert!(left_out_classes(&output, "1").contains(&GapClass::Subjects));
+    assert!(left_out_classes(&output, "0001").contains(&GapClass::Subjects));
 }
 
 #[test]
 fn per_record_subjects_override_the_default() {
     let mapping = Mapping::parse(
-        "version: 1\nrecords:\n  \"1\":\n    subjects:\n      - kind: event\n        namespace: platform\n        slug: receipt\n        version: 1\n    consequences:\n      \"1\": benefit\n",
+        "version: 1\nrecords:\n  \"0001\":\n    subjects:\n      - kind: event\n        namespace: platform\n        slug: receipt\n        version: 1\n    consequences:\n      \"1\": benefit\n",
     )
     .unwrap();
     let output = run(
         &[source("0001-a.md", &nygard("1", "Accepted", ""))],
         &mapping,
     );
-    assert_eq!(planned_ids(&output), ["1"]);
+    assert_eq!(planned_ids(&output), ["0001"]);
 }
 
 #[test]
 fn unknown_status_is_left_out_unless_the_mapping_overrides_it() {
     let sources = [source("0001-a.md", &nygard("1", "Deprecated", ""))];
     let output = run(&sources, &mapping_with_subject());
-    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnmappedStatus]);
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnmappedStatus]
+    );
 
     let mut mapping = mapping_with_subject();
-    mapping.records.get_mut("1").unwrap().status = Some("withdrawn".to_string());
+    mapping.records.get_mut("0001").unwrap().status = Some("withdrawn".to_string());
     let output = run(&sources, &mapping);
-    assert_eq!(planned_ids(&output), ["1"]);
+    assert_eq!(planned_ids(&output), ["0001"]);
     let row = &output.report.planned[0];
     assert!(row
         .values
@@ -252,8 +265,14 @@ fn unresolved_link_is_left_out_and_dependents_follow() {
         &mapping_with_subject(),
     );
     assert!(output.report.planned.is_empty());
-    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
-    assert_eq!(left_out_classes(&output, "2"), [GapClass::DependsOnLeftOut]);
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnresolvedLinks]
+    );
+    assert_eq!(
+        left_out_classes(&output, "0002"),
+        [GapClass::DependsOnLeftOut]
+    );
 }
 
 #[test]
@@ -269,7 +288,7 @@ fn external_record_reference_resolves_and_is_reported_unchecked() {
         },
     );
     let output = run(&[source("0001-a.md", &text)], &mapping);
-    assert_eq!(planned_ids(&output), ["1"]);
+    assert_eq!(planned_ids(&output), ["0001"]);
     assert_eq!(output.report.planned[0].unchecked_references.len(), 1);
     assert!(output.report.offline);
 }
@@ -282,8 +301,11 @@ fn superseded_by_a_non_accepted_record_is_left_out() {
         &[source("0001-a.md", &old), source("0002-b.md", &next)],
         &mapping_with_subject(),
     );
-    assert_eq!(planned_ids(&output), ["2"]);
-    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+    assert_eq!(planned_ids(&output), ["0002"]);
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnresolvedLinks]
+    );
 }
 
 #[test]
@@ -301,7 +323,7 @@ fn supersede_loop_is_left_out() {
 fn missing_required_text_is_left_out() {
     let text = "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nOnly context.\n";
     let output = run(&[source("0001-a.md", text)], &mapping_with_subject());
-    assert!(left_out_classes(&output, "1").contains(&GapClass::MissingRequiredText));
+    assert!(left_out_classes(&output, "0001").contains(&GapClass::MissingRequiredText));
 }
 
 #[test]
@@ -337,12 +359,12 @@ fn oversized_content_is_left_out() {
         "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nQ.\n\n## Decision\n\nD.\n\n## Consequences\n\nC.\n\n{big}\n"
     );
     let output = run(&[source("0001-a.md", &text)], &mapping_with_subject());
-    assert!(left_out_classes(&output, "1").contains(&GapClass::OversizedContent));
+    assert!(left_out_classes(&output, "0001").contains(&GapClass::OversizedContent));
 }
 
 fn duplicate_mapping() -> Mapping {
     let mut mapping = mapping_with_subject();
-    mapping.records.get_mut("1").unwrap().consequences = BTreeMap::from([
+    mapping.records.get_mut("0001").unwrap().consequences = BTreeMap::from([
         ("1".to_string(), "benefit".to_string()),
         ("2".to_string(), "benefit".to_string()),
     ]);
@@ -353,7 +375,7 @@ fn duplicate_mapping() -> Mapping {
 fn duplicate_consequences_are_invalid_content() {
     let text = "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nQ.\n\n## Decision\n\nD.\n\n## Consequences\n\n* Same.\n* Same.\n";
     let output = run(&[source("0001-a.md", text)], &duplicate_mapping());
-    assert!(left_out_classes(&output, "1").contains(&GapClass::InvalidContent));
+    assert!(left_out_classes(&output, "0001").contains(&GapClass::InvalidContent));
 }
 
 #[test]
@@ -598,7 +620,7 @@ fn a_numbered_link_target_decides_over_the_label_digits() {
         .report
         .planned
         .iter()
-        .find(|row| row.record_id == "1")
+        .find(|row| row.record_id == "0001")
         .unwrap();
     assert_eq!(row.status, NativeStatus::Superseded);
 }
@@ -613,7 +635,10 @@ fn a_numbered_link_target_outside_the_plan_is_not_rescued_by_the_label() {
         ],
         &mapping_with_subject(),
     );
-    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnresolvedLinks]
+    );
 }
 
 #[test]
@@ -627,7 +652,10 @@ fn absolute_urls_are_not_file_references() {
             ],
             &mapping_with_subject(),
         );
-        assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+        assert_eq!(
+            left_out_classes(&output, "0001"),
+            [GapClass::UnresolvedLinks]
+        );
     }
 }
 
@@ -643,8 +671,11 @@ fn bare_status_text_with_several_candidates_is_an_unresolved_link() {
         .external_records
         .insert("0009".to_string(), external("nine"));
     let output = run(&sources, &mapping);
-    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
-    let detail = left_out_detail(&output, "1");
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnresolvedLinks]
+    );
+    let detail = left_out_detail(&output, "0001");
     assert!(detail.contains("0009") && detail.contains("03"), "{detail}");
 }
 
@@ -656,7 +687,7 @@ fn bare_status_text_with_one_matching_candidate_resolves() {
         .external_records
         .insert("0009".to_string(), external("nine"));
     let output = run(&[source("0001-a.md", &old)], &mapping);
-    assert_eq!(planned_ids(&output), ["1"]);
+    assert_eq!(planned_ids(&output), ["0001"]);
 }
 
 #[test]
@@ -665,10 +696,10 @@ fn the_duplicate_identifier_gap_lists_files_in_name_order() {
     let b = source("0001-b.md", &nygard("1", "Accepted", ""));
     let forward = run(&[a.clone(), b.clone()], &mapping_with_subject());
     let backward = run(&[b, a], &mapping_with_subject());
-    assert!(left_out_detail(&forward, "1").ends_with("0001-a.md, 0001-b.md"));
+    assert!(left_out_detail(&forward, "0001").ends_with("0001-a.md, 0001-b.md"));
     assert_eq!(
-        left_out_detail(&forward, "1"),
-        left_out_detail(&backward, "1")
+        left_out_detail(&forward, "0001"),
+        left_out_detail(&backward, "0001")
     );
 }
 
@@ -677,7 +708,7 @@ fn a_consequence_mapping_past_the_last_consequence_is_unused() {
     let mut mapping = mapping_with_subject();
     mapping
         .records
-        .get_mut("1")
+        .get_mut("0001")
         .unwrap()
         .consequences
         .insert("2".to_string(), "cost".to_string());
@@ -695,6 +726,102 @@ fn a_consequence_mapping_past_the_last_consequence_is_unused() {
         .unused_mapping
         .iter()
         .any(|row| row.contains("consequences[\"1\"]")));
+}
+
+fn record_id_detail(output: &PlanOutput) -> String {
+    output.report.planned[0]
+        .values
+        .iter()
+        .find(|value| value.field == "record_id")
+        .and_then(|value| value.detail.clone())
+        .unwrap()
+}
+
+#[test]
+fn the_file_name_number_decides_over_the_heading() {
+    let output = run(
+        &[source("0005-a.md", &nygard("5", "Accepted", ""))],
+        &mapping_for(&["0005"]),
+    );
+    assert_eq!(planned_ids(&output), ["0005"]);
+    assert_eq!(output.report.planned[0].decision, "platform-0005");
+    assert!(record_id_detail(&output).contains("file name number"));
+}
+
+#[test]
+fn a_file_without_a_number_takes_the_heading_number() {
+    let output = run(
+        &[source("use-x.md", &nygard("12", "Accepted", ""))],
+        &mapping_for(&["12"]),
+    );
+    assert_eq!(planned_ids(&output), ["12"]);
+    assert!(record_id_detail(&output).contains("heading number"));
+}
+
+#[test]
+fn a_heading_number_that_differs_from_the_file_name_is_left_out() {
+    let output = run(
+        &[source("0005-a.md", &nygard("6", "Accepted", ""))],
+        &mapping_for(&["0005", "6"]),
+    );
+    assert!(output.report.planned.is_empty());
+    assert_eq!(
+        left_out_classes(&output, "0005"),
+        [GapClass::UnusableIdentifier]
+    );
+    let detail = left_out_detail(&output, "0005");
+    assert!(
+        detail.contains("\"0005\"") && detail.contains("\"6\""),
+        "{detail}"
+    );
+}
+
+#[test]
+fn two_spellings_of_one_number_collide() {
+    let output = run(
+        &[
+            source("0007-a.md", &nygard("7", "Accepted", "")),
+            source("7-b.md", &nygard("7", "Accepted", "")),
+        ],
+        &mapping_for(&["0007", "7"]),
+    );
+    assert!(output.report.planned.is_empty());
+    assert_eq!(
+        left_out_classes(&output, "0007"),
+        [GapClass::UnusableIdentifier]
+    );
+    assert_eq!(
+        left_out_classes(&output, "7"),
+        [GapClass::UnusableIdentifier]
+    );
+    let detail = left_out_detail(&output, "7");
+    assert!(
+        detail.contains("0007 and 7") && detail.ends_with("0007-a.md, 7-b.md"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn planned_and_left_out_records_follow_natural_order() {
+    let sources = [
+        source("10-b.md", &nygard("10", "Accepted", "")),
+        source("9-a.md", &nygard("9", "Accepted", "")),
+        source("0002-c.md", &nygard("2", "Accepted", "")),
+    ];
+    let output = run(&sources, &mapping_for(&["10", "9", "0002"]));
+    assert_eq!(planned_ids(&output), ["0002", "9", "10"]);
+    let position = |slug: &str| output.manifests.find(slug).unwrap();
+    assert!(position("platform-0002") < position("platform-9"));
+    assert!(position("platform-9") < position("platform-10"));
+
+    let output = run(&sources, &Mapping::empty());
+    let left_out: Vec<_> = output
+        .report
+        .left_out
+        .iter()
+        .map(|row| row.record_id.as_deref().unwrap())
+        .collect();
+    assert_eq!(left_out, ["0002", "9", "10"]);
 }
 
 #[test]
