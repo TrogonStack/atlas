@@ -125,6 +125,17 @@ The planner is offline. It cannot see the store, so references through
 chain of an external record are listed as unchecked. Admission checks them at
 `apply --dry-run`.
 
+## Links between records
+
+A "Superseded by" or "Amends" link is matched by its target file. A relative
+link to a file in the plan names that record. Otherwise the number the file
+name starts with decides, in the plan or in `external_records`, and the link
+label is not read for numbers. An absolute URL is not a file reference. A link
+with no numbered file falls back to the numbers in its label or text, and only
+when they name exactly one record. If they name several, the record is left
+out as an `unresolved_links` gap that lists the candidates. Link the numbered
+file to resolve it.
+
 ## Identifiers
 
 The record identifier is the number in a Nygard heading (`# 7. Title`), else

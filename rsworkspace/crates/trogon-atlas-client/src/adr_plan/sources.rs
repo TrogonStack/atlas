@@ -20,7 +20,9 @@ pub fn read_sources(paths: &[PathBuf]) -> Result<Vec<SourceFile>> {
             let mut found = Vec::new();
             for entry in std::fs::read_dir(path).map_err(|error| io_error(path, &error))? {
                 let candidate = entry.map_err(|error| io_error(path, &error))?.path();
-                let is_markdown = candidate.extension().is_some_and(|ext| ext == "md");
+                let is_markdown = candidate
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
                 if is_markdown && candidate.is_file() {
                     found.push(candidate);
                 }

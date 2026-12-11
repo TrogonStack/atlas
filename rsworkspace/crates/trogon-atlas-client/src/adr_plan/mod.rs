@@ -155,7 +155,8 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         };
         let holders = &claims[&id];
         if holders.len() > 1 {
-            let names: Vec<_> = holders.iter().map(|i| parsed[*i].file.as_str()).collect();
+            let mut names: Vec<_> = holders.iter().map(|i| parsed[*i].file.as_str()).collect();
+            names.sort_unstable();
             left_out.insert(
                 (Some(id), record.file.clone()),
                 vec![Gap::new(
@@ -253,6 +254,19 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
     for key in mapping.records.keys() {
         if !ids.contains(key) {
             unused.push(format!("records[{key:?}] matches no source record"));
+        }
+    }
+    for (index, id) in &valid {
+        let Some(input) = mapping.records.get(id) else {
+            continue;
+        };
+        let count = parsed[*index].consequences.len();
+        for position in input.consequences.keys() {
+            if position.parse::<usize>().is_ok_and(|n| n > count) {
+                unused.push(format!(
+                    "records[{id:?}].consequences[{position:?}] matches no consequence"
+                ));
+            }
         }
     }
     for key in mapping.people.keys() {
