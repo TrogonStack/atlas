@@ -8,8 +8,10 @@ links executable coverage and distinguishes it from exhaustive or deployed
 acceptance evidence.
 
 Decision and Document use entity kinds 36 and 37 and union fields 37 and 38.
-Contract revision and minimum client/server mutation revisions are 14; upgrade
-connected clients and servers together.
+Contract revision 14 introduced them and raised both mutation compatibility
+floors to 14. The current revisions are the constants in
+[`trogon-atlas-proto`](../../rsworkspace/crates/trogon-atlas-proto/src/lib.rs).
+Upgrade connected clients and servers together.
 
 ## Scope
 
