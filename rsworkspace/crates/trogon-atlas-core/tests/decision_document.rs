@@ -235,13 +235,16 @@ fn statuses_enforce_full_proposed_state() {
         pb::DecisionStatus::Rejected,
         pb::DecisionStatus::Withdrawn,
         pb::DecisionStatus::Superseded,
+        pb::DecisionStatus::Deprecated,
     ] {
         let mut candidate = base.clone();
         let value = choice_mut(&mut candidate);
         value.status = status as i32;
         let adopted = matches!(
             status,
-            pb::DecisionStatus::Accepted | pb::DecisionStatus::Superseded
+            pb::DecisionStatus::Accepted
+                | pb::DecisionStatus::Superseded
+                | pb::DecisionStatus::Deprecated
         );
         if adopted {
             value.selected_option = value.options[0].option_id.clone();
@@ -270,6 +273,91 @@ fn statuses_enforce_full_proposed_state() {
     let mut unknown = base;
     choice_mut(&mut unknown).status = 999;
     assert!(catalog::validate_values(&unknown).is_err());
+}
+fn replacement(slug: &str) -> pb::DecisionReplacement {
+    pb::DecisionReplacement {
+        decision: Some(pb::DecisionRef { id: Some(id(slug)) }),
+        ..Default::default()
+    }
+}
+fn consequence(kind: pb::decision_consequence::Kind, value: &str) -> pb::DecisionConsequence {
+    pb::DecisionConsequence {
+        kind: kind as i32,
+        text: Some(text(value)),
+    }
+}
+fn deprecated_decision() -> Entity {
+    let mut candidate = prepare_entity(None, &decision()).unwrap();
+    let value = choice_mut(&mut candidate);
+    value.status = pb::DecisionStatus::Deprecated as i32;
+    value.selected_option = value.options[0].option_id.clone();
+    value.consequences.push(consequence(
+        pb::decision_consequence::Kind::Cost,
+        "Old consumers keep running",
+    ));
+    candidate
+}
+#[test]
+fn deprecated_status_is_adopted_and_has_no_replacement() {
+    catalog::validate_values(&deprecated_decision()).unwrap();
+
+    let mut missing_option = deprecated_decision();
+    choice_mut(&mut missing_option).selected_option = None;
+    assert!(rejection(&missing_option).contains("selected option required"));
+
+    let mut unlisted_option = deprecated_decision();
+    choice_mut(&mut unlisted_option).selected_option = Some(pb::LocalValueId {
+        value: "unlisted".to_string(),
+    });
+    assert!(catalog::validate_values(&unlisted_option).is_err());
+
+    let mut no_consequences = deprecated_decision();
+    choice_mut(&mut no_consequences).consequences.clear();
+    assert!(rejection(&no_consequences).contains("consequence collection outside bounds"));
+
+    let mut replaced = deprecated_decision();
+    choice_mut(&mut replaced).replaced_by = Some(replacement("replacement"));
+    assert!(rejection(&replaced).contains("replacement required exactly for superseded status"));
+}
+#[test]
+fn neutral_consequences_are_valid_wherever_consequences_are() {
+    for status in [
+        pb::DecisionStatus::Accepted,
+        pb::DecisionStatus::Superseded,
+        pb::DecisionStatus::Deprecated,
+    ] {
+        let mut candidate = deprecated_decision();
+        let value = choice_mut(&mut candidate);
+        value.status = status as i32;
+        if status == pb::DecisionStatus::Superseded {
+            value.replaced_by = Some(replacement("replacement"));
+        }
+        value.consequences = vec![
+            consequence(
+                pb::decision_consequence::Kind::Neutral,
+                "Logs move to a new index",
+            ),
+            consequence(
+                pb::decision_consequence::Kind::Neutral,
+                "Teams rename one dashboard",
+            ),
+        ];
+        catalog::validate_values(&candidate).unwrap();
+    }
+
+    let mut proposed = prepare_entity(None, &decision()).unwrap();
+    choice_mut(&mut proposed).consequences = vec![
+        consequence(pb::decision_consequence::Kind::Benefit, "Faster delivery"),
+        consequence(
+            pb::decision_consequence::Kind::Neutral,
+            "Logs move to a new index",
+        ),
+    ];
+    catalog::validate_values(&proposed).unwrap();
+
+    let mut unknown = deprecated_decision();
+    choice_mut(&mut unknown).consequences[0].kind = 5;
+    assert!(rejection(&unknown).contains("unknown consequence kind"));
 }
 #[test]
 fn exact_document_bytes_and_inert_link_rules() {

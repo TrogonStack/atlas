@@ -46,7 +46,7 @@ UIDs or describe an assembled query as a historical transaction snapshot.
 | Every Decision status | Enforce selected-option and replacement presence rules, including rejection of selected options on PROPOSED/REJECTED/WITHDRAWN. |
 | Reopen or edit an adopted choice | Apply full proposed-state rules under guards; do not imply immutable approval or execution evidence. |
 | Replacement versus version ancestry | Different decision family replacement is allowed; same-family version ancestry alone does not supersede a decision's disposition or move subjects. Document ancestry adds no status. |
-| Replacement self-edge/cycle | Reject direct, multi-hop, cross-namespace and final-batch cycles; require an ACCEPTED terminal target. RELATED/navigation cycles between distinct owners remain descriptive. |
+| Replacement self-edge/cycle | Reject direct, multi-hop, cross-namespace and final-batch cycles; require an ACCEPTED or DEPRECATED terminal target. RELATED/navigation cycles between distinct owners remain descriptive. |
 | Replacement target rejected, withdrawn, proposed, missing or inaccessible | Reject new/edited replacement admission without leaking hidden intermediate nodes. Retained later-invalid chains remain diagnosable. |
 | Repeated observation edges | Select each returned ID independently. Queries retain distinct association provenance despite identical ReadModel endpoints. Removing one occurrence breaks only its selections. |
 | Wrong exact entity version/kind | Reject without latest-version, same-title or version-family fallback. |

@@ -4800,6 +4800,8 @@ pub mod decision_consequence {
         Benefit = 1,
         Cost = 2,
         Risk = 3,
+        /// An effect that is neither a benefit, a cost nor a risk.
+        Neutral = 4,
     }
     impl Kind {
         /// String value of the enum field names used in the ProtoBuf definition.
@@ -4812,6 +4814,7 @@ pub mod decision_consequence {
                 Self::Benefit => "KIND_BENEFIT",
                 Self::Cost => "KIND_COST",
                 Self::Risk => "KIND_RISK",
+                Self::Neutral => "KIND_NEUTRAL",
             }
         }
         /// Creates an enum from field names used in the ProtoBuf definition.
@@ -4821,6 +4824,7 @@ pub mod decision_consequence {
                 "KIND_BENEFIT" => Some(Self::Benefit),
                 "KIND_COST" => Some(Self::Cost),
                 "KIND_RISK" => Some(Self::Risk),
+                "KIND_NEUTRAL" => Some(Self::Neutral),
                 _ => None,
             }
         }
@@ -5055,6 +5059,9 @@ pub enum DecisionStatus {
     Rejected = 3,
     Withdrawn = 4,
     Superseded = 5,
+    /// An adopted decision that no longer governs new work and has no
+    /// replacement. It keeps its selected option and consequences.
+    Deprecated = 6,
 }
 impl DecisionStatus {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -5069,6 +5076,7 @@ impl DecisionStatus {
             Self::Rejected => "DECISION_STATUS_REJECTED",
             Self::Withdrawn => "DECISION_STATUS_WITHDRAWN",
             Self::Superseded => "DECISION_STATUS_SUPERSEDED",
+            Self::Deprecated => "DECISION_STATUS_DEPRECATED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -5080,6 +5088,7 @@ impl DecisionStatus {
             "DECISION_STATUS_REJECTED" => Some(Self::Rejected),
             "DECISION_STATUS_WITHDRAWN" => Some(Self::Withdrawn),
             "DECISION_STATUS_SUPERSEDED" => Some(Self::Superseded),
+            "DECISION_STATUS_DEPRECATED" => Some(Self::Deprecated),
             _ => None,
         }
     }
