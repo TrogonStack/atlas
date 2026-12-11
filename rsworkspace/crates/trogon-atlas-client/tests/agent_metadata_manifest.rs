@@ -86,3 +86,105 @@ fn inspector_rejects_corrupt_known_any_and_unavailable_tenant_any() {
         .is_err());
     }
 }
+
+fn record_decision(template: &str) -> serde_json::Value {
+    let document =
+        json!({"id":{"namespace":"catalog","slug":"platform-0007","version":"9007199254740993"}});
+    json!({"apiVersion":manifest::API_VERSION,"kind":"Decision","metadata":{"namespace":"catalog","name":"platform-0007","version":1},"spec":{
+        "title":{"value":"Adopt the log"},
+        "documents":[{"document":{"document":document.clone()}}],
+        "metadata":[{"@type":"type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation","log":{"value":"platform"},"recordId":{"value":" 0007 "},"sourceStatus":{"value":"Accepted"},"template":template,"source":{"document":document,"digest":{"value":"a".repeat(64)}}}]
+    }})
+}
+
+#[test]
+fn record_profile_round_trips_through_manifest_and_export_and_keeps_bytes() {
+    let raw = record_decision("RECORD_TEMPLATE_MADR");
+    assert!(
+        jsonschema::validator_for(&manifest_schema::generate().unwrap())
+            .unwrap()
+            .is_valid(&raw)
+    );
+    let loaded = manifest::parse_str(&raw.to_string(), "decision.yaml").unwrap();
+    let types = TranscodePool::builtin().unwrap();
+    let output =
+        export::render_board(std::slice::from_ref(&loaded[0].entity), &[], &types).unwrap();
+    assert_eq!(output.skipped, []);
+    assert!(output
+        .manifests
+        .contains("trogonatlas.adr.v1alpha1.RecordAnnotation"));
+    assert!(output.manifests.contains("9007199254740993"));
+    assert_eq!(
+        manifest::parse_str(&output.manifests, "export.yaml").unwrap()[0].entity,
+        loaded[0].entity
+    );
+    let description =
+        trogon_atlas_client::view::describe(&loaded[0].entity, &types, &[], &[]).unwrap();
+    assert_eq!(
+        description.metadata,
+        raw["spec"]["metadata"].as_array().unwrap().clone()
+    );
+}
+
+#[test]
+fn record_profile_rejects_unknown_template_and_unknown_fields_in_manifests() {
+    let mut raw = record_decision("RECORD_TEMPLATE_MADR");
+    raw["spec"]["metadata"][0]["template"] = json!("RECORD_TEMPLATE_UNKNOWN_KIND");
+    assert!(manifest::parse_str(&raw.to_string(), "bad-template.yaml").is_err());
+    let mut raw = record_decision("RECORD_TEMPLATE_MADR");
+    raw["spec"]["metadata"][0]["surprise"] = json!(true);
+    assert!(manifest::parse_str(&raw.to_string(), "bad-field.yaml").is_err());
+}
+
+fn participant_decision() -> serde_json::Value {
+    let mut raw = record_decision("RECORD_TEMPLATE_MADR");
+    raw["spec"]["metadata"][0]["participants"] = json!([
+        {"person":{"id":{"namespace":"people","slug":"ada","version":"9007199254740993"}},"role":"PARTICIPANT_ROLE_AUTHOR"},
+        {"person":{"id":{"namespace":"people","slug":"grace","version":"1"}},"role":"PARTICIPANT_ROLE_REVIEWER","verdict":"REVIEW_VERDICT_APPROVED","verdictOn":{"value":"2026-03-04"}},
+        {"team":{"id":{"namespace":"people","slug":"platform","version":"1"}},"role":"PARTICIPANT_ROLE_INFORMED"}
+    ]);
+    raw
+}
+
+#[test]
+fn participants_round_trip_through_manifest_export_and_description() {
+    let raw = participant_decision();
+    assert!(
+        jsonschema::validator_for(&manifest_schema::generate().unwrap())
+            .unwrap()
+            .is_valid(&raw)
+    );
+    let loaded = manifest::parse_str(&raw.to_string(), "decision.yaml").unwrap();
+    let types = TranscodePool::builtin().unwrap();
+    let output =
+        export::render_board(std::slice::from_ref(&loaded[0].entity), &[], &types).unwrap();
+    assert_eq!(output.skipped, []);
+    assert!(output.manifests.contains("REVIEW_VERDICT_APPROVED"));
+    assert!(output.manifests.contains("9007199254740993"));
+    assert_eq!(
+        manifest::parse_str(&output.manifests, "export.yaml").unwrap()[0].entity,
+        loaded[0].entity
+    );
+    let description =
+        trogon_atlas_client::view::describe(&loaded[0].entity, &types, &[], &[]).unwrap();
+    assert_eq!(
+        description.metadata,
+        raw["spec"]["metadata"].as_array().unwrap().clone()
+    );
+}
+
+#[test]
+fn participants_reject_unknown_roles_verdicts_and_fields_in_manifests() {
+    for (field, value) in [
+        ("role", json!("PARTICIPANT_ROLE_DECIDER")),
+        ("verdict", json!("REVIEW_VERDICT_MAYBE")),
+        ("surprise", json!(true)),
+    ] {
+        let mut raw = participant_decision();
+        raw["spec"]["metadata"][0]["participants"][1][field] = value;
+        assert!(
+            manifest::parse_str(&raw.to_string(), "bad-participant.yaml").is_err(),
+            "{field}"
+        );
+    }
+}

@@ -5,10 +5,13 @@ import {
   projectAgentAnnotation,
   projectBadgesAnnotation,
   projectLifecycleAnnotation,
+  projectRecordAnnotation,
   projectResourceGroupsAnnotation,
   type EntityRefPresentation,
   type ProjectionIssue,
 } from '@/lib/agent-metadata';
+import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
+import { recordHref } from '@/lib/decision-log';
 import type { Annotation, Model } from '@/lib/model';
 import { Badge } from '@/components/ui/badge';
 
@@ -213,5 +216,75 @@ export function ResourceGroupsAnnotationDetails({
       </ol>
       <MalformedBanner issues={view.issues} />
     </div>
+  );
+}
+
+export function RecordAnnotationDetails({
+  annotation,
+  model,
+  onSelect,
+  namespace,
+}: {
+  annotation: Annotation;
+  model: Model;
+  onSelect: (key: string) => void;
+  namespace?: string;
+}) {
+  const view = projectRecordAnnotation(annotation.data, model);
+  const pageHref = namespace && view.log && view.recordId ? recordHref(namespace, view.log, view.recordId) : undefined;
+  return (
+    <section
+      className="rounded-md border border-border px-2 py-1.5 text-xs"
+      data-testid="record-annotation"
+      aria-labelledby="record-annotation-heading"
+    >
+      <h4 id="record-annotation-heading" className="font-semibold">
+        Decision record
+      </h4>
+      <dl className="mt-1 space-y-0.5">
+        {view.log ? <Row label="Log">{view.log}</Row> : null}
+        {view.recordId ? <Row label="Record ID">{view.recordId}</Row> : null}
+        {view.sourceStatus ? <Row label="Source status (source's own label)">{view.sourceStatus}</Row> : null}
+        {view.template ? <Row label="Template">{view.template}</Row> : null}
+        {view.source ? (
+          <Row label="Source document">
+            <EntityRefRow target={view.source.document} onSelect={onSelect} />
+          </Row>
+        ) : null}
+        {view.source?.digest ? (
+          <Row label="Source digest (SHA-256)">
+            <span className="font-mono">{view.source.digest}</span>
+          </Row>
+        ) : null}
+      </dl>
+      {view.participants.length > 0 ? (
+        <div className="mt-1" data-testid="record-participants">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">People</div>
+          <ul className="space-y-0.5">
+            {view.participants.map((participant, index) => (
+              // The same assignee may hold several roles, so the position keeps entries distinct.
+              // oxlint-disable-next-line react/no-array-index-key
+              <li key={index} className="flex flex-wrap items-center gap-1">
+                <span className="font-semibold">{participant.role}</span>
+                <EntityRefRow target={participant.assignee} onSelect={onSelect} />
+                {participant.verdict ? <Badge variant="outline">{participant.verdict}</Badge> : null}
+                {participant.verdictOn ? (
+                  <span className="text-muted-foreground">on {participant.verdictOn}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {pageHref ? (
+        <a
+          href={withBranchQuery(pageHref, readBranchFromUrl())}
+          className="mt-1 inline-block text-[10px] font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Open record page
+        </a>
+      ) : null}
+      <MalformedBanner issues={view.issues} />
+    </section>
   );
 }

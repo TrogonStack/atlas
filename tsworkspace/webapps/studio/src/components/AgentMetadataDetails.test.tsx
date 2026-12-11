@@ -5,6 +5,7 @@ import {
   AgentAnnotationDetails,
   BadgesAnnotationDetails,
   LifecycleAnnotationDetails,
+  RecordAnnotationDetails,
   ResourceGroupsAnnotationDetails,
 } from './AgentMetadataDetails';
 import { buildModel } from '@/lib/model';
@@ -257,5 +258,158 @@ describe('AgentMetadataDetails', () => {
     );
     expect(screen.getByText('Unavailable')).toBeDefined();
     expect(screen.queryByText(/component:x\/y/)).toBeNull();
+  });
+
+  describe('decision record profile', () => {
+    const profile = {
+      log: { value: 'platform' },
+      recordId: { value: '0007' },
+      sourceStatus: { value: 'Superseded by 0012' },
+      template: 'RECORD_TEMPLATE_MADR',
+      source: { document: { id: mkId('adr', 'platform-0007', '3') }, digest: { value: 'a'.repeat(64) } },
+    };
+
+    it('shows the profile read-only with the source status labelled as the source own', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', profile)}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      const section = screen.getByRole('region', { name: 'Decision record' });
+      expect(within(section).getByText('platform')).toBeDefined();
+      expect(within(section).getByText('0007')).toBeDefined();
+      expect(within(section).getByText("Source status (source's own label)")).toBeDefined();
+      expect(within(section).getByText('Superseded by 0012')).toBeDefined();
+      expect(within(section).getByText('MADR')).toBeDefined();
+      expect(within(section).getByText('document:adr/platform-0007@3 (not loaded)')).toBeDefined();
+      expect(within(section).getByText('a'.repeat(64))).toBeDefined();
+      expect(within(section).queryByRole('textbox')).toBeNull();
+      expect(screen.queryByTestId('metadata-projection-issue')).toBeNull();
+    });
+
+    it('lists participants with their role, verdict and date, and links loaded people', () => {
+      const onSelect = vi.fn();
+      const model = buildModel([{ person: { id: mkId('platform', 'ada', '1'), title: { value: 'Ada' } } }] as never);
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', {
+            ...profile,
+            participants: [
+              { person: { id: mkId('platform', 'ada', '1') }, role: 'PARTICIPANT_ROLE_AUTHOR' },
+              {
+                team: { id: mkId('platform', 'core', '2') },
+                role: 'PARTICIPANT_ROLE_REVIEWER',
+                verdict: 'REVIEW_VERDICT_REJECTED',
+                verdictOn: { value: '2026-02-03' },
+              },
+            ],
+          })}
+          model={model}
+          onSelect={onSelect}
+        />,
+      );
+      const list = screen.getByTestId('record-participants');
+      const [author, reviewer] = within(list).getAllByRole('listitem');
+      expect(within(author).getByText('Author')).toBeDefined();
+      fireEvent.click(within(author).getByRole('button', { name: 'person:platform/ada@1' }));
+      expect(onSelect).toHaveBeenCalledWith('person:platform/ada@1');
+      expect(within(reviewer).getByText('Reviewer')).toBeDefined();
+      expect(within(reviewer).getByText('team:platform/core@2 (not loaded)')).toBeDefined();
+      expect(within(reviewer).getByText('Rejected')).toBeDefined();
+      expect(within(reviewer).getByText('on 2026-02-03')).toBeDefined();
+      expect(screen.queryByTestId('metadata-projection-issue')).toBeNull();
+    });
+
+    it('reports a participant with an unknown role or verdict', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', {
+            ...profile,
+            participants: [{ person: { id: mkId('platform', 'ada', '1') }, role: 'PARTICIPANT_ROLE_X', verdict: 'V' }],
+          })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      const issue = screen.getByTestId('metadata-projection-issue').textContent ?? '';
+      expect(issue).toContain('Participant role is unknown');
+      expect(issue).toContain('Participant verdict is unknown');
+    });
+
+    it('selects the source document when it is loaded', () => {
+      const onSelect = vi.fn();
+      const model = buildModel([{ document: { id: mkId('adr', 'platform-0007', '3'), title: 'Source' } }] as never);
+      render(
+        <RecordAnnotationDetails annotation={ann('RecordAnnotation', profile)} model={model} onSelect={onSelect} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'document:adr/platform-0007@3' }));
+      expect(onSelect).toHaveBeenCalledWith('document:adr/platform-0007@3');
+    });
+
+    it('links to the record page when the owner namespace is known, and only then', () => {
+      const { rerender } = render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', profile)}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+          namespace="adr"
+        />,
+      );
+      expect(screen.getByRole('link', { name: 'Open record page' }).getAttribute('href')).toBe(
+        '/decisions/adr/platform/0007',
+      );
+      rerender(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', { log: profile.log })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+          namespace="adr"
+        />,
+      );
+      expect(screen.queryByRole('link', { name: 'Open record page' })).toBeNull();
+    });
+
+    it('keeps a gateway decode failure visible', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', { '@decodeError': 'Malformed native annotation' })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      expect(screen.getAllByTestId('metadata-projection-issue')[0].textContent).toContain(
+        'Malformed native annotation',
+      );
+    });
+
+    it('accepts a profile that declares only its log and record id', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', { log: profile.log, recordId: profile.recordId })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      const section = screen.getByRole('region', { name: 'Decision record' });
+      expect(within(section).getByText('0007')).toBeDefined();
+      expect(within(section).queryByText('Template')).toBeNull();
+      expect(within(section).queryByText('Source document')).toBeNull();
+      expect(screen.queryByTestId('metadata-projection-issue')).toBeNull();
+    });
+
+    it('reports an unknown template and a missing record id instead of hiding them', () => {
+      render(
+        <RecordAnnotationDetails
+          annotation={ann('RecordAnnotation', { log: profile.log, template: 9 })}
+          model={buildModel([])}
+          onSelect={vi.fn()}
+        />,
+      );
+      const issue = screen.getByTestId('metadata-projection-issue').textContent ?? '';
+      expect(issue).toContain('Record template is unknown');
+      expect(issue).toContain('Record ID is missing');
+    });
   });
 });

@@ -1,0 +1,562 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::PathBuf;
+
+use super::*;
+use crate::manifest;
+
+fn fixture_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/adr")
+}
+
+fn fixture_sources() -> Vec<SourceFile> {
+    let mut names: Vec<_> = std::fs::read_dir(fixture_dir().join("log"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| SourceFile {
+            content: std::fs::read_to_string(fixture_dir().join("log").join(&name)).unwrap(),
+            name,
+        })
+        .collect()
+}
+
+fn fixture_mapping() -> Mapping {
+    Mapping::parse(&std::fs::read_to_string(fixture_dir().join("mapping.yaml")).unwrap()).unwrap()
+}
+
+fn run(sources: &[SourceFile], mapping: &Mapping) -> PlanOutput {
+    plan_records(&PlanRequest {
+        log: "platform",
+        namespace: "platform",
+        sources,
+        mapping,
+    })
+    .unwrap()
+}
+
+fn source(name: &str, content: &str) -> SourceFile {
+    SourceFile {
+        name: name.to_string(),
+        content: content.to_string(),
+    }
+}
+
+fn nygard(number: &str, status: &str, extra: &str) -> String {
+    format!(
+        "# {number}. Choice {number}\n\n## Status\n\n{status}\n{extra}\n## Context\n\nThe question for {number}.\n\n## Decision\n\nWe will decide {number}.\n\n## Consequences\n\nIt helps.\n"
+    )
+}
+
+const SUBJECT: &str = "version: 1\nsubjects:\n  - kind: event\n    namespace: platform\n    slug: receipt\n    version: 1\n";
+
+fn mapping_with_subject() -> Mapping {
+    let mut mapping = Mapping::parse(SUBJECT).unwrap();
+    for id in ["1", "2"] {
+        mapping.records.insert(
+            id.to_string(),
+            RecordInput {
+                consequences: BTreeMap::from([("1".to_string(), "benefit".to_string())]),
+                ..RecordInput::default()
+            },
+        );
+    }
+    mapping
+}
+
+fn left_out_classes(output: &PlanOutput, record_id: &str) -> Vec<GapClass> {
+    output
+        .report
+        .left_out
+        .iter()
+        .find(|row| row.record_id.as_deref() == Some(record_id))
+        .unwrap_or_else(|| panic!("record {record_id} was not left out"))
+        .gaps
+        .iter()
+        .map(|gap| gap.class)
+        .collect()
+}
+
+fn planned_ids(output: &PlanOutput) -> Vec<&str> {
+    output
+        .report
+        .planned
+        .iter()
+        .map(|row| row.record_id.as_str())
+        .collect()
+}
+
+#[test]
+fn fixture_log_plans_both_templates_and_leaves_gaps_out() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    assert_eq!(planned_ids(&output), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(output.report.left_out.len(), 2);
+    assert!(left_out_classes(&output, "6").contains(&GapClass::UnmappedStatus));
+    assert_eq!(left_out_classes(&output, "7"), [GapClass::DependsOnLeftOut]);
+    let templates: Vec<_> = output
+        .report
+        .planned
+        .iter()
+        .map(|row| row.template.name())
+        .collect();
+    assert_eq!(templates, ["madr", "madr", "nygard", "nygard", "nygard"]);
+}
+
+#[test]
+fn fixture_manifests_load_and_pass_the_record_profile_checks() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    assert_eq!(loaded.len(), output.report.planned.len() * 2);
+    for item in &loaded {
+        trogon_atlas_core::agent_metadata::validate(&item.entity).unwrap();
+        trogon_atlas_core::decision_document::validate_values(&item.entity).unwrap();
+    }
+}
+
+#[test]
+fn superseded_is_native_only_when_the_chain_ends_accepted() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    let status = |id: &str| {
+        output
+            .report
+            .planned
+            .iter()
+            .find(|row| row.record_id == id)
+            .unwrap()
+            .status
+    };
+    assert_eq!(status("2"), NativeStatus::Superseded);
+    assert_eq!(status("0004"), NativeStatus::Accepted);
+    assert_eq!(status("0005"), NativeStatus::Proposed);
+}
+
+#[test]
+fn rerun_on_unchanged_input_is_byte_identical() {
+    let first = run(&fixture_sources(), &fixture_mapping());
+    let second = run(&fixture_sources(), &fixture_mapping());
+    assert_eq!(first.manifests, second.manifests);
+    assert_eq!(
+        serde_json::to_string(&first.report).unwrap(),
+        serde_json::to_string(&second.report).unwrap()
+    );
+}
+
+#[test]
+fn input_order_does_not_change_the_output() {
+    let mut reversed = fixture_sources();
+    reversed.reverse();
+    let forward = run(&fixture_sources(), &fixture_mapping());
+    let backward = run(&reversed, &fixture_mapping());
+    assert_eq!(forward.manifests, backward.manifests);
+}
+
+#[test]
+fn changed_file_keeps_identity_and_changes_body_and_digest() {
+    let mapping = mapping_with_subject();
+    let before = run(
+        &[source("0001-a.md", &nygard("1", "Accepted", ""))],
+        &mapping,
+    );
+    let edited =
+        nygard("1", "Accepted", "").replace("We will decide 1.", "We will decide 1 differently.");
+    let after = run(&[source("0001-a.md", &edited)], &mapping);
+    assert_ne!(before.manifests, after.manifests);
+    let ids = |output: &PlanOutput| {
+        let row = &output.report.planned[0];
+        (row.decision.clone(), row.document.clone())
+    };
+    assert_eq!(ids(&before), ids(&after));
+    let digest_of = |output: &PlanOutput| {
+        let loaded = manifest::parse_str(&output.manifests, "p.yaml").unwrap();
+        loaded
+            .iter()
+            .find_map(|item| match &item.entity.kind {
+                Some(trogon_atlas_proto::entity::Kind::Document(doc)) => match &doc.body {
+                    Some(trogon_atlas_proto::document::Body::Retained(body)) => {
+                        Some(body.digest.clone())
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_ne!(digest_of(&before), digest_of(&after));
+}
+
+#[test]
+fn slug_is_log_and_record_id_and_ids_are_deterministic() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    let row = output
+        .report
+        .planned
+        .iter()
+        .find(|row| row.record_id == "0004")
+        .unwrap();
+    assert_eq!(row.decision, "platform-0004");
+    assert_eq!(row.document, "platform-0004");
+}
+
+#[test]
+fn record_without_subjects_is_left_out() {
+    let output = run(
+        &[source("0001-a.md", &nygard("1", "Accepted", ""))],
+        &Mapping::empty(),
+    );
+    assert!(output.report.planned.is_empty());
+    assert!(left_out_classes(&output, "1").contains(&GapClass::Subjects));
+}
+
+#[test]
+fn per_record_subjects_override_the_default() {
+    let mapping = Mapping::parse(
+        "version: 1\nrecords:\n  \"1\":\n    subjects:\n      - kind: event\n        namespace: platform\n        slug: receipt\n        version: 1\n    consequences:\n      \"1\": benefit\n",
+    )
+    .unwrap();
+    let output = run(
+        &[source("0001-a.md", &nygard("1", "Accepted", ""))],
+        &mapping,
+    );
+    assert_eq!(planned_ids(&output), ["1"]);
+}
+
+#[test]
+fn unknown_status_is_left_out_unless_the_mapping_overrides_it() {
+    let sources = [source("0001-a.md", &nygard("1", "Deprecated", ""))];
+    let output = run(&sources, &mapping_with_subject());
+    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnmappedStatus]);
+
+    let mut mapping = mapping_with_subject();
+    mapping.records.get_mut("1").unwrap().status = Some("withdrawn".to_string());
+    let output = run(&sources, &mapping);
+    assert_eq!(planned_ids(&output), ["1"]);
+    let row = &output.report.planned[0];
+    assert!(row
+        .values
+        .iter()
+        .any(|value| value.field == "status" && value.origin == Origin::ReviewerSupplied));
+}
+
+#[test]
+fn unresolved_link_is_left_out_and_dependents_follow() {
+    let missing = nygard("1", "Superseded by [9. Gone](0009-gone.md)", "");
+    let dependent = nygard("2", "Accepted", "\nAmends [1. Choice](0001-a.md)\n");
+    let output = run(
+        &[
+            source("0001-a.md", &missing),
+            source("0002-b.md", &dependent),
+        ],
+        &mapping_with_subject(),
+    );
+    assert!(output.report.planned.is_empty());
+    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+    assert_eq!(left_out_classes(&output, "2"), [GapClass::DependsOnLeftOut]);
+}
+
+#[test]
+fn external_record_reference_resolves_and_is_reported_unchecked() {
+    let text = nygard("1", "Superseded by [9. Elsewhere](0009-elsewhere.md)", "");
+    let mut mapping = mapping_with_subject();
+    mapping.external_records.insert(
+        "9".to_string(),
+        ExactId {
+            namespace: "platform".to_string(),
+            slug: "elsewhere-9".to_string(),
+            version: 1,
+        },
+    );
+    let output = run(&[source("0001-a.md", &text)], &mapping);
+    assert_eq!(planned_ids(&output), ["1"]);
+    assert_eq!(output.report.planned[0].unchecked_references.len(), 1);
+    assert!(output.report.offline);
+}
+
+#[test]
+fn superseded_by_a_non_accepted_record_is_left_out() {
+    let old = nygard("1", "Superseded by [2. Next](0002-b.md)", "");
+    let next = nygard("2", "Proposed", "");
+    let output = run(
+        &[source("0001-a.md", &old), source("0002-b.md", &next)],
+        &mapping_with_subject(),
+    );
+    assert_eq!(planned_ids(&output), ["2"]);
+    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+}
+
+#[test]
+fn supersede_loop_is_left_out() {
+    let one = nygard("1", "Superseded by [2. B](0002-b.md)", "");
+    let two = nygard("2", "Superseded by [1. A](0001-a.md)", "");
+    let output = run(
+        &[source("0001-a.md", &one), source("0002-b.md", &two)],
+        &mapping_with_subject(),
+    );
+    assert!(output.report.planned.is_empty());
+}
+
+#[test]
+fn missing_required_text_is_left_out() {
+    let text = "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nOnly context.\n";
+    let output = run(&[source("0001-a.md", text)], &mapping_with_subject());
+    assert!(left_out_classes(&output, "1").contains(&GapClass::MissingRequiredText));
+}
+
+#[test]
+fn files_without_a_number_are_unusable() {
+    let output = run(
+        &[source("notes.md", "# Notes\n\nNothing numbered here.\n")],
+        &mapping_with_subject(),
+    );
+    assert_eq!(output.report.left_out.len(), 1);
+    assert_eq!(
+        output.report.left_out[0].gaps[0].class,
+        GapClass::UnusableIdentifier
+    );
+}
+
+#[test]
+fn duplicate_record_ids_leave_every_claimant_out() {
+    let output = run(
+        &[
+            source("0001-a.md", &nygard("1", "Accepted", "")),
+            source("0001-b.md", &nygard("1", "Accepted", "")),
+        ],
+        &mapping_with_subject(),
+    );
+    assert!(output.report.planned.is_empty());
+    assert_eq!(output.report.left_out.len(), 2);
+}
+
+#[test]
+fn oversized_content_is_left_out() {
+    let big = "x".repeat(MAX_RETAINED_BYTES + 1);
+    let text = format!(
+        "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nQ.\n\n## Decision\n\nD.\n\n## Consequences\n\nC.\n\n{big}\n"
+    );
+    let output = run(&[source("0001-a.md", &text)], &mapping_with_subject());
+    assert!(left_out_classes(&output, "1").contains(&GapClass::OversizedContent));
+}
+
+fn duplicate_mapping() -> Mapping {
+    let mut mapping = mapping_with_subject();
+    mapping.records.get_mut("1").unwrap().consequences = BTreeMap::from([
+        ("1".to_string(), "benefit".to_string()),
+        ("2".to_string(), "benefit".to_string()),
+    ]);
+    mapping
+}
+
+#[test]
+fn duplicate_consequences_are_invalid_content() {
+    let text = "# 1. Choice\n\n## Status\n\nAccepted\n\n## Context\n\nQ.\n\n## Decision\n\nD.\n\n## Consequences\n\n* Same.\n* Same.\n";
+    let output = run(&[source("0001-a.md", text)], &duplicate_mapping());
+    assert!(left_out_classes(&output, "1").contains(&GapClass::InvalidContent));
+}
+
+#[test]
+fn consequence_kinds_come_from_the_madr_prefix_or_the_mapping() {
+    let text = "---\nstatus: accepted\n---\n\n# Choice\n\n## Context and Problem Statement\n\nQ.\n\n## Considered Options\n\n* A\n* B\n\n## Decision Outcome\n\nChosen option: \"A\", because it is best.\n\n### Consequences\n\n* Good, because fast\n* Plain note\n";
+    let output = run(&[source("0007-a.md", text)], &mapping_with_subject());
+    assert_eq!(
+        left_out_classes(&output, "0007"),
+        [GapClass::ConsequenceKinds]
+    );
+
+    let mut mapping = mapping_with_subject();
+    mapping.records.insert(
+        "0007".to_string(),
+        RecordInput {
+            consequences: BTreeMap::from([("2".to_string(), "risk".to_string())]),
+            ..RecordInput::default()
+        },
+    );
+    let output = run(&[source("0007-a.md", text)], &mapping);
+    assert_eq!(planned_ids(&output), ["0007"]);
+}
+
+fn participants_of(output: &PlanOutput, slug: &str) -> Vec<trogon_atlas_proto::RecordParticipant> {
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    let item = loaded
+        .iter()
+        .find(|item| {
+            item.id.slug == slug
+                && matches!(
+                    item.entity.kind,
+                    Some(trogon_atlas_proto::entity::Kind::Decision(_))
+                )
+        })
+        .unwrap();
+    trogon_atlas_core::agent_metadata::record_profile(&item.entity)
+        .unwrap()
+        .unwrap()
+        .participants
+}
+
+fn madr(consulted: &str, informed: &str) -> String {
+    format!(
+        "---\nstatus: accepted\ndate: 2024-03-01\nconsulted: {consulted}\ninformed: {informed}\n---\n# Choose a queue\n\n## Context and Problem Statement\n\nWe need a queue.\n\n## Considered Options\n\n* Kafka\n* NATS\n\n## Decision Outcome\n\nChosen option: \"NATS\", because it is small.\n\n### Consequences\n\n* Good, because it is fast.\n"
+    )
+}
+
+fn person_mapping(names: &[&str]) -> Mapping {
+    let mut mapping = mapping_with_subject();
+    for (index, name) in names.iter().enumerate() {
+        mapping.people.insert(
+            (*name).to_string(),
+            PersonInput {
+                person: Some(ExactId {
+                    namespace: "platform".into(),
+                    slug: format!("p{index}"),
+                    version: 1,
+                }),
+                team: None,
+            },
+        );
+    }
+    mapping
+}
+
+#[test]
+fn madr_consulted_and_informed_become_participants() {
+    use trogon_atlas_proto::{record_participant::Assignee, ParticipantRole};
+    let output = run(&fixture_sources(), &fixture_mapping());
+    assert!(!output.report.render_text().contains("not planned"));
+    let found = participants_of(&output, "platform-0004");
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].role, ParticipantRole::Consulted as i32);
+    assert!(matches!(found[0].assignee, Some(Assignee::Person(_))));
+    assert_eq!(found[1].role, ParticipantRole::Informed as i32);
+    assert!(matches!(found[1].assignee, Some(Assignee::Team(_))));
+    assert!(found
+        .iter()
+        .all(|p| p.verdict == 0 && p.verdict_on.is_none()));
+}
+
+#[test]
+fn unresolved_consulted_and_informed_names_are_gaps() {
+    let mapping = person_mapping(&["Known"]);
+    let output = run(
+        &[source("0001-a.md", &madr("Known, Stranger", "Nobody"))],
+        &mapping,
+    );
+    assert_eq!(left_out_classes(&output, "0001").len(), 2);
+    assert!(left_out_classes(&output, "0001")
+        .iter()
+        .all(|class| *class == GapClass::UnresolvedLinks));
+}
+
+#[test]
+fn duplicate_participants_collapse() {
+    let mapping = person_mapping(&["Ada"]);
+    let output = run(&[source("0001-a.md", &madr("Ada, Ada", "Ada"))], &mapping);
+    let found = participants_of(&output, "platform-0001");
+    assert_eq!(found.len(), 2);
+}
+
+#[test]
+fn more_than_the_participant_limit_is_a_gap() {
+    let names: Vec<String> = (0..=128).map(|n| format!("N{n}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mapping = person_mapping(&refs);
+    let output = run(
+        &[source("0001-a.md", &madr(&names.join(", "), ""))],
+        &mapping,
+    );
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::OversizedContent]
+    );
+}
+
+#[test]
+fn unused_mapping_entries_are_reported() {
+    let mut mapping = mapping_with_subject();
+    mapping
+        .records
+        .insert("99".to_string(), RecordInput::default());
+    let output = run(
+        &[source("0001-a.md", &nygard("1", "Accepted", ""))],
+        &mapping,
+    );
+    assert!(output
+        .report
+        .unused_mapping
+        .iter()
+        .any(|row| row.contains("99")));
+}
+
+#[test]
+fn input_limits_are_enforced() {
+    let mapping = mapping_with_subject();
+    let many: Vec<_> = (0..=MAX_FILES)
+        .map(|index| source(&format!("{index:04}-a.md"), "x"))
+        .collect();
+    let error = plan_records(&PlanRequest {
+        log: "platform",
+        namespace: "platform",
+        sources: &many,
+        mapping: &mapping,
+    })
+    .unwrap_err();
+    assert!(error.to_string().contains("source files"));
+
+    let bytes = [source("0001-a.md", &"x".repeat(MAX_TOTAL_BYTES + 1))];
+    let error = plan_records(&PlanRequest {
+        log: "platform",
+        namespace: "platform",
+        sources: &bytes,
+        mapping: &mapping,
+    })
+    .unwrap_err();
+    assert!(error.to_string().contains("source bytes"));
+}
+
+#[test]
+fn duplicate_names_and_bad_log_are_rejected() {
+    let mapping = mapping_with_subject();
+    let twice = [source("./0001-a.md", "x"), source("0001-a.md", "x")];
+    assert!(plan_records(&PlanRequest {
+        log: "platform",
+        namespace: "platform",
+        sources: &twice,
+        mapping: &mapping,
+    })
+    .is_err());
+    assert!(plan_records(&PlanRequest {
+        log: "bad/log",
+        namespace: "platform",
+        sources: &[],
+        mapping: &mapping,
+    })
+    .is_err());
+}
+
+#[test]
+fn report_text_marks_origin_and_offline() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    let text = output.report.render_text();
+    assert!(text.contains("reviewer-supplied"));
+    assert!(text.contains("source-derived"));
+    assert!(text.contains("offline"));
+}
+
+#[test]
+fn deciders_from_madr_map_to_person_and_team() {
+    let output = run(&fixture_sources(), &fixture_mapping());
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    let makers = loaded
+        .iter()
+        .find_map(|item| match &item.entity.kind {
+            Some(trogon_atlas_proto::entity::Kind::Decision(decision))
+                if item.id.slug == "platform-0004" =>
+            {
+                Some(decision.decision_makers.len())
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(makers, 2);
+}

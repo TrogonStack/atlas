@@ -5,7 +5,7 @@ use trogon_atlas_store::store::BranchLandOp;
 
 use super::{
     entity_id, entity_kind, pb, store_err, validation, EventModelServiceImpl, Lens, OpMetaLike,
-    Status, StoredEntity, Visibility,
+    ReferenceIndexPurpose, Status, StoredEntity, Visibility,
 };
 
 pub(super) struct ArchitectureProposal<'a> {
@@ -223,6 +223,17 @@ fn is_unchanged_field(unchanged: &[String], field: &str) -> bool {
     })
 }
 
+fn has_retained_body(entity: &pb::Entity) -> bool {
+    matches!(
+        &entity.kind,
+        Some(pb::entity::Kind::Document(document))
+            if matches!(
+                document.body,
+                Some(pb::document::Body::Retained(_) | pb::document::Body::RetainedContent(_))
+            )
+    )
+}
+
 fn is_catalog(entity: &pb::Entity) -> bool {
     matches!(
         entity.kind,
@@ -249,6 +260,8 @@ impl EventModelServiceImpl {
                 | pb::EntityKind::ExternalSystem
                 | pb::EntityKind::Domain
                 | pb::EntityKind::Term
+                | pb::EntityKind::Decision
+                | pb::EntityKind::Document
         ) {
             return Ok(());
         }
@@ -274,10 +287,21 @@ impl EventModelServiceImpl {
             return Ok(());
         };
         let has_hostings = matches!(&selected.kind, Some(pb::entity::Kind::Component(value)) if !value.ui_hostings.is_empty());
+        // A record identity or source pin is only judged by the shared admission
+        // pipeline, so a resolution that carries one must pass through it too.
+        let has_records = match &selected.kind {
+            Some(pb::entity::Kind::Decision(_)) => {
+                trogon_atlas_core::agent_metadata::record_profile(selected)
+                    .map_or(true, |profile| profile.is_some())
+            }
+            Some(pb::entity::Kind::Document(_)) => !has_retained_body(selected),
+            _ => false,
+        };
         let has_broader_term = matches!(&selected.kind, Some(pb::entity::Kind::Term(value)) if value.broader_term.is_some());
         if trogon_atlas_core::message_claims::declarations(selected).is_none()
             && !has_hostings
             && !has_broader_term
+            && !has_records
         {
             return Ok(());
         }
@@ -629,6 +653,8 @@ impl EventModelServiceImpl {
             &mut catalog_budget,
         )
         .await?;
+        self.validate_record_profiles(&proposal, branch, vis, &world, &mut catalog_budget)
+            .await?;
         let mut claim_prepared = HashMap::new();
         for resource in &resources {
             if trogon_atlas_core::message_claims::declarations(resource).is_none() {
@@ -1356,6 +1382,135 @@ impl EventModelServiceImpl {
         Ok(())
     }
 
+    /// Record profile rules that need more than one entity: the pinned
+    /// Document must hold retained bytes, and `(log, record_id)` belongs to
+    /// one Decision slug per namespace. Both are judged against the rows the
+    /// write would leave behind, so a Document or a competing record created
+    /// in the same batch counts.
+    async fn validate_record_profiles(
+        &self,
+        proposal: &ArchitectureProposal<'_>,
+        branch: Option<&str>,
+        vis: &Visibility,
+        world: &HashMap<pb::EntityKey, StoredEntity>,
+        budget: &mut crate::decision_document_resources::CatalogBudget,
+    ) -> Result<(), Status> {
+        let malformed = || Status::invalid_argument("native metadata is invalid");
+        let mut claimed = Vec::new();
+        for (key, entity) in &proposal.overlay {
+            let Some(entity) = entity.filter(|_| key.kind == pb::EntityKind::Decision) else {
+                continue;
+            };
+            let Some(record) = trogon_atlas_core::agent_metadata::record_profile(entity)
+                .map_err(|_| malformed())?
+            else {
+                continue;
+            };
+            if let Some(id) = record
+                .source
+                .as_ref()
+                .and_then(|source| source.document.as_ref())
+                .and_then(|document| document.id.as_ref())
+            {
+                let retained = world
+                    .get(&pb::EntityKey::new(pb::EntityKind::Document, id))
+                    .ok_or_else(|| {
+                        Status::invalid_argument(
+                            "Record source Document is absent, stale or unavailable",
+                        )
+                    })?;
+                budget.owner(&retained.entity)?;
+                if !has_retained_body(&retained.entity) {
+                    return Err(Status::invalid_argument(
+                        "Record source Document must have a retained body",
+                    ));
+                }
+            }
+            claimed.push((key, identity_of(&record)));
+        }
+        self.reject_unretained_pinned_documents(proposal, branch, vis)
+            .await?;
+        let mut namespaces: Vec<&str> = claimed
+            .iter()
+            .map(|(key, _)| key.namespace.as_str())
+            .collect();
+        namespaces.sort_unstable();
+        namespaces.dedup();
+        for namespace in namespaces {
+            let rows = self
+                .store
+                .list(
+                    super::ListFilter {
+                        kinds: &[pb::EntityKind::Decision],
+                        namespaces: &[namespace.to_owned()],
+                        ..Default::default()
+                    },
+                    Some(record_identity_scan_limit(proposal.overlay.len())),
+                    branch,
+                )
+                .await
+                .map_err(store_err)?;
+            budget.examine(rows.len())?;
+            admit_record_identities(namespace, &rows, &proposal.overlay, &claimed)?;
+        }
+        Ok(())
+    }
+
+    /// A Document that stops being a retained body must not still be some
+    /// Decision's record source. Decisions in the proposal are judged by the
+    /// loop above; only stored Decisions the proposal leaves untouched need the
+    /// bounded inbound lookup. The lookup is unrestricted so a Decision the
+    /// writer cannot see still protects its source, and the error names nobody.
+    async fn reject_unretained_pinned_documents(
+        &self,
+        proposal: &ArchitectureProposal<'_>,
+        branch: Option<&str>,
+        vis: &Visibility,
+    ) -> Result<(), Status> {
+        let relinked: Vec<&pb::EntityKey> = proposal
+            .overlay
+            .iter()
+            .filter(|(key, entity)| {
+                key.kind == pb::EntityKind::Document
+                    && entity.is_some_and(|entity| !has_retained_body(entity))
+            })
+            .map(|(key, _)| key)
+            .collect();
+        if relinked.is_empty() {
+            return Ok(());
+        }
+        let unrestricted = Visibility::unrestricted(vis.principal().into());
+        let index = self
+            .reference_index_for(
+                branch,
+                &unrestricted,
+                ReferenceIndexPurpose::CompleteReferrers,
+            )
+            .await?;
+        for key in relinked {
+            for reference in index.incoming(pb::EntityKind::Document, &key.id()) {
+                if !trogon_atlas_core::agent_metadata::is_record_source_field(&reference.from_field)
+                {
+                    continue;
+                }
+                let Some(from) = reference.from.as_ref().and_then(|from| {
+                    Some(pb::EntityKey::new(
+                        pb::EntityKind::try_from(from.kind).ok()?,
+                        from.id.as_ref()?,
+                    ))
+                }) else {
+                    continue;
+                };
+                if from.kind == pb::EntityKind::Decision && !proposal.overlay.contains_key(&from) {
+                    return Err(Status::invalid_argument(
+                        "Record source Document must have a retained body",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn validate_decision_amendments(
         &self,
         proposal: &ArchitectureProposal<'_>,
@@ -1586,6 +1741,95 @@ impl EventModelServiceImpl {
         )
         .await
     }
+}
+
+const RECORD_IDENTITY_BUDGET: usize = 5_000;
+
+fn record_identity_scan_limit(overlay: usize) -> usize {
+    RECORD_IDENTITY_BUDGET + 1 + overlay
+}
+
+/// Judges the `(log, record_id)` claims of one namespace against the rows the
+/// write would leave behind. A namespace whose final state holds more than
+/// `RECORD_IDENTITY_BUDGET` Decisions is refused instead of being checked
+/// partially.
+fn admit_record_identities(
+    namespace: &str,
+    rows: &[StoredEntity],
+    overlay: &HashMap<pb::EntityKey, Option<&pb::Entity>>,
+    claimed: &[(&pb::EntityKey, (String, String))],
+) -> Result<(), Status> {
+    let malformed = || Status::invalid_argument("native metadata is invalid");
+    let exhausted = || Status::resource_exhausted("record identity budget exceeded");
+    if rows.len() >= record_identity_scan_limit(overlay.len()) {
+        return Err(exhausted());
+    }
+    let mut live: HashMap<pb::EntityKey, Option<(String, String)>> = HashMap::new();
+    for row in rows {
+        let key = pb::EntityKey::new(pb::EntityKind::Decision, entity_id(&row.entity)?);
+        let identity = trogon_atlas_core::agent_metadata::record_profile(&row.entity)
+            .map_err(|_| crate::graph::malformed_metadata())?
+            .map(|record| identity_of(&record));
+        live.insert(key, identity);
+    }
+    for (key, entity) in overlay {
+        if key.kind != pb::EntityKind::Decision || key.namespace != namespace {
+            continue;
+        }
+        match entity {
+            Some(entity) => {
+                let identity = trogon_atlas_core::agent_metadata::record_profile(entity)
+                    .map_err(|_| malformed())?
+                    .map(|record| identity_of(&record));
+                live.insert(key.clone(), identity);
+            }
+            None => {
+                live.remove(key);
+            }
+        }
+    }
+    if live.len() > RECORD_IDENTITY_BUDGET {
+        return Err(exhausted());
+    }
+    let mut slugs_of: HashMap<&(String, String), HashSet<&str>> = HashMap::new();
+    let mut identities_of: HashMap<&str, HashSet<&(String, String)>> = HashMap::new();
+    for (key, identity) in &live {
+        if let Some(identity) = identity {
+            slugs_of.entry(identity).or_default().insert(&key.slug);
+            identities_of.entry(&key.slug).or_default().insert(identity);
+        }
+    }
+    for (key, identity) in claimed.iter().filter(|(key, _)| key.namespace == namespace) {
+        if slugs_of.get(identity).is_some_and(|slugs| slugs.len() > 1) {
+            return Err(Status::invalid_argument(
+                "Record identity is already claimed in this namespace",
+            ));
+        }
+        if identities_of
+            .get(key.slug.as_str())
+            .is_some_and(|identities| identities.len() > 1)
+        {
+            return Err(Status::invalid_argument(
+                "A Decision family holds one record identity across its versions",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn identity_of(record: &pb::RecordAnnotation) -> (String, String) {
+    (
+        record
+            .log
+            .as_ref()
+            .map(|v| v.value.clone())
+            .unwrap_or_default(),
+        record
+            .record_id
+            .as_ref()
+            .map(|v| v.value.clone())
+            .unwrap_or_default(),
+    )
 }
 
 fn landing_put<'a>(
@@ -1939,6 +2183,101 @@ mod specification_validation_tests {
                     && i.subject_field == "messages.schemas.library_type"
             })
             .collect()
+    }
+
+    fn budget_decision(slug: &str, record: Option<&str>) -> pb::Entity {
+        use prost::Message;
+        pb::Entity {
+            kind: Some(pb::entity::Kind::Decision(pb::Decision {
+                id: Some(pb::Id {
+                    namespace: "records".into(),
+                    slug: slug.into(),
+                    version: 1,
+                }),
+                metadata: record
+                    .map(|record| prost_types::Any {
+                        type_url: "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation"
+                            .into(),
+                        value: pb::RecordAnnotation {
+                            log: Some(pb::LogName {
+                                value: "platform".into(),
+                            }),
+                            record_id: Some(pb::RecordId {
+                                value: record.into(),
+                            }),
+                            ..Default::default()
+                        }
+                        .encode_to_vec(),
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }
+    }
+
+    fn stored_decisions(count: usize) -> Vec<StoredEntity> {
+        (0..count)
+            .map(|index| StoredEntity {
+                entity: budget_decision(&format!("stored-{index}"), None),
+                etag: String::new(),
+            })
+            .collect()
+    }
+
+    fn key_of(entity: &pb::Entity) -> pb::EntityKey {
+        pb::EntityKey::new(pb::EntityKind::Decision, entity_id(entity).unwrap())
+    }
+
+    fn admit(stored: usize, writes: &[(&pb::Entity, bool)]) -> Result<(), Status> {
+        let rows = stored_decisions(stored);
+        let overlay: HashMap<pb::EntityKey, Option<&pb::Entity>> = writes
+            .iter()
+            .map(|(entity, put)| (key_of(entity), put.then_some(*entity)))
+            .collect();
+        let claimed: Vec<_> = overlay
+            .iter()
+            .filter_map(|(key, entity)| {
+                let record =
+                    trogon_atlas_core::agent_metadata::record_profile((*entity)?).ok()??;
+                Some((key, identity_of(&record)))
+            })
+            .collect();
+        admit_record_identities("records", &rows, &overlay, &claimed)
+    }
+
+    #[test]
+    fn record_identity_budget_admits_5000_decisions_and_refuses_5001() {
+        let rewrite = budget_decision("stored-0", Some("0001"));
+        let created = budget_decision("created", Some("0001"));
+        admit(5_000, &[(&rewrite, true)]).unwrap();
+        assert_eq!(
+            admit(5_001, &[(&rewrite, true)]).unwrap_err().code(),
+            Code::ResourceExhausted
+        );
+        assert_eq!(
+            admit(5_000, &[(&created, true)]).unwrap_err().code(),
+            Code::ResourceExhausted
+        );
+        admit(4_999, &[(&created, true)]).unwrap();
+    }
+
+    #[test]
+    fn record_identity_budget_counts_the_final_state_of_the_write() {
+        let rewrite = budget_decision("stored-0", Some("0001"));
+        let removed = budget_decision("stored-1", None);
+        admit(5_001, &[(&rewrite, true), (&removed, false)]).unwrap();
+    }
+
+    #[test]
+    fn record_identity_budget_refuses_a_truncated_scan() {
+        let rewrite = budget_decision("stored-0", Some("0001"));
+        let limit = record_identity_scan_limit(1);
+        assert_eq!(
+            admit(limit, &[(&rewrite, true)]).unwrap_err().code(),
+            Code::ResourceExhausted
+        );
     }
 
     #[tokio::test]

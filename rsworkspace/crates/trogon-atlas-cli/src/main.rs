@@ -4,7 +4,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use trogon_atlas_client::{
-    apply, attested, branch, client, compat, export, failure::Failure, fmt, manifest,
+    adr_plan, apply, attested, branch, client, compat, export, failure::Failure, fmt, manifest,
     manifest_schema, openslo, openslo_bindings::BindingsConfig, outcome::CommandOutcome,
     precondition::BranchEntryState, validate, view, walk,
 };
@@ -329,6 +329,24 @@ enum Cmd {
         #[arg(long)]
         request: String,
     },
+    /// List decision logs with record and status counts using proto3 JSON `ListDecisionLogsRequest`.
+    ListDecisionLogs {
+        /// Proto3 JSON `ListDecisionLogsRequest`.
+        #[arg(long)]
+        request: String,
+    },
+    /// List the records of one decision log using proto3 JSON `ListDecisionRecordsRequest`.
+    ListDecisionRecords {
+        /// Proto3 JSON `ListDecisionRecordsRequest`.
+        #[arg(long)]
+        request: String,
+    },
+    /// Inspect one decision record using proto3 JSON `GetDecisionRecordRequest`.
+    GetDecisionRecord {
+        /// Proto3 JSON `GetDecisionRecordRequest`.
+        #[arg(long)]
+        request: String,
+    },
     /// Inspect a whole Document or anchor using proto3 JSON `GetDocumentDetailRequest`.
     GetDocumentDetail {
         /// Proto3 JSON `GetDocumentDetailRequest`.
@@ -551,6 +569,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: OpensloCmd,
     },
+    /// Plan architecture decision records from Markdown, offline.
+    Adr {
+        #[command(subcommand)]
+        cmd: AdrCmd,
+    },
     /// Print the manifest JSON Schema (draft 2020-12), derived from the
     /// proto descriptors. No server connection is needed; wire the output
     /// into yaml-language-server for editor completion/validation.
@@ -656,6 +679,33 @@ enum ProtectionCmd {
         /// Only identities in this namespace.
         #[arg(long)]
         namespace: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum AdrCmd {
+    /// Turn Nygard and MADR Markdown into Document and Decision manifests
+    /// plus a mapping report. Offline: nothing is checked against a
+    /// server, so load the output with `apply --dry-run` before `apply`.
+    /// The report is printed as text, or as JSON with `--format json`.
+    Plan {
+        /// Decision log name written into every record.
+        #[arg(long)]
+        log: String,
+        /// Namespace for the planned Documents and Decisions.
+        #[arg(long)]
+        namespace: String,
+        /// Markdown file, or directory whose `*.md` files are read (not
+        /// recursive, in name order). Repeatable.
+        #[arg(long = "source", required = true, num_args = 1..)]
+        sources: Vec<PathBuf>,
+        /// Mapping YAML: subjects, statuses, consequence kinds, people (deciders,
+        /// consulted and informed) and external record references.
+        #[arg(long)]
+        mapping: Option<PathBuf>,
+        /// File to write the planned manifests into.
+        #[arg(short = 'o', long = "output")]
+        output: PathBuf,
     },
 }
 
@@ -1193,6 +1243,25 @@ async fn connect_client(
     .await
 }
 
+async fn connect_decision_log_client(
+    endpoint: &str,
+    auth_token: Option<&str>,
+    rpc_timeout_secs: u64,
+    branch: Option<String>,
+) -> Result<client::DecisionLogClient> {
+    client::connect_decision_log(
+        endpoint,
+        auth_token,
+        rpc_timeout_secs,
+        client::ConnectOptions {
+            request_id_prefix: Some("trogon-atlas"),
+            max_message_bytes: None,
+            branch,
+        },
+    )
+    .await
+}
+
 async fn connect_mutating_client(
     endpoint: &str,
     auth_token: Option<&str>,
@@ -1510,6 +1579,43 @@ async fn run(
                 println!("{}", serde_json::to_string_pretty(&result)?);
             }
             Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::Adr {
+            cmd:
+                AdrCmd::Plan {
+                    log,
+                    namespace,
+                    sources,
+                    mapping,
+                    output,
+                },
+        } => {
+            let mapping = match &mapping {
+                Some(path) => {
+                    adr_plan::Mapping::parse(&std::fs::read_to_string(path).map_err(|e| {
+                        trogon_atlas_client::failure::invalid_input(format!(
+                            "{}: {e}",
+                            path.display()
+                        ))
+                    })?)?
+                }
+                None => adr_plan::Mapping::empty(),
+            };
+            let files = adr_plan::read_sources(&sources)?;
+            let planned = adr_plan::plan_records(&adr_plan::PlanRequest {
+                log: &log,
+                namespace: &namespace,
+                sources: &files,
+                mapping: &mapping,
+            })?;
+            std::fs::write(&output, &planned.manifests)?;
+            if text {
+                print!("{}", planned.report.render_text());
+            }
+            Ok((
+                ExitCode::SUCCESS,
+                Some(serde_json::to_value(&planned.report)?),
+            ))
         }
         Cmd::Schema => {
             let schema = manifest_schema::generate()?;
@@ -2420,6 +2526,78 @@ async fn run(
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
             let result =
                 trogon_atlas_client::decision_document::get_decision_detail(&mut client, request)
+                    .await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::ListDecisionLogs { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request =
+                trogon_atlas_client::decision_log::parse_request("ListDecisionLogsRequest", &json)?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::list_decision_logs(&mut client, request).await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::ListDecisionRecords { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request = trogon_atlas_client::decision_log::parse_request(
+                "ListDecisionRecordsRequest",
+                &json,
+            )?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::list_decision_records(&mut client, request)
+                    .await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::GetDecisionRecord { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request = trogon_atlas_client::decision_log::parse_request(
+                "GetDecisionRecordRequest",
+                &json,
+            )?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::get_decision_record(&mut client, request)
                     .await?;
             if text {
                 println!("{}", serde_json::to_string_pretty(&result)?);

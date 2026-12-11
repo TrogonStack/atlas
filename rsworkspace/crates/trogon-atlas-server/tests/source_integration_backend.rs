@@ -6403,6 +6403,171 @@ async fn decision_extensions_reject_source_creation_under_every_policy_before_pu
 }
 
 #[tokio::test]
+async fn decision_record_profiles_stay_native_only_across_source_ownership() {
+    use prost::Message as _;
+    for policy in [
+        pb::source_field_ownership::Policy::None(pb::SourceNoOwnership {}),
+        pb::source_field_ownership::Policy::Fields(pb::SourceOwnedFields {
+            fields: vec![pb::SourceOwnedField::Title as i32],
+        }),
+        pb::source_field_ownership::Policy::WholeOwner(pb::SourceWholeOwnerOwnership {}),
+    ] {
+        let mut server = server(trogon_atlas_testsupport::shared().await.store().await).await;
+        let namespace = namespace(&mut server.client, "decision-record", "visible-owner").await;
+        let registration = registration(
+            &mut server.client,
+            "decision-record",
+            &namespace,
+            None,
+            None,
+        )
+        .await;
+        let owner_id = pb::Id {
+            namespace: namespace.clone(),
+            slug: "record".into(),
+            version: 1,
+        };
+        let mapping = server
+            .client
+            .create_source_mapping(req(
+                ADMIN,
+                pb::CreateSourceMappingRequest {
+                    registration_revision: registration.revision.clone(),
+                    mapping: Some(pb::SourceMapping {
+                        id: "record-mapping".into(),
+                        source: Some(source(&registration.id)),
+                        selection: Some(pb::SourceSelection {
+                            selection: Some(pb::source_selection::Selection::Entity(
+                                pb::EntityRef {
+                                    kind: pb::EntityKind::Decision as i32,
+                                    id: Some(owner_id.clone()),
+                                },
+                            )),
+                        }),
+                        ownership: Some(pb::SourceFieldOwnership {
+                            policy: Some(policy),
+                        }),
+                        ..Default::default()
+                    }),
+                },
+                None,
+            ))
+            .await
+            .unwrap()
+            .into_inner()
+            .mapping
+            .unwrap();
+        let snapshot = server
+            .client
+            .accept_source_snapshot(req(
+                ADMIN,
+                pb::AcceptSourceSnapshotRequest {
+                    registration_id: registration.id.clone(),
+                    registration_revision: registration.revision.clone(),
+                    inventory_bytes: inventory(&registration.id, "v1"),
+                    files: vec![pb::SourceFile {
+                        logical_name: "native/model".into(),
+                        media_type: "application/octet-stream".into(),
+                        content: b"native supplied content".to_vec(),
+                        ..Default::default()
+                    }],
+                },
+                None,
+            ))
+            .await
+            .unwrap()
+            .into_inner()
+            .snapshot
+            .unwrap();
+        let incoming = |profile: bool| pb::Entity {
+            kind: Some(pb::entity::Kind::Decision(pb::Decision {
+                id: Some(owner_id.clone()),
+                title: Some(pb::CatalogTitle {
+                    value: "Source decision".into(),
+                }),
+                metadata: profile
+                    .then(|| {
+                        native_any(
+                            "trogonatlas.adr.v1alpha1.RecordAnnotation",
+                            pb::RecordAnnotation {
+                                log: Some(pb::LogName {
+                                    value: "platform".into(),
+                                }),
+                                record_id: Some(pb::RecordId {
+                                    value: "0001".into(),
+                                }),
+                                ..Default::default()
+                            }
+                            .encode_to_vec(),
+                        )
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let preview = |run: &str, entity: pb::Entity| {
+            let request = pb::PreviewSourceRunRequest {
+                registration_id: registration.id.clone(),
+                registration_revision: registration.revision.clone(),
+                snapshot_id: snapshot.id.clone(),
+                run_id: run.into(),
+                native_payloads: vec![pb::SourceNativePayload {
+                    source: Some(source(&registration.id)),
+                    entity: Some(entity),
+                }],
+                ..Default::default()
+            };
+            let mut client = server.client.clone();
+            async move { client.preview_source_run(req(ADMIN, request, None)).await }
+        };
+        let error = preview("record-create", incoming(true)).await.unwrap_err();
+        assert_eq!(error.code(), Code::InvalidArgument, "{error}");
+        assert!(error.message().contains("native authoring only"), "{error}");
+        if let Err(error) = preview("plain-create", incoming(false)).await {
+            assert!(
+                !error.message().contains("native authoring only"),
+                "{error}"
+            );
+        }
+        assert_eq!(
+            server
+                .client
+                .get_entity(req(
+                    ADMIN,
+                    pb::GetEntityRequest {
+                        kind: pb::EntityKind::Decision as i32,
+                        id: Some(owner_id.clone()),
+                    },
+                    None,
+                ))
+                .await
+                .unwrap_err()
+                .code(),
+            Code::NotFound
+        );
+        assert!(server
+            .client
+            .get_source_mapping(req(
+                ADMIN,
+                pb::GetSourceMappingRequest {
+                    registration_id: registration.id,
+                    mapping_id: mapping.id,
+                },
+                None,
+            ))
+            .await
+            .unwrap()
+            .into_inner()
+            .mapping
+            .unwrap()
+            .base
+            .is_none());
+    }
+}
+
+#[tokio::test]
 async fn decision_source_title_update_preserves_local_dates_makers_and_amendments() {
     let mut server = server(trogon_atlas_testsupport::shared().await.store().await).await;
     let namespace = namespace(

@@ -36,8 +36,8 @@ than the binary encoding is persisted or exchanged:
   package strands every stored payload; a prior package rename stranded
   stored payloads this way. `WIRE_JSON` does not catch a message rename;
   `PACKAGE` and `FILE` do.
-- Studio loads its vendored copy of the `.proto` files at runtime, file by
-  file, and the manifest JSON Schema is derived from the descriptors. Moving a
+- Studio loads the canonical `.proto` files at runtime, file by file, and
+  the manifest JSON Schema is derived from the descriptors. Moving a
   type between files changes what those consumers see. Only `FILE` catches
   that.
 
@@ -235,6 +235,18 @@ Contract revision 30 adds alternate labels and a broader Term reference to
 stored Terms. Both mutation compatibility floors are 30 so replacing a Term
 preserves these fields. Exact label searches also require revision 30. An
 older server would ignore the filter and return an unfiltered page.
+
+Contract revision 31 adds the decision record profile,
+`trogonatlas.adr.v1alpha1.RecordAnnotation`, and raises the minimum server
+revision for mutations to 31. An older server stores the profile as an unknown
+annotation with only a warning, so record identity, the source pin and its
+reference would go unenforced. The minimum client revision stays 30: the
+profile is annotation bytes that an older client carries unchanged and cannot
+author.
+
+The decision log queries, `trogonatlas.api.adr.v1alpha1.DecisionLogService`,
+add no revision. They are a separate read-only service, so an older server
+answers `UNIMPLEMENTED` instead of silently ignoring anything.
 
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /

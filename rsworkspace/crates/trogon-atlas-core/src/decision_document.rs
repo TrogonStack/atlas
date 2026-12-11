@@ -69,15 +69,14 @@ pub fn validate_catalog_text(value: Option<&pb::CatalogText>) -> Result<()> {
         16_384,
     )
 }
+pub(crate) fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
 fn digest(value: &pb::ContentDigest) -> Result<()> {
-    require(
-        value.sha256.len() == 64
-            && value
-                .sha256
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
-        "invalid SHA-256 digest",
-    )
+    require(is_sha256_hex(&value.sha256), "invalid SHA-256 digest")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

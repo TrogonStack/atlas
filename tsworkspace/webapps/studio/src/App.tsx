@@ -7,6 +7,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { subscribeUnauthenticated } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import { useStudioFeatureFlags } from '@/lib/feature-flags';
+import { type DecisionRoute, parseDecisionsPath } from '@/lib/decision-log';
 import { isSafeNamespace } from '../shared/safe-namespace.mjs';
 
 // Route-level code-splitting: each page lands in its own chunk so the
@@ -19,16 +20,33 @@ const VocabularyExplorerPage = lazy(() =>
   import('@/components/VocabularyExplorerPage').then((m) => ({ default: m.VocabularyExplorerPage })),
 );
 
+const DecisionLogsPage = lazy(() =>
+  import('@/components/DecisionLogsPage').then((m) => ({ default: m.DecisionLogsPage })),
+);
+const DecisionLogPage = lazy(() =>
+  import('@/components/DecisionLogPage').then((m) => ({ default: m.DecisionLogPage })),
+);
+const DecisionRecordPage = lazy(() =>
+  import('@/components/DecisionRecordPage').then((m) => ({ default: m.DecisionRecordPage })),
+);
+
 interface Route {
-  kind: 'overview' | 'event-model' | 'namespaces' | 'glossary' | 'vocabularies';
+  kind: 'overview' | 'event-model' | 'namespaces' | 'glossary' | 'vocabularies' | 'decisions';
   namespace?: string;
   slug?: string;
+  decisions?: Exclude<DecisionRoute, { view: 'invalid' }>;
 }
 
 function parseLocation(): Route {
   const path = window.location.pathname;
   if (/^\/vocabularies\/?$/.test(path)) {
     return { kind: 'vocabularies' };
+  }
+  const decisions = parseDecisionsPath(path);
+  if (decisions) {
+    // A malformed or unsafe segment falls back like the other routes: the
+    // pages never fetch with a token the bridge would only reject.
+    return decisions.view === 'invalid' ? { kind: 'overview' } : { kind: 'decisions', decisions };
   }
   if (/^\/glossary\/?$/.test(path)) {
     return { kind: 'glossary' };
@@ -190,6 +208,23 @@ export default function App() {
           <VocabularyRoute />
         ) : route.kind === 'glossary' ? (
           <GlossaryPage />
+        ) : route.kind === 'decisions' && route.decisions ? (
+          route.decisions.view === 'record' ? (
+            <DecisionRecordPage
+              key={`${route.decisions.namespace}/${route.decisions.log}/${route.decisions.recordId}`}
+              namespace={route.decisions.namespace}
+              log={route.decisions.log}
+              recordId={route.decisions.recordId}
+            />
+          ) : route.decisions.view === 'log' ? (
+            <DecisionLogPage
+              key={`${route.decisions.namespace}/${route.decisions.log}`}
+              namespace={route.decisions.namespace}
+              log={route.decisions.log}
+            />
+          ) : (
+            <DecisionLogsPage />
+          )
         ) : route.kind === 'namespaces' ? (
           <NamespacesPage />
         ) : route.kind === 'event-model' && route.namespace && route.slug ? (

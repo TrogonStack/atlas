@@ -1000,12 +1000,21 @@ async fn run(
     type ServiceServer = trogon_atlas_proto::event_model_service_server::EventModelServiceServer<
         trogon_atlas_server::service::EventModelServiceImpl,
     >;
-    let grpc_service = ServiceServer::new(svc)
+    // One handler backs both gRPC services, so a decision log read sees
+    // exactly the store, authorizer and caches the data plane sees.
+    let svc = Arc::new(svc);
+    let max_encoding_message_bytes = args
+        .artifacts
+        .max_encoding_message_bytes(args.max_message_bytes)?;
+    let grpc_service = ServiceServer::from_arc(svc.clone())
         .max_decoding_message_size(args.max_message_bytes)
-        .max_encoding_message_size(
-            args.artifacts
-                .max_encoding_message_bytes(args.max_message_bytes)?,
-        );
+        .max_encoding_message_size(max_encoding_message_bytes);
+    let decision_log_service =
+        trogon_atlas_proto::decision_log::decision_log_service_server::DecisionLogServiceServer::from_arc(
+            svc,
+        )
+        .max_decoding_message_size(args.max_message_bytes)
+        .max_encoding_message_size(max_encoding_message_bytes);
 
     let health = trogon_atlas_server::health::Health::new().await;
 
@@ -1109,6 +1118,8 @@ async fn run(
     //   InterceptedService/BearerAuth (token -> Principal in extensions, authn)
     //     -> AuthzLayer (required_role(uri.path()) vs principal.role, authz)
     //       -> handler
+    let decision_log_plane =
+        trogon_atlas_server::mcp::decision_log_plane(decision_log_service, auth.clone());
     let data_plane = trogon_atlas_server::mcp::data_plane(grpc_service, auth);
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
@@ -1132,6 +1143,7 @@ async fn run(
     let mut routes = tonic::service::Routes::builder();
     routes.add_service(health.grpc_service());
     routes.add_service(data_plane.clone());
+    routes.add_service(decision_log_plane.clone());
     let mut routes = routes.routes();
     let merged = routes.axum_router_mut().clone().merge(health.router());
     *routes.axum_router_mut() = merged;
@@ -1145,8 +1157,8 @@ async fn run(
         *routes.axum_router_mut() = timed_out;
     }
     if args.mcp {
-        let mcp_router = trogon_atlas_server::mcp::mcp_router(
-            data_plane,
+        let mcp_router = trogon_atlas_server::mcp::mcp_router_with_decision_log(
+            trogon_atlas_server::mcp::Planes::new(data_plane, decision_log_plane),
             trogon_atlas_server::telemetry::RpcMetricsLayer::new(server_metrics.clone()),
             inflight.clone(),
             rpc_timeout,

@@ -27,6 +27,7 @@ Solve a specific problem:
 - [Migrate legacy entity fields into `schema`](how-to/migrate-legacy-entity-fields.md)
 - [Model a multi-step workflow](how-to/model-a-multi-step-workflow.md)
 - [Model runtime code as an Event Model](how-to/model-runtime-code-as-an-event-model.md)
+- [Plan architecture decision records from Markdown](how-to/plan-architecture-decision-records.md)
 - [Protect a published entity](how-to/protect-a-published-entity.md)
 - [Register a type library](how-to/register-a-type-library.md)
 - [Repair a validation finding](how-to/repair-validation-findings.md)
@@ -83,6 +84,10 @@ Resource contracts and acceptance:
 - [Responsibility acceptance criteria](reference/responsibility-acceptance.md)
 - [Decision and Document contracts](reference/decision-and-document-contracts.md)
 - [Decision and Document acceptance requirements](reference/decision-and-document-acceptance.md)
+- [Decision record profile contracts](reference/decision-record-profile-contracts.md)
+- [Decision record profile acceptance](reference/decision-record-profile-acceptance.md)
+- [Decision log contracts](reference/decision-log-contracts.md)
+- [Decision log acceptance](reference/decision-log-acceptance.md)
 - [Design graph topology contracts](reference/design-topology-contracts.md)
 - [Design graph topology acceptance](reference/design-topology-acceptance.md)
 - [Visual-state contracts (proposed)](reference/visual-state-contracts.md)
@@ -100,7 +105,7 @@ Resource contracts and acceptance:
 Understand how Atlas works and why:
 
 - [Atlas principles](explanation/principles/README.md)
-- [Architecture decision records (proposed)](explanation/architecture-decision-records.md)
+- [Architecture decision records](explanation/architecture-decision-records.md)
 - [Architecture resource roadmap](explanation/architecture-resource-roadmap.md)
 - [Attested export](explanation/attested-export.md)
 - [Authorization design](explanation/authorization.md)

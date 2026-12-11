@@ -12,11 +12,12 @@ pub const AGENT: &str = "trogonatlas.eventmodel.v1alpha1.AgentAnnotation";
 pub const LIFECYCLE: &str = "trogonatlas.annotation.v1alpha1.LifecycleAnnotation";
 pub const BADGES: &str = "trogonatlas.annotation.v1alpha1.BadgesAnnotation";
 pub const GROUPS: &str = "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
+pub const RECORD: &str = "trogonatlas.adr.v1alpha1.RecordAnnotation";
 const SCHEMA: &str = "trogonatlas.eventmodel.v1alpha1.Schema";
 
 pub fn known_type(url: &str) -> Option<&str> {
     let name = url.rsplit('/').next()?;
-    [AGENT, LIFECYCLE, BADGES, GROUPS]
+    [AGENT, LIFECYCLE, BADGES, GROUPS, RECORD]
         .contains(&name)
         .then_some(name)
 }
@@ -27,6 +28,7 @@ pub fn validate(entity: &Entity) -> Result<(), MetadataError> {
     let message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
     validate_tree(&message, "", 0)?;
+    validate_record_source(entity)?;
     crate::connections::validate_connection_ids(entity).map_err(|e| MetadataError(e.to_string()))
 }
 
@@ -50,6 +52,7 @@ fn validate_tree(message: &DynamicMessage, path: &str, depth: usize) -> Result<(
                         || field.name() != "metadata"
                         || !seen.insert(name.to_owned())
                         || (name == AGENT && message.descriptor().name() != "Component")
+                        || (name == RECORD && message.descriptor().name() != "Decision")
                     {
                         return Err(MetadataError(locator));
                     }
@@ -157,8 +160,8 @@ pub(crate) fn reject_unknown(message: &DynamicMessage) -> Result<(), MetadataErr
 
 fn validate_payload(name: &str, bytes: &[u8]) -> Result<(), MetadataError> {
     use trogon_atlas_proto::{
-        AgentAnnotation, BadgesAnnotation, EntityKind, LifecycleAnnotation,
-        ResourceGroupsAnnotation,
+        AgentAnnotation, BadgesAnnotation, EntityKind, LifecycleAnnotation, RecordAnnotation,
+        RecordTemplate, ResourceGroupsAnnotation,
     };
     let error = || MetadataError("payload".into());
     let descriptor = crate::transcode::message_descriptor(name).map_err(|_| error())?;
@@ -274,19 +277,159 @@ fn validate_payload(name: &str, bytes: &[u8]) -> Result<(), MetadataError> {
                 }
             }
         }
+        RECORD => {
+            let a = RecordAnnotation::decode(bytes).map_err(|_| error())?;
+            let log = a.log.ok_or_else(error)?.value;
+            text(&log, 256, false)?;
+            if log.contains(['/', '\\']) {
+                return Err(error());
+            }
+            text(&a.record_id.ok_or_else(error)?.value, 128, false)?;
+            if let Some(v) = a.source_status {
+                text(&v.value, 256, false)?;
+            }
+            if RecordTemplate::try_from(a.template).is_err() {
+                return Err(error());
+            }
+            if let Some(source) = a.source {
+                crate::decision_document::exact(
+                    source.document.as_ref().and_then(|r| r.id.as_ref()),
+                )
+                .map_err(|_| error())?;
+                let digest = source.digest.ok_or_else(error)?;
+                if !crate::decision_document::is_sha256_hex(&digest.value) {
+                    return Err(error());
+                }
+            }
+            participants(&a.participants).map_err(|_| error())?;
+        }
         _ => {}
     }
     Ok(())
+}
+
+pub const MAX_PARTICIPANTS: usize = 128;
+
+/// The Person or Team a participant names, as an exact reference.
+fn participant_target(
+    participant: &trogon_atlas_proto::RecordParticipant,
+) -> Result<trogon_atlas_proto::EntityRef, MetadataError> {
+    use trogon_atlas_proto::{record_participant::Assignee, EntityKind};
+    let (kind, id) = match &participant.assignee {
+        Some(Assignee::Person(reference)) => (EntityKind::Person, &reference.id),
+        Some(Assignee::Team(reference)) => (EntityKind::Team, &reference.id),
+        None => return Err(MetadataError("participant assignee".into())),
+    };
+    crate::decision_document::exact(id.as_ref())
+        .map_err(|_| MetadataError("participant assignee".into()))?;
+    Ok(trogon_atlas_proto::EntityRef {
+        kind: kind as i32,
+        id: id.clone(),
+    })
+}
+
+fn participants(list: &[trogon_atlas_proto::RecordParticipant]) -> Result<(), MetadataError> {
+    use trogon_atlas_proto::{ParticipantRole, ReviewVerdict};
+    let error = || MetadataError("participant".into());
+    if list.len() > MAX_PARTICIPANTS {
+        return Err(error());
+    }
+    let mut seen = HashSet::new();
+    for participant in list {
+        let role = ParticipantRole::try_from(participant.role)
+            .ok()
+            .filter(|role| *role != ParticipantRole::Unspecified)
+            .ok_or_else(error)?;
+        let target = participant_target(participant)?;
+        if !seen.insert((target.encode_to_vec(), role as i32)) {
+            return Err(error());
+        }
+        let verdict = ReviewVerdict::try_from(participant.verdict).map_err(|_| error())?;
+        match (verdict, &participant.verdict_on) {
+            (ReviewVerdict::Unspecified, None) => {}
+            (ReviewVerdict::Unspecified, Some(_)) | (_, None) => return Err(error()),
+            (_, Some(date)) => {
+                if role != ParticipantRole::Reviewer {
+                    return Err(error());
+                }
+                date.value
+                    .parse::<crate::authored_date::AuthoredDate>()
+                    .map_err(|_| error())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The record profile of a Decision, when it carries one.
+pub fn record_profile(
+    entity: &Entity,
+) -> Result<Option<trogon_atlas_proto::RecordAnnotation>, MetadataError> {
+    let Some(trogon_atlas_proto::entity::Kind::Decision(decision)) = &entity.kind else {
+        return Ok(None);
+    };
+    decision
+        .metadata
+        .iter()
+        .find(|any| known_type(&any.type_url) == Some(RECORD))
+        .map(|any| {
+            trogon_atlas_proto::RecordAnnotation::decode(any.value.as_slice())
+                .map_err(|_| MetadataError("metadata".into()))
+        })
+        .transpose()
+}
+
+/// The profile's pin must select a document the same Decision already lists,
+/// so removing that entry cannot leave a dangling pin.
+fn validate_record_source(entity: &Entity) -> Result<(), MetadataError> {
+    let Some(trogon_atlas_proto::entity::Kind::Decision(decision)) = &entity.kind else {
+        return Ok(());
+    };
+    let Some(pinned) = record_profile(entity)?
+        .and_then(|record| record.source)
+        .and_then(|source| source.document)
+        .and_then(|document| document.id)
+    else {
+        return Ok(());
+    };
+    let listed = decision.documents.iter().any(|entry| {
+        matches!(
+            entry.document.as_ref().and_then(|d| d.selection.as_ref()),
+            Some(trogon_atlas_proto::document_selection::Selection::Document(r))
+                if r.id.as_ref() == Some(&pinned)
+        )
+    });
+    if listed {
+        Ok(())
+    } else {
+        Err(MetadataError("record source".into()))
+    }
 }
 
 pub(crate) fn map_groups(
     entity: &mut Entity,
     callback: &mut impl FnMut(&mut trogon_atlas_proto::ResourceGroupsAnnotation, &str),
 ) -> Result<(), MetadataError> {
-    fn walk(
+    map_payloads(entity, GROUPS, callback)
+}
+
+pub(crate) fn map_records(
+    entity: &mut Entity,
+    callback: &mut impl FnMut(&mut trogon_atlas_proto::RecordAnnotation, &str),
+) -> Result<(), MetadataError> {
+    map_payloads(entity, RECORD, callback)
+}
+
+fn map_payloads<M: Message + Default>(
+    entity: &mut Entity,
+    wanted: &str,
+    callback: &mut impl FnMut(&mut M, &str),
+) -> Result<(), MetadataError> {
+    fn walk<M: Message + Default>(
         message: &mut DynamicMessage,
         path: &str,
-        callback: &mut impl FnMut(&mut trogon_atlas_proto::ResourceGroupsAnnotation, &str),
+        wanted: &str,
+        callback: &mut impl FnMut(&mut M, &str),
     ) -> Result<(), MetadataError> {
         if message.descriptor().full_name() == "google.protobuf.Any" {
             let mut any = prost_types::Any::decode(message.encode_to_vec().as_slice())
@@ -297,12 +440,11 @@ pub(crate) fn map_groups(
                 let payload = DynamicMessage::decode(descriptor, any.value.as_slice())
                     .map_err(|_| MetadataError(path.into()))?;
                 reject_unknown(&payload)?;
-                if name == GROUPS {
-                    let mut groups =
-                        trogon_atlas_proto::ResourceGroupsAnnotation::decode(any.value.as_slice())
-                            .map_err(|_| MetadataError(path.into()))?;
-                    callback(&mut groups, path);
-                    any.value = groups.encode_to_vec();
+                if name == wanted {
+                    let mut value =
+                        M::decode(any.value.as_slice()).map_err(|_| MetadataError(path.into()))?;
+                    callback(&mut value, path);
+                    any.value = value.encode_to_vec();
                     *message = DynamicMessage::decode(
                         message.descriptor(),
                         any.encode_to_vec().as_slice(),
@@ -324,11 +466,11 @@ pub(crate) fn map_groups(
                 format!("{path}.{}", f.name())
             };
             match message.get_field_mut(&f) {
-                Value::Message(child) => walk(child, &path, callback)?,
+                Value::Message(child) => walk(child, &path, wanted, callback)?,
                 Value::List(values) => {
                     for (i, v) in values.iter_mut().enumerate() {
                         if let Value::Message(child) = v {
-                            walk(child, &format!("{path}[{i}]"), callback)?;
+                            walk(child, &format!("{path}[{i}]"), wanted, callback)?;
                         }
                     }
                 }
@@ -341,7 +483,7 @@ pub(crate) fn map_groups(
         .map_err(|_| MetadataError("entity".into()))?;
     let mut message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
-    walk(&mut message, "", callback)?;
+    walk(&mut message, "", wanted, callback)?;
     *entity = Entity::decode(message.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
     Ok(())
@@ -364,6 +506,48 @@ pub fn group_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Meta
                         });
                     }
                 }
+            }
+        }
+    })?;
+    Ok(refs)
+}
+
+const RECORD_SOURCE_DOCUMENT_SUFFIX: &str = ".source.document";
+
+fn record_source_field(path: &str) -> String {
+    format!("{path}{RECORD_SOURCE_DOCUMENT_SUFFIX}")
+}
+
+/// Whether a reference field path is the record profile's pinned Document, as
+/// stamped by `record_refs`. The producer and this check share one definition.
+pub fn is_record_source_field(from_field: &str) -> bool {
+    from_field.ends_with(RECORD_SOURCE_DOCUMENT_SUFFIX)
+}
+
+/// The record profile's pinned Document and participants. Plain references:
+/// the profile has no connection identity.
+pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, MetadataError> {
+    let mut refs = Vec::new();
+    map_records(&mut entity.clone(), &mut |record, path| {
+        if let Some(id) = record
+            .source
+            .as_ref()
+            .and_then(|s| s.document.as_ref())
+            .and_then(|d| d.id.as_ref())
+        {
+            refs.push(crate::refs::OutboundRef {
+                to_kind: Some(trogon_atlas_proto::EntityKind::Document),
+                to_id: id.clone(),
+                from_field: record_source_field(path),
+            });
+        }
+        for (i, participant) in record.participants.iter().enumerate() {
+            if let Ok(target) = participant_target(participant) {
+                refs.push(crate::refs::OutboundRef {
+                    to_kind: trogon_atlas_proto::EntityKind::try_from(target.kind).ok(),
+                    to_id: target.id.unwrap_or_default(),
+                    from_field: format!("{path}.participants[{i}].{}", assignee_field(participant)),
+                });
             }
         }
     })?;
@@ -406,6 +590,56 @@ pub(crate) fn retarget_groups(
                 }
             }
         }
+    })?;
+    Ok(paths)
+}
+
+fn assignee_field(participant: &trogon_atlas_proto::RecordParticipant) -> &'static str {
+    match participant.assignee {
+        Some(trogon_atlas_proto::record_participant::Assignee::Team(_)) => "team",
+        _ => "person",
+    }
+}
+
+pub(crate) fn retarget_records(
+    entity: &mut Entity,
+    kind: trogon_atlas_proto::EntityKind,
+    from: &trogon_atlas_proto::Id,
+    to: &trogon_atlas_proto::Id,
+) -> Result<Vec<String>, MetadataError> {
+    let mut paths = Vec::new();
+    if from == to {
+        return Ok(paths);
+    }
+    map_records(entity, &mut |record, path| match kind {
+        trogon_atlas_proto::EntityKind::Document => {
+            if let Some(document) = record.source.as_mut().and_then(|s| s.document.as_mut()) {
+                if document.id.as_ref() == Some(from) {
+                    document.id = Some(to.clone());
+                    paths.push(record_source_field(path));
+                }
+            }
+        }
+        trogon_atlas_proto::EntityKind::Person | trogon_atlas_proto::EntityKind::Team => {
+            use trogon_atlas_proto::record_participant::Assignee;
+            for (i, participant) in record.participants.iter_mut().enumerate() {
+                let (same_kind, reference) = match &mut participant.assignee {
+                    Some(Assignee::Person(r)) => {
+                        (kind == trogon_atlas_proto::EntityKind::Person, &mut r.id)
+                    }
+                    Some(Assignee::Team(r)) => {
+                        (kind == trogon_atlas_proto::EntityKind::Team, &mut r.id)
+                    }
+                    None => continue,
+                };
+                if same_kind && reference.as_ref() == Some(from) {
+                    *reference = Some(to.clone());
+                    let field = assignee_field(participant);
+                    paths.push(format!("{path}.participants[{i}].{field}"));
+                }
+            }
+        }
+        _ => {}
     })?;
     Ok(paths)
 }

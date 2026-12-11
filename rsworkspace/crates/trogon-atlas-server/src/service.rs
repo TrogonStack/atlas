@@ -25,6 +25,8 @@ mod invariant_admission;
 use invariant_admission::InvariantScope;
 #[path = "decision_document_queries.rs"]
 mod decision_document_queries;
+#[path = "decision_log_queries.rs"]
+mod decision_log_queries;
 #[path = "design_topology_queries.rs"]
 mod design_topology_queries;
 #[path = "human_interaction_queries.rs"]

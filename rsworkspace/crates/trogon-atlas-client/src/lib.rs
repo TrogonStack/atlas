@@ -8,6 +8,7 @@
 //! applied idempotently against the server's own gRPC surface. The manifest
 //! spec IS the proto3-JSON body of the entity message, so the schema stays
 //! derived from the proto, never hand-maintained.
+pub mod adr_plan;
 pub mod apply;
 pub mod artifacts;
 pub mod attested;
@@ -18,6 +19,7 @@ pub mod client;
 pub mod compat;
 pub mod data_product;
 pub mod decision_document;
+pub mod decision_log;
 pub mod design_topology;
 pub mod export;
 pub mod failure;

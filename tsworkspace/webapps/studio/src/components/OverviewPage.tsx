@@ -8,7 +8,7 @@
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
 import { ReactFlowProvider } from '@xyflow/react';
-import { BookOpen, Boxes, Compass, Eye, Library, Search, SearchX } from 'lucide-react';
+import { BookOpen, Boxes, Compass, Eye, Library, ScrollText, Search, SearchX } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Selection } from '@/components/canvas/Board';
 import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
@@ -460,6 +460,13 @@ export function OverviewPage() {
                 Vocabulary explorer
               </a>
             )}
+            <a
+              href={withBranchQuery('/decisions', branch)}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              <ScrollText aria-hidden="true" />
+              Decision logs
+            </a>
             <a href="/namespaces" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               <Library aria-hidden="true" />
               Namespaces

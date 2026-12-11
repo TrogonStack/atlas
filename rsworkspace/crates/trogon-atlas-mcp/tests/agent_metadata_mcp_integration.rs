@@ -453,3 +453,147 @@ async fn schema_valid_but_semantically_malformed_annotations_are_rejected_by_the
     client.cancel().await.unwrap();
     service.cancel().await.unwrap();
 }
+
+fn record_manifests(namespace: &str, decision: &str, record_id: &str) -> Vec<serde_json::Value> {
+    use std::fmt::Write as _;
+    let api = trogon_atlas_client::manifest::API_VERSION;
+    let content = "# Record\n";
+    let mut digest = String::new();
+    for byte in <sha2::Sha256 as sha2::Digest>::digest(content.as_bytes()) {
+        write!(digest, "{byte:02x}").unwrap();
+    }
+    let subjects =
+        json!([{"subject":{"entity":{"kind":"read_model","id":format!("{namespace}/receipt@1")}}}]);
+    let document_id = json!({"id":{"namespace":namespace,"slug":"platform-0007","version":"1"}});
+    vec![
+        json!({"apiVersion":api,"kind":"ReadModel","metadata":{"namespace":namespace,"name":"receipt","version":1},"spec":{"title":"Receipt"}}),
+        json!({"apiVersion":api,"kind":"Document","metadata":{"namespace":namespace,"name":"platform-0007","version":1},"spec":{"title":{"value":"Record"},"subjects":subjects,"retained":{"mediaType":{"value":"text/markdown"},"content":content,"digest":{"sha256":digest}}}}),
+        json!({"apiVersion":api,"kind":"Decision","metadata":{"namespace":namespace,"name":decision,"version":1},"spec":{
+            "title":{"value":"Adopt the log"},"subjects":subjects,"status":"DECISION_STATUS_PROPOSED",
+            "context":{"value":"Question"},"rationale":{"value":"Rationale"},
+            "options":[{"optionId":{"value":"20000000-0000-4000-8000-000000000001"},"title":{"value":"Only"},"description":{"value":"The option"}}],
+            "documents":[{"document":{"document":document_id.clone()}}],
+            "metadata":[{"@type":"type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation","log":{"value":"platform"},"recordId":{"value":record_id},"source":{"document":document_id,"digest":{"value":"a".repeat(64)}}}]
+        }}),
+    ]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn record_profile_mcp_apply_get_and_duplicate_identity_refusal() {
+    let (client, service, _) = start_mcp_client().await;
+    let namespace = "catalog-records";
+    for manifest in record_manifests(namespace, "platform-0007", "0007") {
+        let result = tool(
+            &client,
+            "apply_manifests",
+            &[("manifests_yaml", json!(manifest.to_string()))],
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error.unwrap_or(false), "{result:?}");
+    }
+    let fetched = tool(
+        &client,
+        "get_entity_json",
+        &[
+            ("kind", json!("decision")),
+            ("namespace", json!(namespace)),
+            ("slug", json!("platform-0007")),
+            ("version", json!(1)),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(!fetched.is_error.unwrap_or(false), "{fetched:?}");
+    let body = call_tool_result_text(&fetched);
+    let profile = &body["json"]["decision"]["metadata"][0];
+    assert_eq!(
+        profile["@type"],
+        "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation"
+    );
+    assert_eq!(profile["recordId"]["value"], "0007");
+
+    let rival = record_manifests(namespace, "rival", "0007").remove(2);
+    let rejected = tool(
+        &client,
+        "apply_manifests",
+        &[("manifests_yaml", json!(rival.to_string()))],
+    )
+    .await;
+    assert!(
+        rejected.is_err() || rejected.as_ref().is_ok_and(|r| r.is_error.unwrap_or(false)),
+        "{rejected:?}"
+    );
+    client.cancel().await.unwrap();
+    service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn participants_mcp_apply_get_and_dangling_refusal() {
+    let (client, service, _) = start_mcp_client().await;
+    let namespace = "catalog-participants";
+    let api = trogon_atlas_client::manifest::API_VERSION;
+    let mut records = record_manifests(namespace, "platform-0007", "0007");
+    records[2]["spec"]["metadata"][0]["participants"] = json!([
+        {"person":{"id":{"namespace":namespace,"slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_AUTHOR"},
+        {"person":{"id":{"namespace":namespace,"slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_REVIEWER","verdict":"REVIEW_VERDICT_APPROVED","verdictOn":{"value":"2026-03-04"}},
+        {"team":{"id":{"namespace":namespace,"slug":"platform","version":"1"}},"role":"PARTICIPANT_ROLE_INFORMED"}
+    ]);
+    let decision = records.remove(2);
+    for manifest in &records {
+        let result = tool(
+            &client,
+            "apply_manifests",
+            &[("manifests_yaml", json!(manifest.to_string()))],
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error.unwrap_or(false), "{result:?}");
+    }
+    let dangling = tool(
+        &client,
+        "apply_manifests",
+        &[("manifests_yaml", json!(decision.to_string()))],
+    )
+    .await;
+    assert!(
+        dangling.is_err() || dangling.as_ref().is_ok_and(|r| r.is_error.unwrap_or(false)),
+        "{dangling:?}"
+    );
+    for manifest in [
+        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":namespace,"name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
+        json!({"apiVersion":api,"kind":"Team","metadata":{"namespace":namespace,"name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
+        decision,
+    ] {
+        let result = tool(
+            &client,
+            "apply_manifests",
+            &[("manifests_yaml", json!(manifest.to_string()))],
+        )
+        .await
+        .unwrap();
+        assert!(!result.is_error.unwrap_or(false), "{result:?}");
+    }
+    let fetched = tool(
+        &client,
+        "get_entity_json",
+        &[
+            ("kind", json!("decision")),
+            ("namespace", json!(namespace)),
+            ("slug", json!("platform-0007")),
+            ("version", json!(1)),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(!fetched.is_error.unwrap_or(false), "{fetched:?}");
+    let body = call_tool_result_text(&fetched);
+    let participants = &body["json"]["decision"]["metadata"][0]["participants"];
+    assert_eq!(participants.as_array().unwrap().len(), 3);
+    assert_eq!(participants[1]["role"], "PARTICIPANT_ROLE_REVIEWER");
+    assert_eq!(participants[1]["verdict"], "REVIEW_VERDICT_APPROVED");
+    assert_eq!(participants[1]["verdictOn"]["value"], "2026-03-04");
+    assert_eq!(participants[2]["team"]["id"]["slug"], "platform");
+    client.cancel().await.unwrap();
+    service.cancel().await.unwrap();
+}
