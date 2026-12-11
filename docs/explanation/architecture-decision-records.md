@@ -45,7 +45,7 @@ a log-wide view.
 | Affected resources | `subjects` select exact entities, connections, contract members or data ports. `ListSubjectDecisions` answers the reverse question. | Required nonempty. Decision and Document cannot be subjects. |
 | Source text | A Document retains exact Markdown bytes, at most 256 KiB, with a verified SHA-256 digest. A Decision selects it through `documents`. | No field says which supporting Document is the record's source. |
 | Source location | `CodeRefAnnotation` records a logical repository, path and optional commit on any entity. | Descriptive. The server never opens the repository. |
-| Revision history | Entity revisions and changesets retain earlier state. | No source revision is tied to a Decision. |
+| Revision history | Entity revisions and changesets retain earlier state, best effort. | No source revision is tied to a Decision. A revision that fails to record leaves a gap while the write commits. |
 | Listing | `ListEntities` filters by kind, namespace and lifecycle annotation. | No filter by Decision status, date or maker. No record number. |
 | Review | Studio inspects one Decision or Document from the entity inspector. | No decision log view. |
 
@@ -140,7 +140,8 @@ Rules:
 Source location stays on the source Document as a `CodeRefAnnotation`: logical
 repository, path and, when exactness matters, the commit. A changed source file
 updates that Document's body at the same version, with its new digest. Entity
-revision history retains the earlier bytes.
+revision history keeps the earlier bytes on a best-effort basis: a revision
+that fails to record leaves a gap while the write still commits.
 
 ### Source state
 
@@ -149,7 +150,7 @@ A record's source state is computed on read, never stored:
 | State | Meaning |
 | --- | --- |
 | `CURRENT` | The selected Document's digest equals `source.digest`. |
-| `STALE` | The selected Document resolves and its digest differs. The structured fields were mapped from other bytes. |
+| `STALE` | The selected Document resolves and its digest differs from the declared `source.digest`. |
 | `UNAVAILABLE` | The selected Document is missing or hidden from the caller. The two cases are indistinguishable, as in existing detail queries. |
 | `UNDECLARED` | The profile has no `source`. |
 
@@ -216,8 +217,9 @@ supplies the value explicitly:
   choice.
 - **Unresolved links.** A replacement or amendment target that is neither in
   the plan nor a stored record named in the mapping file, a superseded record
-  whose replacement chain inside the plan does not end at an ACCEPTED
-  Decision, or a decider with no matching Person or Team. A record that
+  whose replacement chain inside the plan ends neither at an ACCEPTED Decision
+  nor at a stored record named in the mapping file, or a decider with no
+  matching Person or Team. A record that
   depends on a record left out of the plan is left out too.
 - **Missing required text.** No context, no decision text or a blank title.
 - **Unusable identifier.** A record identifier with no slug-safe form.
@@ -244,7 +246,8 @@ Partial input never authorizes deleting a Decision that an earlier run created.
 Re-running the planner on a changed file plans the same Document with its new
 body and digest, and the same Decision with remapped fields and a new
 `source.digest`. The `documents` entry is unchanged, so the batch needs no
-server-assigned identity. Entity revision history retains the earlier mapping.
+server-assigned identity. Entity revision history keeps the earlier mapping on
+the same best-effort basis.
 Editing a Decision in Atlas without touching its source leaves the source state
 `CURRENT`; editing the source Document without remapping makes it `STALE`.
 
