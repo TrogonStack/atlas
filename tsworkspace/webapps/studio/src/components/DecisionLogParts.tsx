@@ -173,6 +173,7 @@ const STATUS_TONE: Record<string, Tone> = {
   DECISION_STATUS_REJECTED: { badge: 'border-rose-200 bg-rose-50 text-rose-800', dot: 'bg-rose-500' },
   DECISION_STATUS_WITHDRAWN: { badge: 'border-zinc-200 bg-zinc-100 text-zinc-700', dot: 'bg-zinc-400' },
   DECISION_STATUS_SUPERSEDED: { badge: 'border-violet-200 bg-violet-50 text-violet-800', dot: 'bg-violet-500' },
+  DECISION_STATUS_DEPRECATED: { badge: 'border-stone-300 bg-stone-100 text-stone-700', dot: 'bg-stone-600' },
 };
 
 const SOURCE_STATE_TONE: Record<string, Tone> = {
@@ -186,6 +187,7 @@ const CONSEQUENCE_TONE: Record<string, Tone> = {
   KIND_BENEFIT: { badge: 'border-emerald-200 bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
   KIND_COST: { badge: 'border-amber-200 bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
   KIND_RISK: { badge: 'border-red-200 bg-red-50 text-red-800', dot: 'bg-red-500' },
+  KIND_NEUTRAL: { badge: 'border-slate-200 bg-slate-50 text-slate-700', dot: 'bg-slate-400' },
 };
 
 const VERDICT_TONE: Record<string, Tone> = {
