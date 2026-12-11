@@ -109,6 +109,9 @@ pub struct Report {
     pub planned: Vec<PlannedRecord>,
     pub left_out: Vec<LeftOutRecord>,
     pub unused_mapping: Vec<String>,
+    /// Source paths the scan skipped without reading, such as symbolic
+    /// links, in name order.
+    pub skipped_sources: Vec<String>,
 }
 
 pub const OFFLINE_NOTICE: &str = "This plan was made offline. Nothing was checked against a server: replacements and amendments outside the plan, subjects, deciders, participants and the replacement chain of external records are checked by admission at `apply --dry-run`.";
@@ -192,6 +195,12 @@ impl Report {
             let _ = writeln!(out, "\nMapping entries that matched nothing");
             for entry in &self.unused_mapping {
                 let _ = writeln!(out, "  {entry}");
+            }
+        }
+        if !self.skipped_sources.is_empty() {
+            let _ = writeln!(out, "\nSkipped sources: symbolic links are not followed");
+            for path in &self.skipped_sources {
+                let _ = writeln!(out, "  {path}");
             }
         }
         out

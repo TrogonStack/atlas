@@ -22,7 +22,7 @@ pub use parse::Template;
 pub use report::{
     Gap, GapClass, LeftOutRecord, Origin, PlannedRecord, PlannedValue, Report, OFFLINE_NOTICE,
 };
-pub use sources::read_sources;
+pub use sources::{read_sources, Sources};
 use trogon_atlas_core::{
     id_component::validate_id_component, natural_order, transcode::TranscodePool,
 };
@@ -50,6 +50,9 @@ pub struct PlanRequest<'a> {
     pub log: &'a str,
     pub namespace: &'a str,
     pub sources: &'a [SourceFile],
+    /// Paths the source scan skipped, such as symbolic links. They are not
+    /// planned; the report lists them so the skip is visible.
+    pub skipped_sources: &'a [String],
     pub mapping: &'a Mapping,
 }
 
@@ -320,6 +323,13 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         }
     }
 
+    let mut skipped_sources: Vec<_> = request
+        .skipped_sources
+        .iter()
+        .map(|name| normalize_name(name))
+        .collect();
+    skipped_sources.sort();
+    skipped_sources.dedup();
     let mut left_out: Vec<_> = left_out
         .into_iter()
         .map(|((record_id, source), gaps)| LeftOutRecord {
@@ -342,6 +352,7 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         planned,
         left_out,
         unused_mapping: unused,
+        skipped_sources,
     };
     Ok(PlanOutput { manifests, report })
 }

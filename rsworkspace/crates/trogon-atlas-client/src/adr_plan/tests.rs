@@ -33,6 +33,7 @@ fn run(sources: &[SourceFile], mapping: &Mapping) -> PlanOutput {
         log: "platform",
         namespace: "platform",
         sources,
+        skipped_sources: &[],
         mapping,
     })
     .unwrap()
@@ -520,6 +521,7 @@ fn input_limits_are_enforced() {
         log: "platform",
         namespace: "platform",
         sources: &many,
+        skipped_sources: &[],
         mapping: &mapping,
     })
     .unwrap_err();
@@ -530,6 +532,7 @@ fn input_limits_are_enforced() {
         log: "platform",
         namespace: "platform",
         sources: &bytes,
+        skipped_sources: &[],
         mapping: &mapping,
     })
     .unwrap_err();
@@ -544,6 +547,7 @@ fn duplicate_names_and_bad_log_are_rejected() {
         log: "platform",
         namespace: "platform",
         sources: &twice,
+        skipped_sources: &[],
         mapping: &mapping,
     })
     .is_err());
@@ -551,6 +555,7 @@ fn duplicate_names_and_bad_log_are_rejected() {
         log: "bad/log",
         namespace: "platform",
         sources: &[],
+        skipped_sources: &[],
         mapping: &mapping,
     })
     .is_err());
@@ -831,5 +836,65 @@ fn directory_sources_match_the_markdown_extension_in_any_case() {
     std::fs::write(dir.path().join("0004-y.md"), "# 4. Y\n").unwrap();
     std::fs::write(dir.path().join("notes.txt"), "no").unwrap();
     let sources = read_sources(&[dir.path().to_path_buf()]).unwrap();
-    assert_eq!(sources.len(), 2);
+    assert_eq!(sources.files.len(), 2);
+    assert_eq!(sources.skipped, Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn symbolic_links_are_skipped_and_listed() {
+    use std::os::unix::fs::symlink;
+
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("0009-elsewhere.md"), "# 9. Elsewhere\n").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("0001-a.md"), "# 1. A\n").unwrap();
+    let file_link = dir.path().join("0002-link.md");
+    symlink(outside.path().join("0009-elsewhere.md"), &file_link).unwrap();
+    let dangling = dir.path().join("0003-dangling.md");
+    symlink(dir.path().join("missing.md"), &dangling).unwrap();
+    let dir_link_in_scan = dir.path().join("more.md");
+    symlink(outside.path(), &dir_link_in_scan).unwrap();
+    let dir_link = dir.path().join("linked-dir");
+    symlink(outside.path(), &dir_link).unwrap();
+
+    let scanned = read_sources(&[
+        dir.path().to_path_buf(),
+        dir_link.clone(),
+        file_link.clone(),
+    ])
+    .unwrap();
+    let names: Vec<_> = scanned
+        .files
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(names, [dir.path().join("0001-a.md").to_str().unwrap()]);
+    let display = |path: &std::path::Path| path.to_str().unwrap().to_string();
+    assert_eq!(
+        scanned.skipped,
+        [
+            display(&file_link),
+            display(&dangling),
+            display(&dir_link),
+            display(&dir_link_in_scan),
+        ]
+    );
+
+    let output = plan_records(&PlanRequest {
+        log: "platform",
+        namespace: "platform",
+        sources: &scanned.files,
+        skipped_sources: &scanned.skipped,
+        mapping: &mapping_for(&["0001"]),
+    })
+    .unwrap();
+    assert_eq!(output.report.skipped_sources, scanned.skipped);
+    let text = output.report.render_text();
+    assert!(text.contains("Skipped sources"), "{text}");
+    for path in &scanned.skipped {
+        assert!(text.contains(path.as_str()), "{text}");
+    }
+    let json = serde_json::to_value(&output.report).unwrap();
+    assert_eq!(json["skipped_sources"].as_array().unwrap().len(), 4);
 }
