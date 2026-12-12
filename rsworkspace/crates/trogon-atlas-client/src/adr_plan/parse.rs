@@ -22,12 +22,13 @@ impl Template {
 }
 
 /// A reference to another record as the source wrote it: the file a link
-/// points at, and every number it names. Resolution happens against the
-/// plan, never here.
+/// points at, the number that file name starts with, and every number the
+/// label or text names. Resolution happens against the plan, never here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkRef {
     pub display: String,
     pub file: Option<String>,
+    pub file_id: Option<String>,
     pub ids: Vec<String>,
 }
 
@@ -102,7 +103,15 @@ fn heading_of(line: &str) -> Option<(usize, String)> {
     if !rest.starts_with(' ') && !rest.starts_with('\t') {
         return None;
     }
-    let text = rest.trim().trim_end_matches('#').trim();
+    let text = rest.trim();
+    let open = text.trim_end_matches('#');
+    // A closing run of `#` counts only after a space or tab, or when the
+    // content is nothing but `#`s.
+    let text = if open.is_empty() || open.ends_with([' ', '\t']) {
+        open.trim()
+    } else {
+        text
+    };
     Some((hashes, text.to_string()))
 }
 
@@ -200,42 +209,56 @@ fn split_front_matter(text: &str) -> (Option<&str>, &str) {
     (None, text)
 }
 
-fn strip_marker(line: &str) -> Option<&str> {
+/// A list marker line: how far the marker is indented, the column where the
+/// item content starts, and that content.
+fn strip_marker(line: &str) -> Option<(usize, usize, &str)> {
     let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
+    let indent = line.len() - trimmed.len();
+    if indent > 3 {
         return None;
     }
-    for marker in ["* ", "- ", "+ "] {
-        if let Some(rest) = trimmed.strip_prefix(marker) {
-            return Some(rest);
+    let width = if ["* ", "- ", "+ "]
+        .iter()
+        .any(|marker| trimmed.starts_with(marker))
+    {
+        1
+    } else {
+        let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 || digits >= trimmed.len() {
+            return None;
         }
-    }
-    let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
-    if digits > 0 && digits < trimmed.len() {
         let after = &trimmed[digits..];
-        if let Some(rest) = after
-            .strip_prefix(". ")
-            .or_else(|| after.strip_prefix(") "))
-        {
-            return Some(rest);
+        if !(after.starts_with(". ") || after.starts_with(") ")) {
+            return None;
         }
-    }
-    None
+        digits + 1
+    };
+    let after = &trimmed[width..];
+    let spaces = after.bytes().take_while(|b| *b == b' ').count();
+    // Five or more spaces make the content an indented code block, so the
+    // content column sits one space after the marker.
+    let gap = if spaces > 4 { 1 } else { spaces };
+    Some((indent, indent + width + gap, &after[spaces..]))
 }
 
-/// Top-level list items: a marker at the start of a line opens an item,
-/// and every following line that opens none continues it.
+/// Top-level list items: a marker at the list's own indentation opens an
+/// item. A marker indented to the current item's content column is nested
+/// in it, and every line that opens no item continues it.
 fn list_items(text: &str) -> Vec<String> {
     let mut items: Vec<Vec<&str>> = Vec::new();
+    let mut content_column = 0;
     let mut fenced = false;
     for line in text.lines() {
         if is_fence(line) {
             fenced = !fenced;
         }
         if !fenced {
-            if let Some(rest) = strip_marker(line) {
-                items.push(vec![rest.trim()]);
-                continue;
+            if let Some((indent, column, rest)) = strip_marker(line) {
+                if items.is_empty() || indent < content_column {
+                    content_column = column;
+                    items.push(vec![rest.trim()]);
+                    continue;
+                }
             }
         }
         if let Some(last) = items.last_mut() {
@@ -283,7 +306,25 @@ fn digit_runs(text: &str) -> Vec<String> {
     runs
 }
 
+/// A URL with a scheme or a network location names a document elsewhere,
+/// not a file next to the source.
+fn is_absolute_url(url: &str) -> bool {
+    let url = url.trim();
+    if url.starts_with("//") {
+        return true;
+    }
+    let Some((scheme, _)) = url.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
 fn basename(url: &str) -> Option<String> {
+    if is_absolute_url(url) {
+        return None;
+    }
     let path = url.split(['#', '?']).next().unwrap_or(url);
     let name = path.rsplit('/').next().unwrap_or(path).trim();
     (name.to_ascii_lowercase().ends_with(".md")).then(|| name.to_string())
@@ -304,19 +345,12 @@ fn links_in(text: &str) -> Vec<LinkRef> {
             break;
         };
         let url = &tail[..end];
-        let mut ids = digit_runs(label);
         let file = basename(url);
-        if let Some(name) = &file {
-            if let Some(stem) = digit_runs(name).into_iter().next() {
-                if name.starts_with(&stem) {
-                    ids.push(stem);
-                }
-            }
-        }
         found.push(LinkRef {
             display: label.trim().to_string(),
+            file_id: file.as_deref().and_then(leading_digits),
             file,
-            ids,
+            ids: digit_runs(label),
         });
         cursor_text.push_str(&rest[..open]);
         rest = &tail[end + 1..];
@@ -335,6 +369,7 @@ fn links_in(text: &str) -> Vec<LinkRef> {
             let file = piece.split_whitespace().find_map(basename);
             Some(LinkRef {
                 display: piece.to_string(),
+                file_id: file.as_deref().and_then(leading_digits),
                 file,
                 ids,
             })
@@ -648,8 +683,8 @@ mod tests {
         assert_eq!(record.options.len(), 0);
         assert_eq!(record.amends.len(), 1);
         assert_eq!(record.amends[0].file.as_deref(), Some("0002-store-data.md"));
-        assert!(record.amends[0].ids.contains(&"2".to_string()));
-        assert!(record.amends[0].ids.contains(&"0002".to_string()));
+        assert_eq!(record.amends[0].file_id.as_deref(), Some("0002"));
+        assert_eq!(record.amends[0].ids, ["2"]);
         let kinds: Vec<_> = record.consequences.iter().map(|c| c.kind).collect();
         assert_eq!(
             kinds,
@@ -750,5 +785,46 @@ mod tests {
             .map(|c| c.text.as_str())
             .collect();
         assert_eq!(texts, ["First thing.", "Second thing."]);
+    }
+
+    #[test]
+    fn a_closing_hash_run_needs_a_space_before_it() {
+        assert_eq!(heading_of("# Title ##"), Some((1, "Title".to_string())));
+        assert_eq!(heading_of("## #"), Some((2, String::new())));
+        let record = parse_record("0007-c.md", "# 7. Adopt C#\n\n## Status\n\nAccepted\n");
+        assert_eq!(record.title.as_deref(), Some("Adopt C#"));
+    }
+
+    fn items_of(text: &str) -> Vec<String> {
+        list_items(text)
+    }
+
+    #[test]
+    fn nested_lists_continue_the_current_item() {
+        let nested = items_of("- Kafka\n  - high throughput\n- NATS\n    - small\n");
+        assert_eq!(nested.len(), 2);
+        assert!(nested[0].starts_with("Kafka\n- high throughput"));
+        let ordered = items_of("1. Kafka\n   - high throughput\n   1. deep\n2. NATS\n");
+        assert_eq!(ordered.len(), 2);
+        assert!(ordered[0].contains("high throughput") && ordered[0].contains("deep"));
+        let four = items_of("1. Kafka\n    - fast\n2. NATS\n");
+        assert_eq!(four.len(), 2);
+    }
+
+    #[test]
+    fn flat_lists_and_continuation_lines_are_unchanged() {
+        assert_eq!(items_of("- a\n- b\n * c\n"), ["a", "b", "c"]);
+        assert_eq!(items_of("- a\n  more\n- b\n"), ["a\nmore", "b"]);
+        assert_eq!(items_of("10. a\n11. b\n"), ["a", "b"]);
+    }
+
+    #[test]
+    fn links_to_absolute_urls_carry_no_file() {
+        let record = parse_record(
+            "0004-old.md",
+            "---\nstatus: superseded by [x](https://h/docs/0005-a.md)\n---\n# Old\n",
+        );
+        assert_eq!(record.replacements[0].file, None);
+        assert_eq!(record.replacements[0].file_id, None);
     }
 }

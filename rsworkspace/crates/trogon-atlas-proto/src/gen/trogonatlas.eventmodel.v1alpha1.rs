@@ -5682,7 +5682,7 @@ impl DesignGraphProfile {
 // The gRPC service that exposes this schema as a queryable, denormalized
 // keyspace (EventModelService) lives in trogonatlas.api.eventmodel.v1alpha1,
 // layered on top of this package via trogonatlas.catalog.v1alpha1 (dependency
-// direction: api -> catalog -> eventmodel -> {annotation, type}). An MCP tool is
+// direction: api -> catalog -> eventmodel -> type). An MCP tool is
 // implemented as a thin adapter over that gRPC service: MCP tools call
 // gRPC; the service is the source of truth; this schema is the contract
 // between them. There is no second data model.

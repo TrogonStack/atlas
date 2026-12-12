@@ -1750,9 +1750,10 @@ fn record_identity_scan_limit(overlay: usize) -> usize {
 }
 
 /// Judges the `(log, record_id)` claims of one namespace against the rows the
-/// write would leave behind. A namespace whose final state holds more than
-/// `RECORD_IDENTITY_BUDGET` Decisions is refused instead of being checked
-/// partially.
+/// write would leave behind. Every stored version counts, because each live
+/// version carries its family's pair. A namespace whose final state holds
+/// more than `RECORD_IDENTITY_BUDGET` Decision versions is refused instead of
+/// being checked partially.
 fn admit_record_identities(
     namespace: &str,
     rows: &[StoredEntity],

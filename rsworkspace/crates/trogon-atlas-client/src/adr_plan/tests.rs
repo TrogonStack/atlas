@@ -261,7 +261,7 @@ fn external_record_reference_resolves_and_is_reported_unchecked() {
     let text = nygard("1", "Superseded by [9. Elsewhere](0009-elsewhere.md)", "");
     let mut mapping = mapping_with_subject();
     mapping.external_records.insert(
-        "9".to_string(),
+        "0009".to_string(),
         ExactId {
             namespace: "platform".to_string(),
             slug: "elsewhere-9".to_string(),
@@ -559,4 +559,150 @@ fn deciders_from_madr_map_to_person_and_team() {
         })
         .unwrap();
     assert_eq!(makers, 2);
+}
+
+fn left_out_detail(output: &PlanOutput, record_id: &str) -> String {
+    output
+        .report
+        .left_out
+        .iter()
+        .find(|row| row.record_id.as_deref() == Some(record_id))
+        .unwrap()
+        .gaps
+        .iter()
+        .map(|gap| gap.detail.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn external(slug: &str) -> ExactId {
+    ExactId {
+        namespace: "platform".to_string(),
+        slug: slug.to_string(),
+        version: 1,
+    }
+}
+
+#[test]
+fn a_numbered_link_target_decides_over_the_label_digits() {
+    let old = nygard("1", "Superseded by [Adopt HTTP/2 over 3](0002-b.md)", "");
+    let output = run(
+        &[
+            source("0001-a.md", &old),
+            source("0002-b.md", &nygard("2", "Accepted", "")),
+            source("0003-c.md", &nygard("3", "Proposed", "")),
+        ],
+        &mapping_with_subject(),
+    );
+    let row = output
+        .report
+        .planned
+        .iter()
+        .find(|row| row.record_id == "1")
+        .unwrap();
+    assert_eq!(row.status, NativeStatus::Superseded);
+}
+
+#[test]
+fn a_numbered_link_target_outside_the_plan_is_not_rescued_by_the_label() {
+    let old = nygard("1", "Superseded by [Adopt HTTP/2](0012-http2.md)", "");
+    let output = run(
+        &[
+            source("0001-a.md", &old),
+            source("0002-b.md", &nygard("2", "Accepted", "")),
+        ],
+        &mapping_with_subject(),
+    );
+    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+}
+
+#[test]
+fn absolute_urls_are_not_file_references() {
+    for url in ["https://x/docs/0002-b.md", "//x/docs/0002-b.md"] {
+        let old = nygard("1", &format!("Superseded by [Next]({url})"), "");
+        let output = run(
+            &[
+                source("0001-a.md", &old),
+                source("0002-b.md", &nygard("2", "Accepted", "")),
+            ],
+            &mapping_with_subject(),
+        );
+        assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+    }
+}
+
+#[test]
+fn bare_status_text_with_several_candidates_is_an_unresolved_link() {
+    let old = nygard("1", "superseded by ADR-0009 (2024-03-01)", "");
+    let sources = [
+        source("0001-a.md", &old),
+        source("03-c.md", &nygard("03", "Accepted", "")),
+    ];
+    let mut mapping = mapping_with_subject();
+    mapping
+        .external_records
+        .insert("0009".to_string(), external("nine"));
+    let output = run(&sources, &mapping);
+    assert_eq!(left_out_classes(&output, "1"), [GapClass::UnresolvedLinks]);
+    let detail = left_out_detail(&output, "1");
+    assert!(detail.contains("0009") && detail.contains("03"), "{detail}");
+}
+
+#[test]
+fn bare_status_text_with_one_matching_candidate_resolves() {
+    let old = nygard("1", "superseded by ADR-0009 (2024-03-01)", "");
+    let mut mapping = mapping_with_subject();
+    mapping
+        .external_records
+        .insert("0009".to_string(), external("nine"));
+    let output = run(&[source("0001-a.md", &old)], &mapping);
+    assert_eq!(planned_ids(&output), ["1"]);
+}
+
+#[test]
+fn the_duplicate_identifier_gap_lists_files_in_name_order() {
+    let a = source("0001-a.md", &nygard("1", "Accepted", ""));
+    let b = source("0001-b.md", &nygard("1", "Accepted", ""));
+    let forward = run(&[a.clone(), b.clone()], &mapping_with_subject());
+    let backward = run(&[b, a], &mapping_with_subject());
+    assert!(left_out_detail(&forward, "1").ends_with("0001-a.md, 0001-b.md"));
+    assert_eq!(
+        left_out_detail(&forward, "1"),
+        left_out_detail(&backward, "1")
+    );
+}
+
+#[test]
+fn a_consequence_mapping_past_the_last_consequence_is_unused() {
+    let mut mapping = mapping_with_subject();
+    mapping
+        .records
+        .get_mut("1")
+        .unwrap()
+        .consequences
+        .insert("2".to_string(), "cost".to_string());
+    let output = run(
+        &[source("0001-a.md", &nygard("1", "Accepted", ""))],
+        &mapping,
+    );
+    assert!(output
+        .report
+        .unused_mapping
+        .iter()
+        .any(|row| row.contains("consequences") && row.contains("\"2\"")));
+    assert!(!output
+        .report
+        .unused_mapping
+        .iter()
+        .any(|row| row.contains("consequences[\"1\"]")));
+}
+
+#[test]
+fn directory_sources_match_the_markdown_extension_in_any_case() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("0003-x.MD"), "# 3. X\n").unwrap();
+    std::fs::write(dir.path().join("0004-y.md"), "# 4. Y\n").unwrap();
+    std::fs::write(dir.path().join("notes.txt"), "no").unwrap();
+    let sources = read_sources(&[dir.path().to_path_buf()]).unwrap();
+    assert_eq!(sources.len(), 2);
 }
