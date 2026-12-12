@@ -110,6 +110,15 @@ describe('DecisionLogsPage', () => {
     expect(await screen.findByText(/1 entry in the response could not be shown/)).toBeDefined();
   });
 
+  it('shows the deprecated native status as a known badge', async () => {
+    logsMock.mockResolvedValue({
+      logs: [log('platform', 'adr', 1, [{ status: 'DECISION_STATUS_DEPRECATED', count: 1 }])],
+    });
+    render(<DecisionLogsPage />);
+    const breakdown = await screen.findByRole('list', { name: 'Records by native status in adr' });
+    expect(within(breakdown).getByText('Deprecated').getAttribute('data-known')).toBe('true');
+  });
+
   it('degrades an unknown native status to an explicit unknown badge', async () => {
     logsMock.mockResolvedValue({
       logs: [log('platform', 'adr', 1, [{ status: 'DECISION_STATUS_ON_HOLD', count: 1 }])],

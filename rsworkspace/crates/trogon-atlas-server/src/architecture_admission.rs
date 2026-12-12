@@ -1363,7 +1363,7 @@ impl EventModelServiceImpl {
                     ));
                 }
                 match pb::DecisionStatus::try_from(target.status) {
-                    Ok(pb::DecisionStatus::Accepted) => break,
+                    Ok(pb::DecisionStatus::Accepted | pb::DecisionStatus::Deprecated) => break,
                     Ok(pb::DecisionStatus::Superseded) => {
                         next = target
                             .replaced_by
@@ -1373,7 +1373,7 @@ impl EventModelServiceImpl {
                     }
                     _ => {
                         return Err(Status::invalid_argument(
-                            "Replacement chain must terminate at an ACCEPTED decision",
+                            "Replacement chain must terminate at an ACCEPTED or DEPRECATED decision",
                         ));
                     }
                 }

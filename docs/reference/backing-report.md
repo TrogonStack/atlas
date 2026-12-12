@@ -31,7 +31,7 @@ once in `total`, however many pieces of evidence name it.
 
 | Category | Present when | Unknown when |
 | --- | --- | --- |
-| `decision` | An `ACCEPTED` Decision lists the subject's exact `EntityRef` among its subjects. `PROPOSED`, `REJECTED`, `WITHDRAWN` and `SUPERSEDED` Decisions never count. | No accepted Decision names it, and a Decision with a status this server does not recognize does; or the view is restricted or truncated. |
+| `decision` | An `ACCEPTED` Decision lists the subject's exact `EntityRef` among its subjects. `PROPOSED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` and `DEPRECATED` Decisions never count. | No accepted Decision names it, and a Decision with a status this server does not recognize does; or the view is restricted or truncated. |
 | `document` | A Document lists the subject's exact `EntityRef` among its subjects. | No Document names it, and the view is restricted or truncated. |
 | `code_ref` | The subject's own metadata holds a `CodeRefAnnotation` with both `repo` and `path` set. Whether that file still exists is not checked. | A `CodeRefAnnotation` is present but cannot be decoded or lacks `repo` or `path`. |
 

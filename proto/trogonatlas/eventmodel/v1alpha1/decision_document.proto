@@ -35,6 +35,9 @@ enum DecisionStatus {
   DECISION_STATUS_REJECTED = 3;
   DECISION_STATUS_WITHDRAWN = 4;
   DECISION_STATUS_SUPERSEDED = 5;
+  // An adopted decision that no longer governs new work and has no
+  // replacement. It keeps its selected option and consequences.
+  DECISION_STATUS_DEPRECATED = 6;
 }
 message DecisionOption {
   LocalValueId option_id = 1;
@@ -47,6 +50,8 @@ message DecisionConsequence {
     KIND_BENEFIT = 1;
     KIND_COST = 2;
     KIND_RISK = 3;
+    // An effect that is neither a benefit, a cost nor a risk.
+    KIND_NEUTRAL = 4;
   }
   Kind kind = 1;
   CatalogText text = 2;

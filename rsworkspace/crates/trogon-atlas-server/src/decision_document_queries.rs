@@ -433,7 +433,9 @@ impl EventModelServiceImpl {
             if !replacement
                 || matches!(
                     pb::DecisionStatus::try_from(value.status),
-                    Ok(pb::DecisionStatus::Accepted | pb::DecisionStatus::Superseded)
+                    Ok(pb::DecisionStatus::Accepted
+                        | pb::DecisionStatus::Superseded
+                        | pb::DecisionStatus::Deprecated)
                 )
             {
                 State::Resolved
@@ -603,7 +605,8 @@ impl EventModelServiceImpl {
                     | pb::DecisionStatus::Accepted
                     | pb::DecisionStatus::Rejected
                     | pb::DecisionStatus::Withdrawn
-                    | pb::DecisionStatus::Superseded)
+                    | pb::DecisionStatus::Superseded
+                    | pb::DecisionStatus::Deprecated)
             )
         }) {
             return Err(Status::invalid_argument("invalid Decision status filter"));
@@ -719,7 +722,9 @@ impl EventModelServiceImpl {
                     incomplete = true;
                     break;
                 };
-                if value.status == pb::DecisionStatus::Accepted as i32 {
+                if value.status == pb::DecisionStatus::Accepted as i32
+                    || value.status == pb::DecisionStatus::Deprecated as i32
+                {
                     break;
                 }
                 if value.status != pb::DecisionStatus::Superseded as i32 {
@@ -750,7 +755,7 @@ impl EventModelServiceImpl {
                 failures.push(pb::CatalogQueryFailure {
                     field: "replaced_by".into(),
                     code: tonic::Code::FailedPrecondition as i32,
-                    message: "Replacement chain does not establish an available ACCEPTED terminus"
+                    message: "Replacement chain does not establish an available ACCEPTED or DEPRECATED terminus"
                         .into(),
                     ..Default::default()
                 });

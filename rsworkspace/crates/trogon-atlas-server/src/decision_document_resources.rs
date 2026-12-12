@@ -307,7 +307,7 @@ fn replacement_resolves(decision: &pb::Decision, context: &ArchitectureContext<'
             return false;
         };
         match pb::DecisionStatus::try_from(target.status) {
-            Ok(pb::DecisionStatus::Accepted) => return true,
+            Ok(pb::DecisionStatus::Accepted | pb::DecisionStatus::Deprecated) => return true,
             Ok(pb::DecisionStatus::Superseded) => {
                 next = target
                     .replaced_by

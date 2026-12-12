@@ -2458,6 +2458,7 @@
       "enum": [
         "KIND_BENEFIT",
         "KIND_COST",
+        "KIND_NEUTRAL",
         "KIND_RISK",
         "KIND_UNSPECIFIED"
       ],
@@ -2544,6 +2545,7 @@
     "trogonatlas.eventmodel.v1alpha1.DecisionStatus": {
       "enum": [
         "DECISION_STATUS_ACCEPTED",
+        "DECISION_STATUS_DEPRECATED",
         "DECISION_STATUS_PROPOSED",
         "DECISION_STATUS_REJECTED",
         "DECISION_STATUS_SUPERSEDED",

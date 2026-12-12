@@ -29,8 +29,9 @@ separate sets of records.
 ## Write the mapping file
 
 The Markdown cannot say which catalog entity a decision concerns, which
-consequences are benefits or costs, or who a decider name refers to. A mapping
-file, kept beside the source, supplies those. It is versioned YAML:
+consequences are benefits, costs, risks or neutral effects, or who a decider
+name refers to. A mapping file, kept beside the source, supplies those. It is
+versioned YAML:
 
 ```yaml
 version: 1
@@ -68,8 +69,8 @@ external_records:
 | `repo` | Repository name in the source reference. Defaults to the log name. |
 | `subjects` | Default subjects for every record. Each names an entity kind, namespace, slug and exact version. |
 | `records.<id>.subjects` | Subjects for one record, replacing the default. The key is the record identifier as the planner reports it. |
-| `records.<id>.status` | A native status chosen by the reviewer: `proposed`, `accepted`, `rejected`, `superseded` or `withdrawn`. It replaces the status the source label maps to. |
-| `records.<id>.consequences` | One-based consequence position to `benefit`, `cost` or `risk`. |
+| `records.<id>.status` | A native status chosen by the reviewer: `proposed`, `accepted`, `rejected`, `superseded`, `withdrawn` or `deprecated`. It replaces the status the source label maps to. |
+| `records.<id>.consequences` | One-based consequence position to `benefit`, `cost`, `risk` or `neutral`. |
 | `people` | A name as written in the source to exactly one of `person` or `team`. One directory resolves deciders, consulted and informed names. |
 | `external_records` | A record number that appears in a link but is not among the source files, to the exact Decision that already exists. |
 
@@ -145,9 +146,19 @@ The gap classes are `subjects`, `consequence_kinds`, `unmapped_status`,
 run the plan again.
 
 A record whose source status is superseded is planned as SUPERSEDED only when
-the replacement chain inside the plan ends at an ACCEPTED Decision or at a
-stored record from `external_records`. A replacement outside the plan comes
-only from `external_records`.
+the replacement chain inside the plan ends at an ACCEPTED or DEPRECATED
+Decision, or at a stored record from `external_records`. A replacement outside
+the plan comes only from `external_records`.
+
+A source status of `Deprecated` maps to DEPRECATED. The record keeps its
+selected option and consequences and has no replacement. A deprecated record
+that also names a "Superseded by" link is left out as an `unmapped_status` gap,
+because the source does not say which status holds. Choose `superseded` or
+`deprecated` with `records.<id>.status`.
+
+A MADR consequence that starts with "Good, because" is a benefit, "Bad,
+because" is a cost and "Neutral, because" is neutral. Any other consequence
+needs a kind in `records.<id>.consequences`; the planner never guesses one.
 
 The planner is offline. It cannot see the store, so references through
 `external_records`, subjects, deciders, participants and the replacement

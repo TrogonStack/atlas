@@ -7,7 +7,7 @@ use pb::{
     event_model_service_server::EventModelServiceServer,
 };
 use tokio::net::TcpListener;
-use tonic::{service::interceptor::InterceptedService, transport::Channel, Request};
+use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
@@ -183,6 +183,13 @@ fn superseded(slug: &str, selected: pb::CatalogSubject, replacement: &pb::Entity
         }),
         ..Default::default()
     });
+    owner
+}
+fn with_status(mut owner: pb::Entity, status: pb::DecisionStatus) -> pb::Entity {
+    let Some(pb::entity::Kind::Decision(value)) = &mut owner.kind else {
+        unreachable!()
+    };
+    value.status = status as i32;
     owner
 }
 async fn findings(client: &mut Client, branch: Option<&str>) -> Vec<pb::ValidationIssue> {
@@ -526,4 +533,138 @@ async fn retained_replacement_cycle_is_a_bounded_diagnostic() {
                 && issue.subject_field == "replaced_by.decision"),
         "{issues:?}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn replacement_chain_may_end_at_a_deprecated_decision() {
+    let mut client = client().await;
+    let model = put(&mut client, read_model("model"), None)
+        .await
+        .entity
+        .unwrap();
+    let selected = subject(reference(&model));
+    let terminal = put(
+        &mut client,
+        with_status(
+            decision("terminal", selected.clone(), true),
+            pb::DecisionStatus::Deprecated,
+        ),
+        None,
+    )
+    .await
+    .entity
+    .unwrap();
+    let middle = put(
+        &mut client,
+        superseded("middle", selected.clone(), &terminal),
+        None,
+    )
+    .await
+    .entity
+    .unwrap();
+    let first = put(
+        &mut client,
+        superseded("first", selected.clone(), &middle),
+        None,
+    )
+    .await
+    .entity
+    .unwrap();
+    assert_eq!(findings(&mut client, None).await, []);
+    let chain = client
+        .get_decision_detail(request(
+            pb::GetDecisionDetailRequest {
+                decision: Some(pb::DecisionRef {
+                    id: reference(&first).id,
+                }),
+                follow_replacement: true,
+            },
+            READER,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    assert!(!chain.incomplete, "{:?}", chain.failures);
+    let owners: Vec<_> = chain
+        .replacement_chain
+        .iter()
+        .map(|owner| owner.owner.clone())
+        .collect();
+    assert_eq!(
+        owners,
+        [
+            Some(reference(&first)),
+            Some(reference(&middle)),
+            Some(reference(&terminal)),
+        ]
+    );
+    let deprecated = client
+        .list_subject_decisions(request(
+            pb::ListSubjectDecisionsRequest {
+                subject: Some(selected),
+                status: Some(pb::DecisionStatus::Deprecated as i32),
+            },
+            READER,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    let owners: Vec<_> = deprecated
+        .declarations
+        .iter()
+        .map(|declaration| {
+            declaration
+                .owner
+                .as_ref()
+                .and_then(|owner| owner.owner.clone())
+        })
+        .collect();
+    assert_eq!(owners, [Some(reference(&terminal))]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn replacement_chain_ending_at_an_unadopted_decision_is_rejected() {
+    let mut client = client().await;
+    let model = put(&mut client, read_model("model"), None)
+        .await
+        .entity
+        .unwrap();
+    let selected = subject(reference(&model));
+    for (slug, status) in [
+        ("proposed", pb::DecisionStatus::Proposed),
+        ("rejected", pb::DecisionStatus::Rejected),
+        ("withdrawn", pb::DecisionStatus::Withdrawn),
+    ] {
+        let terminal = put(
+            &mut client,
+            with_status(decision(slug, selected.clone(), false), status),
+            None,
+        )
+        .await
+        .entity
+        .unwrap();
+        let refused = client
+            .put_entity(request(
+                pb::PutEntityRequest {
+                    entity: Some(superseded(
+                        &format!("replaced-by-{slug}"),
+                        selected.clone(),
+                        &terminal,
+                    )),
+                    ..Default::default()
+                },
+                ADMIN,
+                None,
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{slug}");
+        assert!(
+            refused.message().contains("ACCEPTED or DEPRECATED"),
+            "{slug}: {}",
+            refused.message()
+        );
+    }
 }

@@ -214,7 +214,8 @@ fn declarations(
                         pb::DecisionStatus::Proposed
                         | pb::DecisionStatus::Rejected
                         | pb::DecisionStatus::Withdrawn
-                        | pb::DecisionStatus::Superseded,
+                        | pb::DecisionStatus::Superseded
+                        | pb::DecisionStatus::Deprecated,
                     ) => Role::Excluded,
                     Ok(pb::DecisionStatus::Unspecified) | Err(_) => Role::Unrecognized,
                 }
@@ -518,9 +519,15 @@ mod tests {
                 pb::DecisionStatus::Proposed as i32,
                 vec![event_ref("ns", "a")],
             ),
+            decision(
+                "deprecated",
+                pb::DecisionStatus::Deprecated as i32,
+                vec![event_ref("ns", "a")],
+            ),
         ];
         let report = report(&rows, &SubjectScope::default(), &COMPLETE);
         assert_eq!(report.totals.unbacked, 1);
+        assert_eq!(report.totals.unknown, 0);
         assert_eq!(report.unbacked.len(), 1);
     }
 

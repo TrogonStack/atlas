@@ -107,6 +107,7 @@ export const STATUS_LABELS: Record<string, string> = {
   DECISION_STATUS_REJECTED: 'Rejected',
   DECISION_STATUS_WITHDRAWN: 'Withdrawn',
   DECISION_STATUS_SUPERSEDED: 'Superseded',
+  DECISION_STATUS_DEPRECATED: 'Deprecated',
 };
 export const SOURCE_STATE_LABELS: Record<string, string> = {
   SOURCE_STATE_CURRENT: 'Current',
@@ -124,6 +125,7 @@ const CONSEQUENCE_LABELS: Record<string, string> = {
   KIND_BENEFIT: 'Benefit',
   KIND_COST: 'Cost',
   KIND_RISK: 'Risk',
+  KIND_NEUTRAL: 'Neutral',
 };
 
 export const ROLE_LABELS: Record<string, string> = {

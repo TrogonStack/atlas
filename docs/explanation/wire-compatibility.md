@@ -248,6 +248,16 @@ The decision log queries, `trogonatlas.api.adr.v1alpha1.DecisionLogService`,
 add no revision. They are a separate read-only service, so an older server
 answers `UNIMPLEMENTED` instead of silently ignoring anything.
 
+Contract revision 32 adds the `DECISION_STATUS_DEPRECATED` Decision status and
+the `KIND_NEUTRAL` consequence kind. It adds no `Features` flag and leaves both
+mutation compatibility floors unchanged. An older server rejects either value
+explicitly. Decision validation refuses an unknown status or consequence kind,
+the status filters answer `INVALID_ARGUMENT`, replacement admission refuses a
+chain that ends at an unknown status, and the backing report marks an unknown
+status as unrecognized. An older client keeps the values as numbers: binary
+round trips carry them unchanged, JSON output writes the number, and a manifest
+that names a new value fails to parse. Nothing drops them silently.
+
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
 `is_default`. `CONTRACT_REVISION`, `MIN_CLIENT_CONTRACT_REVISION`, and

@@ -46,7 +46,7 @@ impl AutomationScenario {
 /// Wire contract revision this build speaks, advertised by the server as
 /// `GetServerInfoResponse.contract_revision` and checked by clients before
 /// mutating. See `docs/explanation/wire-compatibility.md` for when it changes.
-pub const CONTRACT_REVISION: u32 = 31;
+pub const CONTRACT_REVISION: u32 = 32;
 
 /// Oldest server contract revision clients built from this tree mutate
 /// against.

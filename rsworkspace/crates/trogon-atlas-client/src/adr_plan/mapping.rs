@@ -40,10 +40,11 @@ pub struct RecordInput {
     #[serde(default)]
     pub subjects: Option<Vec<SubjectInput>>,
     /// Native status chosen by the reviewer: proposed, accepted, rejected,
-    /// superseded or withdrawn.
+    /// superseded, withdrawn or deprecated.
     #[serde(default)]
     pub status: Option<String>,
-    /// One-based consequence position to `benefit`, `cost` or `risk`.
+    /// One-based consequence position to `benefit`, `cost`, `risk` or
+    /// `neutral`.
     #[serde(default)]
     pub consequences: BTreeMap<String, String>,
 }
@@ -82,6 +83,7 @@ pub enum NativeStatus {
     Rejected,
     Superseded,
     Withdrawn,
+    Deprecated,
 }
 
 impl NativeStatus {
@@ -93,6 +95,7 @@ impl NativeStatus {
             "rejected" => Some(Self::Rejected),
             "superseded" => Some(Self::Superseded),
             "withdrawn" => Some(Self::Withdrawn),
+            "deprecated" => Some(Self::Deprecated),
             _ => None,
         }
     }
@@ -104,6 +107,7 @@ impl NativeStatus {
             Self::Rejected => pb::DecisionStatus::Rejected,
             Self::Superseded => pb::DecisionStatus::Superseded,
             Self::Withdrawn => pb::DecisionStatus::Withdrawn,
+            Self::Deprecated => pb::DecisionStatus::Deprecated,
         }
     }
 
@@ -114,11 +118,12 @@ impl NativeStatus {
             Self::Rejected => "rejected",
             Self::Superseded => "superseded",
             Self::Withdrawn => "withdrawn",
+            Self::Deprecated => "deprecated",
         }
     }
 
     pub fn adopted(self) -> bool {
-        matches!(self, Self::Accepted | Self::Superseded)
+        matches!(self, Self::Accepted | Self::Superseded | Self::Deprecated)
     }
 }
 
@@ -128,6 +133,7 @@ pub enum ConsequenceKind {
     Benefit,
     Cost,
     Risk,
+    Neutral,
 }
 
 impl ConsequenceKind {
@@ -136,6 +142,7 @@ impl ConsequenceKind {
             "benefit" => Some(Self::Benefit),
             "cost" => Some(Self::Cost),
             "risk" => Some(Self::Risk),
+            "neutral" => Some(Self::Neutral),
             _ => None,
         }
     }
@@ -145,6 +152,7 @@ impl ConsequenceKind {
             Self::Benefit => pb::decision_consequence::Kind::Benefit,
             Self::Cost => pb::decision_consequence::Kind::Cost,
             Self::Risk => pb::decision_consequence::Kind::Risk,
+            Self::Neutral => pb::decision_consequence::Kind::Neutral,
         }
     }
 
@@ -153,6 +161,7 @@ impl ConsequenceKind {
             Self::Benefit => "benefit",
             Self::Cost => "cost",
             Self::Risk => "risk",
+            Self::Neutral => "neutral",
         }
     }
 }
@@ -285,7 +294,7 @@ impl Mapping {
             if let Some(status) = &input.status {
                 if NativeStatus::from_label(status).is_none() {
                     return Err(invalid_input(format!(
-                        "{what}: status {status:?} is not one of proposed, accepted, rejected, superseded, withdrawn"
+                        "{what}: status {status:?} is not one of proposed, accepted, rejected, superseded, withdrawn, deprecated"
                     )));
                 }
             }
@@ -297,7 +306,7 @@ impl Mapping {
                 }
                 if ConsequenceKind::from_label(kind).is_none() {
                     return Err(invalid_input(format!(
-                        "{what}: consequence kind {kind:?} is not one of benefit, cost, risk"
+                        "{what}: consequence kind {kind:?} is not one of benefit, cost, risk, neutral"
                     )));
                 }
             }
@@ -327,7 +336,7 @@ records:
     status: accepted
     subjects:
       - {kind: event, namespace: platform, slug: receipt, version: 2}
-    consequences: {"1": benefit, "2": cost, "3": risk}
+    consequences: {"1": benefit, "2": cost, "3": risk, "4": neutral}
 people:
   Ada Lovelace: {person: {namespace: people, slug: ada, version: 1}}
   Platform Team: {team: {namespace: people, slug: platform, version: 1}}
@@ -339,7 +348,11 @@ external_records:
     fn parses_the_full_schema() {
         let mapping = Mapping::parse(FULL).unwrap();
         assert_eq!(mapping.repo.as_deref(), Some("platform-docs"));
-        assert_eq!(mapping.records["0007"].consequences.len(), 3);
+        assert_eq!(mapping.records["0007"].consequences.len(), 4);
+        assert_eq!(
+            ConsequenceKind::from_label(&mapping.records["0007"].consequences["4"]),
+            Some(ConsequenceKind::Neutral)
+        );
         assert_eq!(mapping.people.len(), 2);
         assert_eq!(mapping.external_records["0003"].version, 1);
     }
@@ -379,7 +392,7 @@ external_records:
                 "duplicate subject",
             ),
             (
-                "version: 1\nrecords: {\"1\": {status: deprecated}}\n",
+                "version: 1\nrecords: {\"1\": {status: obsolete}}\n",
                 "not one of proposed",
             ),
             (
@@ -387,7 +400,7 @@ external_records:
                 "positive integer",
             ),
             (
-                "version: 1\nrecords: {\"1\": {consequences: {\"1\": neutral}}}\n",
+                "version: 1\nrecords: {\"1\": {consequences: {\"1\": mixed}}}\n",
                 "not one of benefit",
             ),
             (
@@ -421,7 +434,8 @@ external_records:
             ("Rejected", Some(NativeStatus::Rejected)),
             ("superseded", Some(NativeStatus::Superseded)),
             ("Withdrawn", Some(NativeStatus::Withdrawn)),
-            ("deprecated", None),
+            ("Deprecated", Some(NativeStatus::Deprecated)),
+            ("obsolete", None),
             ("accepted (2024)", None),
             ("", None),
         ] {

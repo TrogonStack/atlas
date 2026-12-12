@@ -15,10 +15,11 @@ of those still counts as backing. Judging them takes reading them, which is
 work for a reviewer, not a deterministic server check. Keeping the report
 to presence means two servers given the same snapshot always agree on it.
 
-Only adopted reasoning counts. A proposed Decision has not been accepted
-yet, and a rejected, withdrawn or superseded one no longer describes the
-model, so none of them back anything. When a Decision is superseded, its
-subjects stay backed only if the accepted replacement names them too.
+Only adopted reasoning that still governs counts. A proposed Decision has
+not been accepted yet, and a rejected, withdrawn, superseded or deprecated one
+no longer describes the model, so none of them back anything. When a Decision
+is superseded, its subjects stay backed only if the accepted replacement names
+them too.
 
 ## Unknown is not absent
 

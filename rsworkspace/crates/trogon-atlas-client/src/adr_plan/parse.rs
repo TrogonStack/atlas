@@ -291,6 +291,8 @@ fn consequence_kind(text: &str) -> Option<ConsequenceKind> {
         Some(ConsequenceKind::Benefit)
     } else if lower.starts_with("bad, because") {
         Some(ConsequenceKind::Cost)
+    } else if lower.starts_with("neutral, because") {
+        Some(ConsequenceKind::Neutral)
     } else {
         None
     }
@@ -798,6 +800,22 @@ mod tests {
         let record = parse_record("0005-x.md", &NYGARD.replace('\n', "\r\n"));
         assert_eq!(record.context.as_deref(), Some("We need history."));
         assert_eq!(record.consequences.len(), 3);
+    }
+
+    #[test]
+    fn madr_neutral_bullets_are_neutral_and_unlabeled_prose_is_not() {
+        let text = "---\nstatus: accepted\n---\n# Choice\n\n## Context and Problem Statement\n\nQ.\n\n## Decision Outcome\n\nChosen option: \"A\", because it is best.\n\n### Consequences\n\n* Neutral, because logs move to a new index.\n* neutral, because the team renames a dashboard.\n* Neutral note.\n* Neutrally, nothing changes.\n";
+        let record = parse_record("0009-choice.md", text);
+        let kinds: Vec<_> = record.consequences.iter().map(|c| c.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                Some(ConsequenceKind::Neutral),
+                Some(ConsequenceKind::Neutral),
+                None,
+                None
+            ]
+        );
     }
 
     #[test]
