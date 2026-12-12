@@ -190,6 +190,8 @@ mod tests {
     #[test]
     fn profiles_keep_to_their_task() {
         assert!(ToolProfile::Authoring.admits(&tool("apply_manifests")));
+        assert!(!ToolProfile::Authoring.admits(&tool("prune_manifests")));
+        assert!(ToolProfile::Repair.admits(&tool("prune_manifests")));
         assert!(!ToolProfile::Authoring.admits(&tool("delete_entity")));
         assert!(ToolProfile::Repair.admits(&tool("delete_entity")));
         assert!(ToolProfile::Repair.admits(&tool("retarget_references")));
