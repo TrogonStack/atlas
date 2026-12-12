@@ -372,11 +372,13 @@ describe('VocabularyExplorerPage', () => {
       expect.objectContaining({ description: 'My workshop draft.', sample: '' }),
       expect.anything(),
     );
-    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null')).toMatchObject({
-      sample: '',
-      description: 'My workshop draft.',
-      selected: ['dcat:Dataset'],
-    });
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem(key) ?? 'null')).toMatchObject({
+        sample: '',
+        description: 'My workshop draft.',
+        selected: ['dcat:Dataset'],
+      }),
+    );
   });
 
   it('reconciles saved terms against current profiles and exports the surviving IDs in order', async () => {
@@ -398,7 +400,9 @@ describe('VocabularyExplorerPage', () => {
     render(<VocabularyExplorerPage />);
     await screen.findByRole('heading', { name: 'Selected terms (2)' });
     expect(screen.getByText('2 vocabularies')).toBeDefined();
-    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual(['qudt:hasUnit', 'dcat:Dataset']);
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual(['qudt:hasUnit', 'dcat:Dataset']),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
     await waitFor(() => expect(download).toHaveBeenCalled());
     expect(request).toHaveBeenLastCalledWith(
@@ -427,7 +431,7 @@ describe('VocabularyExplorerPage', () => {
     fireEvent.click(await screen.findByText('Selected terms (0)'));
     const empty = within(screen.getByRole('region', { name: 'Selection' }));
     expect(empty.getByText(/choose terms/i)).toBeDefined();
-    expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual([]);
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key) ?? 'null').selected).toEqual([]));
     expect(empty.queryByRole('button', { name: 'Download JSON' })).toBeNull();
   });
 
