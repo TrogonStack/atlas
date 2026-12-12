@@ -29,6 +29,9 @@ pub(crate) fn checked_refs(entity: &pb::Entity) -> Result<Vec<OutboundRef>, Stat
 #[derive(Debug, Clone)]
 pub struct ReverseIndex {
     pub by_target: HashMap<pb::EntityKey, Vec<pb::Reference>>,
+    /// Decisions whose record profile pins each Document as its source, read
+    /// from the profile itself so no caller infers the role from a field path.
+    record_sources: HashMap<pb::EntityKey, Vec<pb::EntityKey>>,
     responsibility_occurrences: usize,
     inventory_error: Option<Status>,
 }
@@ -69,12 +72,22 @@ impl ReverseIndex {
             .collect();
         known.extend(extra_known.iter().cloned());
         let mut by_target: HashMap<pb::EntityKey, Vec<pb::Reference>> = HashMap::new();
+        let mut record_sources: HashMap<pb::EntityKey, Vec<pb::EntityKey>> = HashMap::new();
         for se in all {
             let (Some(from_kind), Some(from_id)) =
                 (ref_entity_kind(&se.entity), ref_entity_id(&se.entity))
             else {
                 continue;
             };
+            if let Some(document) =
+                trogon_atlas_core::agent_metadata::record_source_document(&se.entity)
+                    .map_err(|_| malformed_metadata())?
+            {
+                record_sources
+                    .entry(pb::EntityKey::new(pb::EntityKind::Document, &document))
+                    .or_default()
+                    .push(pb::EntityKey::new(from_kind, from_id));
+            }
             let from_ref = pb::EntityRef {
                 kind: from_kind as i32,
                 id: Some(from_id.clone()),
@@ -133,6 +146,7 @@ impl ReverseIndex {
         }
         Ok(Self {
             by_target,
+            record_sources,
             responsibility_occurrences,
             inventory_error: None,
         })
@@ -142,6 +156,15 @@ impl ReverseIndex {
     pub fn incoming(&self, kind: pb::EntityKind, id: &pb::Id) -> &[pb::Reference] {
         let key = pb::EntityKey::new(kind, id);
         self.by_target
+            .get(&key)
+            .map_or(&[], std::vec::Vec::as_slice)
+    }
+
+    /// Decisions whose record profile pins `document` as its source.
+    #[must_use]
+    pub fn record_source_decisions(&self, document: &pb::Id) -> &[pb::EntityKey] {
+        let key = pb::EntityKey::new(pb::EntityKind::Document, document);
+        self.record_sources
             .get(&key)
             .map_or(&[], std::vec::Vec::as_slice)
     }
