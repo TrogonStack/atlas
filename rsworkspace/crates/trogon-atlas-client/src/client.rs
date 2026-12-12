@@ -20,7 +20,10 @@ use tonic::{
     transport::{Channel, ClientTlsConfig, Endpoint},
 };
 use tower::{util::BoxCloneSyncService, Service, ServiceExt as _};
-use trogon_atlas_proto::event_model_service_client::EventModelServiceClient;
+use trogon_atlas_proto::{
+    decision_log::decision_log_service_client::DecisionLogServiceClient,
+    event_model_service_client::EventModelServiceClient,
+};
 
 const DEFAULT_MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
 
@@ -175,6 +178,44 @@ pub fn client_for_transport(
     auth_token: Option<&str>,
     options: &ConnectOptions,
 ) -> Result<Client> {
+    let (auth, max_message_bytes) = bearer_auth(auth_token, options)?;
+    Ok(EventModelServiceClient::with_interceptor(transport, auth)
+        .max_decoding_message_size(max_message_bytes)
+        .max_encoding_message_size(max_message_bytes))
+}
+
+/// The decision log service is a second gRPC service on the same endpoint.
+pub type DecisionLogClient = DecisionLogServiceClient<InterceptedService<Transport, BearerAuth>>;
+
+/// [`client_for_transport`] for the decision log service. The caller's token,
+/// request-id prefix, branch and message cap are built exactly as for the data
+/// plane client, so both services see the same caller.
+pub fn decision_log_client_for_transport(
+    transport: Transport,
+    auth_token: Option<&str>,
+    options: &ConnectOptions,
+) -> Result<DecisionLogClient> {
+    let (auth, max_message_bytes) = bearer_auth(auth_token, options)?;
+    Ok(DecisionLogServiceClient::with_interceptor(transport, auth)
+        .max_decoding_message_size(max_message_bytes)
+        .max_encoding_message_size(max_message_bytes))
+}
+
+/// [`connect_with_options`] for the decision log service.
+pub async fn connect_decision_log(
+    endpoint: &str,
+    auth_token: Option<&str>,
+    rpc_timeout_secs: u64,
+    options: ConnectOptions,
+) -> Result<DecisionLogClient> {
+    let channel = endpoint_for(endpoint, rpc_timeout_secs)?
+        .connect()
+        .await
+        .with_context(|| format!("connecting to {endpoint}"))?;
+    decision_log_client_for_transport(Transport::new(channel), auth_token, &options)
+}
+
+fn bearer_auth(auth_token: Option<&str>, options: &ConnectOptions) -> Result<(BearerAuth, usize)> {
     let header = match auth_token {
         Some(token) => Some(
             format!("Bearer {token}")
@@ -194,16 +235,14 @@ pub fn client_for_transport(
         ),
         None => None,
     };
-    Ok(EventModelServiceClient::with_interceptor(
-        transport,
+    Ok((
         BearerAuth {
             header,
             request_id_prefix,
             branch,
         },
-    )
-    .max_decoding_message_size(max_message_bytes)
-    .max_encoding_message_size(max_message_bytes))
+        max_message_bytes,
+    ))
 }
 
 #[cfg(test)]

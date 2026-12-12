@@ -738,6 +738,59 @@ describe('Inspector: validation findings', () => {
     expect(onTabChange).toHaveBeenCalledWith('validation');
   });
 
+  it('renders the decision record profile on a Decision', () => {
+    const model = buildModel([
+      {
+        decision: {
+          id: mkId('adr', 'platform-0007'),
+          title: 'Use NATS',
+          metadata: [
+            {
+              '@type': 'type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation',
+              log: { value: 'platform' },
+              recordId: { value: '0007' },
+              sourceStatus: { value: 'Accepted' },
+              template: 'RECORD_TEMPLATE_NYGARD',
+              source: { document: { id: mkId('adr', 'source') }, digest: { value: 'b'.repeat(64) } },
+            },
+          ],
+        },
+      },
+    ] as never);
+    const decision = mustFind(model.entities.find((e) => e.id.slug === 'platform-0007'));
+    render(<Inspector model={model} entity={decision} onClose={vi.fn()} onSelect={vi.fn()} />);
+    const section = screen.getByRole('region', { name: 'Decision record' });
+    expect(section.textContent).toContain('platform');
+    expect(section.textContent).toContain('Nygard');
+    expect(section.textContent).toContain('b'.repeat(64));
+    expect(within(section).getByRole('link', { name: 'Open record page' }).getAttribute('href')).toBe(
+      '/decisions/adr/platform/0007',
+    );
+  });
+
+  it('does not render the decision record profile on an entity that is not a Decision', () => {
+    const model = buildModel([
+      {
+        event: {
+          id: mkId('adr', 'placed'),
+          title: 'Order placed',
+          metadata: [
+            {
+              '@type': 'type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation',
+              log: { value: 'platform' },
+              recordId: { value: '0007' },
+            },
+          ],
+        },
+      },
+    ] as never);
+    const event = mustFind(model.entities.find((e) => e.kind === 'event'));
+    render(<Inspector model={model} entity={event} onClose={vi.fn()} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('region', { name: 'Decision record' })).toBeNull();
+    expect(screen.queryByText('Open record page')).toBeNull();
+    expect(screen.queryByText('Annotations')).toBeNull();
+  });
+
   it('renders agent and shared metadata annotations from decoded fixtures', () => {
     const model = buildModel([
       { component: { id: mkId('agents', 'worker'), title: 'Worker agent' } },

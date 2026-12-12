@@ -4,8 +4,12 @@
 mod generated;
 
 pub use generated::trogonatlas::{
-    annotation::v1alpha1::*, api::eventmodel::v1alpha1::*, catalog::v1alpha1::*,
-    eventmodel::v1alpha1::*, r#type::v1alpha1::*,
+    adr::v1alpha1::*,
+    annotation::v1alpha1::*,
+    api::{adr::v1alpha1 as decision_log, eventmodel::v1alpha1::*},
+    catalog::v1alpha1::*,
+    eventmodel::v1alpha1::*,
+    r#type::v1alpha1::*,
 };
 
 pub const SCHEMA_VERSION: &str = "trogonatlas.eventmodel.v1alpha1";
@@ -42,11 +46,11 @@ impl AutomationScenario {
 /// Wire contract revision this build speaks, advertised by the server as
 /// `GetServerInfoResponse.contract_revision` and checked by clients before
 /// mutating. See `docs/explanation/wire-compatibility.md` for when it changes.
-pub const CONTRACT_REVISION: u32 = 30;
+pub const CONTRACT_REVISION: u32 = 31;
 
 /// Oldest server contract revision clients built from this tree mutate
 /// against.
-pub const MIN_SERVER_CONTRACT_REVISION: u32 = 30;
+pub const MIN_SERVER_CONTRACT_REVISION: u32 = 31;
 
 /// Oldest client contract revision a server built from this tree accepts
 /// mutations from.

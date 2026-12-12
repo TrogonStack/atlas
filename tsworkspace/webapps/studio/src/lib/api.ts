@@ -1,6 +1,11 @@
 import type { HumanInteractionRequest, HumanInteractionResponse } from '@/lib/human-interaction';
 import type { CatalogInspection, CatalogSubject, DocumentSelection } from '@/lib/decision-document';
 import { authHeaders, onUnauthenticated } from '@/lib/credential';
+import type {
+  GetDecisionRecordResponse,
+  ListDecisionLogsResponse,
+  ListDecisionRecordsResponse,
+} from '@/lib/decision-log';
 import type { EntityId } from '@/lib/model';
 import type { OntologyQuery, OntologyReport } from '@/lib/ontology-explorer';
 import type {
@@ -62,6 +67,20 @@ export class UnauthenticatedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'UnauthenticatedError';
+  }
+}
+
+/**
+ * Thrown by `getJson` for a non-OK response other than 401. Carries the HTTP
+ * status so a page can tell "this server lacks the feature" (501) and "no such
+ * item" (404) from a backend that is merely failing.
+ */
+export class ApiStatusError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiStatusError';
+    this.status = status;
   }
 }
 
@@ -139,7 +158,7 @@ async function getJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
     if (!res.ok) {
       const message = await readErrorMessage(res);
       rejectIfUnauthenticated(res, message);
-      throw new Error(message);
+      throw new ApiStatusError(message, res.status);
     }
     return (await res.json()) as T;
   } catch (e) {
@@ -616,4 +635,23 @@ export function inspectSource(
   opts: FetchOptions = {},
 ): Promise<SourceInspection> {
   return getJson(`/api/source/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+}
+
+function decisionLogQuery<T>(query: 'logs' | 'records' | 'record', request: unknown, opts: FetchOptions): Promise<T> {
+  return getJson(`/api/decision-log/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+}
+export function listDecisionLogs(
+  request: { namespaces?: readonly string[] } = {},
+  opts: FetchOptions = {},
+): Promise<ListDecisionLogsResponse> {
+  return decisionLogQuery('logs', request, opts);
+}
+export function listDecisionRecords(request: object, opts: FetchOptions = {}): Promise<ListDecisionRecordsResponse> {
+  return decisionLogQuery('records', request, opts);
+}
+export function getDecisionRecord(
+  request: { namespace: string; log: { value: string }; recordId: { value: string } },
+  opts: FetchOptions = {},
+): Promise<GetDecisionRecordResponse> {
+  return decisionLogQuery('record', request, opts);
 }

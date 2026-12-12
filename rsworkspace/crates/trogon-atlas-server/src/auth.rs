@@ -203,6 +203,9 @@ pub fn required_role(grpc_path: &str) -> Option<Role> {
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectDecisions"
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectDocuments"
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDecisionDetail"
+        | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionLogs"
+        | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRecords"
+        | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/GetDecisionRecord"
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDocumentDetail"
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListTermDomainDeclarations"
         | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListGlossaryPointers"
@@ -1395,6 +1398,37 @@ namespaces = ["orders/*"]
              PERMISSION_DENIED for all callers. Add them to required_role() \
              in src/auth.rs:\n{}",
             unmapped.join("\n")
+        );
+    }
+
+    /// The decision log service is a second gRPC service, so the table above
+    /// does not cover it by construction. A method added to it without an
+    /// entry would be refused for everyone, and one mapped above `Reader`
+    /// would not match the Decision queries it mirrors.
+    #[test]
+    fn decision_log_methods_need_the_reader_role_like_decision_queries() {
+        use prost_reflect::DescriptorPool;
+
+        let pool = DescriptorPool::decode(trogon_atlas_proto::FILE_DESCRIPTOR_SET)
+            .expect("FILE_DESCRIPTOR_SET must be a valid FileDescriptorSet");
+        let service = pool
+            .get_service_by_name("trogonatlas.api.adr.v1alpha1.DecisionLogService")
+            .expect("DecisionLogService must exist in the descriptor pool");
+        let mut methods = 0;
+        for method in service.methods() {
+            methods += 1;
+            let path = format!(
+                "/trogonatlas.api.adr.v1alpha1.DecisionLogService/{}",
+                method.name()
+            );
+            assert_eq!(required_role(&path), Some(Role::Reader), "{path}");
+        }
+        assert_eq!(methods, 3);
+        assert_eq!(
+            required_role(
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDecisionDetail"
+            ),
+            Some(Role::Reader)
         );
     }
 

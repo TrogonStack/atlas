@@ -284,78 +284,6 @@ impl EntityKind {
         }
     }
 }
-/// One typed edge message per type kind. An Edge is a Ref + free-form doc +
-/// a typed annotation list (repeated google.protobuf.Any). Edges are used
-/// wherever a slice or storyboard endpoint may want to carry design data
-/// attached to the connection itself: field mappings, conditions under
-/// which an event is emitted, projection rules, validation, etc. Different
-/// tools can attach their own annotation types without conflicting.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct EventEdge {
-    #[prost(message, optional, tag="1")]
-    pub event: ::core::option::Option<EventRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct CommandEdge {
-    #[prost(message, optional, tag="1")]
-    pub command: ::core::option::Option<CommandRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct ReadModelEdge {
-    #[prost(message, optional, tag="1")]
-    pub read_model: ::core::option::Option<ReadModelRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct ProcessorEdge {
-    #[prost(message, optional, tag="1")]
-    pub processor: ::core::option::Option<ProcessorRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct UiEdge {
-    #[prost(message, optional, tag="1")]
-    pub ui: ::core::option::Option<UiRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct PersonaEdge {
-    #[prost(message, optional, tag="1")]
-    pub persona: ::core::option::Option<PersonaRef>,
-    #[prost(string, tag="2")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="3")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="4")]
-    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-}
 /// Shared catalog strings. They live in their own file so Schema business
 /// declarations can use them without importing the decision-document graph.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -982,6 +910,242 @@ pub struct Persona {
     pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
     #[prost(message, optional, tag="6")]
     pub supersedes: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+}
+/// Shared delivery mode for independent message-to-channel declarations.
+/// Absence of the optional field is distinct from UNSPECIFIED: writers must
+/// not store 0, and readers must not invent PUSH when the field is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ClaimDeliveryMode {
+    Unspecified = 0,
+    Push = 1,
+    Pull = 2,
+    PushPull = 3,
+}
+impl ClaimDeliveryMode {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "CLAIM_DELIVERY_MODE_UNSPECIFIED",
+            Self::Push => "CLAIM_DELIVERY_MODE_PUSH",
+            Self::Pull => "CLAIM_DELIVERY_MODE_PULL",
+            Self::PushPull => "CLAIM_DELIVERY_MODE_PUSH_PULL",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "CLAIM_DELIVERY_MODE_UNSPECIFIED" => Some(Self::Unspecified),
+            "CLAIM_DELIVERY_MODE_PUSH" => Some(Self::Push),
+            "CLAIM_DELIVERY_MODE_PULL" => Some(Self::Pull),
+            "CLAIM_DELIVERY_MODE_PUSH_PULL" => Some(Self::PushPull),
+            _ => None,
+        }
+    }
+}
+/// Each Channel inverse record retains its independently declared authority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ChannelMessageAuthority {
+    Unspecified = 0,
+    SpecificationDeclaration = 1,
+    ClaimRoute = 2,
+    OperationBinding = 3,
+}
+impl ChannelMessageAuthority {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "CHANNEL_MESSAGE_AUTHORITY_UNSPECIFIED",
+            Self::SpecificationDeclaration => "CHANNEL_MESSAGE_AUTHORITY_SPECIFICATION_DECLARATION",
+            Self::ClaimRoute => "CHANNEL_MESSAGE_AUTHORITY_CLAIM_ROUTE",
+            Self::OperationBinding => "CHANNEL_MESSAGE_AUTHORITY_OPERATION_BINDING",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "CHANNEL_MESSAGE_AUTHORITY_UNSPECIFIED" => Some(Self::Unspecified),
+            "CHANNEL_MESSAGE_AUTHORITY_SPECIFICATION_DECLARATION" => Some(Self::SpecificationDeclaration),
+            "CHANNEL_MESSAGE_AUTHORITY_CLAIM_ROUTE" => Some(Self::ClaimRoute),
+            "CHANNEL_MESSAGE_AUTHORITY_OPERATION_BINDING" => Some(Self::OperationBinding),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct TypeLibraryRef {
+    #[prost(message, optional, tag="1")]
+    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+}
+/// A tenant-owned set of protobuf definitions, stored as source text and
+/// compiled by the server on demand. `id.slug` is the package prefix the
+/// library owns: every file's `package` must equal it or start with it
+/// followed by a dot, and no two live libraries in the same namespace and
+/// branch may own overlapping prefixes.
+///
+/// The source is the only stored form. The compiled descriptors are derived
+/// state the server rebuilds whenever it needs them.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct TypeLibrary {
+    #[prost(message, optional, tag="1")]
+    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+    #[prost(string, tag="2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="4")]
+    pub files: ::prost::alloc::vec::Vec<ProtoSourceFile>,
+    /// Libraries whose files these files may import, in the same namespace.
+    #[prost(message, repeated, tag="5")]
+    pub dependencies: ::prost::alloc::vec::Vec<TypeLibraryRef>,
+    #[prost(message, optional, tag="6")]
+    pub provenance: ::core::option::Option<TypeLibraryProvenance>,
+    #[prost(message, repeated, tag="7")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="8")]
+    pub supersedes: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ProtoSourceFile {
+    /// Relative import path, e.g. "acme/orders/v1/orders.proto".
+    #[prost(string, tag="1")]
+    pub path: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub content: ::prost::alloc::string::String,
+}
+/// Where the source text came from. A record only: the server never fetches
+/// anything it names. Remote origins are pulled client-side and arrive as
+/// `TypeLibrary.files`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct TypeLibraryProvenance {
+    #[prost(oneof="type_library_provenance::Source", tags="1, 2, 3")]
+    pub source: ::core::option::Option<type_library_provenance::Source>,
+}
+/// Nested message and enum types in `TypeLibraryProvenance`.
+pub mod type_library_provenance {
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct InlineSource {
+    }
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct BufModuleSnapshot {
+        #[prost(string, tag="1")]
+        pub remote: ::prost::alloc::string::String,
+        #[prost(string, tag="2")]
+        pub owner: ::prost::alloc::string::String,
+        #[prost(string, tag="3")]
+        pub module: ::prost::alloc::string::String,
+        #[prost(string, tag="4")]
+        pub commit: ::prost::alloc::string::String,
+    }
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct GitSnapshot {
+        #[prost(string, tag="1")]
+        pub repository_url: ::prost::alloc::string::String,
+        #[prost(string, tag="2")]
+        pub r#ref: ::prost::alloc::string::String,
+        #[prost(string, tag="3")]
+        pub commit: ::prost::alloc::string::String,
+        #[prost(string, tag="4")]
+        pub subdirectory: ::prost::alloc::string::String,
+    }
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Source {
+        #[prost(message, tag="1")]
+        Inline(InlineSource),
+        #[prost(message, tag="2")]
+        BufModule(BufModuleSnapshot),
+        #[prost(message, tag="3")]
+        Git(GitSnapshot),
+    }
+}
+/// Field paths are diagnostics only; references survive collection reordering.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ConnectionRef {
+    #[prost(message, optional, tag="1")]
+    pub owner: ::core::option::Option<EntityRef>,
+    #[prost(message, optional, tag="2")]
+    pub id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+    #[prost(string, tag="3")]
+    pub owner_uid: ::prost::alloc::string::String,
+}
+/// One typed edge message per type kind. An Edge is a Ref + free-form doc +
+/// a typed annotation list (repeated google.protobuf.Any). Edges are used
+/// wherever a slice or storyboard endpoint may want to carry design data
+/// attached to the connection itself: field mappings, conditions under
+/// which an event is emitted, projection rules, validation, etc. Different
+/// tools can attach their own annotation types without conflicting.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct EventEdge {
+    #[prost(message, optional, tag="1")]
+    pub event: ::core::option::Option<EventRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct CommandEdge {
+    #[prost(message, optional, tag="1")]
+    pub command: ::core::option::Option<CommandRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ReadModelEdge {
+    #[prost(message, optional, tag="1")]
+    pub read_model: ::core::option::Option<ReadModelRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ProcessorEdge {
+    #[prost(message, optional, tag="1")]
+    pub processor: ::core::option::Option<ProcessorRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct UiEdge {
+    #[prost(message, optional, tag="1")]
+    pub ui: ::core::option::Option<UiRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct PersonaEdge {
+    #[prost(message, optional, tag="1")]
+    pub persona: ::core::option::Option<PersonaRef>,
+    #[prost(string, tag="2")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(message, repeated, tag="3")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="4")]
+    pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
 }
 /// Concrete instance of a typed payload, used in Given / When / Then sections
 /// and in storyboard traces.
@@ -1974,102 +2138,6 @@ pub struct EventModel {
     pub supersedes: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct TypeLibraryRef {
-    #[prost(message, optional, tag="1")]
-    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
-}
-/// A tenant-owned set of protobuf definitions, stored as source text and
-/// compiled by the server on demand. `id.slug` is the package prefix the
-/// library owns: every file's `package` must equal it or start with it
-/// followed by a dot, and no two live libraries in the same namespace and
-/// branch may own overlapping prefixes.
-///
-/// The source is the only stored form. The compiled descriptors are derived
-/// state the server rebuilds whenever it needs them.
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct TypeLibrary {
-    #[prost(message, optional, tag="1")]
-    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
-    #[prost(string, tag="2")]
-    pub title: ::prost::alloc::string::String,
-    #[prost(string, tag="3")]
-    pub doc: ::prost::alloc::string::String,
-    #[prost(message, repeated, tag="4")]
-    pub files: ::prost::alloc::vec::Vec<ProtoSourceFile>,
-    /// Libraries whose files these files may import, in the same namespace.
-    #[prost(message, repeated, tag="5")]
-    pub dependencies: ::prost::alloc::vec::Vec<TypeLibraryRef>,
-    #[prost(message, optional, tag="6")]
-    pub provenance: ::core::option::Option<TypeLibraryProvenance>,
-    #[prost(message, repeated, tag="7")]
-    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
-    #[prost(message, optional, tag="8")]
-    pub supersedes: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ProtoSourceFile {
-    /// Relative import path, e.g. "acme/orders/v1/orders.proto".
-    #[prost(string, tag="1")]
-    pub path: ::prost::alloc::string::String,
-    #[prost(string, tag="2")]
-    pub content: ::prost::alloc::string::String,
-}
-/// Where the source text came from. A record only: the server never fetches
-/// anything it names. Remote origins are pulled client-side and arrive as
-/// `TypeLibrary.files`.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct TypeLibraryProvenance {
-    #[prost(oneof="type_library_provenance::Source", tags="1, 2, 3")]
-    pub source: ::core::option::Option<type_library_provenance::Source>,
-}
-/// Nested message and enum types in `TypeLibraryProvenance`.
-pub mod type_library_provenance {
-    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct InlineSource {
-    }
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct BufModuleSnapshot {
-        #[prost(string, tag="1")]
-        pub remote: ::prost::alloc::string::String,
-        #[prost(string, tag="2")]
-        pub owner: ::prost::alloc::string::String,
-        #[prost(string, tag="3")]
-        pub module: ::prost::alloc::string::String,
-        #[prost(string, tag="4")]
-        pub commit: ::prost::alloc::string::String,
-    }
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct GitSnapshot {
-        #[prost(string, tag="1")]
-        pub repository_url: ::prost::alloc::string::String,
-        #[prost(string, tag="2")]
-        pub r#ref: ::prost::alloc::string::String,
-        #[prost(string, tag="3")]
-        pub commit: ::prost::alloc::string::String,
-        #[prost(string, tag="4")]
-        pub subdirectory: ::prost::alloc::string::String,
-    }
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
-    pub enum Source {
-        #[prost(message, tag="1")]
-        Inline(InlineSource),
-        #[prost(message, tag="2")]
-        BufModule(BufModuleSnapshot),
-        #[prost(message, tag="3")]
-        Git(GitSnapshot),
-    }
-}
-/// Field paths are diagnostics only; references survive collection reordering.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct ConnectionRef {
-    #[prost(message, optional, tag="1")]
-    pub owner: ::core::option::Option<EntityRef>,
-    #[prost(message, optional, tag="2")]
-    pub id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
-    #[prost(string, tag="3")]
-    pub owner_uid: ::prost::alloc::string::String,
-}
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ComponentRef {
     #[prost(message, optional, tag="1")]
     pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
@@ -2993,74 +3061,6 @@ impl ChannelLinkKind {
             "CHANNEL_LINK_KIND_UNSPECIFIED" => Some(Self::Unspecified),
             "CHANNEL_LINK_KIND_COMPOSES" => Some(Self::Composes),
             "CHANNEL_LINK_KIND_ROUTES_TO" => Some(Self::RoutesTo),
-            _ => None,
-        }
-    }
-}
-/// Shared delivery mode for independent message-to-channel declarations.
-/// Absence of the optional field is distinct from UNSPECIFIED: writers must
-/// not store 0, and readers must not invent PUSH when the field is missing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum ClaimDeliveryMode {
-    Unspecified = 0,
-    Push = 1,
-    Pull = 2,
-    PushPull = 3,
-}
-impl ClaimDeliveryMode {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "CLAIM_DELIVERY_MODE_UNSPECIFIED",
-            Self::Push => "CLAIM_DELIVERY_MODE_PUSH",
-            Self::Pull => "CLAIM_DELIVERY_MODE_PULL",
-            Self::PushPull => "CLAIM_DELIVERY_MODE_PUSH_PULL",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "CLAIM_DELIVERY_MODE_UNSPECIFIED" => Some(Self::Unspecified),
-            "CLAIM_DELIVERY_MODE_PUSH" => Some(Self::Push),
-            "CLAIM_DELIVERY_MODE_PULL" => Some(Self::Pull),
-            "CLAIM_DELIVERY_MODE_PUSH_PULL" => Some(Self::PushPull),
-            _ => None,
-        }
-    }
-}
-/// Each Channel inverse record retains its independently declared authority.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
-#[repr(i32)]
-pub enum ChannelMessageAuthority {
-    Unspecified = 0,
-    SpecificationDeclaration = 1,
-    ClaimRoute = 2,
-    OperationBinding = 3,
-}
-impl ChannelMessageAuthority {
-    /// String value of the enum field names used in the ProtoBuf definition.
-    ///
-    /// The values are not transformed in any way and thus are considered stable
-    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
-    pub fn as_str_name(&self) -> &'static str {
-        match self {
-            Self::Unspecified => "CHANNEL_MESSAGE_AUTHORITY_UNSPECIFIED",
-            Self::SpecificationDeclaration => "CHANNEL_MESSAGE_AUTHORITY_SPECIFICATION_DECLARATION",
-            Self::ClaimRoute => "CHANNEL_MESSAGE_AUTHORITY_CLAIM_ROUTE",
-            Self::OperationBinding => "CHANNEL_MESSAGE_AUTHORITY_OPERATION_BINDING",
-        }
-    }
-    /// Creates an enum from field names used in the ProtoBuf definition.
-    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
-        match value {
-            "CHANNEL_MESSAGE_AUTHORITY_UNSPECIFIED" => Some(Self::Unspecified),
-            "CHANNEL_MESSAGE_AUTHORITY_SPECIFICATION_DECLARATION" => Some(Self::SpecificationDeclaration),
-            "CHANNEL_MESSAGE_AUTHORITY_CLAIM_ROUTE" => Some(Self::ClaimRoute),
-            "CHANNEL_MESSAGE_AUTHORITY_OPERATION_BINDING" => Some(Self::OperationBinding),
             _ => None,
         }
     }
@@ -5682,7 +5682,7 @@ impl DesignGraphProfile {
 // The gRPC service that exposes this schema as a queryable, denormalized
 // keyspace (EventModelService) lives in trogonatlas.api.eventmodel.v1alpha1,
 // layered on top of this package via trogonatlas.catalog.v1alpha1 (dependency
-// direction: api -> catalog -> eventmodel -> {annotation, type}). An MCP tool is
+// direction: api -> catalog -> eventmodel -> type). An MCP tool is
 // implemented as a thin adapter over that gRPC service: MCP tools call
 // gRPC; the service is the source of truth; this schema is the contract
 // between them. There is no second data model.

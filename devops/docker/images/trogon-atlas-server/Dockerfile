@@ -2,8 +2,8 @@
 # trogon-atlas-store uses Duration::from_mins, stable since Rust 1.91.
 # Compile on the build platform and cross-link for the target: rustc and
 # cargo under QEMU arm64 emulation hang the image job for hours.
-FROM --platform=$BUILDPLATFORM bufbuild/buf:1.75.0@sha256:adf82c7170be6629ec81dc907921ac1699407cd11c4f7fd7521b13c74152f849 AS buf
-FROM --platform=$BUILDPLATFORM rust:1.100-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS builder
+FROM --platform=$BUILDPLATFORM bufbuild/buf:1.76.0@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed AS buf
+FROM --platform=$BUILDPLATFORM rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG TARGETARCH
 ARG BUILDARCH
@@ -40,7 +40,7 @@ RUN --mount=type=bind,source=rsworkspace,target=/src/rsworkspace \
  && mkdir -p /out \
  && cp "/target/$(cat /target.txt)/release/trogon-atlas-server" /out/trogon-atlas-server
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 RUN apk upgrade --no-cache \
  && apk add --no-cache git ca-certificates tini wget \
  && addgroup -g 101 -S trogon-atlas \

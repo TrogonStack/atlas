@@ -193,8 +193,11 @@ Native content digests attest stored bytes, not original source recovery.
 The native schema, admission, reference inventory, guarded queries, Store routing,
 manifest/CLI/MCP round trips and Studio safe review are implemented. See the
 [acceptance specification](catalog-context-acceptance.md) for executable fixtures
-and their proof boundaries. Contract revision and mutation compatibility floors
-are 19, as described by [wire compatibility](../explanation/wire-compatibility.md).
+and their proof boundaries. Contract revision 19 raised both mutation
+compatibility floors to 19, as described by
+[wire compatibility](../explanation/wire-compatibility.md). The current
+revisions are the constants in
+[`trogon-atlas-proto`](../../rsworkspace/crates/trogon-atlas-proto/src/lib.rs).
 
 Calendar dates deliberately retain day precision. Binary transport preserves
 original bytes; a Document category uses its existing navigation model.

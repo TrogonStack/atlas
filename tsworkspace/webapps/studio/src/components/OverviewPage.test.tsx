@@ -111,6 +111,14 @@ describe('OverviewPage', () => {
     );
   });
 
+  it('links to decision logs while preserving the branch context', async () => {
+    window.history.replaceState(null, '', '/?branch=review');
+    render(<OverviewPage />);
+    expect((await screen.findByRole('link', { name: 'Decision logs' })).getAttribute('href')).toBe(
+      '/decisions?branch=review',
+    );
+  });
+
   describe('search debounce', () => {
     beforeEach(() => {
       vi.useFakeTimers();

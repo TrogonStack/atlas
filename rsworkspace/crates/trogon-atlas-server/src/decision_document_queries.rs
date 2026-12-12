@@ -182,13 +182,24 @@ impl EventModelServiceImpl {
         if let Some(branch) = branch {
             self.require_branch(branch).await?;
         }
-        let lens = self.lens(vis).await?;
-        let mut rows = if scan {
+        let rows = if scan {
             self.architecture_reference_snapshot(&[], branch, vis)
                 .await?
         } else {
             Vec::new()
         };
+        self.catalog_query_over(branch, vis, rows).await
+    }
+
+    /// Opens a query over rows the caller already scanned under `vis`. The
+    /// caller owns the branch check, because a scan runs before this point.
+    pub(super) async fn catalog_query_over(
+        &self,
+        branch: Option<&str>,
+        vis: &Visibility,
+        mut rows: Vec<StoredEntity>,
+    ) -> Result<CatalogQuery, Status> {
+        let lens = self.lens(vis).await?;
         rows.sort_by_key(|row| {
             crate::conv::entity_to_ref(&row.entity)
                 .map(|reference| reference.encode_to_vec())
@@ -401,7 +412,7 @@ impl EventModelServiceImpl {
         )
     }
 
-    async fn catalog_decision_state(
+    pub(super) async fn catalog_decision_state(
         &self,
         query: &mut CatalogQuery,
         selection: &pb::DecisionRef,

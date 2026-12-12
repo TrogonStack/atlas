@@ -14,6 +14,7 @@ import {
   AgentAnnotationDetails,
   BadgesAnnotationDetails,
   LifecycleAnnotationDetails,
+  RecordAnnotationDetails,
   ResourceGroupsAnnotationDetails,
 } from '@/components/AgentMetadataDetails';
 import { SystemGroupDetails } from '@/components/SystemGroupDetails';
@@ -324,10 +325,12 @@ function annotationLabel(type: string): string {
 
 function AnnotationView({
   annotation,
+  owner,
   model,
   onSelect,
 }: {
   annotation: Annotation;
+  owner: Entity;
   model: Model;
   onSelect: (key: string) => void;
 }) {
@@ -423,6 +426,15 @@ function AnnotationView({
       return <LifecycleAnnotationDetails annotation={annotation} />;
     case 'BadgesAnnotation':
       return <BadgesAnnotationDetails annotation={annotation} />;
+    case 'RecordAnnotation':
+      return (
+        <RecordAnnotationDetails
+          annotation={annotation}
+          model={model}
+          onSelect={onSelect}
+          namespace={owner.id.namespace}
+        />
+      );
     case 'ResourceGroupsAnnotation':
       return <ResourceGroupsAnnotationDetails annotation={annotation} model={model} onSelect={onSelect} />;
     case 'FailureModeAnnotation':
@@ -562,10 +574,14 @@ export function Inspector({
   );
 
   // OrphanAnnotation already has its own section above; listing it again here
-  // would show the same doc twice.
+  // would show the same doc twice. A decision record profile belongs to a
+  // Decision only, so the same annotation on any other entity is not shown.
   const listedAnnotations = useMemo(
-    () => entity.annotations.filter((a) => a.type !== 'OrphanAnnotation'),
-    [entity.annotations],
+    () =>
+      entity.annotations.filter(
+        (a) => a.type !== 'OrphanAnnotation' && (a.type !== 'RecordAnnotation' || entity.kind === 'decision'),
+      ),
+    [entity.annotations, entity.kind],
   );
 
   return (
@@ -1231,7 +1247,7 @@ export function Inspector({
               <div className="space-y-1.5">
                 {listedAnnotations.map((a, i) => (
                   // oxlint-disable-next-line react/no-array-index-key -- annotations have no stable id
-                  <AnnotationView key={i} annotation={a} model={model} onSelect={onSelect} />
+                  <AnnotationView key={i} annotation={a} owner={entity} model={model} onSelect={onSelect} />
                 ))}
               </div>
             </section>

@@ -915,6 +915,7 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
         }
     }
     out.extend(crate::agent_metadata::group_refs(entity).unwrap_or_else(|e| panic!("{e}")));
+    out.extend(crate::agent_metadata::record_refs(entity).unwrap_or_else(|e| panic!("{e}")));
     out
 }
 
@@ -1252,6 +1253,10 @@ pub fn retarget_refs(
 ) -> Vec<String> {
     let mut rewritten = crate::agent_metadata::retarget_groups(entity, from_kind, from_id, to_id)
         .unwrap_or_else(|e| panic!("{e}"));
+    rewritten.extend(
+        crate::agent_metadata::retarget_records(entity, from_kind, from_id, to_id)
+            .unwrap_or_else(|e| panic!("{e}")),
+    );
     crate::message_claims::retarget(entity, from_kind, from_id, to_id, &mut rewritten);
     let Some(kind) = entity.kind.as_mut() else {
         return rewritten;
@@ -2546,6 +2551,7 @@ pub fn try_outbound_refs(
     entity: &Entity,
 ) -> Result<Vec<OutboundRef>, crate::agent_metadata::MetadataError> {
     crate::agent_metadata::group_refs(entity)?;
+    crate::agent_metadata::record_refs(entity)?;
     Ok(outbound_refs(entity))
 }
 

@@ -10,7 +10,10 @@ use tower::{timeout::error::Elapsed, BoxError, ServiceBuilder};
 use trogon_atlas_client::client::{ConnectOptions, Transport};
 use trogon_atlas_mcp::server::McpServer;
 pub use trogon_atlas_mcp::{profile::ToolProfile, AllowedHosts, MCP_PATH};
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::{
+    decision_log::decision_log_service_server::DecisionLogServiceServer,
+    event_model_service_server::EventModelServiceServer,
+};
 
 use crate::{
     artifacts::download_budget::ResponseBudgetService,
@@ -22,6 +25,69 @@ use crate::{
 pub type DataPlane = ResponseBudgetService<
     InterceptedService<AuthzService<EventModelServiceServer<EventModelServiceImpl>>, BearerAuth>,
 >;
+
+/// The decision log service behind the same layers as [`DataPlane`]. It is a
+/// second gRPC service over the same handler, so it is wrapped on its own and
+/// every path it serves is checked against the authorization table.
+pub type DecisionLogPlane = ResponseBudgetService<
+    InterceptedService<AuthzService<DecisionLogServiceServer<EventModelServiceImpl>>, BearerAuth>,
+>;
+
+const DECISION_LOG_PATH_PREFIX: &str = "/trogonatlas.api.adr.v1alpha1.DecisionLogService/";
+
+/// Both data planes behind one in-process transport, so an MCP tool reaches
+/// either service through the layers its network callers cross.
+#[derive(Clone)]
+pub struct Planes {
+    event_model: DataPlane,
+    decision_log: DecisionLogPlane,
+}
+
+impl tower::Service<axum::http::Request<tonic::body::Body>> for Planes {
+    type Response = axum::http::Response<tonic::body::Body>;
+    type Error = Infallible;
+    type Future = std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Self::Response, Self::Error>> + Send>,
+    >;
+
+    fn poll_ready(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        // Both planes are always ready, so readiness of one never gates the
+        // other.
+        type Req = axum::http::Request<tonic::body::Body>;
+        let event_model = tower::Service::<Req>::poll_ready(&mut self.event_model, cx);
+        let decision_log = tower::Service::<Req>::poll_ready(&mut self.decision_log, cx);
+        match (event_model, decision_log) {
+            (std::task::Poll::Ready(Err(never)), _) | (_, std::task::Poll::Ready(Err(never))) => {
+                match never {}
+            }
+            (std::task::Poll::Ready(Ok(())), std::task::Poll::Ready(Ok(()))) => {
+                std::task::Poll::Ready(Ok(()))
+            }
+            _ => std::task::Poll::Pending,
+        }
+    }
+
+    fn call(&mut self, request: axum::http::Request<tonic::body::Body>) -> Self::Future {
+        if request.uri().path().starts_with(DECISION_LOG_PATH_PREFIX) {
+            Box::pin(tower::Service::call(&mut self.decision_log, request))
+        } else {
+            Box::pin(tower::Service::call(&mut self.event_model, request))
+        }
+    }
+}
+
+impl Planes {
+    #[must_use]
+    pub fn new(event_model: DataPlane, decision_log: DecisionLogPlane) -> Self {
+        Self {
+            event_model,
+            decision_log,
+        }
+    }
+}
 
 /// The one path to the EventModelService data plane, for network and MCP
 /// callers alike. `BearerAuth` surrounds `AuthzLayer` so it inserts the
@@ -37,8 +103,21 @@ pub fn data_plane(
     ))
 }
 
+/// The decision log counterpart of [`data_plane`].
+pub fn decision_log_plane(
+    service: DecisionLogServiceServer<EventModelServiceImpl>,
+    auth: BearerAuth,
+) -> DecisionLogPlane {
+    ResponseBudgetService::new(InterceptedService::new(
+        ServiceBuilder::new().layer(AuthzLayer).service(service),
+        auth,
+    ))
+}
+
 /// MCP tools that call `data_plane` in process, with no network hop, under
 /// the same RPC metrics, shutdown drain and RPC timeout as the gRPC listener.
+/// Decision log tools are not reachable through this form; use
+/// [`mcp_server_with_decision_log`].
 pub fn mcp_server(
     data_plane: DataPlane,
     rpc_metrics: RpcMetricsLayer,
@@ -46,6 +125,50 @@ pub fn mcp_server(
     rpc_timeout: Option<Duration>,
     max_message_bytes: usize,
 ) -> anyhow::Result<McpServer> {
+    mcp_server_over(
+        data_plane,
+        rpc_metrics,
+        inflight,
+        rpc_timeout,
+        max_message_bytes,
+    )
+}
+
+/// [`mcp_server`] with the decision log service reachable as well.
+pub fn mcp_server_with_decision_log(
+    planes: Planes,
+    rpc_metrics: RpcMetricsLayer,
+    inflight: InflightLayer,
+    rpc_timeout: Option<Duration>,
+    max_message_bytes: usize,
+) -> anyhow::Result<McpServer> {
+    mcp_server_over(
+        planes,
+        rpc_metrics,
+        inflight,
+        rpc_timeout,
+        max_message_bytes,
+    )
+}
+
+fn mcp_server_over<S>(
+    data_plane: S,
+    rpc_metrics: RpcMetricsLayer,
+    inflight: InflightLayer,
+    rpc_timeout: Option<Duration>,
+    max_message_bytes: usize,
+) -> anyhow::Result<McpServer>
+where
+    S: tower::Service<
+            axum::http::Request<tonic::body::Body>,
+            Response = axum::http::Response<tonic::body::Body>,
+            Error = Infallible,
+        > + Clone
+        + Send
+        + Sync
+        + 'static,
+    S::Future: Send + 'static,
+{
     let stack = ServiceBuilder::new()
         .layer(rpc_metrics)
         .layer(inflight)
@@ -61,6 +184,28 @@ pub fn mcp_server(
             branch: None,
         },
     )
+}
+
+/// [`mcp_router`] over both data planes.
+#[allow(clippy::too_many_arguments)]
+pub fn mcp_router_with_decision_log(
+    planes: Planes,
+    rpc_metrics: RpcMetricsLayer,
+    inflight: InflightLayer,
+    rpc_timeout: Option<Duration>,
+    max_message_bytes: usize,
+    allowed_hosts: AllowedHosts,
+    profile: Option<ToolProfile>,
+) -> anyhow::Result<axum::Router> {
+    let server = mcp_server_with_decision_log(
+        planes,
+        rpc_metrics,
+        inflight,
+        rpc_timeout,
+        max_message_bytes,
+    )?
+    .with_profile(profile);
+    Ok(trogon_atlas_mcp::router(server, allowed_hosts))
 }
 
 /// The `/mcp` route, for merging into the same `axum::Router` the gRPC

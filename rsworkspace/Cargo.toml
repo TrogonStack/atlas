@@ -45,7 +45,7 @@ opentelemetry = "0.33"
 
 # Atlas configures NATS user/password authentication. The optional nkeys
 # implementation pulls in an older, vulnerable signing backend.
-async-nats = { version = "0.52", default-features = false, features = [
+async-nats = { version = "0.53", default-features = false, features = [
   "server_2_10",
   "server_2_11",
   "server_2_12",

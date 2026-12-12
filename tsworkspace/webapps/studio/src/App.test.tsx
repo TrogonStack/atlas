@@ -24,6 +24,23 @@ vi.mock('@/components/GlossaryPage', () => ({
 vi.mock('@/components/VocabularyExplorerPage', () => ({
   VocabularyExplorerPage: () => <h1>Vocabulary explorer</h1>,
 }));
+vi.mock('@/components/DecisionLogsPage', () => ({
+  DecisionLogsPage: () => <div data-testid="decision-logs-page">Decision logs</div>,
+}));
+vi.mock('@/components/DecisionLogPage', () => ({
+  DecisionLogPage: ({ namespace, log }: { namespace: string; log: string }) => (
+    <div data-testid="decision-log-page">
+      {namespace}|{log}
+    </div>
+  ),
+}));
+vi.mock('@/components/DecisionRecordPage', () => ({
+  DecisionRecordPage: ({ namespace, log, recordId }: { namespace: string; log: string; recordId: string }) => (
+    <div data-testid="decision-record-page">
+      {namespace}|{log}|{recordId}
+    </div>
+  ),
+}));
 
 import App from './App';
 import { resetFeatureFlagsForTests } from '@/lib/feature-flags';
@@ -174,6 +191,50 @@ describe('App routing', () => {
     await waitFor(() => {
       expect(screen.getByTestId('overview-page')).toBeDefined();
     });
+  });
+
+  it.each(['/decisions', '/decisions/'])('renders the decision dashboard on %s', async (url) => {
+    window.history.replaceState(null, '', url);
+    renderApp();
+    expect(await screen.findByTestId('decision-logs-page')).toBeDefined();
+  });
+
+  it('renders a decision log and decodes its encoded log name', async () => {
+    window.history.replaceState(null, '', '/decisions/platform/Decisions%202026');
+    renderApp();
+    expect((await screen.findByTestId('decision-log-page')).textContent).toBe('platform|Decisions 2026');
+  });
+
+  it('renders a record and keeps an encoded slash inside the record id', async () => {
+    window.history.replaceState(null, '', '/decisions/platform/adr/ADR%2F7');
+    renderApp();
+    expect((await screen.findByTestId('decision-record-page')).textContent).toBe('platform|adr|ADR/7');
+  });
+
+  // Each of these would otherwise reach the bridge with a token it rejects, or
+  // throw from decodeURIComponent on first paint.
+  it.each([
+    '/decisions/%ZZ/adr',
+    '/decisions/.hidden/adr',
+    '/decisions/platform%3Bx/adr',
+    '/decisions/platform',
+    '/decisions/platform/a%2Fb',
+    '/decisions/platform/adr/bad%00id',
+    '/decisions/platform/adr/%E0%A4%A',
+    '/decisions/platform/adr/id/extra',
+    '/decisions/platform/%20%20',
+  ])('falls back to Overview for hostile decisions path %s', async (url) => {
+    window.history.replaceState(null, '', url);
+    renderApp();
+    expect(await screen.findByTestId('overview-page')).toBeDefined();
+    expect(screen.queryByTestId('decision-log-page')).toBeNull();
+    expect(screen.queryByTestId('decision-record-page')).toBeNull();
+  });
+
+  it('does not treat a lookalike prefix as the decisions section', async () => {
+    window.history.replaceState(null, '', '/decisionsx');
+    renderApp();
+    expect(await screen.findByTestId('overview-page')).toBeDefined();
   });
 
   it('updates the route on popstate (browser back/forward)', async () => {
