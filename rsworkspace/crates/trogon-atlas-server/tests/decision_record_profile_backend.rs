@@ -992,6 +992,31 @@ async fn relinking_a_pinned_document_alone_is_refused_until_the_pin_is_gone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_the_pin_blocks_relinking_not_other_supporting_documents() {
+    let service = seeded().await;
+    for slug in ["doc-pinned", "doc-listed"] {
+        put(&service, document(slug), None).await;
+    }
+    let mut value = decision("listing", "platform", "0802", Some(&id("doc-pinned")));
+    if let Some(pb::entity::Kind::Decision(decision)) = &mut value.kind {
+        let mut listed = decision.documents[0].clone();
+        listed.document = Some(pb::DocumentSelection {
+            selection: Some(pb::document_selection::Selection::Document(
+                pb::DocumentRef {
+                    id: Some(id("doc-listed")),
+                },
+            )),
+        });
+        decision.documents.push(listed);
+    }
+    put(&service, value, None).await;
+
+    relink(&service, "doc-listed").await.unwrap();
+    let rejected = relink(&service, "doc-pinned").await.unwrap_err();
+    assert_eq!(rejected.code(), Code::InvalidArgument, "{rejected}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_batch_may_relink_a_document_only_if_it_also_moves_or_drops_the_pin() {
     let service = seeded().await;
     for slug in ["doc-a", "doc-b", "doc-c", "doc-d"] {

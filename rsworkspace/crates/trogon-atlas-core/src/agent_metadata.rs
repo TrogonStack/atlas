@@ -385,11 +385,7 @@ fn validate_record_source(entity: &Entity) -> Result<(), MetadataError> {
     let Some(trogon_atlas_proto::entity::Kind::Decision(decision)) = &entity.kind else {
         return Ok(());
     };
-    let Some(pinned) = record_profile(entity)?
-        .and_then(|record| record.source)
-        .and_then(|source| source.document)
-        .and_then(|document| document.id)
-    else {
+    let Some(pinned) = record_source_document(entity)? else {
         return Ok(());
     };
     let listed = decision.documents.iter().any(|entry| {
@@ -512,16 +508,27 @@ pub fn group_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, Meta
     Ok(refs)
 }
 
-const RECORD_SOURCE_DOCUMENT_SUFFIX: &str = ".source.document";
-
 fn record_source_field(path: &str) -> String {
-    format!("{path}{RECORD_SOURCE_DOCUMENT_SUFFIX}")
+    format!("{path}.source.document")
 }
 
-/// Whether a reference field path is the record profile's pinned Document, as
-/// stamped by `record_refs`. The producer and this check share one definition.
-pub fn is_record_source_field(from_field: &str) -> bool {
-    from_field.ends_with(RECORD_SOURCE_DOCUMENT_SUFFIX)
+/// The Document a record profile pins as its source.
+#[must_use]
+pub fn pinned_document(
+    record: &trogon_atlas_proto::RecordAnnotation,
+) -> Option<&trogon_atlas_proto::Id> {
+    record.source.as_ref()?.document.as_ref()?.id.as_ref()
+}
+
+/// The Document a Decision's record profile pins as its source. Callers that
+/// need the source role read it here, never from a reference field path.
+pub fn record_source_document(
+    entity: &Entity,
+) -> Result<Option<trogon_atlas_proto::Id>, MetadataError> {
+    Ok(record_profile(entity)?
+        .as_ref()
+        .and_then(pinned_document)
+        .cloned())
 }
 
 /// The record profile's pinned Document and participants. Plain references:
@@ -529,12 +536,7 @@ pub fn is_record_source_field(from_field: &str) -> bool {
 pub fn record_refs(entity: &Entity) -> Result<Vec<crate::refs::OutboundRef>, MetadataError> {
     let mut refs = Vec::new();
     map_records(&mut entity.clone(), &mut |record, path| {
-        if let Some(id) = record
-            .source
-            .as_ref()
-            .and_then(|s| s.document.as_ref())
-            .and_then(|d| d.id.as_ref())
-        {
+        if let Some(id) = pinned_document(record) {
             refs.push(crate::refs::OutboundRef {
                 to_kind: Some(trogon_atlas_proto::EntityKind::Document),
                 to_id: id.clone(),

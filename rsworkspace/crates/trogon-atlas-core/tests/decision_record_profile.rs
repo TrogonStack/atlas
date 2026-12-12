@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use prost::Message;
 use trogon_atlas_core::{
-    agent_metadata::{has_native_additions, is_native_addition, is_record_source_field, validate},
+    agent_metadata::{has_native_additions, is_native_addition, record_source_document, validate},
     outbound_refs,
     refs::{retarget_refs, try_retarget_refs},
 };
@@ -287,21 +287,17 @@ fn only_the_pinned_document_becomes_a_plain_reference() {
     });
     let entity = decision(&record);
     let refs = outbound_refs(&entity).unwrap();
-    let pinned: Vec<_> = refs
+    let pinned = record_source_document(&entity).unwrap().unwrap();
+    assert_eq!(pinned, document_id("platform-0007"));
+    assert!(refs
         .iter()
-        .filter(|r| is_record_source_field(&r.from_field))
-        .collect();
-    assert_eq!(pinned.len(), 1);
-    assert_eq!(pinned[0].to_kind, Some(EntityKind::Document));
-    assert_eq!(pinned[0].to_id, document_id("platform-0007"));
+        .all(|r| r.to_kind == Some(EntityKind::Document) && r.to_id == pinned));
     assert_eq!(refs.len(), 2, "documents entry plus the pin only");
     let mut bare = profile();
     bare.source = None;
-    assert!(
-        outbound_refs(&decision_with(vec![any(RECORD, bare.encode_to_vec())], &[]))
-            .unwrap()
-            .is_empty()
-    );
+    let unpinned = decision_with(vec![any(RECORD, bare.encode_to_vec())], &[]);
+    assert!(outbound_refs(&unpinned).unwrap().is_empty());
+    assert_eq!(record_source_document(&unpinned).unwrap(), None);
 }
 
 #[test]

@@ -1489,24 +1489,14 @@ impl EventModelServiceImpl {
             )
             .await?;
         for key in relinked {
-            for reference in index.incoming(pb::EntityKind::Document, &key.id()) {
-                if !trogon_atlas_core::agent_metadata::is_record_source_field(&reference.from_field)
-                {
-                    continue;
-                }
-                let Some(from) = reference.from.as_ref().and_then(|from| {
-                    Some(pb::EntityKey::new(
-                        pb::EntityKind::try_from(from.kind).ok()?,
-                        from.id.as_ref()?,
-                    ))
-                }) else {
-                    continue;
-                };
-                if from.kind == pb::EntityKind::Decision && !proposal.overlay.contains_key(&from) {
-                    return Err(Status::invalid_argument(
-                        "Record source Document must have a retained body",
-                    ));
-                }
+            if index
+                .record_source_decisions(&key.id())
+                .iter()
+                .any(|decision| !proposal.overlay.contains_key(decision))
+            {
+                return Err(Status::invalid_argument(
+                    "Record source Document must have a retained body",
+                ));
             }
         }
         Ok(())
