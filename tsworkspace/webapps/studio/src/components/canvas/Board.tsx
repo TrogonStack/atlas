@@ -1,11 +1,10 @@
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   Controls,
   MiniMap,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeTypes,
   ReactFlow,
   useReactFlow,
@@ -186,8 +185,8 @@ export function Board({
   useEffect(() => {
     setRfNodes(displayNodes);
   }, [displayNodes]);
-  const onNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-    setRfNodes((nds) => applyNodeChanges(changes, nds));
+  const onNodesChange = useCallback((changes: NodeChangeset<Node>) => {
+    setRfNodes((nds) => changes.applyTo(nds));
   }, []);
 
   const previousFocus = useRef<FocusRequest | undefined>(undefined);
