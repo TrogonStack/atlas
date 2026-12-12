@@ -18,7 +18,7 @@ import "trogonatlas/type/v1alpha1/calendar_date.proto";
 service DecisionLogService {
   // Lists every visible decision log in the requested namespaces.
   rpc ListDecisionLogs(ListDecisionLogsRequest) returns (ListDecisionLogsResponse);
-  // Lists the records of one decision log in `record_id` byte order.
+  // Lists the records of one decision log in natural `record_id` order.
   rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
   // Reads one record with its source Document and its neighbors.
   rpc GetDecisionRecord(GetDecisionRecordRequest) returns (GetDecisionRecordResponse);
@@ -122,7 +122,10 @@ message ListDecisionRecordsRequest {
   string page_token = 9;
 }
 
-// Records are ordered by `profile.record_id` in byte order.
+// Records are ordered by `profile.record_id` in natural order. Runs of ASCII
+// digits compare by numeric value, so `9` comes before `10` and `ADR-9` before
+// `ADR-10`. Other runs compare by bytes. Equal values such as `7` and `0007`
+// put the shorter identifier first.
 message ListDecisionRecordsResponse {
   repeated DecisionRecord records = 1;
   trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 2;

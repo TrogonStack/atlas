@@ -22,8 +22,10 @@ pub use parse::Template;
 pub use report::{
     Gap, GapClass, LeftOutRecord, Origin, PlannedRecord, PlannedValue, Report, OFFLINE_NOTICE,
 };
-pub use sources::read_sources;
-use trogon_atlas_core::{id_component::validate_id_component, transcode::TranscodePool};
+pub use sources::{read_sources, Sources};
+use trogon_atlas_core::{
+    id_component::validate_id_component, natural_order, transcode::TranscodePool,
+};
 
 use crate::{export, failure::invalid_input};
 
@@ -48,13 +50,17 @@ pub struct PlanRequest<'a> {
     pub log: &'a str,
     pub namespace: &'a str,
     pub sources: &'a [SourceFile],
+    /// Paths the source scan skipped, such as symbolic links. They are not
+    /// planned; the report lists them so the skip is visible.
+    pub skipped_sources: &'a [String],
     pub mapping: &'a Mapping,
 }
 
 #[derive(Debug, Clone)]
 pub struct PlanOutput {
     /// Multi-document YAML: for each planned record, its Document and then
-    /// its Decision, in record identifier byte order.
+    /// its Decision, in natural record identifier order, so `9` comes before
+    /// `10`.
     pub manifests: String,
     pub report: Report,
 }
@@ -100,6 +106,21 @@ fn check_request(request: &PlanRequest<'_>) -> Result<Vec<(String, &'static str)
     Ok(Vec::new())
 }
 
+/// A file name number and a heading number that name different records
+/// leave the record out: the planner cannot tell which one the author meant.
+fn number_mismatch(record: &parse::ParsedRecord) -> Option<String> {
+    match (&record.file_number, &record.heading_number) {
+        (Some(file), Some(heading))
+            if identity::number_value(file) != identity::number_value(heading) =>
+        {
+            Some(format!(
+                "the file name number {file:?} and the heading number {heading:?} differ; change one so both name the same record"
+            ))
+        }
+        _ => None,
+    }
+}
+
 fn describe(id: &trogon_atlas_proto::Id) -> String {
     format!("{}/{}@{}", id.namespace, id.slug, id.version)
 }
@@ -130,10 +151,12 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
     for (index, record) in parsed.iter().enumerate() {
         let problem = match &record.record_id {
             None => Some(
-                "the file has no number in its first heading or at the start of its name"
+                "the file has no number at the start of its name or in its first heading"
                     .to_string(),
             ),
-            Some(id) => identity::check_record_id(id).err(),
+            Some(id) => identity::check_record_id(id)
+                .err()
+                .or_else(|| number_mismatch(record)),
         };
         if let Some(detail) = problem {
             left_out.insert(
@@ -141,8 +164,13 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
                 vec![Gap::new(GapClass::UnusableIdentifier, "record_id", detail)],
             );
         } else {
+            // Claims are keyed by numeric value, so `7` and `0007` collide:
+            // two spellings of one number would read as one record.
             if let Some(id) = &record.record_id {
-                claims.entry(id.clone()).or_default().push(index);
+                claims
+                    .entry(identity::number_value(id).to_string())
+                    .or_default()
+                    .push(index);
             }
             usable.push(index);
         }
@@ -153,20 +181,31 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         let Some(id) = record.record_id.clone() else {
             continue;
         };
-        let holders = &claims[&id];
+        let holders = &claims[identity::number_value(&id)];
         if holders.len() > 1 {
             let mut names: Vec<_> = holders.iter().map(|i| parsed[*i].file.as_str()).collect();
             names.sort_unstable();
+            let mut spellings: Vec<_> = holders
+                .iter()
+                .filter_map(|i| parsed[*i].record_id.as_deref())
+                .collect();
+            spellings.sort_unstable();
+            spellings.dedup();
+            let detail = if spellings.len() > 1 {
+                format!(
+                    "identifiers {} name the same number and are claimed by several files: {}",
+                    spellings.join(" and "),
+                    names.join(", ")
+                )
+            } else {
+                format!(
+                    "identifier is claimed by several files: {}",
+                    names.join(", ")
+                )
+            };
             left_out.insert(
                 (Some(id), record.file.clone()),
-                vec![Gap::new(
-                    GapClass::UnusableIdentifier,
-                    "record_id",
-                    format!(
-                        "identifier is claimed by several files: {}",
-                        names.join(", ")
-                    ),
-                )],
+                vec![Gap::new(GapClass::UnusableIdentifier, "record_id", detail)],
             );
         } else {
             valid.push((index, id));
@@ -210,9 +249,11 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
     }
 
     let pool = TranscodePool::builtin().context("loading the built-in message types")?;
+    let mut ordered: Vec<_> = drafts.values().collect();
+    ordered.sort_by(|a, b| natural_order::compare(&a.record_id, &b.record_id));
     let mut docs = Vec::new();
     let mut planned = Vec::new();
-    for draft in drafts.values() {
+    for draft in ordered {
         let (document, decision) = emit::entities(draft, log, namespace, &repo);
         for entity in [&document, &decision] {
             let (_, _, value) = export::entity_to_manifest(entity, &pool)?;
@@ -282,20 +323,36 @@ pub fn plan_records(request: &PlanRequest<'_>) -> Result<PlanOutput> {
         }
     }
 
+    let mut skipped_sources: Vec<_> = request
+        .skipped_sources
+        .iter()
+        .map(|name| normalize_name(name))
+        .collect();
+    skipped_sources.sort();
+    skipped_sources.dedup();
+    let mut left_out: Vec<_> = left_out
+        .into_iter()
+        .map(|((record_id, source), gaps)| LeftOutRecord {
+            record_id,
+            source,
+            gaps,
+        })
+        .collect();
+    left_out.sort_by(|a, b| {
+        match (&a.record_id, &b.record_id) {
+            (Some(left), Some(right)) => natural_order::compare(left, right),
+            (left, right) => left.is_some().cmp(&right.is_some()),
+        }
+        .then_with(|| a.source.cmp(&b.source))
+    });
     let report = Report {
         log: log.to_string(),
         namespace: namespace.to_string(),
         offline: true,
         planned,
-        left_out: left_out
-            .into_iter()
-            .map(|((record_id, source), gaps)| LeftOutRecord {
-                record_id,
-                source,
-                gaps,
-            })
-            .collect(),
+        left_out,
         unused_mapping: unused,
+        skipped_sources,
     };
     Ok(PlanOutput { manifests, report })
 }

@@ -35,6 +35,7 @@ pub mod glossary;
 pub mod id_component;
 pub mod message_claims;
 pub mod namespace;
+pub mod natural_order;
 pub mod operation_id;
 pub mod refs;
 pub mod resource_associations;

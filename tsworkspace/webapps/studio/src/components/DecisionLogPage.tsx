@@ -1,10 +1,10 @@
 // One decision log: its records in the server's order.
 //
-// Order is the server's (record id, byte order) and is never re-sorted here:
-// a client sort would only reorder the current page and misrepresent the log.
-// Paging is therefore a stack of the server's opaque tokens, and any change of
-// filter starts again from the first page, because a token is only meaningful
-// for the request that produced it.
+// Order is the server's (record id in natural order, so 9 before 10) and is
+// never re-sorted here: a client sort would only reorder the current page and
+// misrepresent the log. Paging is therefore a stack of the server's opaque
+// tokens, and any change of filter starts again from the first page, because a
+// token is only meaningful for the request that produced it.
 import { ScrollText, SearchX, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {

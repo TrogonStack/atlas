@@ -100,6 +100,7 @@ async fn plans_the_fixture_log_offline_and_matches_the_library() {
             log: "platform",
             namespace: "platform",
             sources: &sources,
+            skipped_sources: &[],
             mapping: &trogon_atlas_client::adr_plan::Mapping::parse(&mapping).unwrap(),
         })
         .unwrap();

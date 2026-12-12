@@ -145,6 +145,58 @@ fn plan_runs_offline_and_reports_in_both_formats() {
     assert_eq!(report["planned"].as_array().unwrap().len(), 5);
     assert_eq!(report["left_out"].as_array().unwrap().len(), 2);
     assert_eq!(report["offline"], true);
+    assert_eq!(report["skipped_sources"], json!([]));
+}
+
+#[cfg(unix)]
+#[test]
+fn plan_skips_and_lists_symbolic_links() {
+    let directory = tempfile::tempdir().unwrap();
+    let log = directory.path().join("log");
+    std::fs::create_dir(&log).unwrap();
+    std::fs::copy(
+        fixtures()
+            .join("log")
+            .join("0001-record-architecture-decisions.md"),
+        log.join("0001-record-architecture-decisions.md"),
+    )
+    .unwrap();
+    let link = log.join("0002-linked.md");
+    std::os::unix::fs::symlink(
+        fixtures()
+            .join("log")
+            .join("0002-use-a-single-relational-database.md"),
+        &link,
+    )
+    .unwrap();
+    let output = directory.path().join("plan.yaml");
+
+    let text = plan("http://127.0.0.1:1", &log, &output, &[]);
+    assert!(text.contains("Skipped sources"), "{text}");
+    assert!(text.contains(link.to_str().unwrap()), "{text}");
+
+    let json_report: Value = serde_json::from_str(&plan(
+        "http://127.0.0.1:1",
+        &log,
+        &output,
+        &["--format", "json"],
+    ))
+    .unwrap();
+    let report = &json_report["data"];
+    assert_eq!(report["skipped_sources"], json!([link.to_str().unwrap()]));
+    let sources: Vec<_> = report["planned"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(report["left_out"].as_array().unwrap())
+        .map(|row| row["source"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        sources
+            .iter()
+            .all(|source| !source.ends_with("0002-linked.md")),
+        "{sources:?}"
+    );
 }
 
 #[test]
@@ -192,7 +244,10 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
     );
     assert_eq!(record_ids(&endpoint).len(), 0);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 
     let logs: Value = serde_json::from_str(&cli(
         &endpoint,
@@ -213,19 +268,22 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
             &json!({
                 "namespace": "platform",
                 "log": {"value": "platform"},
-                "recordId": {"value": "2"},
+                "recordId": {"value": "0002"},
             })
             .to_string(),
         ],
     ))
     .unwrap();
-    assert_eq!(detail["record"]["profile"]["recordId"]["value"], "2");
+    assert_eq!(detail["record"]["profile"]["recordId"]["value"], "0002");
     assert_eq!(detail["record"]["status"], "DECISION_STATUS_SUPERSEDED");
 
     plan(&endpoint, &log, &planned, &[]);
     assert_eq!(std::fs::read_to_string(&planned).unwrap(), first);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 
     let edited = log.join("0003-add-a-message-queue.md");
     let text = std::fs::read_to_string(&edited).unwrap();
@@ -240,5 +298,8 @@ async fn planned_log_dry_runs_applies_reads_back_and_reapplies_after_an_edit() {
     plan(&endpoint, &log, &planned, &[]);
     assert_ne!(std::fs::read_to_string(&planned).unwrap(), first);
     cli(&endpoint, &["apply", "-f", planned.to_str().unwrap()]);
-    assert_eq!(record_ids(&endpoint), ["0004", "0005", "1", "2", "3"]);
+    assert_eq!(
+        record_ids(&endpoint),
+        ["0001", "0002", "0003", "0004", "0005"]
+    );
 }

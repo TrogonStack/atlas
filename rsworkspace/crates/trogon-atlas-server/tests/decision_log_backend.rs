@@ -568,16 +568,53 @@ async fn an_empty_namespace_is_an_empty_log_list_not_an_error_or_a_failure() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn records_order_by_record_id_bytes_not_numbers() {
+async fn records_order_by_record_id_naturally() {
     let mut fx = fixture().await;
     fx.seed(NS).await;
-    for (slug, record) in [("s9", "9"), ("s10", "10"), ("s7", "0007"), ("s10b", "0010")] {
+    let largest = "9".repeat(64);
+    let power = format!("1{}", "0".repeat(63));
+    let padded = format!("{}123", "0".repeat(61));
+    for (slug, record) in [
+        ("s-adr10", "ADR-10"),
+        ("s-largest", largest.as_str()),
+        ("s10", "10"),
+        ("s7b", "0007"),
+        ("s-adr9", "ADR-9"),
+        ("s-power", power.as_str()),
+        ("s9", "9"),
+        ("s10b", "0010"),
+        ("s-padded", padded.as_str()),
+        ("s7", "7"),
+    ] {
         fx.record(&spec(slug, "platform", record)).await;
     }
     assert_eq!(
         ids_for(&mut fx, query("platform")).await,
-        ["0007", "0010", "10", "9"]
+        ["7", "0007", "9", "10", "0010", &padded, &power, &largest, "ADR-9", "ADR-10"]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pages_follow_natural_order_across_a_digit_boundary() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    for record in ["11", "1", "10", "9", "2", "0010"] {
+        fx.record(&spec(&format!("n{record}"), "platform", record))
+            .await;
+    }
+    let page = |token: &str| api::ListDecisionRecordsRequest {
+        page_size: 3,
+        page_token: token.into(),
+        ..query("platform")
+    };
+    let first = fx.list_records(page(""), READER, None).await.unwrap();
+    assert_eq!(record_ids(&first), ["1", "2", "9"]);
+    let second = fx
+        .list_records(page(&first.next_page_token), READER, None)
+        .await
+        .unwrap();
+    assert_eq!(record_ids(&second), ["10", "0010", "11"]);
+    assert_eq!(second.next_page_token, "");
 }
 
 #[tokio::test(flavor = "multi_thread")]

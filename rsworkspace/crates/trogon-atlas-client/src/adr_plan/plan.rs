@@ -214,7 +214,11 @@ pub fn draft(
     let mut values = vec![PlannedValue {
         field: "record_id".into(),
         origin: Origin::SourceDerived,
-        detail: Some(format!("file number {record_id:?} kept verbatim")),
+        detail: Some(if parsed.file_number.is_some() {
+            format!("file name number {record_id:?} kept verbatim")
+        } else {
+            format!("heading number {record_id:?} kept verbatim")
+        }),
     }];
     let mut notes = Vec::new();
     let input = mapping.records.get(record_id);
