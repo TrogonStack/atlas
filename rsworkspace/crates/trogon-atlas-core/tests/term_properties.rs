@@ -2,7 +2,7 @@
 
 use trogon_atlas_core::{
     outbound_refs,
-    refs::{retarget_refs, try_outbound_refs, try_retarget_refs},
+    refs::{retarget_refs, try_retarget_refs},
     schema::pack_fields,
     term_properties::{
         bind, field_shape, resolve, retarget_properties, validate_properties, Resolution,
@@ -327,12 +327,11 @@ fn property_owners_participate_in_reference_discovery() {
         kind: Some(entity::Kind::Term(term(vec![binding]))),
         ..Default::default()
     };
-    for references in [outbound_refs(&owner), try_outbound_refs(&owner).unwrap()] {
-        assert_eq!(references.len(), 1);
-        assert_eq!(references[0].from_field, "properties[0].schema");
-        assert_eq!(references[0].to_kind, Some(pb::EntityKind::Schema));
-        assert_eq!(references[0].to_id, id("store", "order", 1));
-    }
+    let references = outbound_refs(&owner).unwrap();
+    assert_eq!(references.len(), 1);
+    assert_eq!(references[0].from_field, "properties[0].schema");
+    assert_eq!(references[0].to_kind, Some(pb::EntityKind::Schema));
+    assert_eq!(references[0].to_id, id("store", "order", 1));
 }
 
 #[test]
@@ -366,7 +365,8 @@ fn generic_retarget_rewrites_only_the_matching_owner_id() {
         pb::EntityKind::Schema,
         &id("store", "order", 1),
         &id("store", "order", 2),
-    );
+    )
+    .unwrap();
     assert_eq!(changed, vec!["properties[0].schema"]);
     assert_eq!(owner, attempted);
     let Some(entity::Kind::Term(value)) = &owner.kind else {

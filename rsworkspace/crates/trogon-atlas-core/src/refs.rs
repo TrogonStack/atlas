@@ -6,6 +6,8 @@ use trogon_atlas_proto::{
     entity::Kind as EntityOneof, type_ref, Entity, EntityKind, EntityRef, Id,
 };
 
+use crate::agent_metadata::MetadataError;
+
 /// One outbound reference: who we point at, and where in our own
 /// structure the pointer lives.
 ///
@@ -48,11 +50,15 @@ impl OutboundRef {
 /// trace steps); all other references carry a concrete `EntityKind`. Unknown
 /// member kind integers in EventModel/Component members are skipped with a
 /// warning rather than emitting an `Unspecified` ref.
-pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
+///
+/// Fails when a native annotation payload (resource groups or a record
+/// profile) is malformed, so stored data that no longer decodes surfaces as an
+/// error instead of a partial reference set.
+pub fn outbound_refs(entity: &Entity) -> Result<Vec<OutboundRef>, MetadataError> {
     let mut out = Vec::new();
     crate::message_claims::outbound(entity, &mut out);
     let Some(kind) = entity.kind.as_ref() else {
-        return out;
+        return Ok(out);
     };
     let supersedes_of = match kind {
         EntityOneof::Event(x) => x.supersedes.as_ref(),
@@ -914,9 +920,9 @@ pub fn outbound_refs(entity: &Entity) -> Vec<OutboundRef> {
             }
         }
     }
-    out.extend(crate::agent_metadata::group_refs(entity).unwrap_or_else(|e| panic!("{e}")));
-    out.extend(crate::agent_metadata::record_refs(entity).unwrap_or_else(|e| panic!("{e}")));
-    out
+    out.extend(crate::agent_metadata::group_refs(entity)?);
+    out.extend(crate::agent_metadata::record_refs(entity)?);
+    Ok(out)
 }
 
 /// Extract outbound references from a `Connection`, the span-of-the-graph a
@@ -1245,21 +1251,22 @@ pub fn entity_id(entity: &Entity) -> Option<&Id> {
 ///
 /// Entity references follow the replacement key. Channel observations retain
 /// their exact incarnation and occurrence selectors until explicitly rebound.
+///
+/// Fails when a native annotation payload is malformed. The entity may then
+/// hold partial rewrites; `try_retarget_refs` is the atomic form.
 pub fn retarget_refs(
     entity: &mut Entity,
     from_kind: EntityKind,
     from_id: &Id,
     to_id: &Id,
-) -> Vec<String> {
-    let mut rewritten = crate::agent_metadata::retarget_groups(entity, from_kind, from_id, to_id)
-        .unwrap_or_else(|e| panic!("{e}"));
-    rewritten.extend(
-        crate::agent_metadata::retarget_records(entity, from_kind, from_id, to_id)
-            .unwrap_or_else(|e| panic!("{e}")),
-    );
+) -> Result<Vec<String>, MetadataError> {
+    let mut rewritten = crate::agent_metadata::retarget_groups(entity, from_kind, from_id, to_id)?;
+    rewritten.extend(crate::agent_metadata::retarget_records(
+        entity, from_kind, from_id, to_id,
+    )?);
     crate::message_claims::retarget(entity, from_kind, from_id, to_id, &mut rewritten);
     let Some(kind) = entity.kind.as_mut() else {
-        return rewritten;
+        return Ok(rewritten);
     };
 
     // supersedes: only rewrite if this entity's own kind matches from_kind.
@@ -2251,7 +2258,7 @@ pub fn retarget_refs(
         }
     }
 
-    rewritten
+    Ok(rewritten)
 }
 
 /// Mutable mirror of `connection_refs`; walks the same sites in the same
@@ -2546,25 +2553,16 @@ fn retarget_field_refs(
     }
 }
 
-/// Extract references while reporting malformed native annotation payloads.
-pub fn try_outbound_refs(
-    entity: &Entity,
-) -> Result<Vec<OutboundRef>, crate::agent_metadata::MetadataError> {
-    crate::agent_metadata::group_refs(entity)?;
-    crate::agent_metadata::record_refs(entity)?;
-    Ok(outbound_refs(entity))
-}
-
 /// Retarget atomically after validating native annotation content.
 pub fn try_retarget_refs(
     entity: &mut Entity,
     from_kind: EntityKind,
     from_id: &Id,
     to_id: &Id,
-) -> Result<Vec<String>, crate::agent_metadata::MetadataError> {
+) -> Result<Vec<String>, MetadataError> {
     crate::agent_metadata::validate(entity)?;
     let mut proposed = entity.clone();
-    let paths = retarget_refs(&mut proposed, from_kind, from_id, to_id);
+    let paths = retarget_refs(&mut proposed, from_kind, from_id, to_id)?;
     crate::agent_metadata::validate(&proposed)?;
     *entity = proposed;
     Ok(paths)
@@ -2616,7 +2614,7 @@ mod tests {
             }])),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         let kinds: Vec<_> = refs.iter().map(|r| r.to_kind).collect();
         assert!(
             kinds.contains(&Some(EntityKind::Swimlane)),
@@ -2637,7 +2635,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Swimlane));
     }
@@ -2651,7 +2649,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
         assert_eq!(refs[0].from_field, "source_events[0]");
@@ -2675,7 +2673,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         let fields: Vec<_> = refs.iter().map(|r| r.from_field.as_str()).collect();
         assert!(fields.contains(&"command"), "command ref missing");
         assert!(fields.contains(&"emitted_events[0]"), "event ref missing");
@@ -2700,7 +2698,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         let kinds: Vec<_> = refs.iter().map(|r| r.to_kind).collect();
         assert!(kinds.contains(&Some(EntityKind::ReadModel)));
         assert!(kinds.contains(&Some(EntityKind::Event)));
@@ -2718,7 +2716,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Command));
     }
@@ -2741,7 +2739,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         for r in &refs {
             assert_eq!(r.to_kind, None, "storyboard slice ref must have None kind");
@@ -2774,7 +2772,7 @@ mod tests {
             ],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1, "unknown kind must be skipped, not emitted");
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
     }
@@ -2795,7 +2793,7 @@ mod tests {
             ],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1, "Unspecified(0) kind must be skipped");
     }
 
@@ -2814,7 +2812,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         let kinds: Vec<_> = refs.iter().map(|r| r.to_kind).collect();
         assert!(kinds.contains(&Some(EntityKind::Subdomain)));
@@ -2834,7 +2832,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
     }
@@ -2849,7 +2847,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
     }
@@ -2863,7 +2861,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Term));
     }
@@ -2913,7 +2911,7 @@ mod tests {
             supersedes: Some(id("ns", "order.placed")),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         let sup: Vec<_> = refs
             .iter()
             .filter(|r| r.from_field == "supersedes")
@@ -2967,9 +2965,9 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id_v2);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id_v2).unwrap();
         assert_eq!(rewritten, vec!["emitted_events[0]"]);
-        let remaining = outbound_refs(&entity);
+        let remaining = outbound_refs(&entity).unwrap();
         assert!(
             remaining.iter().all(|r| r.to_id != old_id),
             "old_id must not remain after retarget"
@@ -2996,9 +2994,9 @@ mod tests {
             ],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id).unwrap();
         assert_eq!(rewritten, vec!["members[0]"]);
-        let remaining = outbound_refs(&entity);
+        let remaining = outbound_refs(&entity).unwrap();
         assert!(remaining.iter().all(|r| r.to_id != old_id));
     }
 
@@ -3018,7 +3016,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &target_id, &new_id);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &target_id, &new_id).unwrap();
         assert!(rewritten.is_empty(), "unrelated ref must not be rewritten");
     }
 
@@ -3039,9 +3037,9 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_id, &new_id).unwrap();
         assert_eq!(rewritten, vec!["items[0].subject"]);
-        let remaining = outbound_refs(&entity);
+        let remaining = outbound_refs(&entity).unwrap();
         assert!(remaining.iter().all(|r| r.to_id != old_id));
     }
 
@@ -3082,13 +3080,14 @@ mod tests {
             ..Default::default()
         }));
 
-        let before = outbound_refs(&entity);
+        let before = outbound_refs(&entity).unwrap();
         assert!(before.iter().any(|r| r.to_id == old_event));
 
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_event, &new_event);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Event, &old_event, &new_event).unwrap();
         assert_ne!(rewritten, [] as [std::string::String; 0]);
 
-        let after = outbound_refs(&entity);
+        let after = outbound_refs(&entity).unwrap();
         assert!(
             after.iter().all(|r| r.to_id != old_event),
             "outbound_refs still contains old_event after retarget: coverage mismatch"
@@ -3125,7 +3124,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         assert!(refs.iter().any(|r| r.to_kind == Some(EntityKind::Ui)
             && r.to_id == target_ui
@@ -3149,9 +3148,9 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Ui, &old_ui, &new_ui);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Ui, &old_ui, &new_ui).unwrap();
         assert_eq!(rewritten, vec!["transitions[0].to".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != old_ui));
         assert!(refs.iter().any(|r| r.to_id == new_ui));
     }
@@ -3170,9 +3169,10 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Screen, &old_screen, &new_screen);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Screen, &old_screen, &new_screen).unwrap();
         assert_eq!(rewritten, vec!["slot.screen".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != old_screen));
         assert!(refs.iter().any(|r| r.to_id == new_screen));
     }
@@ -3205,7 +3205,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 3);
         assert!(refs.iter().any(|r| r.to_kind == Some(EntityKind::Event)
             && r.to_id == after_event
@@ -3237,11 +3237,12 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old_event, &new_event);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Event, &old_event, &new_event).unwrap();
         assert_eq!(rewritten.len(), 2);
         assert!(rewritten.contains(&"transitions[0].after".to_string()));
         assert!(rewritten.contains(&"transitions[0].next[0]".to_string()));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != old_event));
         assert_eq!(refs.iter().filter(|r| r.to_id == new_event).count(), 2);
     }
@@ -3262,7 +3263,7 @@ mod tests {
             ],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         assert!(refs
             .iter()
@@ -3285,9 +3286,10 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::ExternalSystem, &old_sys, &new_sys);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::ExternalSystem, &old_sys, &new_sys).unwrap();
         assert_eq!(rewritten, vec!["calls[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != old_sys));
         assert!(refs.iter().any(|r| r.to_id == new_sys));
     }
@@ -3305,7 +3307,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::ExternalSystem));
         assert_eq!(refs[0].to_id, sys_id);
@@ -3326,9 +3328,10 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::ExternalSystem, &old_sys, &new_sys);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::ExternalSystem, &old_sys, &new_sys).unwrap();
         assert_eq!(rewritten, vec!["external_source.system".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != old_sys));
         assert!(refs.iter().any(|r| r.to_id == new_sys));
     }
@@ -3421,7 +3424,7 @@ mod tests {
             &slice_ref,
             &trace_slice_ref,
         );
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         let field_of = |field: &str| refs.iter().find(|r| r.from_field == field);
         assert_eq!(
             field_of("entry.read_model").map(|r| (r.to_kind, &r.to_id)),
@@ -3480,7 +3483,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         assert!(refs
             .iter()
@@ -3512,15 +3515,18 @@ mod tests {
         );
 
         let new_rm = id("ns", "cart-view-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::ReadModel, &entry_rm, &new_rm);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::ReadModel, &entry_rm, &new_rm).unwrap();
         assert_eq!(rewritten, vec!["entry.read_model".to_string()]);
 
         let new_persona = id("ns", "billy-customer-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Persona, &persona, &new_persona);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Persona, &persona, &new_persona).unwrap();
         assert_eq!(rewritten, vec!["entry.observer.human.persona".to_string()]);
 
         let new_entry_ui = id("ns", "cart-ui-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Ui, &entry_ui, &new_entry_ui);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Ui, &entry_ui, &new_entry_ui).unwrap();
         // entry.observer.human.ui and outcome.ui share no id here (different
         // ids), so only entry.observer.human.ui should flip.
         assert_eq!(rewritten, vec!["entry.observer.human.ui".to_string()]);
@@ -3531,11 +3537,13 @@ mod tests {
             EntityKind::Event,
             &outcome_event,
             &new_outcome_event,
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, vec!["outcome.events[0]".to_string()]);
 
         let new_outcome_ui = id("ns", "confirmation-ui-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Ui, &outcome_ui, &new_outcome_ui);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Ui, &outcome_ui, &new_outcome_ui).unwrap();
         assert_eq!(rewritten, vec!["outcome.ui".to_string()]);
 
         let new_slice = id("ns", "place-order-slice-v2");
@@ -3544,14 +3552,15 @@ mod tests {
             EntityKind::CommandSlice,
             &slice_ref,
             &new_slice,
-        );
+        )
+        .unwrap();
         // Both slices[0] and traces[0].steps[0].slice hold the same id, so
         // both rewrite in one call.
         assert_eq!(rewritten.len(), 2);
         assert!(rewritten.contains(&"slices[0]".to_string()));
         assert!(rewritten.contains(&"traces[0].steps[0].slice".to_string()));
 
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         for old in [
             &entry_rm,
             &persona,
@@ -3592,9 +3601,10 @@ mod tests {
             EntityKind::Event,
             &slice_id,
             &id("ns", "irrelevant"),
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, [] as [std::string::String; 0]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().any(|r| r.to_id == slice_id));
     }
 
@@ -3610,7 +3620,7 @@ mod tests {
             ..Default::default()
         });
         let entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
         assert_eq!(refs[0].to_id, event_member);
@@ -3618,9 +3628,10 @@ mod tests {
 
         let mut entity = entity;
         let new_member = id("ns", "order-placed-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &event_member, &new_member);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Event, &event_member, &new_member).unwrap();
         assert_eq!(rewritten, vec!["members[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != event_member));
         assert!(refs.iter().any(|r| r.to_id == new_member));
     }
@@ -3644,9 +3655,10 @@ mod tests {
             EntityKind::Command,
             &member_id,
             &id("ns", "irrelevant"),
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, [] as [std::string::String; 0]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().any(|r| r.to_id == member_id));
     }
 
@@ -3668,7 +3680,7 @@ mod tests {
             ..Default::default()
         });
         let entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         assert!(refs.iter().any(|r| r.to_kind == Some(EntityKind::Subdomain)
             && r.to_id == subdomain_id
@@ -3686,7 +3698,8 @@ mod tests {
             EntityKind::Subdomain,
             &subdomain_id,
             &new_subdomain,
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, vec!["realizes[0]".to_string()]);
 
         let new_upstream = id("payments", "payments-v2");
@@ -3695,10 +3708,11 @@ mod tests {
             EntityKind::BoundedContext,
             &upstream_bc,
             &new_upstream,
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, vec!["relationships[0].upstream".to_string()]);
 
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs
             .iter()
             .all(|r| r.to_id != subdomain_id && r.to_id != upstream_bc));
@@ -3717,16 +3731,17 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Domain));
         assert_eq!(refs[0].to_id, domain_id);
         assert_eq!(refs[0].from_field, "domain");
 
         let new_domain = id("ns", "commerce-domain-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Domain, &domain_id, &new_domain);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Domain, &domain_id, &new_domain).unwrap();
         assert_eq!(rewritten, vec!["domain".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != domain_id));
         assert!(refs.iter().any(|r| r.to_id == new_domain));
     }
@@ -3743,16 +3758,17 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Event));
         assert_eq!(refs[0].to_id, event_id);
         assert_eq!(refs[0].from_field, "embodied_by[0]");
 
         let new_event = id("ns", "review-submitted-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &event_id, &new_event);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Event, &event_id, &new_event).unwrap();
         assert_eq!(rewritten, vec!["embodied_by[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != event_id));
         assert!(refs.iter().any(|r| r.to_id == new_event));
     }
@@ -3773,7 +3789,8 @@ mod tests {
             EntityKind::Command,
             &member_id,
             &id("ns", "irrelevant"),
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, [] as [std::string::String; 0]);
     }
 
@@ -3794,7 +3811,7 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 2);
         assert!(refs.iter().any(|r| r.to_kind == Some(EntityKind::Term)
             && r.to_id == term_a
@@ -3804,9 +3821,9 @@ mod tests {
             .any(|r| r.to_id == term_b && r.from_field == "terms[1]"));
 
         let new_term_a = id("ns", "review-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Term, &term_a, &new_term_a);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Term, &term_a, &new_term_a).unwrap();
         assert_eq!(rewritten, vec!["terms[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != term_a));
         assert!(refs.iter().any(|r| r.to_id == new_term_a));
         assert!(
@@ -3848,7 +3865,7 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().any(|r| r.to_kind.is_none()
             && r.to_id == command_slice
             && r.from_field == "connection.command_handling.command_slice"));
@@ -3863,9 +3880,10 @@ mod tests {
             && r.from_field == "measure.outcome_ratio.bad[0]"));
 
         let new_good_event = id("ns", "order-fulfilled-v2");
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &good_event, &new_good_event);
+        let rewritten =
+            retarget_refs(&mut entity, EntityKind::Event, &good_event, &new_good_event).unwrap();
         assert_eq!(rewritten, vec!["measure.outcome_ratio.good[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != good_event));
         assert!(refs.iter().any(|r| r.to_id == new_good_event));
         assert!(
@@ -3879,12 +3897,13 @@ mod tests {
             EntityKind::CommandSlice,
             &command_slice,
             &new_command_slice,
-        );
+        )
+        .unwrap();
         assert_eq!(
             rewritten,
             vec!["connection.command_handling.command_slice".to_string()]
         );
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != command_slice));
         assert!(refs.iter().any(|r| r.to_id == new_command_slice));
     }
@@ -3917,7 +3936,7 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().any(|r| r.to_kind == Some(EntityKind::Component)
             && r.to_id == service_id
             && r.from_field == "service"));
@@ -3941,9 +3960,10 @@ mod tests {
             EntityKind::ServiceLevelIndicator,
             &indicator_id,
             &new_indicator,
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, vec!["indicator".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != indicator_id));
         assert!(refs.iter().any(|r| r.to_id == new_indicator));
     }
@@ -3959,7 +3979,7 @@ mod tests {
             ..Default::default()
         });
         let mut entity = make_entity(entity_kind_val);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::AlertNotificationTarget));
         assert_eq!(refs[0].to_id, target_id);
@@ -3971,9 +3991,10 @@ mod tests {
             EntityKind::AlertNotificationTarget,
             &target_id,
             &new_target,
-        );
+        )
+        .unwrap();
         assert_eq!(rewritten, vec!["notification_targets[0]".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(refs.iter().all(|r| r.to_id != target_id));
         assert!(refs.iter().any(|r| r.to_id == new_target));
     }
@@ -3987,7 +4008,7 @@ mod tests {
                 ..Default::default()
             },
         ));
-        assert!(outbound_refs(&entity).is_empty());
+        assert!(outbound_refs(&entity).unwrap().is_empty());
     }
 
     // -----------------------------------------------------------------
@@ -4039,7 +4060,7 @@ mod tests {
             )])),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter().any(|r| {
                 r.to_kind == Some(EntityKind::Schema)
@@ -4065,9 +4086,9 @@ mod tests {
             )])),
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Schema, &old, &new);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Schema, &old, &new).unwrap();
         assert_eq!(rewritten, vec!["schema.fields[0].ref".to_string()]);
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert_eq!(refs.len(), 1);
         assert_eq!(refs[0].to_kind, Some(EntityKind::Schema));
         assert_eq!(refs[0].to_id, new);
@@ -4087,7 +4108,7 @@ mod tests {
             state: vec![field_spec_ref_event("order_type", target.clone())],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter().any(|r| {
                 r.to_kind == Some(EntityKind::Event)
@@ -4109,7 +4130,7 @@ mod tests {
             state: vec![field_spec_ref_event("order_type", old.clone())],
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old, &new);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Event, &old, &new).unwrap();
         assert!(
             rewritten.iter().any(|p| p.starts_with("state[")),
             "retarget_refs must rewrite Swimlane.state FieldSpec refs; got {rewritten:?}"
@@ -4150,7 +4171,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter().any(|r| {
                 r.to_kind == Some(EntityKind::Project)
@@ -4172,7 +4193,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let rewritten = retarget_refs(&mut entity, EntityKind::Project, &old, &new);
+        let rewritten = retarget_refs(&mut entity, EntityKind::Project, &old, &new).unwrap();
         assert_eq!(
             rewritten,
             vec!["project".to_string()],
@@ -4195,7 +4216,7 @@ mod tests {
             fields: vec![field_spec_ref_event("amount", target.clone())],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter().any(|r| {
                 r.to_kind == Some(EntityKind::Event)
@@ -4227,7 +4248,7 @@ mod tests {
             }],
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter().any(|r| {
                 r.to_kind == Some(EntityKind::Event)
@@ -4254,7 +4275,7 @@ mod tests {
             }),
             ..Default::default()
         }));
-        let refs = outbound_refs(&entity);
+        let refs = outbound_refs(&entity).unwrap();
         assert!(
             refs.iter()
                 .any(|r| r.to_kind == Some(EntityKind::Event) && r.to_id == target),
@@ -4264,7 +4285,7 @@ mod tests {
 
     // -----------------------------------------------------------------
     // Property-based tests (proptest). Three invariants requested:
-    //   (a) retarget_refs(from -> to) followed by outbound_refs never
+    //   (a) retarget_refs(from -> to).unwrap() followed by outbound_refs never
     //       reports `from` (unless `to == from`, the no-op case).
     //   (b) retargeting to the same id is a no-op (empty rewritten list,
     //       entity byte-identical before/after).
@@ -4316,8 +4337,8 @@ mod tests {
                 }],
                 ..Default::default()
             }));
-            retarget_refs(&mut entity, EntityKind::Event, &from_id, &to_id);
-            let after = outbound_refs(&entity);
+            retarget_refs(&mut entity, EntityKind::Event, &from_id, &to_id).unwrap();
+            let after = outbound_refs(&entity).unwrap();
             prop_assert!(after.iter().all(|r| r.to_id != from_id));
             prop_assert!(after.iter().any(|r| r.to_id == other));
         }
@@ -4338,9 +4359,9 @@ mod tests {
                 }],
                 ..Default::default()
             }));
-            retarget_refs(&mut entity, EntityKind::Subdomain, &from_subdomain, &to_subdomain);
-            retarget_refs(&mut entity, EntityKind::BoundedContext, &from_upstream, &to_upstream);
-            let after = outbound_refs(&entity);
+            retarget_refs(&mut entity, EntityKind::Subdomain, &from_subdomain, &to_subdomain).unwrap();
+            retarget_refs(&mut entity, EntityKind::BoundedContext, &from_upstream, &to_upstream).unwrap();
+            let after = outbound_refs(&entity).unwrap();
             prop_assert!(after.iter().all(|r| r.to_id != from_subdomain));
             prop_assert!(after.iter().all(|r| r.to_id != from_upstream));
         }
@@ -4360,9 +4381,9 @@ mod tests {
                 embodied_by: vec![EntityRef { kind: EntityKind::Event as i32, id: Some(id_val.clone()) }],
                 ..Default::default()
             }));
-            let before = outbound_refs(&entity);
-            retarget_refs(&mut entity, EntityKind::Event, &id_val, &id_val);
-            let after = outbound_refs(&entity);
+            let before = outbound_refs(&entity).unwrap();
+            retarget_refs(&mut entity, EntityKind::Event, &id_val, &id_val).unwrap();
+            let after = outbound_refs(&entity).unwrap();
             prop_assert_eq!(before.len(), after.len());
             prop_assert!(after.iter().any(|r| r.to_id == id_val));
         }
@@ -4377,9 +4398,9 @@ mod tests {
                 slices: vec![SliceRef { id: Some(id_val.clone()) }],
                 ..Default::default()
             }));
-            let before = outbound_refs(&entity);
-            retarget_refs(&mut entity, EntityKind::CommandSlice, &id_val, &id_val);
-            let after = outbound_refs(&entity);
+            let before = outbound_refs(&entity).unwrap();
+            retarget_refs(&mut entity, EntityKind::CommandSlice, &id_val, &id_val).unwrap();
+            let after = outbound_refs(&entity).unwrap();
             prop_assert_eq!(before.len(), after.len());
             prop_assert!(after.iter().any(|r| r.to_id == id_val));
         }
@@ -4401,7 +4422,7 @@ mod tests {
             let entity = full_storyboard(
                 &entry_rm, &persona, &entry_ui, &outcome_event, &outcome_ui, &slice_ref, &trace_slice_ref,
             );
-            let refs = outbound_refs(&entity);
+            let refs = outbound_refs(&entity).unwrap();
             let mut got: Vec<(Option<EntityKind>, Id, String)> = refs
                 .into_iter()
                 .map(|r| (r.to_kind, r.to_id, r.from_field))

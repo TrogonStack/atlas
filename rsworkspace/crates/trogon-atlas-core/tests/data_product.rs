@@ -766,7 +766,7 @@ fn nested_reference_walk_preserves_occurrences_and_guards_pinned_selection_retar
     ];
     let mut value = prepare_entity(None, &value).unwrap();
     validate_values(product(&value)).unwrap();
-    let refs = outbound_refs(&value);
+    let refs = outbound_refs(&value).unwrap();
     for key in [
         "placed", "receipt", "types", "http", "cache", "bus", "observer",
     ] {
@@ -782,7 +782,7 @@ fn nested_reference_walk_preserves_occurrences_and_guards_pinned_selection_retar
         (EntityKind::AutomationSlice, "observer"),
     ] {
         assert_eq!(
-            retarget_refs(&mut value, kind, &id(key), &id("replacement")),
+            retarget_refs(&mut value, kind, &id(key), &id("replacement")).unwrap(),
             Vec::<String>::new()
         );
     }
@@ -793,6 +793,7 @@ fn nested_reference_walk_preserves_occurrences_and_guards_pinned_selection_retar
             &id("receipt"),
             &id("receipt-v2")
         )
+        .unwrap()
         .len(),
         1
     );

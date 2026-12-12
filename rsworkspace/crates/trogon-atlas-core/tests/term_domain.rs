@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use trogon_atlas_core::{outbound_refs, refs::retarget_refs};
 use trogon_atlas_proto::{self as pb, entity};
 
@@ -21,7 +22,7 @@ fn exact_domain_is_a_plain_reference_and_can_be_retargeted() {
         })),
         ..Default::default()
     };
-    let references = outbound_refs(&owner);
+    let references = outbound_refs(&owner).unwrap();
     assert_eq!(references.len(), 1);
     assert_eq!(references[0].from_field, "owning_domain");
     assert_eq!(references[0].to_kind, Some(pb::EntityKind::Domain));
@@ -31,9 +32,10 @@ fn exact_domain_is_a_plain_reference_and_can_be_retargeted() {
         pb::EntityKind::Domain,
         &id("domain"),
         &id("replacement"),
-    );
+    )
+    .unwrap();
     assert_eq!(changed, vec!["owning_domain"]);
-    assert_eq!(outbound_refs(&owner)[0].to_id, id("replacement"));
+    assert_eq!(outbound_refs(&owner).unwrap()[0].to_id, id("replacement"));
 }
 
 #[test]
@@ -45,7 +47,7 @@ fn namespace_never_implies_ownership() {
         })),
         ..Default::default()
     };
-    assert!(outbound_refs(&owner).is_empty());
+    assert!(outbound_refs(&owner).unwrap().is_empty());
 }
 
 #[test]

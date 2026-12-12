@@ -3,7 +3,7 @@ use prost::Message;
 use trogon_atlas_core::{
     agent_metadata::{has_native_additions, is_native_addition, is_record_source_field, validate},
     outbound_refs,
-    refs::{try_outbound_refs, try_retarget_refs},
+    refs::{retarget_refs, try_retarget_refs},
 };
 use trogon_atlas_proto::*;
 
@@ -286,7 +286,7 @@ fn only_the_pinned_document_becomes_a_plain_reference() {
         value: "adr/platform-0099".into(),
     });
     let entity = decision(&record);
-    let refs = try_outbound_refs(&entity).unwrap();
+    let refs = outbound_refs(&entity).unwrap();
     let pinned: Vec<_> = refs
         .iter()
         .filter(|r| is_record_source_field(&r.from_field))
@@ -295,11 +295,10 @@ fn only_the_pinned_document_becomes_a_plain_reference() {
     assert_eq!(pinned[0].to_kind, Some(EntityKind::Document));
     assert_eq!(pinned[0].to_id, document_id("platform-0007"));
     assert_eq!(refs.len(), 2, "documents entry plus the pin only");
-    assert_eq!(outbound_refs(&entity).len(), 2);
     let mut bare = profile();
     bare.source = None;
     assert!(
-        try_outbound_refs(&decision_with(vec![any(RECORD, bare.encode_to_vec())], &[]))
+        outbound_refs(&decision_with(vec![any(RECORD, bare.encode_to_vec())], &[]))
             .unwrap()
             .is_empty()
     );
@@ -358,6 +357,27 @@ fn retargeting_another_kind_or_document_leaves_the_pin_alone() {
     .unwrap();
     assert_eq!(paths, Vec::<String>::new());
     assert_eq!(entity, before);
+}
+
+#[test]
+fn malformed_profile_is_an_error_for_extraction_and_retargeting() {
+    let stored = decision_with(vec![any(RECORD, vec![0x0a, 0x05])], &["platform-0007"]);
+    let from = document_id("platform-0007");
+    let to = document_id("platform-0007-renamed");
+    assert_eq!(
+        outbound_refs(&stored).unwrap_err().0,
+        "decision.metadata[0]"
+    );
+    let mut entity = stored.clone();
+    assert_eq!(
+        retarget_refs(&mut entity, EntityKind::Document, &from, &to)
+            .unwrap_err()
+            .0,
+        "decision.metadata[0]"
+    );
+    let mut entity = stored.clone();
+    assert!(try_retarget_refs(&mut entity, EntityKind::Document, &from, &to).is_err());
+    assert_eq!(entity, stored);
 }
 
 #[test]
@@ -533,7 +553,7 @@ fn participants_become_plain_references_to_people_and_teams() {
         person("ada", ParticipantRole::Author),
         team("platform", ParticipantRole::Informed),
     ]);
-    let refs = try_outbound_refs(&entity).unwrap();
+    let refs = outbound_refs(&entity).unwrap();
     let people: Vec<_> = refs
         .iter()
         .filter(|r| r.from_field.contains(".participants["))
@@ -544,7 +564,6 @@ fn participants_become_plain_references_to_people_and_teams() {
     assert!(people[0].from_field.ends_with("participants[0].person"));
     assert_eq!(people[1].to_kind, Some(EntityKind::Team));
     assert!(people[1].from_field.ends_with("participants[1].team"));
-    assert_eq!(outbound_refs(&entity).len(), 4);
 }
 
 #[test]

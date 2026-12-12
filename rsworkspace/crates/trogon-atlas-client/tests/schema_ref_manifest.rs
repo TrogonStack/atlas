@@ -19,7 +19,7 @@ fn schema_type_ref_manifest_preserves_pin_and_validates_against_committed_schema
     let loaded = manifest::parse_str(&raw.to_string(), "schema-ref.yaml").unwrap();
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].kind, pb::EntityKind::Schema);
-    let refs = outbound_refs(&loaded[0].entity);
+    let refs = outbound_refs(&loaded[0].entity).unwrap();
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].to_kind, Some(pb::EntityKind::Schema));
     assert_eq!(

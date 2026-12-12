@@ -579,7 +579,7 @@ fn redact_access(access: &pb::OutputAccess, lens: &Lens) -> pb::OutputAccess {
     access
 }
 fn has_hidden_refs(product: &pb::DataProduct, lens: &Lens) -> bool {
-    trogon_atlas_core::refs::try_outbound_refs(&pb::Entity {
+    trogon_atlas_core::refs::outbound_refs(&pb::Entity {
         kind: Some(pb::entity::Kind::DataProduct(product.clone())),
         ..Default::default()
     })

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use trogon_atlas_core::{decision_document, outbound_refs};
 use trogon_atlas_proto::{self as pb, entity, Entity, EntityKind};
 
@@ -58,6 +59,7 @@ fn selection(i: usize) -> pb::DocumentSelection {
 
 fn references(owner: &Entity) -> Vec<pb::Reference> {
     outbound_refs(owner)
+        .unwrap()
         .iter()
         .map(|outbound| {
             let mut reference = pb::Reference {

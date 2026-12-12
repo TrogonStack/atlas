@@ -10,6 +10,7 @@ use anyhow::{anyhow, bail, Context as _, Result};
 use prost_reflect::{Kind as FieldKind, MessageDescriptor};
 use serde_json::{Map, Value};
 use trogon_atlas_core::{
+    agent_metadata::MetadataError,
     id_component::is_safe_id_component,
     refs::{self, outbound_refs},
     transcode::TranscodePool,
@@ -477,9 +478,22 @@ fn is_slice_kind(kind: pb::EntityKind) -> bool {
     )
 }
 
+/// Typed references plus the declared schema: the entities a slice bundle
+/// follows from `entity`.
+fn reference_targets(entity: &pb::Entity) -> Result<Vec<pb::EntityKey>, MetadataError> {
+    let mut targets: Vec<pb::EntityKey> = outbound_refs(entity)?
+        .into_iter()
+        .filter_map(|r| r.to_kind.map(|k| pb::EntityKey::new(k, &r.to_id)))
+        .collect();
+    if let Some(id) = trogon_atlas_core::schema::declared_schema_id(entity) {
+        targets.push(pb::EntityKey::new(pb::EntityKind::Schema, &id));
+    }
+    Ok(targets)
+}
+
 fn closure_refs(
     start: &pb::EntityKey,
-    entities: &HashMap<pb::EntityKey, pb::Entity>,
+    edges: &HashMap<pb::EntityKey, Vec<pb::EntityKey>>,
 ) -> Vec<pb::EntityKey> {
     let mut visited: HashSet<pb::EntityKey> = HashSet::new();
     visited.insert(start.clone());
@@ -487,20 +501,13 @@ fn closure_refs(
     queue.push_back(start.clone());
     let mut closure = Vec::new();
     while let Some(key) = queue.pop_front() {
-        let Some(entity) = entities.get(&key) else {
+        let Some(targets) = edges.get(&key) else {
             continue;
         };
-        let mut targets: Vec<pb::EntityKey> = outbound_refs(entity)
-            .into_iter()
-            .filter_map(|r| r.to_kind.map(|k| pb::EntityKey::new(k, &r.to_id)))
-            .collect();
-        if let Some(id) = trogon_atlas_core::schema::declared_schema_id(entity) {
-            targets.push(pb::EntityKey::new(pb::EntityKind::Schema, &id));
-        }
         for target in targets {
             if visited.insert(target.clone()) {
                 closure.push(target.clone());
-                queue.push_back(target);
+                queue.push_back(target.clone());
             }
         }
     }
@@ -533,20 +540,22 @@ pub async fn export_namespace_slices(
     let types = namespace_types(client, namespace).await?;
 
     let mut docs: HashMap<pb::EntityKey, Value> = HashMap::new();
-    let mut raw: HashMap<pb::EntityKey, pb::Entity> = HashMap::new();
+    let mut edges: HashMap<pb::EntityKey, Vec<pb::EntityKey>> = HashMap::new();
     let mut skipped = Vec::new();
     for entity in &entities {
-        match entity_to_manifest(entity, &types) {
-            Ok((kind, id, doc)) => {
+        let readable = entity_to_manifest(entity, &types)
+            .and_then(|manifest| Ok((manifest, reference_targets(entity)?)));
+        match readable {
+            Ok(((kind, id, doc), targets)) => {
                 let key = pb::EntityKey::new(kind, &id);
                 docs.insert(key.clone(), doc);
-                raw.insert(key, entity.clone());
+                edges.insert(key, targets);
             }
             Err(err) => skipped.push(format!("{}: {err:#}", entity_label(entity))),
         }
     }
 
-    let mut slice_keys: Vec<pb::EntityKey> = raw
+    let mut slice_keys: Vec<pb::EntityKey> = edges
         .keys()
         .filter(|key| is_slice_kind(key.kind))
         .cloned()
@@ -558,7 +567,7 @@ pub async fn export_namespace_slices(
     let mut referenced: HashSet<pb::EntityKey> = HashSet::new();
 
     for slice_key in &slice_keys {
-        let closure = closure_refs(slice_key, &raw);
+        let closure = closure_refs(slice_key, &edges);
         referenced.extend(closure.iter().cloned());
 
         let mut bundled: Vec<&pb::EntityKey> = closure

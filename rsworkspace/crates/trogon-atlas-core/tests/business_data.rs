@@ -405,7 +405,7 @@ fn generic_retarget_moves_the_field_ref_and_the_relationship_and_renews_only_tha
         .unwrap()
         .id;
     let mut retargeted = prepared.clone();
-    let rewritten = retarget_refs(&mut retargeted, EntityKind::Schema, &from, &to);
+    let rewritten = retarget_refs(&mut retargeted, EntityKind::Schema, &from, &to).unwrap();
     assert!(rewritten
         .iter()
         .any(|field| field.contains("product_ref") || field.contains("fields[2]")));
@@ -442,7 +442,7 @@ fn generic_retarget_moves_the_field_ref_and_the_relationship_and_renews_only_tha
             .map(|value| value.value.clone()),
         identifier_id.as_ref().map(ToString::to_string)
     );
-    let refs = outbound_refs(&retargeted);
+    let refs = outbound_refs(&retargeted).unwrap();
     assert!(refs
         .iter()
         .any(|item| item.from_field.starts_with("fields[") && item.to_id == to));

@@ -423,7 +423,7 @@ fn every_nested_external_target_is_discovered_but_pins_are_not_retargeted() {
             ..Default::default()
         })),
     });
-    let refs = outbound_refs(&entity);
+    let refs = outbound_refs(&entity).unwrap();
     assert_eq!(refs.len(), 9);
     for kind in [
         EntityKind::ReadModel,
@@ -444,7 +444,8 @@ fn every_nested_external_target_is_discovered_but_pins_are_not_retargeted() {
             EntityKind::Specification,
             &id("orders"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
@@ -454,6 +455,7 @@ fn every_nested_external_target_is_discovered_but_pins_are_not_retargeted() {
             &id("types"),
             &id("replacement")
         )
+        .unwrap()
         .len(),
         2
     );
@@ -464,6 +466,7 @@ fn every_nested_external_target_is_discovered_but_pins_are_not_retargeted() {
             &id("transport"),
             &id("replacement")
         )
+        .unwrap()
         .len(),
         1
     );

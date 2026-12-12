@@ -130,16 +130,21 @@ fn group_refs_retarget_and_malformed_payloads_are_accounted_for() {
         ..Default::default()
     };
     trogon_atlas_core::connections::assign_connection_ids(&mut owner).unwrap();
-    assert_eq!(outbound_refs(&owner).len(), 2);
+    assert_eq!(outbound_refs(&owner).unwrap().len(), 2);
     let new = Id {
         slug: "new".into(),
         ..target.clone()
     };
     assert_eq!(
-        retarget_refs(&mut owner, EntityKind::Component, &target, &new).len(),
+        retarget_refs(&mut owner, EntityKind::Component, &target, &new)
+            .unwrap()
+            .len(),
         2
     );
-    assert!(outbound_refs(&owner).iter().all(|r| r.to_id == new));
+    assert!(outbound_refs(&owner)
+        .unwrap()
+        .iter()
+        .all(|r| r.to_id == new));
 }
 
 #[test]
@@ -155,7 +160,46 @@ fn known_annotations_cannot_hide_behind_unknown_wire_fields() {
         ..Default::default()
     };
     assert!(validate(&owner).is_err());
-    assert!(trogon_atlas_core::refs::try_outbound_refs(&owner).is_err());
+    assert!(trogon_atlas_core::refs::outbound_refs(&owner).is_err());
+}
+
+#[test]
+fn malformed_groups_are_an_error_for_extraction_and_retargeting() {
+    use trogon_atlas_core::refs::{outbound_refs, retarget_refs, try_retarget_refs};
+    use trogon_atlas_proto::{EntityKind, Id};
+    let stored = Entity {
+        kind: Some(entity::Kind::Component(Component {
+            metadata: vec![annotation(
+                "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation",
+                vec![0x0a, 0x05],
+            )],
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let from = Id {
+        namespace: "ns".into(),
+        slug: "old".into(),
+        version: 1,
+    };
+    let to = Id {
+        slug: "new".into(),
+        ..from.clone()
+    };
+    assert_eq!(
+        outbound_refs(&stored).unwrap_err().0,
+        "component.metadata[0]"
+    );
+    let mut entity = stored.clone();
+    assert_eq!(
+        retarget_refs(&mut entity, EntityKind::Component, &from, &to)
+            .unwrap_err()
+            .0,
+        "component.metadata[0]"
+    );
+    let mut entity = stored.clone();
+    assert!(try_retarget_refs(&mut entity, EntityKind::Component, &from, &to).is_err());
+    assert_eq!(entity, stored);
 }
 
 #[test]

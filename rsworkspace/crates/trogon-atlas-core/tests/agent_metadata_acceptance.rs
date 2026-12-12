@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use prost::Message;
-use trogon_atlas_core::{agent_metadata::validate, refs::try_outbound_refs, transcode};
+use trogon_atlas_core::{agent_metadata::validate, refs::outbound_refs, transcode};
 use trogon_atlas_proto::{
     entity, AgentAnnotation, AgentDescription, AgentModel, AgentTool, Badge, BadgeText,
     BadgesAnnotation, CalendarDate, CommandScenario, CommandSlice, Component, DraftNotice, Entity,
@@ -459,7 +459,7 @@ fn malformed_known_payloads_never_masquerade_as_empty() {
     ] {
         let owner = component(vec![any(name, bytes.clone())]);
         assert!(validate(&owner).is_err(), "{name} {bytes:?}");
-        assert!(try_outbound_refs(&owner).is_err(), "{name} {bytes:?}");
+        assert!(outbound_refs(&owner).is_err(), "{name} {bytes:?}");
     }
 }
 
@@ -477,9 +477,9 @@ fn native_looking_strings_in_other_registered_annotations_create_no_edges() {
     );
     let owner = component(vec![note]);
     validate(&owner).unwrap();
-    assert!(try_outbound_refs(&owner).unwrap().is_empty());
+    assert!(outbound_refs(&owner).unwrap().is_empty());
     let unregistered = component(vec![any("catalog.notes.Unregistered", looking.into())]);
-    assert!(try_outbound_refs(&unregistered).unwrap().is_empty());
+    assert!(outbound_refs(&unregistered).unwrap().is_empty());
     let Some(entity::Kind::Component(_)) = &unregistered.kind else {
         panic!("component")
     };

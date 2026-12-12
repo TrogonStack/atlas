@@ -378,7 +378,7 @@ fn source_and_preferred_term_participate_in_reference_discovery_and_retargeting(
         kind: Some(entity::Kind::Term(candidate)),
         ..Default::default()
     };
-    let references = outbound_refs(&owner);
+    let references = outbound_refs(&owner).unwrap();
     assert!(references.iter().any(|reference| reference.from_field
         == "glossary.evidence[0].document"
         && reference.to_kind == Some(pb::EntityKind::Document)));
@@ -391,7 +391,8 @@ fn source_and_preferred_term_participate_in_reference_discovery_and_retargeting(
             pb::EntityKind::Document,
             &id("store", "source"),
             &id("store", "replacement-source")
-        ),
+        )
+        .unwrap(),
         vec!["glossary.evidence[0].document"]
     );
     assert_eq!(
@@ -400,7 +401,8 @@ fn source_and_preferred_term_participate_in_reference_discovery_and_retargeting(
             pb::EntityKind::Term,
             &id("store", "order"),
             &id("store", "preferred-order")
-        ),
+        )
+        .unwrap(),
         vec!["glossary.policy.preferred_term"]
     );
 }
@@ -2036,7 +2038,7 @@ fn broader_terms_use_exact_local_ids_and_change_the_candidate_digest() {
         kind: Some(pb::entity::Kind::Term(child.clone())),
         ..Default::default()
     };
-    let refs = trogon_atlas_core::outbound_refs(&entity);
+    let refs = trogon_atlas_core::outbound_refs(&entity).unwrap();
     assert!(refs.iter().any(|r| r.from_field == "broader_term"
         && r.to_kind == Some(pb::EntityKind::Term)
         && r.to_id == parent));
@@ -2045,10 +2047,12 @@ fn broader_terms_use_exact_local_ids_and_change_the_candidate_digest() {
         ..parent.clone()
     };
     assert_eq!(
-        trogon_atlas_core::retarget_refs(&mut entity, pb::EntityKind::Term, &parent, &next),
+        trogon_atlas_core::retarget_refs(&mut entity, pb::EntityKind::Term, &parent, &next)
+            .unwrap(),
         ["broader_term"]
     );
     assert!(trogon_atlas_core::outbound_refs(&entity)
+        .unwrap()
         .iter()
         .any(|r| r.from_field == "broader_term" && r.to_id == next));
     for invalid in [

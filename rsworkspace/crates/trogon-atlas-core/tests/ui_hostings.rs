@@ -147,7 +147,7 @@ fn hosting_reference_lifecycle_preserves_occurrence_provenance(
         owner_uid: stored.system.as_ref().unwrap().uid.clone(),
         id: occurrence.id.map(Into::into),
     };
-    let refs = outbound_refs(&stored);
+    let refs = outbound_refs(&stored).unwrap();
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].from_field, "ui_hostings[0].ui");
     assert_eq!(refs[0].to_kind, Some(EntityKind::Ui));
@@ -159,7 +159,7 @@ fn hosting_reference_lifecycle_preserves_occurrence_provenance(
     let old = refs[0].to_id.clone();
     let mut new = old.clone();
     new.version = 2;
-    let paths = retarget_refs(&mut changed, EntityKind::Ui, &old, &new);
+    let paths = retarget_refs(&mut changed, EntityKind::Ui, &old, &new).unwrap();
     assert_eq!(paths, vec!["ui_hostings[0].ui"]);
     let changed = prepare_entity(Some(&stored), &changed)?;
     assert_ne!(connection_occurrences(&changed)?[0].id, occurrence.id);

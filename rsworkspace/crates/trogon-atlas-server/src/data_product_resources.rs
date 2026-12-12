@@ -37,7 +37,7 @@ pub(crate) fn validate_in_context_with_previous(
             issue("DATA_PRODUCT_VALUE_INVALID", "supersedes");
         }
     }
-    let references = trogon_atlas_core::refs::try_outbound_refs(entity).unwrap_or_else(|_| {
+    let references = trogon_atlas_core::refs::outbound_refs(entity).unwrap_or_else(|_| {
         issue("DATA_PRODUCT_VALUE_INVALID", "metadata");
         Vec::new()
     });

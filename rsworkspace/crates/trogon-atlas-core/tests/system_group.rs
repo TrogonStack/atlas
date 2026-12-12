@@ -498,6 +498,7 @@ fn supplied_connection_ids_must_be_valid_and_unique_across_roles() {
 fn extraction_reports_every_typed_occurrence_with_its_diagnostic_path() {
     let stored = prepare_entity(None, &platform()).unwrap();
     let refs: Vec<_> = outbound_refs(&stored)
+        .unwrap()
         .into_iter()
         .map(|r| (r.from_field, r.to_kind, r.to_id))
         .collect();
@@ -576,6 +577,7 @@ fn extraction_reports_every_typed_occurrence_with_its_diagnostic_path() {
     assert_eq!(refs.len(), 14);
     let stored = prepare_entity(None, &retail()).unwrap();
     let paths: Vec<_> = outbound_refs(&stored)
+        .unwrap()
         .into_iter()
         .map(|r| (r.from_field, r.to_kind))
         .collect();
@@ -621,6 +623,7 @@ fn design_graph_members_resolve_the_integrated_native_kind() {
     validate_values(&owner).unwrap();
     let stored = prepare_entity(None, &owner).unwrap();
     let flow = outbound_refs(&stored)
+        .unwrap()
         .into_iter()
         .find(|r| r.from_field == "members[7].design_graph")
         .expect("flow membership is reported");
@@ -662,7 +665,7 @@ fn component_raw_members_stay_raw_and_accept_known_system_groups() {
         connection_occurrences(&stored).unwrap(),
         [] as [trogon_atlas_core::connections::ConnectionOccurrence; 0]
     );
-    let refs = outbound_refs(&stored);
+    let refs = outbound_refs(&stored).unwrap();
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].from_field, "members[0]");
     assert_eq!(refs[0].to_kind, Some(EntityKind::SystemGroup));
@@ -872,7 +875,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::Component,
             &id("checkout"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         vec!["members[0].component", "members[1].component"]
     );
     assert!(group_mut(&mut changed).members[0].connection_id.is_none());
@@ -888,7 +892,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::Persona,
             &id("shopper"),
             &id("buyer")
-        ),
+        )
+        .unwrap(),
         vec!["actors[0].target.persona", "actors[1].target.persona"]
     );
     let mut wrong_kind = stored.clone();
@@ -898,7 +903,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::DataStore,
             &id("checkout"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         [] as [std::string::String; 0]
     );
     assert_eq!(wrong_kind, stored);
@@ -910,7 +916,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::SystemGroup,
             &id("payments-vendor"),
             &id("settlement")
-        ),
+        )
+        .unwrap(),
         vec!["relationships[0].target", "relationships[1].target"]
     );
     let mut nested = stored.clone();
@@ -920,7 +927,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::SystemGroup,
             &id("storefront"),
             &id("web")
-        ),
+        )
+        .unwrap(),
         vec!["members[4].system_group", "actors[4].target.system_group"]
     );
 
@@ -931,7 +939,8 @@ fn retarget_renews_only_matching_occurrences_and_leaves_siblings_and_other_kinds
             EntityKind::Domain,
             &id("fulfilment"),
             &id("ops")
-        ),
+        )
+        .unwrap(),
         vec!["members[2].domain"]
     );
     assert!(domain_mut(&mut domain).members[2].connection_id.is_none());

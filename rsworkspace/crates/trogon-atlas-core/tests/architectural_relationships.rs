@@ -98,7 +98,7 @@ fn typed_endpoints_preserve_parallel_occurrences_and_plain_members() {
         assert_eq!(occurrences.len(), 3);
         assert_ne!(occurrences[0].id, occurrences[1].id);
         assert_eq!(occurrences[0].target, occurrences[1].target);
-        let refs = outbound_refs(&stored);
+        let refs = outbound_refs(&stored).unwrap();
         let declarations: Vec<_> = refs
             .iter()
             .filter(|r| r.from_field.starts_with("relationships["))
@@ -218,7 +218,8 @@ fn retarget_renews_only_matching_occurrences_and_never_moves_subject_selectors()
             EntityKind::ExternalSystem,
             &id("provider"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         vec![
             "relationships[0].target.external_system",
             "relationships[1].target.external_system"
@@ -249,7 +250,8 @@ fn retarget_renews_only_matching_occurrences_and_never_moves_subject_selectors()
             EntityKind::Component,
             &id("checkout"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(team, before);

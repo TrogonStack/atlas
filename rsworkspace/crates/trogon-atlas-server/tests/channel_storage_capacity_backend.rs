@@ -631,6 +631,7 @@ async fn anchors(client: &mut Client) -> (pb::Entity, pb::Entity, pb::Entity) {
 
 fn inventory(entity: &pb::Entity) -> Vec<(Option<pb::EntityKind>, pb::Id, String)> {
     trogon_atlas_core::refs::outbound_refs(entity)
+        .unwrap()
         .into_iter()
         .map(|r| (r.to_kind, r.to_id, r.from_field))
         .collect()

@@ -523,7 +523,7 @@ fn traversal_includes_local_owners_and_generic_retarget_excludes_them() {
         }));
     let previous = prepare_entity(None, &entity).unwrap();
     validate_values(&previous).unwrap();
-    let refs = outbound_refs(&previous);
+    let refs = outbound_refs(&previous).unwrap();
     assert_eq!(refs.len(), 5);
     for expected in [
         "members[0].person",
@@ -541,13 +541,15 @@ fn traversal_includes_local_owners_and_generic_retarget_excludes_them() {
         (EntityKind::DataProduct, "data"),
     ] {
         assert_eq!(
-            retarget_refs(&mut proposed, kind, &id(slug), &id("replacement")),
+            retarget_refs(&mut proposed, kind, &id(slug), &id("replacement")).unwrap(),
             [] as [String; 0]
         );
     }
     assert_eq!(proposed, previous);
     assert_eq!(
-        retarget_refs(&mut proposed, EntityKind::Person, &id("pat"), &id("sam")).len(),
+        retarget_refs(&mut proposed, EntityKind::Person, &id("pat"), &id("sam"))
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
@@ -557,6 +559,7 @@ fn traversal_includes_local_owners_and_generic_retarget_excludes_them() {
             &id("order-placed"),
             &id("order-confirmed")
         )
+        .unwrap()
         .len(),
         1
     );

@@ -52,7 +52,7 @@ fn claim_description_preserves_identity_and_independent_domain_reference() {
         connections::reconcile_connection_ids(&old, &mut next).unwrap(),
         0
     );
-    let refs = outbound_refs(&next);
+    let refs = outbound_refs(&next).unwrap();
     assert!(refs
         .iter()
         .any(|r| r.from_field == "message_claims.claims[0].message.specification"));
@@ -365,7 +365,7 @@ fn occurrence_inventory_provenance_subjects_and_inverse_authority_are_independen
         authorities[0].claim.connection_id,
         v.claims[0].connection_id
     );
-    for reference in outbound_refs(&next) {
+    for reference in outbound_refs(&next).unwrap() {
         let occurrence = claims::reference_occurrence(&next, &reference.from_field)
             .unwrap()
             .unwrap();
@@ -423,7 +423,8 @@ fn route_annotations_keep_identity_but_channel_keys_and_claim_direction_do_not()
             EntityKind::Channel,
             &id("channel"),
             &id("another")
-        ),
+        )
+        .unwrap(),
         vec!["message_claims.routes[0].channel"]
     );
     assert!(claims::declarations(&descriptive).unwrap().routes[0]
