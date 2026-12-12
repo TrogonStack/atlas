@@ -38,11 +38,11 @@ use crate::{
         GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
         ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
         ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
-        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PutEntityJsonParams,
-        PutEntityParams, ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams,
-        ResolveTypeParams, ResponsibilityQueryParams, RetargetReferencesParams,
-        RevertChangesetParams, SearchParams, SliceProjectionParams, SourceRequestParams,
-        SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
+        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
+        PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
+        ResolveBranchEntryParams, ResolveTypeParams, ResponsibilityQueryParams,
+        RetargetReferencesParams, RevertChangesetParams, SearchParams, SliceProjectionParams,
+        SourceRequestParams, SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
         ValidateEventModelParams, ValidateProjectParams, VerifyAttestedBundleParams,
         WalkScenariosParams,
     },
@@ -830,11 +830,19 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         min_role: ToolRole::Writer,
         area: ToolArea::Model,
     },
-    // apply_manifests plans with BatchGetEntities (and ListEntities when
-    // pruning), then writes through BatchMutate
-    // (trogon_atlas_client::apply::plan_with_prune / apply).
+    // apply_manifests plans with BatchGetEntities, then writes through
+    // BatchMutate (trogon_atlas_client::apply::plan_with_prune / apply).
     ToolPolicy {
         tool: "apply_manifests",
+        rpcs: &["BatchGetEntities", "BatchMutate"],
+        min_role: ToolRole::Writer,
+        area: ToolArea::Model,
+    },
+    // prune_manifests plans with BatchGetEntities and lists the covered
+    // namespaces with ListEntities before applying and pruning in one
+    // BatchMutate.
+    ToolPolicy {
+        tool: "prune_manifests",
         rpcs: &["BatchGetEntities", "ListEntities", "BatchMutate"],
         min_role: ToolRole::Writer,
         area: ToolArea::Model,
@@ -5739,7 +5747,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Apply one or more YAML manifests (same format as trogon-atlas apply): create missing entities, update changed ones, skip unchanged ones, as one atomic batch. Set prune to also delete entities the manifests no longer declare within the namespaces they cover. Set dry_run to validate without persisting. Non-blocking validation findings, strategic ones included, come back in the `issues` array as {severity, code, subject, field, message, op_index, op_entity} (op_index is the position among the changed manifests sent, op_entity the manifest's entity id): fix every warning and error. Each write is bound to the revision it was planned against: if another writer changed or created an entity in between, nothing is written and the call fails with data.category \"stale_state\" and data.next_action \"replan\", naming the entity with expected_etag and actual_etag (null means absent); call again to plan from fresh state. A dry run that sends a batch and has it validated also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal). It is absent when no batch is sent (every manifest unchanged and nothing to prune) or when the server could not compute it; an absent delta never means no findings changed.",
+        description = "Apply one or more YAML manifests (same format as trogon-atlas apply): create missing entities, update changed ones, skip unchanged ones, as one atomic batch. Set dry_run to validate without persisting. Non-blocking validation findings, strategic ones included, come back in the `issues` array as {severity, code, subject, field, message, op_index, op_entity} (op_index is the position among the changed manifests sent, op_entity the manifest's entity id): fix every warning and error. Each write is bound to the revision it was planned against: if another writer changed or created an entity in between, nothing is written and the call fails with data.category \"stale_state\" and data.next_action \"replan\", naming the entity with expected_etag and actual_etag (null means absent); call again to plan from fresh state. A dry run that sends a batch and has it validated also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal). It is absent when no batch is sent (every manifest unchanged) or when the server could not compute it; an absent delta never means no findings changed.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -5751,24 +5759,64 @@ impl McpServer {
         &self,
         Parameters(p): Parameters<ApplyManifestsParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let documents =
-            trogon_atlas_client::manifest::read_str(&p.manifests_yaml, "apply_manifests")
-                .map_err(|e| rmcp::ErrorData::invalid_params(format!("{e:#}"), None))?;
-        let operation_id = resolve_operation_id(p.operation_id, p.dry_run)?;
+        self.apply_manifests_impl(
+            "apply_manifests",
+            p.manifests_yaml,
+            p.dry_run,
+            p.operation_id,
+            false,
+        )
+        .await
+    }
+
+    #[tool(
+        description = "Apply one or more YAML manifests (same format as trogon-atlas apply), then delete every live entity they no longer declare in the namespaces they cover (every kind and version), in one atomic batch. Use diff_manifests with prune to preview the deletes. Set dry_run to validate without persisting. Non-blocking validation findings, strategic ones included, come back in the `issues` array as {severity, code, subject, field, message, op_index, op_entity} (op_index is the position among the changed manifests sent, op_entity the manifest's entity id): fix every warning and error. Each write is bound to the revision it was planned against: if another writer changed or created an entity in between, nothing is written and the call fails with data.category \"stale_state\" and data.next_action \"replan\", naming the entity with expected_etag and actual_etag (null means absent); call again to plan from fresh state. A dry run that sends a batch and has it validated also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal). It is absent when no batch is sent (every manifest unchanged and nothing to prune) or when the server could not compute it; an absent delta never means no findings changed.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn prune_manifests(
+        &self,
+        Parameters(p): Parameters<PruneManifestsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        self.apply_manifests_impl(
+            "prune_manifests",
+            p.manifests_yaml,
+            p.dry_run,
+            p.operation_id,
+            true,
+        )
+        .await
+    }
+
+    async fn apply_manifests_impl(
+        &self,
+        tool: &'static str,
+        manifests_yaml: String,
+        dry_run: bool,
+        operation_id: Option<String>,
+        prune: bool,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let documents = trogon_atlas_client::manifest::read_str(&manifests_yaml, tool)
+            .map_err(|e| rmcp::ErrorData::invalid_params(format!("{e:#}"), None))?;
+        let operation_id = resolve_operation_id(operation_id, dry_run)?;
         let mut client = self.client();
-        self.ensure_can_apply_plan(&mut client, p.dry_run).await?;
+        self.ensure_can_apply_plan(&mut client, dry_run).await?;
         let resolved =
             trogon_atlas_client::manifest::load_with_tenant_types(&mut client, documents)
                 .await
                 .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
         let plan =
-            trogon_atlas_client::apply::plan_with_prune(&mut client, resolved.manifests, p.prune)
+            trogon_atlas_client::apply::plan_with_prune(&mut client, resolved.manifests, prune)
                 .await
                 .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
         let outcome = trogon_atlas_client::apply::apply(
             &mut client,
             plan,
-            p.dry_run,
+            dry_run,
             (!operation_id.is_empty()).then_some(operation_id.as_str()),
         )
         .await

@@ -730,10 +730,11 @@ spec: { title: Thing happened }
     mcp_service.cancel().await.unwrap();
 }
 
-// prune: true on diff_manifests / apply_manifests deletes what the manifests
-// no longer declare in the namespaces they cover.
+// prune_manifests applies the manifest set and deletes what it no longer
+// declares in the namespaces it covers. diff_manifests previews the same
+// deletes with prune: true.
 #[tokio::test(flavor = "multi_thread")]
-async fn mcp_apply_manifests_prune_deletes_undeclared_entities() {
+async fn mcp_prune_manifests_deletes_undeclared_entities() {
     let grpc_endpoint = start_server().await;
     let mcp_server = support::mcp_server(&grpc_endpoint, None);
     let (client_half, server_half) = tokio::io::duplex(64 * 1024);
@@ -750,10 +751,12 @@ async fn mcp_apply_manifests_prune_deletes_undeclared_entities() {
             "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: mcp-prune, name: {slug} }}\nspec: {{ title: {slug} }}\n"
         )
     };
-    let call = |tool: &'static str, yaml: String, prune: bool| {
+    let call = |tool: &'static str, yaml: String, prune: Option<bool>| {
         let mut args = serde_json::Map::new();
         args.insert("manifests_yaml".into(), serde_json::json!(yaml));
-        args.insert("prune".into(), serde_json::json!(prune));
+        if let Some(prune) = prune {
+            args.insert("prune".into(), serde_json::json!(prune));
+        }
         let client = &client;
         async move {
             let result = client
@@ -769,11 +772,11 @@ async fn mcp_apply_manifests_prune_deletes_undeclared_entities() {
     call(
         "apply_manifests",
         format!("{}---\n{}", event("kept"), event("dropped")),
-        false,
+        None,
     )
     .await;
 
-    let diff = call("diff_manifests", event("kept"), true).await;
+    let diff = call("diff_manifests", event("kept"), Some(true)).await;
     assert_eq!(diff["changed"], true, "{diff}");
     assert!(
         diff["diff"]
@@ -783,7 +786,7 @@ async fn mcp_apply_manifests_prune_deletes_undeclared_entities() {
         "{diff}"
     );
 
-    let body = call("apply_manifests", event("kept"), true).await;
+    let body = call("prune_manifests", event("kept"), None).await;
     assert_eq!(
         body["lines"],
         serde_json::json!([
@@ -792,7 +795,7 @@ async fn mcp_apply_manifests_prune_deletes_undeclared_entities() {
         ])
     );
 
-    let diff = call("diff_manifests", event("kept"), true).await;
+    let diff = call("diff_manifests", event("kept"), Some(true)).await;
     assert_eq!(diff["changed"], false, "{diff}");
 
     mcp_service.cancel().await.unwrap();

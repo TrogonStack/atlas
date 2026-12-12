@@ -166,8 +166,10 @@ trogon-atlas apply --prune --branch alex/rewrite -f model/
   a pruned entity, nothing is written and apply fails with
   `ENTITY_REFERENCED` on that entity. References between pruned entities do
   not block.
-- The MCP `apply_manifests` and `diff_manifests` tools take `prune: true`
-  with the same meaning, on the branch the MCP server is configured with.
+- The MCP `prune_manifests` tool applies the set and prunes on the branch
+  the MCP server is configured with. It is destructive and belongs to the
+  `repair` profile. `diff_manifests` takes `prune: true` to preview the
+  same deletes without writing; ordinary `apply_manifests` never deletes.
 
 There is no ownership marker: everything in a covered namespace counts as
 managed by the manifest set. Use plain `apply` when a namespace is shared
