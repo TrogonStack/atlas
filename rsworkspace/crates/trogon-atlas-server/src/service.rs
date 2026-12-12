@@ -10125,7 +10125,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
         }))
     }
 
-    /// Usage timeline over the ref graph. See [`reference_history`].
+    /// Usage timeline over the ref graph. See the `reference_history` module.
     async fn get_reference_history(
         &self,
         req: Request<pb::GetReferenceHistoryRequest>,
