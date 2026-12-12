@@ -359,6 +359,30 @@ pub struct GetEntityHistoryParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct GetReferenceHistoryParams {
+    pub kind: String,
+    pub namespace: String,
+    pub slug: String,
+    pub version: u64,
+    #[schemars(
+        description = "Referrers in this namespace. Set this or the project_* fields, not both."
+    )]
+    pub scope_namespace: Option<String>,
+    #[schemars(description = "Project id namespace. Requires project_slug and project_version.")]
+    pub project_namespace: Option<String>,
+    pub project_slug: Option<String>,
+    pub project_version: Option<u64>,
+    #[schemars(
+        description = "Cursor from the previous page's next_page_token. Omit for the newest page."
+    )]
+    pub page_token: Option<String>,
+    #[schemars(description = "Page size (1-500). Defaults to 100.", range(max = 500))]
+    #[serde(default = "default_page_size")]
+    pub page_size: u32,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RevertChangesetParams {
     #[schemars(description = "Changeset id to undo, as returned by list_changesets.")]
     pub id: String,

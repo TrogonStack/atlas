@@ -722,6 +722,57 @@ message GetEntityHistoryResponse {
   string next_page_token = 2;
 }
 
+// One transition in a target's usage timeline: a referrer's ref set gained
+// or lost `target` at this changeset. Derived from EntityRevision before/after
+// images, not stored. See docs/explanation/changesets.md.
+message ReferenceChangeEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The referrer's ref set gained `target` at this field path.
+    KIND_REFERENCE_ADDED = 1;
+    // The referrer's ref set lost `target` at this field path.
+    KIND_REFERENCE_REMOVED = 2;
+  }
+  Kind kind = 1;
+  trogonatlas.eventmodel.v1alpha1.EntityRef referrer = 2;
+  // Where in the referrer the ref lived, e.g. "fields[2].ref".
+  string field_path = 3;
+  string changeset_id = 4;
+  // RFC 3339 timestamp of the changeset.
+  string at = 5;
+  string author = 6;
+}
+
+// Usage timeline for one entity: when anything in scope started or stopped
+// referencing it. Baseline history only; a branch header is INVALID_ARGUMENT.
+// Each call inspects at most 1,000 in-scope baseline changesets, the same
+// bound GetEventModelProjection as-of reads enforce, then continues through
+// next_page_token.
+message GetReferenceHistoryRequest {
+  trogonatlas.eventmodel.v1alpha1.EntityRef target = 1;
+  // Exactly one scope is required.
+  oneof scope {
+    // Namespaces currently claimed by this project, resolved the same way
+    // ValidateProject resolves project_id.
+    trogonatlas.type.v1alpha1.Id project_id = 2;
+    // Referrers whose id carries this namespace.
+    string namespace = 3;
+  }
+  // Exclusive cursor. Empty = start from the newest. Pass back
+  // `next_page_token`. A token may name a changeset and an event index
+  // when a page ended mid-changeset.
+  string page_token = 4;
+  // Defaults to 50, capped at 500.
+  int32 page_size = 5;
+}
+
+message GetReferenceHistoryResponse {
+  // Newest first.
+  repeated ReferenceChangeEvent events = 1;
+  // Empty when there is no further page.
+  string next_page_token = 2;
+}
+
 // Undo a changeset by writing its inverse through the ordinary write path,
 // so the revert validates like any other write and is itself a changeset.
 // Nothing is rewritten or removed from history: reverting a revert is just
@@ -1537,6 +1588,9 @@ service EventModelService {
   rpc GetChangeset(GetChangesetRequest) returns (GetChangesetResponse);
   // Per-entity edit log and undo. See docs/explanation/changesets.md.
   rpc GetEntityHistory(GetEntityHistoryRequest) returns (GetEntityHistoryResponse);
+  // Usage timeline over the ref graph: when anything in scope started or
+  // stopped referencing `target`. See docs/explanation/changesets.md.
+  rpc GetReferenceHistory(GetReferenceHistoryRequest) returns (GetReferenceHistoryResponse);
   rpc RevertChangeset(RevertChangesetRequest) returns (RevertChangesetResponse);
 
   // Look up the receipt for an operation_id this caller claimed on a prior

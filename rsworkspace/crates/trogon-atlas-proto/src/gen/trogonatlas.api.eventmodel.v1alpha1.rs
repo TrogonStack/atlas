@@ -6690,6 +6690,104 @@ pub struct GetEntityHistoryResponse {
     #[prost(string, tag="2")]
     pub next_page_token: ::prost::alloc::string::String,
 }
+/// One transition in a target's usage timeline: a referrer's ref set gained
+/// or lost `target` at this changeset. Derived from EntityRevision before/after
+/// images, not stored. See docs/explanation/changesets.md.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReferenceChangeEvent {
+    #[prost(enumeration="reference_change_event::Kind", tag="1")]
+    pub kind: i32,
+    #[prost(message, optional, tag="2")]
+    pub referrer: ::core::option::Option<super::super::super::eventmodel::v1alpha1::EntityRef>,
+    /// Where in the referrer the ref lived, e.g. "fields\[2\].ref".
+    #[prost(string, tag="3")]
+    pub field_path: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub changeset_id: ::prost::alloc::string::String,
+    /// RFC 3339 timestamp of the changeset.
+    #[prost(string, tag="5")]
+    pub at: ::prost::alloc::string::String,
+    #[prost(string, tag="6")]
+    pub author: ::prost::alloc::string::String,
+}
+/// Nested message and enum types in `ReferenceChangeEvent`.
+pub mod reference_change_event {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+    #[repr(i32)]
+    pub enum Kind {
+        Unspecified = 0,
+        /// The referrer's ref set gained `target` at this field path.
+        ReferenceAdded = 1,
+        /// The referrer's ref set lost `target` at this field path.
+        ReferenceRemoved = 2,
+    }
+    impl Kind {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "KIND_UNSPECIFIED",
+                Self::ReferenceAdded => "KIND_REFERENCE_ADDED",
+                Self::ReferenceRemoved => "KIND_REFERENCE_REMOVED",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "KIND_UNSPECIFIED" => Some(Self::Unspecified),
+                "KIND_REFERENCE_ADDED" => Some(Self::ReferenceAdded),
+                "KIND_REFERENCE_REMOVED" => Some(Self::ReferenceRemoved),
+                _ => None,
+            }
+        }
+    }
+}
+/// Usage timeline for one entity: when anything in scope started or stopped
+/// referencing it. Baseline history only; a branch header is INVALID_ARGUMENT.
+/// Each call inspects at most 1,000 in-scope baseline changesets, the same
+/// bound GetEventModelProjection as-of reads enforce, then continues through
+/// next_page_token.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GetReferenceHistoryRequest {
+    #[prost(message, optional, tag="1")]
+    pub target: ::core::option::Option<super::super::super::eventmodel::v1alpha1::EntityRef>,
+    /// Exclusive cursor. Empty = start from the newest. Pass back
+    /// `next_page_token`. A token may name a changeset and an event index
+    /// when a page ended mid-changeset.
+    #[prost(string, tag="4")]
+    pub page_token: ::prost::alloc::string::String,
+    /// Defaults to 50, capped at 500.
+    #[prost(int32, tag="5")]
+    pub page_size: i32,
+    /// Exactly one scope is required.
+    #[prost(oneof="get_reference_history_request::Scope", tags="2, 3")]
+    pub scope: ::core::option::Option<get_reference_history_request::Scope>,
+}
+/// Nested message and enum types in `GetReferenceHistoryRequest`.
+pub mod get_reference_history_request {
+    /// Exactly one scope is required.
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Scope {
+        /// Namespaces currently claimed by this project, resolved the same way
+        /// ValidateProject resolves project_id.
+        #[prost(message, tag="2")]
+        ProjectId(super::super::super::super::r#type::v1alpha1::Id),
+        /// Referrers whose id carries this namespace.
+        #[prost(string, tag="3")]
+        Namespace(::prost::alloc::string::String),
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GetReferenceHistoryResponse {
+    /// Newest first.
+    #[prost(message, repeated, tag="1")]
+    pub events: ::prost::alloc::vec::Vec<ReferenceChangeEvent>,
+    /// Empty when there is no further page.
+    #[prost(string, tag="2")]
+    pub next_page_token: ::prost::alloc::string::String,
+}
 /// Undo a changeset by writing its inverse through the ordinary write path,
 /// so the revert validates like any other write and is itself a changeset.
 /// Nothing is rewritten or removed from history: reverting a revert is just

@@ -409,6 +409,11 @@ that write. The pre-images live in their own unbounded KV bucket because
 the entities bucket is `history=1` (the etag *is* its KV revision), so a
 write destroys the content it replaced.
 
+`GetReferenceHistory` is the usage timeline over the ref graph: when a
+referrer in a namespace or project started or stopped pointing at a
+target. It walks the baseline changeset log and diffs each revision's
+outbound refs. Each call inspects at most 1,000 in-scope changesets.
+
 `RevertChangeset` writes the inverse of a changeset as a new changeset.
 Nothing is erased and nothing rewinds; the undo goes through the ordinary
 batch write path, so it validates, publishes change events, updates the

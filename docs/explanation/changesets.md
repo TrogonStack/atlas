@@ -349,6 +349,72 @@ since its targets are a fixed list read off a recorded changeset rather
 than a query the caller composes. Both are available as MCP tools
 (`get_entity_history`, `revert_changeset`).
 
+## Reference history: when anything started or stopped pointing here
+
+`GetEntityHistory` answers how one entity's content changed. It does not
+answer since when that entity has been *referenced* by anything else.
+`GetReferenceHistory` is the usage timeline over the ref graph.
+
+The request names a `target` `EntityRef` and a scope: either `namespace`
+(referrers whose id carries that namespace) or `project_id` (namespaces the
+project currently claims, resolved the same way `ValidateProject` resolves
+a project). Events are newest first:
+
+```proto
+message ReferenceChangeEvent {
+  enum Kind {
+    KIND_REFERENCE_ADDED = 1;    // the referrer's ref set gained target
+    KIND_REFERENCE_REMOVED = 2;  // the referrer's ref set lost target
+  }
+  Kind kind = 1;
+  EntityRef referrer = 2;
+  string field_path = 3;
+  string changeset_id = 4;
+  string at = 5;
+  string author = 6;
+}
+```
+
+Nothing stores this timeline. The server derives it:
+
+1. Page the baseline changeset log newest to oldest.
+2. For every content op whose referrer is in scope and readable, read the
+   `EntityRevision` before and after images.
+3. Run `outbound_refs` on each image. That enumerator is the ref graph and
+   already runs `collect_field_refs` for every field-typed pointer.
+4. A field path that points at `target` in the after image and not the
+   before image is `KIND_REFERENCE_ADDED`. The reverse is
+   `KIND_REFERENCE_REMOVED`.
+
+The read is baseline only. A branch header is `INVALID_ARGUMENT`. A
+missing revision row on an in-scope content op is `FAILED_PRECONDITION`,
+the same refusal an as-of read makes when it cannot rewind.
+
+**Cost.** Each call inspects at most 1,000 in-scope baseline changesets,
+the bound `GetEventModelProjection` as-of reads already enforce
+(`MAX_REWIND_CHANGESETS`). When that window fills, the response carries
+`next_page_token` and the next call continues. Per query the work is
+O(changesets in the window × refs per revision), plus the log pages to
+walk it. That is the same design-time model-store posture as
+`get_entity_history`: fine while history is a design record, and the
+intended later exit is a read-optimised projection of the log, not a new
+index on the KV bucket.
+
+An untyped storyboard slice ref matches a slice-kind target with the same
+id. The walk does not rebuild the snapshot at each changeset, so it cannot
+probe which slice kind that id named then.
+
+```text
+# When did anything in this namespace start or stop referencing the schema?
+GetReferenceHistory(
+  target: {kind: SCHEMA, id: {namespace: "shop", slug: "product", version: 1}},
+  namespace: "shop")
+  -> events (REFERENCE_ADDED / REFERENCE_REMOVED), next_page_token
+```
+
+`GetReferenceHistory` requires `Reader`. The MCP tool is
+`get_reference_history`.
+
 ## As-of reads: the board after a past changeset
 
 `GetEventModelProjection` takes `as_of_changeset`. With it set, the
@@ -455,6 +521,10 @@ namespace pays the most.
 range scan, answering for one entity enumerates the whole revision
 keyspace. Memory stays bounded by the page size; time is linear in the
 store's total recorded history, not in that entity's own.
+
+`get_reference_history` is that cost one step further out: each page walks
+the changeset log and reads a revision per in-scope op, capped at 1,000
+changesets per call.
 
 That is fine for a design-time model store and will not stay fine forever.
 When history outgrows it, project the log into a read-optimised store
