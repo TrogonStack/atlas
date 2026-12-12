@@ -44,6 +44,21 @@ fn event(ns: &str, slug: &str) -> String {
     titled("Event", ns, slug)
 }
 
+fn snapshot_entry(ns: &str, slug: &str) -> pb::SnapshotEntry {
+    pb::SnapshotEntry {
+        key: format!("event:{ns}/{slug}@1"),
+        entity: Some(pb::EntityRef {
+            kind: pb::EntityKind::Event as i32,
+            id: Some(pb::Id {
+                namespace: ns.into(),
+                slug: slug.into(),
+                version: 1,
+            }),
+        }),
+        content_hash: "00".into(),
+    }
+}
+
 fn command(ns: &str, slug: &str) -> String {
     titled("Command", ns, slug)
 }
@@ -352,17 +367,17 @@ async fn prune_on_a_branch_leaves_baseline_untouched() {
 }
 
 #[tokio::test]
-async fn prune_refuses_a_namespace_the_server_cannot_list_completely() {
+async fn prune_refuses_a_snapshot_the_server_cannot_read_completely() {
     // A real server only truncates past its entity cap; pose as one that did.
-    let server = trogon_atlas_testsupport::discovery::DiscoveryOnlyServer::start_serving_listing(
+    let server = trogon_atlas_testsupport::discovery::DiscoveryOnlyServer::start_serving_snapshot(
         trogon_atlas_testsupport::discovery::pre_revision_server_info(),
         pb::BatchGetEntitiesResponse {
             entities: vec![pb::Entity::default()],
             found: vec![false],
             ..Default::default()
         },
-        pb::ListEntitiesResponse {
-            snapshot_truncated: true,
+        pb::GetSnapshotIdResponse {
+            truncated: true,
             ..Default::default()
         },
     )
@@ -380,6 +395,45 @@ async fn prune_refuses_a_namespace_the_server_cannot_list_completely() {
         "{message}"
     );
     assert!(message.contains("entity cap"), "{message}");
+}
+
+#[tokio::test]
+async fn prune_enumerates_undeclared_entities_from_one_atomic_snapshot() {
+    let server = trogon_atlas_testsupport::discovery::DiscoveryOnlyServer::start_serving_snapshot(
+        trogon_atlas_testsupport::discovery::pre_revision_server_info(),
+        pb::BatchGetEntitiesResponse {
+            entities: vec![pb::Entity::default()],
+            found: vec![true],
+            etags: vec!["1".into()],
+        },
+        pb::GetSnapshotIdResponse {
+            entries: vec![
+                snapshot_entry("shop", "kept"),
+                snapshot_entry("shop", "dropped"),
+            ],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let mut client = client::connect(&server.endpoint, None, 30).await.unwrap();
+
+    let changes = plan(&mut client, &event("shop", "kept"), true).await;
+    assert!(
+        changes
+            .iter()
+            .any(|c| c.action == Action::Prune && c.manifest.id.slug == "dropped"),
+        "{changes:#?}"
+    );
+    let calls = server.calls_other_than_discovery();
+    assert!(
+        calls.iter().any(|path| path.ends_with("/GetSnapshotId")),
+        "{calls:?}"
+    );
+    assert!(
+        !calls.iter().any(|path| path.ends_with("/ListEntities")),
+        "prune must not stitch offset pages into a snapshot: {calls:?}"
+    );
 }
 
 #[tokio::test]
@@ -471,6 +525,29 @@ async fn prune_past_one_batch_is_refused_before_anything_is_sent() {
             .is_some(),
         "{err:#}"
     );
+    let message = format!("{err:#}");
+    assert!(message.contains("whole namespaces"), "{message}");
+    assert!(!message.contains("smaller parts"), "{message}");
     assert!(exists(&mut client, pb::EntityKind::Event, "huge", "leftover-1024").await);
     assert!(!exists(&mut client, pb::EntityKind::Event, "huge", "kept").await);
+}
+
+#[tokio::test]
+async fn apply_past_one_batch_still_recommends_smaller_parts() {
+    let endpoint = start_server().await;
+    let mut client = client::connect(&endpoint, None, 30).await.unwrap();
+    let manifests: Vec<String> = (0..1025)
+        .map(|i| event("bulkwrite", &format!("event-{i:04}")))
+        .collect();
+
+    let Err(err) = apply_str(&mut client, &docs(&manifests), false, false).await else {
+        panic!("a plan past one atomic batch must be refused");
+    };
+    assert!(
+        err.downcast_ref::<trogon_atlas_client::failure::InvalidInput>()
+            .is_some(),
+        "{err:#}"
+    );
+    let message = format!("{err:#}");
+    assert!(message.contains("smaller parts"), "{message}");
 }

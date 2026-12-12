@@ -1,7 +1,8 @@
 //! A gRPC server that answers `GetServerInfo` (and, when scripted,
-//! `BatchGetEntities`, `ListEntities` or `ValidateProject`) with fixed responses and records every call, so tests
-//! can pose as a server of another version and prove a client refused before
-//! sending a mutation, or that a read still works against it.
+//! `BatchGetEntities`, `GetSnapshotId`, `ListEntities` or `ValidateProject`)
+//! with fixed responses and records every call, so tests can pose as a server
+//! of another version and prove a client refused before sending a mutation,
+//! or that a read still works against it.
 
 use std::{
     convert::Infallible,
@@ -18,6 +19,8 @@ const BATCH_GET_ENTITIES_PATH: &str =
     "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities";
 const LIST_ENTITIES_PATH: &str =
     "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntities";
+const GET_SNAPSHOT_ID_PATH: &str =
+    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSnapshotId";
 const VALIDATE_PROJECT_PATH: &str =
     "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject";
 
@@ -31,6 +34,7 @@ struct DiscoveryOnlyService {
 #[derive(Clone, Default)]
 struct Scripts {
     entities: Option<pb::BatchGetEntitiesResponse>,
+    snapshot: Option<pb::GetSnapshotIdResponse>,
     list_entities: Option<pb::ListEntitiesResponse>,
     validate_project: Option<pb::ValidateProjectResponse>,
 }
@@ -86,6 +90,14 @@ where
                 },
             ) => {
                 unary!(pb::ListEntitiesRequest, r)
+            }
+            (
+                GET_SNAPSHOT_ID_PATH,
+                Scripts {
+                    snapshot: Some(r), ..
+                },
+            ) => {
+                unary!(pb::GetSnapshotIdRequest, r)
             }
             (
                 VALIDATE_PROJECT_PATH,
@@ -171,6 +183,25 @@ impl DiscoveryOnlyServer {
             Scripts {
                 entities: Some(entities),
                 list_entities: Some(list),
+                ..Scripts::default()
+            },
+        )
+        .await
+    }
+
+    /// Like [`Self::start_serving_entities`], but also answer `GetSnapshotId`
+    /// with `snapshot`, so a client can enumerate one atomic snapshot without
+    /// relying on offset pagination.
+    pub async fn start_serving_snapshot(
+        info: pb::GetServerInfoResponse,
+        entities: pb::BatchGetEntitiesResponse,
+        snapshot: pb::GetSnapshotIdResponse,
+    ) -> Result<Self, String> {
+        Self::start_scripted(
+            info,
+            Scripts {
+                entities: Some(entities),
+                snapshot: Some(snapshot),
                 ..Scripts::default()
             },
         )
