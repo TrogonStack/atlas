@@ -163,7 +163,8 @@ as, or merged with, the Decision's native status.
 - **Verdict as a gate.** A reviewer verdict never blocks, sets or implies a
   native status, and Atlas enforces no approval workflow.
 - **Record ordering.** The profile defines no collation for `record_id`. The
-  decision log queries order by bytes.
+  decision log queries order records naturally, so `9` comes before `10`; see
+  the [decision log contract](decision-log-contracts.md).
 - **Logs as resources.** A log is only a name. It has no title, owner or
   documentation of its own.
 - **Cross-namespace logs.** Identity is unique per namespace. Two namespaces

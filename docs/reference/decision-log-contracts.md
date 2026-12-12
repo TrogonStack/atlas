@@ -7,11 +7,16 @@ defines the wire representation. The query service, its CLI and MCP surfaces,
 the Studio gateway routes and the Studio decision log pages are covered by
 automated tests. These are the third and fourth delivery slices of
 [architecture decision records](../explanation/architecture-decision-records.md).
-The Markdown planner in that page is not implemented.
+The Markdown planner, `trogon-atlas adr plan`, produces the record profiles these
+queries read. It is described in the
+[planning how-to](../how-to/plan-architecture-decision-records.md).
 
 Contract revision stays 31. The queries are a new service: a server that does
 not implement it answers `UNIMPLEMENTED`, which is an explicit failure and
-never a silent omission, so no revision bump or feature flag is needed.
+never a silent omission, so no revision bump or feature flag is needed. The
+move from byte order to natural record order adds no field or value and changes
+no stored data, so it needs no bump either. A page token minted under byte
+order is refused as stale.
 
 ## Scope
 
@@ -80,13 +85,22 @@ includes its `participants`. A reviewer or other participant never matches the
 The output budget charges one unit per record plus one per decision maker and
 per participant it carries.
 
-Rows are ordered by `record_id` in byte order. Zero-padded identifiers such as
-`0007` and `0010` therefore read in number order, and unpadded ones do not:
-`10` sorts before `9`. No other collation is defined.
+Rows are ordered by `record_id` in natural order:
+
+1. Each identifier is split into runs of ASCII digits and runs of other bytes.
+2. Two digit runs compare by numeric value. Leading zeros are ignored, a
+   shorter number is smaller, and numbers of the same length compare by bytes.
+   A 64-digit identifier therefore never overflows.
+3. Any other pair of runs compares by bytes.
+4. Identifiers that are still equal, such as `7` and `0007`, put the shorter one
+   first and then compare by bytes.
+
+So `9` sorts before `10`, `ADR-9` before `ADR-10`, and `7` before `0007`.
+Identity is unchanged: `7` and `0007` are still different records.
 
 Pages default to 100 rows and allow at most 500. A page token is bound to the
-caller, the branch, the namespace, the log, every filter and the revision of
-what was checked. A token used with any other request, or after the checked
+caller, the branch, the namespace, the log, every filter, the record order and
+the revision of what was checked. A token used with any other request, or after the checked
 content changed, is refused with `INVALID_ARGUMENT`. Filtering by source state
 is applied before paging, so a filtered page does not depend on which page was
 requested.
@@ -208,9 +222,11 @@ request before it reaches the server.
 
 ## Not in this contract
 
-- **Planning from Markdown.** No command or tool produces profiles from source
-  files.
-- **Numeric or natural ordering.** Only byte order is defined.
+- **Planning from Markdown.** These queries only read profiles. The
+  `adr plan` command and `plan_decision_records` tool produce them; see the
+  [planning how-to](../how-to/plan-architecture-decision-records.md).
+- **Other collations.** Natural order is the only order. There is no case
+  folding, locale collation or client-chosen sort.
 - **Logs as resources.** A log is only a name. It has no title, owner or
   documentation of its own.
 - **Cross-namespace logs.** A log belongs to one namespace. Two namespaces may

@@ -42,7 +42,7 @@ a log-wide view.
 
 | ADR concept | Existing capability | Boundary |
 | --- | --- | --- |
-| Status | Decision `status`: PROPOSED, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED. | No deprecated native status. `LifecycleAnnotation` can label a Decision deprecated without changing it. A source label is prose and cannot establish native status. |
+| Status | Decision `status`: PROPOSED, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED. | A native DEPRECATED status is settled under [Settled decisions](#settled-decisions) and arrives with contract revision 32. `LifecycleAnnotation` can label a Decision deprecated without changing it. A source label is prose and cannot establish native status. |
 | Context and decision | `context`, `rationale`, `options` and `selected_option`. | `context`, `rationale` and a nonempty `options` are required. A selected option is required for ACCEPTED and SUPERSEDED and rejected for every other status. Each text value is limited to 16 KiB. |
 | Consequences | `consequences`, each BENEFIT, COST or RISK. | Required nonempty for ACCEPTED and SUPERSEDED. Every consequence needs a kind. |
 | Supersession and amendment | `replaced_by` and `amends` between exact Decisions. | SUPERSEDED requires a replacement whose chain ends at an ACCEPTED Decision. |
@@ -96,9 +96,10 @@ New record types live in their own protobuf packages:
 | `trogonatlas.api.adr.v1alpha1` | The decision log query service and its messages. | The record package, `type` and existing reference and status types. |
 
 No message, enum or RPC is added to `trogonatlas.eventmodel.v1alpha1` or to
-`trogonatlas.api.eventmodel.v1alpha1`, and neither imports the new packages.
-The record package uses existing reference types, as the shared
-`trogonatlas.annotation.v1alpha1` package does. A Decision carries the profile
+`trogonatlas.api.eventmodel.v1alpha1`. Imports point one way: the adr packages
+import eventmodel reference types, as the shared
+`trogonatlas.annotation.v1alpha1` package does, and no eventmodel proto
+imports an adr proto. The `proto:check-imports` task fails CI when one does. A Decision carries the profile
 the way it carries any typed metadata, as a `google.protobuf.Any` value in
 `metadata`.
 
@@ -202,13 +203,13 @@ Structural mapping is deterministic:
 | Source element | Planned value |
 | --- | --- |
 | File bytes | One Document with a retained `text/markdown` body, its digest and a `CodeRefAnnotation`. |
-| File number | `record_id` verbatim. The Decision and Document slugs are `{log}-{record_id}`, so retitling a record keeps its identity. |
+| Number at the start of the file name, else the heading number | `record_id` verbatim, so `0005-x.md` is record `0005`. The Decision and Document slugs are `{log}-{record_id}`, so retitling a record keeps its identity. |
 | Title | `title`. |
 | Status line or front matter status | `source_status` verbatim, and the native status from the status table below. |
 | Context section | `context`. |
 | Decision or decision outcome section | `rationale`. |
 | Considered options and chosen option | `options`, and `selected_option` when the native status is ACCEPTED or SUPERSEDED. |
-| Decision section without listed options | One option, titled with the record title, whose description is the decision text. The report marks it as planner-structured. |
+| Decision section without listed options | One option, titled with the record title, whose description is the decision text. The report marks it as planner-structured: the source did not record its alternatives. |
 | Consequences stated as good or bad | BENEFIT or COST consequences. |
 | Date and deciders front matter | `decided_on` and `decision_makers`, when deciders resolve to exact Person or Team entities. |
 | Consulted and informed front matter | `participants` with the consulted and informed roles, when each name resolves to an exact Person or Team entity. |
@@ -223,15 +224,16 @@ Native status is set only from an exact, case-insensitive label match:
 | rejected | REJECTED |
 | superseded | SUPERSEDED, when the replacement is a Decision in the plan or the store whose replacement chain ends at an ACCEPTED Decision |
 | withdrawn | WITHDRAWN |
-| anything else, including deprecated | Not mapped |
+| deprecated | DEPRECATED, from contract revision 32. Not mapped before it. |
+| anything else | Not mapped |
 
 Some required Decision content has no source in a typical ADR. The planner
 reports each gap and leaves that record out of the plan until a reviewer
 supplies the value explicitly:
 
 - **Subjects.** Decision and Document both require one. A reviewer names the
-  subjects per record, or a default subject for the log, such as a Project,
-  Domain or Component.
+  subjects per record, or a default subject for the log: the Project or
+  top-level Domain that stands for the system.
 - **Consequence kinds.** Free prose consequences have no BENEFIT, COST or RISK
   kind until a reviewer classifies them.
 - **Unmapped status.** A label outside the table needs an explicit reviewer
@@ -244,7 +246,9 @@ supplies the value explicitly:
   depends on a record left out of the plan is left out too.
 - **Missing required text.** No context, no decision text or a blank title.
 - **Unusable identifier.** A record with no number, a number that is not 1 to
-  64 ASCII digits, or a number claimed by more than one file.
+  64 ASCII digits, a heading number whose value differs from the file name
+  number, or a number claimed by more than one file. `7` and `0007` count as
+  one number, so files spelled both ways collide.
 - **Oversized content.** A section above the 16 KiB text limit, or a file above
   the 256 KiB retained content limit. Nothing is truncated.
 
@@ -276,8 +280,8 @@ Editing a Decision in Atlas without touching its source leaves the source state
 This first slice has no source overlay, drift reconciliation or scheduled
 refresh. [Source integration](../reference/source-integration-contracts.md)
 owns those concerns and currently rejects creates that carry the Decision's
-catalog context fields. Running decision logs through source runs is a later
-decision, listed below.
+catalog context fields. Running decision logs through source runs is
+deferred, as [Settled decisions](#settled-decisions) records.
 
 ## Decision log queries
 
@@ -290,7 +294,7 @@ authoritative for them and this section keeps the design intent.
 | RPC | Input and result |
 | --- | --- |
 | `ListDecisionLogs` | Namespaces. Returns each visible log name with its record count per native status. |
-| `ListDecisionRecords` | Namespace and log, with optional filters for native status, `decided_on` range, exact decision maker and source state. Returns the exact Decision reference, owner UID, record profile, title, native status, dates and source state, ordered by `record_id`. |
+| `ListDecisionRecords` | Namespace and log, with optional filters for native status, `decided_on` range, exact decision maker and source state. Returns the exact Decision reference, owner UID, record profile, title, native status, dates and source state, in natural `record_id` order, so `9` comes before `10`. |
 | `GetDecisionRecord` | Namespace, log and `record_id`. Resolves to the current version of the one Decision family holding that record identity and returns the same row, the resolved source Document selection and the replacement and amendment neighbors. |
 
 A record identity names a Decision family, not a version. Both record queries
@@ -323,44 +327,64 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | 3. Log queries (implemented) | The query service with CLI and MCP surfaces. | Connected acceptance covers filters, ordering, source states, restricted views and budget exhaustion. |
 | 4. Studio decision log (implemented) | The log list and record page. | Component and connected evidence cover a log with replaced, amended, stale and unavailable records. |
 
-## Decisions to settle before dependent implementation
+## Settled decisions
 
-The record profile settles none of these. Each still applies to the slices
-that remain.
+These questions were open when the record profile landed. Each entry states
+the decision and the reason for it.
 
-- **Deprecated records.** An adopted decision that no longer governs new work
-  and has no replacement has no native status. Mapping it to ACCEPTED keeps
-  counting it as decision evidence. Mapping it to WITHDRAWN discards its
-  selected option. A `LifecycleAnnotation` can already label the Decision
-  deprecated with a date, and `ListEntities` filters on that label, but the
-  label does not change native status. The preferred direction is a native
-  deprecated status in the Decision contract, proposed and reviewed separately.
-  Until then, the planner leaves such records unmapped unless a reviewer
-  chooses a status.
-- **Records without listed options.** The Decision contract requires an
-  option, and many records state only the decision. Either the planner keeps
-  emitting one option from the decision text, or the Decision contract allows
-  an adopted decision with no options. The second is a separate Decision
-  contract change.
-- **Unclassified consequences.** Either reviewers always classify consequences,
-  or the Decision contract gains a neutral consequence kind. The second option
-  is also a separate Decision contract change.
-- **Records with no catalog subject.** Some decisions concern the whole system.
-  A default subject per log covers them without weakening the subject
-  requirement. Confirm that this is acceptable before relaxing anything.
-- **Record identity scope.** Uniqueness per namespace keeps the check inside
-  one authorization boundary. A log spanning namespaces would need a different
-  rule.
-- **Record identifier ordering.** The queries order by bytes, so zero-padded
-  numbers read in number order. Unpadded or mixed identifiers would need a
-  defined collation. The planner settles the slug part: a record identifier is
-  1 to 64 ASCII digits with leading zeros significant, and the Decision and
-  Document slug is `{log}-{record_id}`.
-- **Decision log as a resource.** A log is only a name in this proposal. A log
-  with its own title, owner and documentation would need an owning entity.
-- **Source runs.** Whether decision logs should later use source registrations
-  for drift and reconciliation, and what that requires from the catalog
-  context restriction.
+- **Deprecated records.** Decision gains a native DEPRECATED status, a general
+  Decision concept rather than an ADR one. A deprecated Decision keeps its
+  selected option and needs consequences. It has no replacement, does not
+  count as backing evidence, and may end a replacement chain. The planner maps
+  a `deprecated` source label to it and never adds a lifecycle label. Reason:
+  ACCEPTED would keep counting the record as evidence, WITHDRAWN would discard
+  its selected option, and a `LifecycleAnnotation` label leaves the native
+  status unchanged. The Decision contract change arrives at contract
+  revision 32.
+- **Records without listed options.** The planner keeps emitting one
+  planner-structured option from the decision text, and the Decision contract
+  keeps requiring an option. Reason: the report marks that option, so a reader
+  knows the source did not record alternatives, and relaxing the contract
+  would weaken every Decision to fit one source format.
+- **Unclassified consequences.** Decision gains a NEUTRAL consequence kind,
+  the general concept behind MADR's "Neutral, because". Reviewers still
+  classify every consequence the source does not label, and the planner never
+  infers NEUTRAL. Reason: an UNCLASSIFIED kind would store import progress as
+  data. NEUTRAL arrives with DEPRECATED at contract revision 32.
+- **Records with no catalog subject.** Each log names a default subject in its
+  mapping file, and the subject requirement stays. Reason: a decision about
+  the whole system governs the Project or top-level Domain that stands for the
+  system, so naming it is a real claim, while a Decision with no subject
+  answers no "what governs this" question.
+- **Record identity scope.** `(log, record_id)` stays unique per namespace. A
+  shared log lives in one namespace and points at subjects elsewhere. Reason:
+  checking other namespaces would reveal namespaces the writer cannot see, or
+  need an unbounded scan.
+- **Ordering and slug.** Record identity stays byte exact, so `7` and `0007`
+  are different identities, and the slug stays `{log}-{record_id}`. The
+  queries order record identifiers naturally, so `9` comes before `10`. The
+  planner takes the file name number first. Reason: changing identity would
+  re-key stored records, while order is response behavior of a read-only
+  query. Tools keep file names stable, and a heading is free text.
+- **Decision log as a resource.** A log stays a name. When a log needs a title
+  and an owner, the planned shape is an adr package annotation on a Document
+  that serves as the log's index. Reason: a new entity kind would have to join
+  the eventmodel `Entity` union, and the adr packages add nothing to
+  eventmodel.
+- **Source runs.** Deferred until a reviewer edit made in Atlas is first lost
+  on a re-plan. Source runs would need field ownership units for the Decision
+  catalog context fields and a per-annotation metadata ownership selector,
+  both general and free of adr imports. Reason: the mapping file already
+  carries reviewer input across re-plans, and the ownership work is general
+  catalog work that one profile should not shape.
+- **Package boundary.** `trogonatlas.adr.v1alpha1` may import the eventmodel
+  reference types in `identity.proto`. Eventmodel packages never import adr
+  packages, and the `proto:check-imports` task fails CI when one does. Reason:
+  the profile builds on the general model, and the reverse import would make
+  the general model depend on one profile.
+- **Symlinked sources.** The planner skips symbolic links and lists each one
+  in the report. Reason: following a link could pull a file from outside the
+  named paths into a plan, and a silent skip would hide a missing record.
 
 ## Principles this follows
 

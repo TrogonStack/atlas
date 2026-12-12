@@ -32,7 +32,8 @@ Covered by the backend query tests.
 | --- | --- | --- |
 | Logs | Several logs across namespaces, with unprofiled Decisions | Logs come back in namespace then log byte order with record counts and per status counts. Unprofiled Decisions are not counted. |
 | Empty namespace | A readable namespace with no records | An empty list, complete, with no failure. |
-| Ordering | Identifiers `0007`, `0010`, `10` and `9` | Rows follow byte order, not number order. |
+| Ordering | Identifiers `7`, `0007`, `9`, `10`, `0010`, `ADR-9`, `ADR-10` and 64-digit values | Rows follow natural order: `7`, `0007`, `9`, `10`, `0010`, the 64-digit values by size, then `ADR-9` and `ADR-10`. |
+| Ordering across pages | Identifiers `1`, `2`, `9`, `10`, `0010` and `11` in pages of three | The first page ends at `9` and the second starts at `10`, with no record skipped or repeated. |
 | Filters | Each of status, decided range, decision maker and source state alone, then combined | Each filter narrows as the contract states. A record without `decided_on` never matches a bounded range. |
 | Decision makers and participants | A Decision with decision makers and authors, reviewers with verdicts, consulted and informed participants | Rows carry `decision_makers` and the profile participants. A reviewer does not match the `decision_maker` filter. |
 | Source states | A matching pin, a changed digest, a missing or hidden Document and no `source` | Current, stale, unavailable and undeclared respectively. |

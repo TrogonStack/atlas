@@ -20,6 +20,12 @@ Plan from the repository root with relative paths. The source path is recorded
 in each Document's `CodeRefAnnotation` exactly as you pass it, so a different
 working directory plans a different path and a different manifest.
 
+A log belongs to one namespace, the one you pass as `--namespace`. Plan the
+log into that namespace on every run. A log that several teams share still
+lives in one namespace, and its records point at subjects in other namespaces
+through the mapping file. Planning one log into two namespaces makes two
+separate sets of records.
+
 ## Write the mapping file
 
 The Markdown cannot say which catalog entity a decision concerns, which
@@ -70,6 +76,18 @@ external_records:
 Unknown keys are rejected. A blank or absent mapping is an empty one: every
 record that needs reviewer input is then left out and reported.
 
+### Choose the default subject
+
+Every Decision needs a subject, and many records concern the whole system
+rather than one Component. Give the log a default in `subjects`: the Project,
+or the top-level Domain, that stands for the system the log describes.
+
+Using the default is a deliberate claim that the record governs that entity.
+When a record governs something narrower, name it in
+`records.<id>.subjects` instead. The default never relaxes the subject
+requirement: a record with no default and no subjects of its own is left out
+as a `subjects` gap.
+
 ## Run the plan
 
 ```sh
@@ -82,6 +100,11 @@ trogon-atlas adr plan --log platform --namespace platform \
 files and 8 MiB of text in total; an MCP call is limited to 4 MiB of files and
 mapping together. Beyond a limit the run fails before planning, and nothing is
 truncated.
+
+The planner does not follow symbolic links. A link named as `--source`, or a
+`*.md` link inside a source directory, is not read. The report lists each one
+under "Skipped sources", or in `skipped_sources` as JSON. To plan that file,
+name its real path or copy it into the log.
 
 The report prints as text. Add `--format json` for the same report as data.
 The command exits 0 when it planned, even if it left records out; read the
@@ -101,7 +124,9 @@ The report has these parts:
   and Document it will create. Every planned value is marked
   `source-derived`, `reviewer-supplied` or `planner-structured`. The last
   marks values the planner had to shape, such as the single option it creates
-  from a decision text with no listed options.
+  from a decision text with no listed options. A record with one
+  planner-structured option means the source did not record its alternatives,
+  not that there were none.
 - **Left out.** Each record that cannot be planned lists every gap, with the
   field and what to supply. A gap is reported, never guessed.
 - **Left out because a record they depend on is left out.** A record that
@@ -109,6 +134,10 @@ The report has these parts:
   is planned.
 - **Unused mapping entries.** Entries that match nothing, usually a mistyped
   record identifier.
+- **Skipped sources.** Symbolic links the planner did not read.
+
+Planned and left-out records are listed in natural identifier order, so `9`
+comes before `10`.
 
 The gap classes are `subjects`, `consequence_kinds`, `unmapped_status`,
 `unresolved_links`, `missing_required_text`, `unusable_identifier`,
@@ -136,13 +165,31 @@ when they name exactly one record. If they name several, the record is left
 out as an `unresolved_links` gap that lists the candidates. Link the numbered
 file to resolve it.
 
+A number in a label or text matches a record identifier only as spelled. With
+the file name number as the identifier, the label `ADR 5` does not find record
+`0005`; write `ADR-0005` or link the file. The fallback does not compare
+numeric values, because dates and other numbers in status text would then
+match records.
+
 ## Identifiers
 
-The record identifier is the number in a Nygard heading (`# 7. Title`), else
-the leading digits of the file name. It must be 1 to 64 ASCII digits. Leading
-zeros count: `0007` and `7` are different records. A file with no number, a
-number that is not digits, or a number claimed by two files is left out as an
-`unusable_identifier`.
+The record identifier is the number the file name starts with, kept as
+written: `0005-use-event-sourcing.md` is record `0005`. Tools name files by
+number and keep that name, while a heading is text a person may renumber.
+Only a file whose name has no leading number takes the number in a Nygard
+heading, such as `12` from `# 12. Title`.
+
+The identifier must be 1 to 64 ASCII digits, and leading zeros stay part of
+it. These records are left out as an `unusable_identifier`:
+
+- A file with no number in its name or its first heading.
+- A number that is not 1 to 64 ASCII digits.
+- A heading number whose value differs from the file name number, such as
+  `0005-x.md` with `# 6. X`. The detail names both numbers; change one. A
+  heading `# 5. X` in `0005-x.md` agrees, because both name the number 5.
+- A number claimed by more than one file. Spellings with the same value
+  collide too: `0007-a.md` and `7-b.md` name the same record, so both are left
+  out and the detail names both spellings and both files.
 
 The Decision and the Document both get the slug `{log}-{record_id}` in the
 namespace you name, at version 1. Retitling a record or moving its file keeps

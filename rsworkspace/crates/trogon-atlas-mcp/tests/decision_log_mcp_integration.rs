@@ -126,7 +126,7 @@ async fn decision_log_tools_list_logs_records_and_one_record() {
         .iter()
         .map(|row| row["profile"]["recordId"]["value"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["0007", "10", "9"]);
+    assert_eq!(ids, ["0007", "9", "10"]);
 
     let record = client
         .call_tool(

@@ -5,22 +5,22 @@ subjects:
     slug: receipt
     version: 1
 records:
-  "1":
+  "0001":
     consequences:
       "1": benefit
-  "2":
+  "0002":
     consequences:
       "1": benefit
-  "3":
-    consequences:
-      "1": benefit
-  "7":
+  "0003":
     consequences:
       "1": benefit
   "0004":
     consequences:
       "1": benefit
       "2": cost
+  "0007":
+    consequences:
+      "1": benefit
 people:
   Ada Lovelace:
     person:

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Fail when an eventmodel proto imports an adr proto, so imports point one way"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT"
+
+# The adr packages build on eventmodel types. The reverse import would make the
+# general model depend on one profile, so it is refused here. buf resolves the
+# imports, so comments and formatting cannot hide or fake one.
+image="$(buf build proto --exclude-source-info -o -#format=json)"
+
+checked="$(jq -r '[.file[].name | select(test("^trogonatlas/(api/)?eventmodel/"))] | length' <<<"$image")"
+if [ "$checked" -eq 0 ]; then
+  echo "ERROR: found no eventmodel protos to check; update this task if they moved."
+  exit 1
+fi
+
+violations="$(jq -r '
+  .file[]
+  | select(.name | test("^trogonatlas/(api/)?eventmodel/"))
+  | .name as $file
+  | (.dependency // [])[]
+  | select(test("^trogonatlas/(api/)?adr/"))
+  | "\($file) imports \(.)"
+' <<<"$image")"
+
+if [ -n "$violations" ]; then
+  echo "ERROR: eventmodel protos must not import adr protos:"
+  echo "$violations"
+  echo ""
+  echo "Move the shared type into an eventmodel or type package instead."
+  exit 1
+fi
+
+echo "Checked ${checked} eventmodel protos; none import an adr proto."

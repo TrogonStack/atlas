@@ -6064,6 +6064,7 @@ impl McpServer {
                 log: &p.log,
                 namespace: &p.namespace,
                 sources: &files,
+                skipped_sources: &[],
                 mapping: &mapping,
             },
         )

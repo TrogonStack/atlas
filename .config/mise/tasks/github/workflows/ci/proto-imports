@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="CI entrypoint for the eventmodel to adr proto import direction check"
+set -euo pipefail
+
+exec mise run proto:check-imports

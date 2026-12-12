@@ -1601,11 +1601,12 @@ async fn run(
                 }
                 None => adr_plan::Mapping::empty(),
             };
-            let files = adr_plan::read_sources(&sources)?;
+            let scanned = adr_plan::read_sources(&sources)?;
             let planned = adr_plan::plan_records(&adr_plan::PlanRequest {
                 log: &log,
                 namespace: &namespace,
-                sources: &files,
+                sources: &scanned.files,
+                skipped_sources: &scanned.skipped,
                 mapping: &mapping,
             })?;
             std::fs::write(&output, &planned.manifests)?;

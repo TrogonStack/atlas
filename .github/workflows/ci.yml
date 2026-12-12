@@ -184,6 +184,9 @@ jobs:
       - name: generated code is up to date
         run: mise run github:workflows:ci:proto-generated
 
+      - name: eventmodel never imports adr
+        run: mise run github:workflows:ci:proto-imports
+
       - name: buf breaking against main
         if: github.event_name == 'pull_request'
         env:

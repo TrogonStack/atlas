@@ -108,7 +108,10 @@ pub struct ListDecisionRecordsRequest {
     #[prost(string, tag="9")]
     pub page_token: ::prost::alloc::string::String,
 }
-/// Records are ordered by `profile.record_id` in byte order.
+/// Records are ordered by `profile.record_id` in natural order. Runs of ASCII
+/// digits compare by numeric value, so `9` comes before `10` and `ADR-9` before
+/// `ADR-10`. Other runs compare by bytes. Equal values such as `7` and `0007`
+/// put the shorter identifier first.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ListDecisionRecordsResponse {
     #[prost(message, repeated, tag="1")]
