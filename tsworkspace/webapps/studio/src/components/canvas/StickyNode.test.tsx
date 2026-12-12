@@ -5,10 +5,10 @@
 // (SliceHeaderNode, GapHeaderNode, EventModelHeaderNode, StoryboardHeaderNode,
 // BandNode, LaneNode, ContextHeaderNode).
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { ComponentProps } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { IssuesProvider } from '@/components/IssuesProvider';
 import { buildIssueIndex } from '@/lib/issues';
@@ -281,6 +281,28 @@ describe('SliceHeaderNode', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Open scenarios (0)' })).toBeDefined();
+  });
+
+  it('lets a scenario-count click reach the board node handler', () => {
+    const onParentClick = vi.fn();
+    const parent = document.createElement('div');
+    parent.addEventListener('click', onParentClick);
+    document.body.appendChild(parent);
+    render(
+      <SliceHeaderNode
+        {...asProps<SliceHeaderNodeProps>({
+          data: {
+            sliceKind: 'commandSlice',
+            entity: commandEntity({ scenarios: [{ id: 's1' }] }),
+          },
+          selected: false,
+        })}
+      />,
+      { container: parent },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open scenarios (1)' }));
+    expect(onParentClick).toHaveBeenCalled();
+    parent.remove();
   });
 
   it('falls back to the raw slice kind label for an unknown kind', () => {

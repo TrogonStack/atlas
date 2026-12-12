@@ -63,11 +63,45 @@ describe('Board', () => {
   it('highlights a picked scenario and dims later steps that are not on that path', () => {
     render(<Board model={overlayModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
-      target: { value: 'commandSlice:demo/capture-payment-slice@1#0' },
+      target: { value: 'commandSlice:demo/capture-payment-slice@1#id:failed' },
     });
     expect(stickyByKey('command:demo/capture-payment@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/order.dispatched@1')?.style?.opacity).toBe(0.15);
+  });
+
+  it('offers scenarios from the latest slice version only', () => {
+    render(<Board model={twoVersionOverlayModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
+    const options = [...screen.getByRole('combobox', { name: 'Scenario overlay' }).querySelectorAll('option')].map(
+      (option) => option.textContent,
+    );
+    expect(options).toContain('Capture payment: Payment captured');
+    expect(options).not.toContain('Capture payment: Stale failure');
+  });
+
+  it('keeps the selected scenario when a live update inserts another scenario first', () => {
+    const { rerender } = render(
+      <Board model={identityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
+      target: { value: 'commandSlice:demo/capture-payment-slice@1#id:failed' },
+    });
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
+
+    rerender(
+      <Board
+        model={identityOverlayModel({ insertFirst: true })}
+        selections={[]}
+        onSelect={vi.fn()}
+        onSelectEdge={vi.fn()}
+      />,
+    );
+    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe(
+      'commandSlice:demo/capture-payment-slice@1#id:failed',
+    );
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
   });
 
   it('opens the Scenarios tab from a slice header scenario count', () => {
@@ -138,6 +172,88 @@ const overlayModel = buildModel([
   },
   { command: { id: wireId('dispatch-order'), title: 'Dispatch order' } },
 ] as never);
+
+const twoVersionOverlayModel = buildModel([
+  { command: { id: wireId('capture-payment'), title: 'Capture payment' } },
+  { event: { id: wireId('payment.captured'), title: 'Payment captured' } },
+  { event: { id: wireId('payment.failed'), title: 'Payment failed' } },
+  {
+    commandSlice: {
+      id: { namespace: 'demo', slug: 'capture-payment-slice', version: '1' },
+      title: 'Capture payment',
+      command: { command: { id: wireId('capture-payment') } },
+      emittedEvents: [{ event: { id: wireId('payment.failed') } }],
+      scenarios: [
+        {
+          id: 'stale',
+          title: 'Stale failure',
+          when: { command: { id: wireId('capture-payment') } },
+          emit: { events: [{ event: { id: wireId('payment.failed') } }] },
+        },
+      ],
+    },
+  },
+  {
+    commandSlice: {
+      id: { namespace: 'demo', slug: 'capture-payment-slice', version: '2' },
+      title: 'Capture payment',
+      command: { command: { id: wireId('capture-payment') } },
+      emittedEvents: [{ event: { id: wireId('payment.captured') } }],
+      scenarios: [
+        {
+          id: 'captured',
+          title: 'Payment captured',
+          when: { command: { id: wireId('capture-payment') } },
+          emit: { events: [{ event: { id: wireId('payment.captured') } }] },
+        },
+      ],
+    },
+  },
+] as never);
+
+function identityOverlayModel(opts: { insertFirst?: boolean } = {}) {
+  const scenarios = [
+    {
+      id: 'captured',
+      title: 'Payment captured',
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.captured') } }] },
+    },
+    {
+      id: 'failed',
+      title: 'Payment failed',
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.failed') } }] },
+    },
+  ];
+  if (opts.insertFirst) {
+    scenarios.unshift({
+      id: 'started',
+      title: 'Payment started',
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.started') } }] },
+    });
+  }
+  return buildModel([
+    { command: { id: wireId('capture-payment'), title: 'Capture payment' } },
+    { event: { id: wireId('payment.started'), title: 'Payment started' } },
+    { event: { id: wireId('payment.captured'), title: 'Payment captured' } },
+    { event: { id: wireId('payment.failed'), title: 'Payment failed' } },
+    {
+      commandSlice: {
+        id: wireId('capture-payment-slice'),
+        title: 'Capture payment',
+        command: { command: { id: wireId('capture-payment') } },
+        emittedEvents: [
+          { event: { id: wireId('payment.started') } },
+          { event: { id: wireId('payment.captured') } },
+          { event: { id: wireId('payment.failed') } },
+        ],
+        scenarios,
+      },
+    },
+  ] as never);
+}
 
 // Two disjoint event→read-model pairs: selecting one pair's read model
 // must leave the pair lit and dim the other pair entirely.

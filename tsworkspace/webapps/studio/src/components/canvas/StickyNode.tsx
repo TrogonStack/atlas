@@ -384,7 +384,6 @@ export function SliceHeaderNode({ data, selected }: NodeProps & { data: SliceHea
             title={`${scenarioCount} scenarios`}
             aria-label={`Open scenarios (${scenarioCount})`}
             className="rounded bg-white/70 px-1 font-mono text-[8px] hover:bg-white"
-            onClick={(e) => e.stopPropagation()}
           >
             {scenarioCount} gwt
           </button>

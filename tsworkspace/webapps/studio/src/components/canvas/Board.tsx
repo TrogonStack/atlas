@@ -13,8 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BranchStatus } from '@/lib/branch';
 import { scenarioOverlayKeys } from '@/lib/board-outcomes';
 import type { BoardEdgeData, LaneData, StickyData } from '@/lib/layout';
-import type { Model } from '@/lib/model';
-import { slugKey } from '@/lib/model';
+import type { Model, ScenarioView, SliceView } from '@/lib/model';
+import { latestSliceBySlug, slugKey } from '@/lib/model';
 import { layoutBoards } from '@/lib/multiboard';
 import { BoardTopRight } from './BoardTopRight';
 import { typedNode } from './nodeTypes';
@@ -35,8 +35,22 @@ function wantsScenarios(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('[data-open-scenarios]'));
 }
 
-function scenarioOptionValue(sliceKey: string, index: number): string {
-  return `${sliceKey}#${index}`;
+function scenarioOptionValue(sliceKey: string, scenario: ScenarioView, index: number): string {
+  if (scenario.id) return `${sliceKey}#id:${scenario.id}`;
+  if (scenario.title) return `${sliceKey}#title:${scenario.title}`;
+  return `${sliceKey}#index:${index}`;
+}
+
+function overlayScenario(model: Model, overlay: string): { slice: SliceView; scenario: ScenarioView } | undefined {
+  if (!overlay) return undefined;
+  for (const slice of latestSliceBySlug(model).values()) {
+    const index = slice.scenarios.findIndex(
+      (scenario, i) => scenarioOptionValue(slice.entity.key, scenario, i) === overlay,
+    );
+    const scenario = index >= 0 ? slice.scenarios[index] : undefined;
+    if (scenario) return { slice, scenario };
+  }
+  return undefined;
 }
 
 const nodeTypes: NodeTypes = {
@@ -102,32 +116,26 @@ export function Board({
   const { nodes: layoutNodes, edges } = useMemo(() => layoutBoards(model), [model]);
   const [overlay, setOverlay] = useState<string>('');
   const scenarioChoices = useMemo(() => {
-    const out: { value: string; label: string; sliceKey: string; index: number }[] = [];
-    for (const slice of model.slices) {
+    const out: { value: string; label: string }[] = [];
+    for (const slice of latestSliceBySlug(model).values()) {
       slice.scenarios.forEach((s, index) => {
         out.push({
-          value: scenarioOptionValue(slice.entity.key, index),
+          value: scenarioOptionValue(slice.entity.key, s, index),
           label: `${slice.entity.title}: ${s.title || s.id || `scenario ${index + 1}`}`,
-          sliceKey: slice.entity.key,
-          index,
         });
       });
     }
     return out;
   }, [model]);
-  const overlayKeys = useMemo(() => {
-    if (!overlay) return undefined;
-    const choice = scenarioChoices.find((c) => c.value === overlay);
-    const slice = choice ? model.slices.find((s) => s.entity.key === choice.sliceKey) : undefined;
-    const scenario = slice && choice ? slice.scenarios[choice.index] : undefined;
-    return slice && scenario ? scenarioOverlayKeys(slice, scenario) : undefined;
-  }, [overlay, scenarioChoices, model]);
-  const overlayReject = useMemo(() => {
-    if (!overlay) return undefined;
-    const choice = scenarioChoices.find((c) => c.value === overlay);
-    const slice = choice ? model.slices.find((s) => s.entity.key === choice.sliceKey) : undefined;
-    return slice && choice ? slice.scenarios[choice.index]?.reject : undefined;
-  }, [overlay, scenarioChoices, model]);
+  useEffect(() => {
+    if (overlay && !scenarioChoices.some((choice) => choice.value === overlay)) setOverlay('');
+  }, [overlay, scenarioChoices]);
+  const selectedOverlay = useMemo(() => overlayScenario(model, overlay), [model, overlay]);
+  const overlayKeys = useMemo(
+    () => (selectedOverlay ? scenarioOverlayKeys(selectedOverlay.slice, selectedOverlay.scenario) : undefined),
+    [selectedOverlay],
+  );
+  const overlayReject = selectedOverlay?.scenario.reject;
   // Post-processing step, deliberately not threaded through layoutBoards
   // itself: `composeGroups` (in multiboard.ts) always wraps the layout
   // engine, so extending its signature would ripple through every board
