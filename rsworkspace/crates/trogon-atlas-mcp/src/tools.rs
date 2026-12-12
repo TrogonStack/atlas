@@ -878,11 +878,35 @@ pub struct ApplyManifestsParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PruneManifestsParams {
+    #[schemars(
+        description = "One or more YAML manifest documents (separated by `---`), each with apiVersion/kind/metadata/spec, as accepted by trogon-atlas apply. These documents are applied first, then every live entity they no longer declare in their namespaces is deleted in the same atomic batch."
+    )]
+    pub manifests_yaml: String,
+    #[schemars(
+        description = "Run server-side validation for the apply and prune batch without persisting."
+    )]
+    #[serde(default)]
+    pub dry_run: bool,
+    #[schemars(
+        description = "Idempotency key for the batch this call sends: replaying the same operation_id with the same manifests returns the original outcome instead of applying twice. Look its status up with get_operation. Must not be set together with dry_run."
+    )]
+    #[serde(default)]
+    pub operation_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DiffManifestsParams {
     #[schemars(
         description = "One or more YAML manifest documents (separated by `---`) to diff against live state."
     )]
     pub manifests_yaml: String,
+    #[schemars(
+        description = "Also show the deletes prune_manifests would make: live entities in the covered namespaces these manifests no longer declare."
+    )]
+    #[serde(default)]
+    pub prune: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -1221,6 +1245,35 @@ mod deny_unknown_params_tests {
         }))
         .unwrap();
         assert!(!ok.dry_run);
+    }
+
+    #[test]
+    fn prune_manifests_params_dry_run_defaults_to_false() {
+        let ok = serde_json::from_value::<PruneManifestsParams>(serde_json::json!({
+            "manifests_yaml": "..."
+        }))
+        .unwrap();
+        assert!(!ok.dry_run);
+        assert!(ok.operation_id.is_none());
+    }
+
+    #[test]
+    fn apply_manifests_has_no_prune_parameter() {
+        let parsed = serde_json::from_value::<ApplyManifestsParams>(serde_json::json!({
+            "manifests_yaml": "...",
+            "prune": true
+        }));
+        assert!(parsed.is_err(), "pruning must use prune_manifests");
+    }
+
+    #[test]
+    fn diff_manifests_accepts_prune() {
+        let diff = serde_json::from_value::<DiffManifestsParams>(serde_json::json!({
+            "manifests_yaml": "...",
+            "prune": true
+        }))
+        .unwrap();
+        assert!(diff.prune);
     }
 
     // validate_project tool description: "set exactly one" of project_* or
