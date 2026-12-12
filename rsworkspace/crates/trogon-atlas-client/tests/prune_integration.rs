@@ -407,6 +407,7 @@ async fn prune_enumerates_undeclared_entities_from_one_atomic_snapshot() {
             etags: vec!["1".into()],
         },
         pb::GetSnapshotIdResponse {
+            entity_count: 2,
             entries: vec![
                 snapshot_entry("shop", "kept"),
                 snapshot_entry("shop", "dropped"),

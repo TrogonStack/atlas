@@ -244,6 +244,54 @@ async fn read_live(client: &mut Client, keys: &[(pb::EntityKind, pb::Id)]) -> Re
 /// not from any manifest file.
 const PRUNE_SOURCE: &str = "<live, not declared by the manifest set>";
 
+/// Every live key in `namespaces`, read from one atomic server snapshot.
+///
+/// `ListEntities` pages by offset over a snapshot that can change between
+/// pages, so a concurrent delete can shift an entity past the next offset
+/// and make a prune plan silently incomplete. `GetSnapshotId` returns the
+/// whole bounded snapshot in one response; `include_entries` exposes its
+/// exact key set. A truncated snapshot cannot be pruned safely.
+async fn snapshot_keys(
+    client: &mut Client,
+    namespaces: &std::collections::BTreeSet<String>,
+) -> Result<Vec<(pb::EntityKind, pb::Id)>> {
+    let response = client
+        .get_snapshot_id(pb::GetSnapshotIdRequest {
+            namespaces: namespaces.iter().cloned().collect(),
+            include_entries: true,
+        })
+        .await
+        .context("GetSnapshotId failed")?
+        .into_inner();
+    if response.truncated {
+        let scope = match namespaces.iter().collect::<Vec<_>>().as_slice() {
+            [namespace] => format!("namespace {namespace:?}"),
+            _ => format!("namespaces {namespaces:?}"),
+        };
+        bail!("{scope} cannot be read completely: the server snapshot exceeds its entity cap");
+    }
+    let expected = usize::try_from(response.entity_count).unwrap_or(usize::MAX);
+    if expected != response.entries.len() {
+        bail!(
+            "GetSnapshotId returned {} entries for {expected} entities",
+            response.entries.len()
+        );
+    }
+    response
+        .entries
+        .into_iter()
+        .map(|entry| {
+            let entity = entry.entity.context("GetSnapshotId entry has no entity")?;
+            let kind = pb::EntityKind::try_from(entity.kind)
+                .ok()
+                .filter(|kind| *kind != pb::EntityKind::Unspecified)
+                .with_context(|| format!("GetSnapshotId entry has unknown kind {}", entity.kind))?;
+            let id = entity.id.context("GetSnapshotId entry has no id")?;
+            Ok((kind, id))
+        })
+        .collect()
+}
+
 /// [`plan`], and with `prune` also one `Action::Prune` change for every live
 /// entity (any kind, any version) in a namespace the manifest set covers that
 /// the set does not declare. Prunes follow the declared changes, sorted by
@@ -269,21 +317,14 @@ pub async fn plan_with_prune(
         .iter()
         .map(|c| c.manifest.id.namespace.clone())
         .collect();
-
-    let mut undeclared: Vec<(pb::EntityKind, pb::Id)> = Vec::new();
-    for namespace in &namespaces {
-        for entity in crate::export::list_namespace_entities(client, namespace, false).await? {
-            let (Some(kind), Some(id)) = (
-                trogon_atlas_core::refs::entity_kind(&entity),
-                trogon_atlas_core::refs::entity_id(&entity),
-            ) else {
-                bail!("server listed an entity without a kind or id in namespace {namespace:?}");
-            };
-            if !declared.contains(&pb::EntityKey::new(kind, id)) {
-                undeclared.push((kind, id.clone()));
-            }
-        }
+    if namespaces.is_empty() {
+        return Ok(changes);
     }
+    let mut undeclared: Vec<(pb::EntityKind, pb::Id)> = snapshot_keys(client, &namespaces)
+        .await?
+        .into_iter()
+        .filter(|(kind, id)| !declared.contains(&pb::EntityKey::new(*kind, id)))
+        .collect();
     undeclared.sort_by_cached_key(|(kind, id)| pb::canonical::id_string(*kind, id));
     undeclared.dedup();
 
@@ -641,15 +682,16 @@ pub async fn apply(
     let mut consequence_delta = None;
     if changed.len() > MAX_BATCH_OPS {
         let prunes = changed.iter().filter(|c| c.action == Action::Prune).count();
+        if prunes > 0 {
+            crate::invalid_input!(
+                "the plan has {} changes ({} writes, {prunes} prunes), more than the {MAX_BATCH_OPS} one atomic batch may carry; split the manifest set by whole namespaces, or remove obsolete entities separately while keeping every desired manifest in the apply",
+                changed.len(),
+                changed.len() - prunes,
+            );
+        }
         crate::invalid_input!(
-            "the plan has {} changes ({} writes, {prunes} prunes), more than the {MAX_BATCH_OPS} one atomic batch may carry; apply the manifest set in smaller parts{}",
+            "the plan has {} changes, more than the {MAX_BATCH_OPS} one atomic batch may carry; apply the manifest set in smaller parts",
             changed.len(),
-            changed.len() - prunes,
-            if prunes > 0 {
-                ", or remove the undeclared entities in a namespace the set covers in steps"
-            } else {
-                ""
-            }
         );
     }
     if !changed.is_empty() {
