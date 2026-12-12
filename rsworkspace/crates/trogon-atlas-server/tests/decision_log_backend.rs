@@ -293,7 +293,9 @@ fn build(spec: &Spec, version: u64) -> pb::Entity {
     };
     let adopted = matches!(
         spec.status,
-        pb::DecisionStatus::Accepted | pb::DecisionStatus::Superseded
+        pb::DecisionStatus::Accepted
+            | pb::DecisionStatus::Superseded
+            | pb::DecisionStatus::Deprecated
     );
     let reference = |target: &pb::Id| {
         Some(pb::DecisionRef {
