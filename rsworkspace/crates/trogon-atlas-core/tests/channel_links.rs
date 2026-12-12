@@ -136,6 +136,7 @@ fn outbound_and_retarget_cover_every_link_target() {
     )
     .unwrap();
     let refs: Vec<_> = outbound_refs(&stored)
+        .unwrap()
         .into_iter()
         .filter(|r| r.from_field.starts_with("links["))
         .collect();
@@ -149,7 +150,8 @@ fn outbound_and_retarget_cover_every_link_target() {
         EntityKind::Channel,
         &id("billing"),
         &id("fresh"),
-    );
+    )
+    .unwrap();
     assert_eq!(paths, ["links[0].target", "links[2].target"]);
     let links = channel_links::links(&changed);
     assert!(links[0].connection_id.is_none() && links[2].connection_id.is_none());

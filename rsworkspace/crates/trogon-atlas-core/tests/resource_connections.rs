@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use trogon_atlas_core::{
     connection_persistence::prepare_entity,
     connections::{connection_occurrences, resolve_connection, ConnectionError, ConnectionId},
@@ -236,7 +237,8 @@ fn datastore_retarget_requires_new_occurrence_and_clone_has_new_owner_identity(
         EntityKind::ReadModel,
         &id("ready"),
         &id("pending"),
-    );
+    )
+    .unwrap();
     assert_eq!(rewritten, ["attachments[0].read_model"]);
     assert!(matches!(
         prepare_entity(Some(&stored), &edited),
@@ -283,7 +285,7 @@ fn channel_impact_discovers_observation_owner_without_implicitly_retargeting_it(
     resource.broker = Some(channel::Broker::Component(ComponentRef {
         id: Some(id("broker")),
     }));
-    let refs = outbound_refs(&draft);
+    let refs = outbound_refs(&draft).unwrap();
     assert_eq!(refs.len(), 2);
     assert_eq!(refs[1].to_kind, Some(EntityKind::AutomationSlice));
     assert_eq!(refs[1].to_id, id("dispatch"));
@@ -295,7 +297,8 @@ fn channel_impact_discovers_observation_owner_without_implicitly_retargeting_it(
             EntityKind::AutomationSlice,
             &id("dispatch"),
             &id("dispatch-v2")
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(draft, previous);
@@ -305,7 +308,8 @@ fn channel_impact_discovers_observation_owner_without_implicitly_retargeting_it(
             EntityKind::Component,
             &id("broker"),
             &id("broker-v2")
-        ),
+        )
+        .unwrap(),
         ["component"]
     );
 }

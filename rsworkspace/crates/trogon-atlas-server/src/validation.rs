@@ -14,7 +14,7 @@ use finding_evidence::{Evidence, Occurrence, Role};
 pub(crate) use term_properties::{member_terms, BindingIssues};
 use trogon_atlas_proto as pb;
 use trogon_atlas_store::{
-    refs::{entity_id, entity_kind, try_outbound_refs},
+    refs::{entity_id, entity_kind, outbound_refs},
     StoredEntity,
 };
 
@@ -6914,7 +6914,7 @@ pub(crate) fn validate_model_content_with_bindings(
         if !outbound_pass_walks(model, id) {
             continue;
         }
-        let Ok(outbound) = try_outbound_refs(&se.entity) else {
+        let Ok(outbound) = outbound_refs(&se.entity) else {
             issues.push(pb::ValidationIssue {
                 severity: pb::validation_issue::Severity::Error as i32,
                 code: "ENTITY_METADATA_INVALID".into(),

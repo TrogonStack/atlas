@@ -135,7 +135,7 @@ pub(crate) fn validate_in_context(
             issue("RESPONSIBILITY_VALUE_INVALID", "supersedes");
         }
     }
-    let references = trogon_atlas_core::refs::try_outbound_refs(entity).unwrap_or_else(|_| {
+    let references = trogon_atlas_core::refs::outbound_refs(entity).unwrap_or_else(|_| {
         issue("RESPONSIBILITY_VALUE_INVALID", "metadata");
         Vec::new()
     });
@@ -178,7 +178,10 @@ pub(crate) fn selected_endpoints(
         .split_once('.')
         .map_or(occurrence.path.as_str(), |(_, path)| path);
     if let Some(selected) = crate::message_claims_resources::selected(subject, owner) {
-        return trogon_atlas_core::outbound_refs(&selected)
+        let Ok(references) = trogon_atlas_core::outbound_refs(&selected) else {
+            return Vec::new();
+        };
+        return references
             .into_iter()
             .filter(|r| r.from_field.starts_with("message_claims."))
             .filter_map(|r| Some((r.to_kind?, r.to_id)))
@@ -231,7 +234,7 @@ pub(crate) fn selected_endpoints(
         }
         _ => {}
     }
-    let Ok(references) = trogon_atlas_core::refs::try_outbound_refs(owner) else {
+    let Ok(references) = trogon_atlas_core::refs::outbound_refs(owner) else {
         return Vec::new();
     };
     let mut targets: Vec<_> = references

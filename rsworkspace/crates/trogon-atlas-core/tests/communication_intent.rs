@@ -125,6 +125,7 @@ fn exact_parallel_communications_share_inventory_and_preserve_subjects() {
                 );
                 assert_ne!(reference(&stored, 0).id, reference(&stored, 1).id);
                 let refs: Vec<_> = outbound_refs(&stored)
+                    .unwrap()
                     .into_iter()
                     .filter(|r| r.from_field.starts_with("communications["))
                     .collect();
@@ -343,7 +344,8 @@ fn retarget_only_peer_never_rebinds_message_and_source_is_native_only() {
         EntityKind::ExternalSystem,
         &id("provider"),
         &id("replacement"),
-    );
+    )
+    .unwrap();
     assert_eq!(paths.len(), 3);
     assert!(intent::declarations(&changed)
         .iter()
@@ -355,7 +357,8 @@ fn retarget_only_peer_never_rebinds_message_and_source_is_native_only() {
             EntityKind::Specification,
             &id("notifications"),
             &id("replacement")
-        ),
+        )
+        .unwrap(),
         [] as [String; 0]
     );
     assert_eq!(spec, stored);

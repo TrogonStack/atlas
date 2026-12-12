@@ -352,7 +352,7 @@ pub(crate) fn validate_in_context(
             );
         }
     }
-    let references = trogon_atlas_core::refs::try_outbound_refs(entity).unwrap_or_else(|_| {
+    let references = trogon_atlas_core::refs::outbound_refs(entity).unwrap_or_else(|_| {
         issue("metadata", "Native metadata is malformed");
         Vec::new()
     });
