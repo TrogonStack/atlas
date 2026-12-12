@@ -58,12 +58,12 @@ still apply. Exceeding any limit rejects the whole write, without truncation.
 
 | Field | Contract |
 | --- | --- |
-| `status` | Required PROPOSED, ACCEPTED, REJECTED, WITHDRAWN or SUPERSEDED. |
+| `status` | Required PROPOSED, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED or DEPRECATED. |
 | `context` | Required CatalogText describing the question and constraints. |
 | `rationale` | Required CatalogText explaining the current disposition. |
 | `options` | Nonempty collection, at most 64 `DecisionOption` values. |
-| `selected_option` | Optional local option ID, required exactly for ACCEPTED and SUPERSEDED. Must select a retained option. |
-| `consequences` | Collection of at most 64 `DecisionConsequence` values; nonempty for ACCEPTED and SUPERSEDED. |
+| `selected_option` | Optional local option ID, required exactly for the adopted statuses ACCEPTED, SUPERSEDED and DEPRECATED. Must select a retained option. |
+| `consequences` | Collection of at most 64 `DecisionConsequence` values; nonempty for ACCEPTED, SUPERSEDED and DEPRECATED. |
 | `replaced_by` | Optional identified `DecisionReplacement`, required exactly for SUPERSEDED. |
 | `related_decisions` | Identified RELATED associations to exact DecisionRefs, at most 128. |
 | `documents` | Identified supporting Document selections, at most 128. |
@@ -71,15 +71,19 @@ still apply. Exceeding any limit rejects the whole write, without truncation.
 A DecisionOption has required `option_id: LocalValueId`, `title: CatalogTitle`
 and `description: CatalogText`. IDs persist through wording edits/reordering.
 Removing an option makes its ID inactive; re-adding requires a fresh ID. A
-DecisionConsequence has required `kind` BENEFIT, COST or RISK and `text:
-CatalogText`; it is an ordered value, not an independently addressable occurrence.
+DecisionConsequence has required `kind` BENEFIT, COST, RISK or NEUTRAL and
+`text: CatalogText`; it is an ordered value, not an independently addressable
+occurrence. NEUTRAL is an effect that is neither a benefit, a cost nor a risk.
+An adopted decision may list only NEUTRAL consequences.
 Exact duplicate consequences reject; equal text with different kinds is allowed.
 
 PROPOSED records deliberation; ACCEPTED records adoption of the selected option;
 REJECTED declines the question without a selected option; WITHDRAWN closes it
 without a decision. SUPERSEDED retains the previously adopted choice and records
-its replacement. A new entity may start in any status satisfying these rules;
-this contract imports assertions, not a historical approval workflow.
+its replacement. DEPRECATED retains the previously adopted choice when it no
+longer governs new work and nothing replaces it, so it has no `replaced_by`.
+A new entity may start in any status satisfying these rules; this contract
+imports assertions, not a historical approval workflow.
 
 Guarded edits may change status freely while satisfying the entire resulting
 state. Reopening an adopted decision removes `selected_option` and
@@ -89,11 +93,11 @@ An adopted choice may be edited at the same version under normal guards; the
 status does not make the entity immutable or freeze its targets.
 
 `DecisionReplacement` contains ConnectionId and required exact `decision:
-DecisionRef`. Its target must be ACCEPTED or SUPERSEDED in the authorized final
-view. Self-selection and replacement cycles reject, including cross-namespace
-and cross-version cycles. Every new/edited replacement chain must terminate at
-an ACCEPTED decision. Missing or hidden links and budget/operational failures
-cannot establish termination. Retained chains can become unresolved after
+DecisionRef`. Its target must be ACCEPTED, SUPERSEDED or DEPRECATED in the
+authorized final view. Self-selection and replacement cycles reject, including
+cross-namespace and cross-version cycles. Every new/edited replacement chain must
+terminate at an ACCEPTED or DEPRECATED decision. Missing or hidden links and
+budget/operational failures cannot establish termination. Retained chains can become unresolved after
 force deletion or subsequent target edits; queries report that state separately.
 Changing a target's status does not cascade changes into incoming decisions.
 

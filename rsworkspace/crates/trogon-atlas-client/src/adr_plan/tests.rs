@@ -102,7 +102,10 @@ fn fixture_log_plans_both_templates_and_leaves_gaps_out() {
         ["0001", "0002", "0003", "0004", "0005"]
     );
     assert_eq!(output.report.left_out.len(), 2);
-    assert!(left_out_classes(&output, "0006").contains(&GapClass::UnmappedStatus));
+    assert_eq!(
+        left_out_classes(&output, "0006"),
+        [GapClass::ConsequenceKinds]
+    );
     assert_eq!(
         left_out_classes(&output, "0007"),
         [GapClass::DependsOnLeftOut]
@@ -236,7 +239,7 @@ fn per_record_subjects_override_the_default() {
 
 #[test]
 fn unknown_status_is_left_out_unless_the_mapping_overrides_it() {
-    let sources = [source("0001-a.md", &nygard("1", "Deprecated", ""))];
+    let sources = [source("0001-a.md", &nygard("1", "Obsolete", ""))];
     let output = run(&sources, &mapping_with_subject());
     assert_eq!(
         left_out_classes(&output, "0001"),
@@ -252,6 +255,75 @@ fn unknown_status_is_left_out_unless_the_mapping_overrides_it() {
         .values
         .iter()
         .any(|value| value.field == "status" && value.origin == Origin::ReviewerSupplied));
+}
+
+fn planned_status(output: &PlanOutput, record_id: &str) -> NativeStatus {
+    output
+        .report
+        .planned
+        .iter()
+        .find(|row| row.record_id == record_id)
+        .unwrap_or_else(|| panic!("record {record_id} was not planned"))
+        .status
+}
+
+#[test]
+fn a_deprecated_label_maps_to_the_native_status_without_a_lifecycle_annotation() {
+    let sources = [source("0001-a.md", &nygard("1", "Deprecated", ""))];
+    let output = run(&sources, &mapping_with_subject());
+    assert_eq!(planned_ids(&output), ["0001"]);
+    assert_eq!(planned_status(&output, "0001"), NativeStatus::Deprecated);
+    assert!(output.report.planned[0].values.iter().any(|value| {
+        value.field == "status"
+            && value.origin == Origin::SourceDerived
+            && value.detail.as_deref() == Some("\"Deprecated\" maps to deprecated")
+    }));
+    assert!(output.manifests.contains("DECISION_STATUS_DEPRECATED"));
+    assert!(!output.manifests.contains("LifecycleAnnotation"));
+    assert!(!output.manifests.to_ascii_lowercase().contains("lifecycle"));
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    for item in &loaded {
+        trogon_atlas_core::decision_document::validate_values(&item.entity).unwrap();
+    }
+}
+
+#[test]
+fn a_deprecated_record_that_names_a_replacement_is_a_gap_for_the_reviewer() {
+    let old = nygard("1", "Deprecated", "\nSuperseded by [2. Next](0002-b.md)\n");
+    let next = nygard("2", "Accepted", "");
+    let sources = [source("0001-a.md", &old), source("0002-b.md", &next)];
+    let output = run(&sources, &mapping_with_subject());
+    assert_eq!(planned_ids(&output), ["0002"]);
+    assert_eq!(
+        left_out_classes(&output, "0001"),
+        [GapClass::UnmappedStatus]
+    );
+    assert!(left_out_detail(&output, "0001").contains("names a replacement"));
+
+    let mut mapping = mapping_with_subject();
+    mapping.records.get_mut("0001").unwrap().status = Some("superseded".to_string());
+    let output = run(&sources, &mapping);
+    assert_eq!(planned_status(&output, "0001"), NativeStatus::Superseded);
+    assert!(output.manifests.contains("replacedBy"));
+
+    let mut mapping = mapping_with_subject();
+    mapping.records.get_mut("0001").unwrap().status = Some("deprecated".to_string());
+    let output = run(&sources, &mapping);
+    assert_eq!(planned_status(&output, "0001"), NativeStatus::Deprecated);
+    assert!(!output.manifests.contains("replacedBy"));
+}
+
+#[test]
+fn a_replacement_chain_may_end_at_a_deprecated_record() {
+    let old = nygard("1", "Superseded by [2. Next](0002-b.md)", "");
+    let next = nygard("2", "Deprecated", "");
+    let output = run(
+        &[source("0001-a.md", &old), source("0002-b.md", &next)],
+        &mapping_with_subject(),
+    );
+    assert_eq!(planned_ids(&output), ["0001", "0002"]);
+    assert_eq!(planned_status(&output, "0001"), NativeStatus::Superseded);
+    assert_eq!(planned_status(&output, "0002"), NativeStatus::Deprecated);
 }
 
 #[test]
@@ -398,6 +470,33 @@ fn consequence_kinds_come_from_the_madr_prefix_or_the_mapping() {
     );
     let output = run(&[source("0007-a.md", text)], &mapping);
     assert_eq!(planned_ids(&output), ["0007"]);
+}
+
+#[test]
+fn madr_neutral_bullets_and_the_neutral_mapping_kind_plan_neutral_consequences() {
+    let text = "---\nstatus: accepted\n---\n\n# Choice\n\n## Context and Problem Statement\n\nQ.\n\n## Considered Options\n\n* A\n* B\n\n## Decision Outcome\n\nChosen option: \"A\", because it is best.\n\n### Consequences\n\n* Neutral, because logs move to a new index\n* Neutral note\n";
+    let output = run(&[source("0007-a.md", text)], &mapping_with_subject());
+    assert_eq!(
+        left_out_classes(&output, "0007"),
+        [GapClass::ConsequenceKinds]
+    );
+    assert!(left_out_detail(&output, "0007").contains("2 (\"Neutral note\")"));
+
+    let mut mapping = mapping_with_subject();
+    mapping.records.insert(
+        "0007".to_string(),
+        RecordInput {
+            consequences: BTreeMap::from([("2".to_string(), "neutral".to_string())]),
+            ..RecordInput::default()
+        },
+    );
+    let output = run(&[source("0007-a.md", text)], &mapping);
+    assert_eq!(planned_ids(&output), ["0007"]);
+    assert_eq!(output.manifests.matches("KIND_NEUTRAL").count(), 2);
+    let loaded = manifest::parse_str(&output.manifests, "plan.yaml").unwrap();
+    for item in &loaded {
+        trogon_atlas_core::decision_document::validate_values(&item.entity).unwrap();
+    }
 }
 
 fn participants_of(output: &PlanOutput, slug: &str) -> Vec<trogon_atlas_proto::RecordParticipant> {

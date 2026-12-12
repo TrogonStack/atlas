@@ -34,6 +34,14 @@ describe('presentEnum', () => {
     });
   });
 
+  it('labels the deprecated status', () => {
+    expect(presentEnum('DECISION_STATUS_DEPRECATED', STATUS_LABELS)).toEqual({
+      value: 'DECISION_STATUS_DEPRECATED',
+      label: 'Deprecated',
+      known: true,
+    });
+  });
+
   it('degrades an unrecognized value to an explicit unknown, never a known label', () => {
     const shown = presentEnum('DECISION_STATUS_ON_HOLD', STATUS_LABELS);
     expect(shown.known).toBe(false);
@@ -282,6 +290,13 @@ describe('projectDecisionBody', () => {
     expect(body?.options.map((o) => o.selected)).toEqual([false, true]);
     expect(body?.decisionMakers).toEqual(['Team p/t@1', 'Unrecognized decision maker']);
     expect(body?.consequences[0].kind.label).toBe('Risk');
+  });
+
+  it('labels a neutral consequence as a known kind', () => {
+    const body = projectDecisionBody({
+      decision: { consequences: [{ kind: 'KIND_NEUTRAL', text: { value: 'logs move' } }] },
+    });
+    expect(body?.consequences[0].kind).toEqual({ value: 'KIND_NEUTRAL', label: 'Neutral', known: true });
   });
 });
 

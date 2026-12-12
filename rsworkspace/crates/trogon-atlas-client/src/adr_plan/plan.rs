@@ -288,24 +288,36 @@ pub fn draft(
                 ));
                 None
             }
-            Some(label) => {
-                let mapped = NativeStatus::from_label(label);
-                match mapped {
-                    Some(status) => values.push(PlannedValue {
+            Some(label) => match NativeStatus::from_label(label) {
+                Some(NativeStatus::Deprecated) if !parsed.replacements.is_empty() => {
+                    gaps.push(Gap::new(
+                        GapClass::UnmappedStatus,
+                        "status",
+                        format!(
+                            "source status {label:?} is deprecated but the source names a replacement; choose superseded or deprecated with records[{record_id:?}].status"
+                        ),
+                    ));
+                    None
+                }
+                Some(status) => {
+                    values.push(PlannedValue {
                         field: "status".into(),
                         origin: Origin::SourceDerived,
                         detail: Some(format!("{label:?} maps to {}", status.name())),
-                    }),
-                    None => gaps.push(Gap::new(
+                    });
+                    Some(status)
+                }
+                None => {
+                    gaps.push(Gap::new(
                         GapClass::UnmappedStatus,
                         "status",
                         format!(
                             "source status {label:?} is not in the status table; choose one with records[{record_id:?}].status"
                         ),
-                    )),
+                    ));
+                    None
                 }
-                mapped
-            }
+            },
         }
     };
     if let Some(label) = &parsed.source_status {
@@ -519,7 +531,7 @@ pub fn draft(
                 GapClass::ConsequenceKinds,
                 "consequences",
                 format!(
-                    "no benefit, cost or risk for consequence {}; set records[{record_id:?}].consequences",
+                    "no benefit, cost, risk or neutral kind for consequence {}; set records[{record_id:?}].consequences",
                     unclassified.join(", ")
                 ),
             ));
@@ -528,7 +540,7 @@ pub fn draft(
             gaps.push(Gap::new(
                 GapClass::MissingRequiredText,
                 "consequences",
-                "an accepted or superseded decision needs at least one consequence",
+                "an accepted, superseded or deprecated decision needs at least one consequence",
             ));
         }
     }
@@ -752,8 +764,8 @@ pub fn draft(
 }
 
 /// Remove, until nothing changes, every draft that depends on a record that
-/// is not planned or whose replacement chain does not end at an accepted
-/// record. Returns the removed records with their gaps.
+/// is not planned or whose replacement chain does not end at an accepted or
+/// deprecated record. Returns the removed records with their gaps.
 pub fn exclude_dependents(drafts: &mut BTreeMap<String, Draft>) -> BTreeMap<String, Vec<Gap>> {
     let mut removed: BTreeMap<String, Vec<Gap>> = BTreeMap::new();
     loop {
@@ -806,12 +818,11 @@ fn broken_chain(drafts: &BTreeMap<String, Draft>, start: &Draft) -> Option<Strin
         let next = drafts.get(&current)?;
         match (next.status, &next.replacement) {
             (NativeStatus::Superseded, Some(Target::InPlan(id))) => current = id.clone(),
-            (NativeStatus::Accepted, _) | (NativeStatus::Superseded, Some(Target::External(_))) => {
-                return None
-            }
+            (NativeStatus::Accepted | NativeStatus::Deprecated, _)
+            | (NativeStatus::Superseded, Some(Target::External(_))) => return None,
             (status, _) => {
                 return Some(format!(
-                    "the replacement chain ends at record {current}, which is {}, not accepted",
+                    "the replacement chain ends at record {current}, which is {}, not accepted or deprecated",
                     status.name()
                 ))
             }

@@ -310,7 +310,9 @@ fn validate_decision(value: &pb::Decision) -> Result<()> {
     )?;
     let adopted = matches!(
         status,
-        pb::DecisionStatus::Accepted | pb::DecisionStatus::Superseded
+        pb::DecisionStatus::Accepted
+            | pb::DecisionStatus::Superseded
+            | pb::DecisionStatus::Deprecated
     );
     require(
         value.selected_option.is_some() == adopted,
@@ -349,7 +351,8 @@ fn validate_decision(value: &pb::Decision) -> Result<()> {
                 pb::decision_consequence::Kind::try_from(consequence.kind),
                 Ok(pb::decision_consequence::Kind::Benefit
                     | pb::decision_consequence::Kind::Cost
-                    | pb::decision_consequence::Kind::Risk)
+                    | pb::decision_consequence::Kind::Risk
+                    | pb::decision_consequence::Kind::Neutral)
             ),
             "unknown consequence kind",
         )?;

@@ -10,7 +10,7 @@ migration, provider synchronization or federation is proposed.
 
 | Concept | Disposition | Evidence and remaining boundary |
 | --- | --- | --- |
-| ADR status, rationale, options and replacement | Supported | [Decision schema](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto) and [contract](decision-and-document-contracts.md). PROPOSED, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED are native states. Version ancestry is distinct from substantive replacement. |
+| ADR status, rationale, options and replacement | Supported | [Decision schema](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto) and [contract](decision-and-document-contracts.md). PROPOSED, ACCEPTED, REJECTED, WITHDRAWN, SUPERSEDED, DEPRECATED are native states. Version ancestry is distinct from substantive replacement. |
 | ADR dates, decision makers and amendments | Implemented | Decision retains authored/decided dates, exact Person/Team makers and AMENDS occurrences. Responsibility remains a current catalog assignment rather than historical participation. |
 | Vocabulary entry identity and definition | Supported | [Term and Ambiguity](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto): exact Term Id, title, doc definition, embodied_by and version ancestry; namespace denotes bounded context. Ambiguity records synonym/homonym rulings. |
 | Explicit vocabulary owning domain | Implemented | Term has optional exact `owning_domain`; it remains independent of the bounded-context namespace. No separate dictionary-entry entity is needed. |

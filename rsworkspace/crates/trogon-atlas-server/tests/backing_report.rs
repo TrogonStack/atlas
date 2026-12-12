@@ -152,7 +152,9 @@ fn decision(
 ) -> pb::Entity {
     let adopted = matches!(
         status,
-        pb::DecisionStatus::Accepted | pb::DecisionStatus::Superseded
+        pb::DecisionStatus::Accepted
+            | pb::DecisionStatus::Superseded
+            | pb::DecisionStatus::Deprecated
     );
     let option_id = pb::LocalValueId {
         value: uuid::Uuid::now_v7().to_string(),
