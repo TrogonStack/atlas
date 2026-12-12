@@ -1813,6 +1813,11 @@ pub struct ReadModelSlice {
     /// rules yet except that keys are required for BOTH roles.
     #[prost(enumeration="ProjectionRole", tag="9")]
     pub projection_role: i32,
+    /// Whether `source_events` all belong to this moment (ALL) or are
+    /// alternative successors of one transition (ONE_OF). UNSPECIFIED is
+    /// treated as ALL so existing slices keep their meaning.
+    #[prost(enumeration="ProjectionSourceMode", tag="10")]
+    pub source_mode: i32,
 }
 /// Automation slice: ReadModel(s) -> Processor -> Command(s)
 ///
@@ -1938,6 +1943,41 @@ impl ProjectionRole {
             "PROJECTION_ROLE_UNSPECIFIED" => Some(Self::Unspecified),
             "PROJECTION_ROLE_UPSERT" => Some(Self::Upsert),
             "PROJECTION_ROLE_DELETE" => Some(Self::Delete),
+            _ => None,
+        }
+    }
+}
+/// How a ReadModelSlice treats the events in `source_events`.
+///
+/// ALL (and UNSPECIFIED, which means the same) lists events that all belong
+/// to this moment. ONE_OF lists alternative successors of one lane
+/// transition: exactly one of those events occurred, the slice is one
+/// moment with branches, and the fork stays in Swimlane.transitions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum ProjectionSourceMode {
+    Unspecified = 0,
+    All = 1,
+    OneOf = 2,
+}
+impl ProjectionSourceMode {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "PROJECTION_SOURCE_MODE_UNSPECIFIED",
+            Self::All => "PROJECTION_SOURCE_MODE_ALL",
+            Self::OneOf => "PROJECTION_SOURCE_MODE_ONE_OF",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "PROJECTION_SOURCE_MODE_UNSPECIFIED" => Some(Self::Unspecified),
+            "PROJECTION_SOURCE_MODE_ALL" => Some(Self::All),
+            "PROJECTION_SOURCE_MODE_ONE_OF" => Some(Self::OneOf),
             _ => None,
         }
     }

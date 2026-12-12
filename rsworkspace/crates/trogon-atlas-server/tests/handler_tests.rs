@@ -3107,6 +3107,7 @@ async fn get_slice_projection_returns_read_model_slice() {
                 metadata: Vec::new(),
                 supersedes: None,
                 projection_role: 0,
+                source_mode: 0,
             })),
         }),
         create_only: true,

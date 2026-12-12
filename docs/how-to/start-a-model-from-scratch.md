@@ -149,7 +149,7 @@ storyboard entry (`UI_NO_PERSONA`, Error).
 | File | Kind | Fields the rules check |
 | --- | --- | --- |
 | `read-model.yaml` | `ReadModel` | `sourceEvents`, `schema`, `key` |
-| `read-model-slice.yaml` | `ReadModelSlice` | `readModel`, `sourceEvents`, `projectionRole` |
+| `read-model-slice.yaml` | `ReadModelSlice` | `readModel`, `sourceEvents`, `projectionRole`, `sourceMode` |
 
 - Every event must be sourced by a read model (`EVENT_UNOBSERVED`,
   Warning).
@@ -163,6 +163,12 @@ storyboard entry (`UI_NO_PERSONA`, Error).
 - A slice may only project events its read model declares
   (`RM_SLICE_EVENT_NOT_DECLARED`, Error). Each declared event needs a slice
   in a storyboard that projects it (`RM_EVENT_NOT_PROJECTED`, Error).
+- Alternative successors of one lane transition can share one
+  ReadModelSlice when `sourceMode` is `PROJECTION_SOURCE_MODE_ONE_OF`.
+  That is one view of the fork. Listing those events without ONE_OF warns
+  (`PROJECTION_MERGES_BRANCHES`). ONE_OF on events that are not siblings of
+  one fork errors (`PROJECTION_ONE_OF_NOT_FORK`). Unspecified `sourceMode`
+  means every listed event belongs to that moment.
 - Add a read model only for a different shape: other fields, key or
   source events. Screens and automations that read the same data share
   one read model.

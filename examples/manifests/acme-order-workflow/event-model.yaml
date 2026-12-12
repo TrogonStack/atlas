@@ -66,8 +66,6 @@ spec:
     kind: ENTITY_KIND_READ_MODEL_SLICE
   - id: progress-payment-rms
     kind: ENTITY_KIND_READ_MODEL_SLICE
-  - id: progress-payment-failed-rms
-    kind: ENTITY_KIND_READ_MODEL_SLICE
   - id: progress-shipped-rms
     kind: ENTITY_KIND_READ_MODEL_SLICE
   - id: progress-cancelled-rms

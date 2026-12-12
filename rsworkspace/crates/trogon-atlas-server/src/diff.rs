@@ -204,6 +204,12 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
                 y.supersedes.as_ref(),
             );
             diff_event_edge_list(ops, "source_events", &x.source_events, &y.source_events);
+            scalar(
+                ops,
+                "source_mode",
+                &source_mode_name(x.source_mode),
+                &source_mode_name(y.source_mode),
+            );
         }
         (Some(K::UiSlice(x)), Some(K::UiSlice(y))) => {
             scalar(ops, "title", &x.title, &y.title);
@@ -928,6 +934,11 @@ fn connection_kind_label(conn: Option<&trogon_atlas_proto::Connection>) -> &'sta
     }
 }
 
+fn source_mode_name(value: i32) -> String {
+    pb::ProjectionSourceMode::try_from(value)
+        .map_or_else(|_| value.to_string(), |mode| mode.as_str_name().to_string())
+}
+
 fn scalar(ops: &mut Vec<pb::DiffOp>, path: &str, a: &str, b: &str) {
     if a != b {
         ops.push(pb::DiffOp {
@@ -1520,6 +1531,27 @@ mod tests {
         let a = command_slice("shop", "s");
         let ops = diff_entities(&a, &a);
         assert_eq!(ops, [] as [trogon_atlas_proto::DiffOp; 0]);
+    }
+
+    #[test]
+    fn read_model_slice_source_mode_change_is_reported() {
+        let mut before = read_model_slice("shop", "status", "status", vec!["approved", "rejected"]);
+        let mut after = before.clone();
+        if let Some(pb::entity::Kind::ReadModelSlice(slice)) = after.kind.as_mut() {
+            slice.source_mode = pb::ProjectionSourceMode::OneOf as i32;
+        }
+        let ops = diff_entities(&before, &after);
+        assert_eq!(ops.len(), 1, "{ops:?}");
+        assert_eq!(ops[0].path, "source_mode");
+        assert_eq!(ops[0].before, "PROJECTION_SOURCE_MODE_UNSPECIFIED");
+        assert_eq!(ops[0].after, "PROJECTION_SOURCE_MODE_ONE_OF");
+        if let Some(pb::entity::Kind::ReadModelSlice(slice)) = before.kind.as_mut() {
+            slice.source_mode = pb::ProjectionSourceMode::OneOf as i32;
+        }
+        assert_eq!(
+            diff_entities(&before, &after),
+            [] as [trogon_atlas_proto::DiffOp; 0]
+        );
     }
 
     fn make_id(ns: &str, slug: &str) -> pb::Id {

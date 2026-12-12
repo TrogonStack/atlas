@@ -142,7 +142,7 @@ Connection subjects allow only persisted occurrences in this closed inventory:
 | Exact owner kind | Allowed stored occurrences |
 | --- | --- |
 | CommandSlice | `persona`, `ui`, `command`, `emitted_events[]` typed edges. |
-| ReadModelSlice | `source_events[]`, `read_model` typed edges. |
+| ReadModelSlice | `source_events[]`, `read_model` typed edges. `source_mode` selects ALL versus ONE_OF; it is not a connection. |
 | AutomationSlice | `source_read_models[]`, `processor`, `emitted_command` typed edges. |
 | UiSlice | `persona`, `source_read_models[]`, `ui` typed edges. |
 | Storyboard | Entry `read_model`; human observer `persona`/`ui` or automation observer `processor`; outcome `events[]` and `ui` typed edges. |

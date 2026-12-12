@@ -23,7 +23,6 @@ spec:
   - payment-capturer
   - capture-payment-slice
   - progress-payment-rms
-  - progress-payment-failed-rms
   - shipper
   - ship-order-slice
   - progress-shipped-rms

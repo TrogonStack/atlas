@@ -353,6 +353,7 @@ fn build_read_model_slice(slug: &str, source_events: Vec<&str>, read_model: &str
             metadata: Vec::new(),
             supersedes: None,
             projection_role: pb::ProjectionRole::Unspecified as i32,
+            source_mode: pb::ProjectionSourceMode::Unspecified as i32,
         })),
     }
 }
