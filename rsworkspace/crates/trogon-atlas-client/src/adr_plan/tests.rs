@@ -898,3 +898,22 @@ fn symbolic_links_are_skipped_and_listed() {
     let json = serde_json::to_value(&output.report).unwrap();
     assert_eq!(json["skipped_sources"].as_array().unwrap().len(), 4);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_linked_directory_named_with_a_trailing_separator_is_still_skipped() {
+    use std::os::unix::fs::symlink;
+
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("0009-elsewhere.md"), "# 9. Elsewhere\n").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dir_link = dir.path().join("linked-dir");
+    symlink(outside.path(), &dir_link).unwrap();
+    let with_slash = std::path::PathBuf::from(format!("{}/", dir_link.display()));
+    let with_dot = dir_link.join(".");
+
+    let scanned = read_sources(&[with_slash.clone(), with_dot.clone()]).unwrap();
+    assert!(scanned.files.is_empty(), "{:?}", scanned.files);
+    let display = |path: &std::path::Path| path.to_str().unwrap().to_string();
+    assert_eq!(scanned.skipped, [display(&with_slash), display(&with_dot)]);
+}

@@ -33,7 +33,10 @@ pub fn read_sources(paths: &[PathBuf]) -> Result<Sources> {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut skipped = Vec::new();
     for path in paths {
-        let metadata = std::fs::symlink_metadata(path).map_err(|error| io_error(path, &error))?;
+        // `link/` and `link/.` resolve through the link, so test the link
+        // itself by dropping trailing separators and `.` components.
+        let named: PathBuf = path.components().collect();
+        let metadata = std::fs::symlink_metadata(&named).map_err(|error| io_error(path, &error))?;
         if metadata.file_type().is_symlink() {
             skipped.push(display(path));
         } else if metadata.is_dir() {
