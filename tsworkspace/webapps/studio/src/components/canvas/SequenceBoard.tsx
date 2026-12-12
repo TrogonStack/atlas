@@ -54,6 +54,8 @@ function SeqStickyNode({ data }: NodeProps & { data: SeqStickyData }) {
         instance={data.instance}
         moment={data.moment}
         branchStatus={data.branchStatus}
+        fork={data.fork}
+        terminal={data.terminal}
       />
     </div>
   );
@@ -87,6 +89,10 @@ const nodeTypes: NodeTypes = {
   contextHeader: typedNode(ContextHeaderNode),
 };
 
+function wantsScenarios(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('[data-open-scenarios]'));
+}
+
 export function SequenceBoard({
   model,
   selections,
@@ -94,6 +100,7 @@ export function SequenceBoard({
   onSelectEdge,
   focus,
   branchStatusLookup,
+  onOpenSliceScenarios,
 }: {
   model: Model;
   selections: Selection[];
@@ -108,6 +115,7 @@ export function SequenceBoard({
   focus?: FocusRequest;
   /** BADGES (Phase 3: Studio): same post-processing convention as Board.tsx. */
   branchStatusLookup?: Map<string, BranchStatus>;
+  onOpenSliceScenarios?: (key: string) => void;
 }) {
   const { nodes: builtNodes, edges } = useMemo(() => buildSequences(model), [model]);
   const nodes = useMemo(() => {
@@ -276,6 +284,7 @@ export function SequenceBoard({
           const additive = e.metaKey || e.ctrlKey || e.shiftKey;
           const d = node.data as { instanceUid?: string; moment?: { key?: string } };
           onSelect(entity.key, node.type === 'seqSticky' ? node.id : undefined, additive, d.instanceUid, d.moment?.key);
+          if (node.type === 'seqSliceHeader' && wantsScenarios(e.target)) onOpenSliceScenarios?.(entity.key);
         }}
         onPaneClick={() => onSelect(undefined)}
         nodesConnectable={false}

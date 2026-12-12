@@ -235,6 +235,12 @@ describe('SliceBoard scenario playback', () => {
     expect(card('Command: Place order').dataset.emphasis).toBe('dim');
   });
 
+  it('opens the Scenarios tab from the slice scenario count', () => {
+    renderBoard({ slice: 'place-order-slice' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open scenarios (2)' }));
+    expect(screen.getByRole('tab', { name: /Scenarios/, selected: true })).toBeDefined();
+  });
+
   it('shows the reason a rejected command gives', () => {
     renderBoard({ slice: 'place-order-slice' });
     fireEvent.click(screen.getByRole('tab', { name: /Scenarios/ }));

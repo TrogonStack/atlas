@@ -24,6 +24,7 @@ import {
 import { GlyphIcon } from '@/components/canvas/GlyphIcon';
 import { IssueBadge } from '@/components/IssueBadge';
 import { useIssues } from '@/components/IssuesProvider';
+import type { ForkMark } from '@/lib/board-outcomes';
 import { type GapHeaderData, type LaneData, NODE_H, NODE_W, type SliceHeaderData, type StickyData } from '@/lib/layout';
 import { type EntityKind, orphanOf, upstreamContextsOf } from '@/lib/model';
 import { cn } from '@/lib/utils';
@@ -150,6 +151,8 @@ export function StickyCardBody({
   noEmittedEvents,
   multipleIssuers,
   branchStatus,
+  fork,
+  terminal,
 }: {
   entity: StickyData['entity'];
   synthetic?: boolean;
@@ -159,6 +162,8 @@ export function StickyCardBody({
   noEmittedEvents?: boolean;
   multipleIssuers?: boolean;
   branchStatus?: string;
+  fork?: ForkMark | true;
+  terminal?: boolean;
 }) {
   const style = kindStyle(entity.kind);
   const Icon = style.icon;
@@ -229,6 +234,27 @@ export function StickyCardBody({
           >
             <Split aria-hidden className="h-2.5 w-2.5" />
             {roads.length}
+          </span>
+        ) : null}
+        {fork ? (
+          <span
+            title={
+              fork === true
+                ? 'This command emits exclusive alternative outcomes'
+                : `Alternative outcome ${fork.index} of ${fork.of}: one of these events follows`
+            }
+            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-sky-300 bg-sky-100 px-1 text-[8px] font-bold normal-case text-sky-800"
+          >
+            <Split aria-hidden className="h-2.5 w-2.5" />
+            {fork === true ? 'or' : `or ${fork.index}/${fork.of}`}
+          </span>
+        ) : null}
+        {terminal ? (
+          <span
+            title="Terminal lifecycle event: nothing may follow this event on the stream"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-zinc-400 bg-zinc-200 px-1 text-[8px] font-bold normal-case text-zinc-800"
+          >
+            ends
           </span>
         ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[9px] text-zinc-500">
@@ -317,6 +343,8 @@ export function StickyNode({ data, selected }: NodeProps & { data: StickyData })
         noEmittedEvents={noEmittedEvents}
         multipleIssuers={multipleIssuers}
         branchStatus={branchStatus}
+        fork={data.fork}
+        terminal={data.terminal}
       />
     </div>
   );
@@ -350,11 +378,16 @@ export function SliceHeaderNode({ data, selected }: NodeProps & { data: SliceHea
       <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-500">
         {style.label}
         <span className="ml-auto flex items-center gap-1">
-          {scenarioCount > 0 ? (
-            <span title={`${scenarioCount} scenarios`} className="rounded bg-white/70 px-1 font-mono text-[8px]">
-              {scenarioCount} gwt
-            </span>
-          ) : null}
+          <button
+            type="button"
+            data-open-scenarios=""
+            title={`${scenarioCount} scenarios`}
+            aria-label={`Open scenarios (${scenarioCount})`}
+            className="rounded bg-white/70 px-1 font-mono text-[8px] hover:bg-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {scenarioCount} gwt
+          </button>
           {status ? (
             <span
               className={cn(

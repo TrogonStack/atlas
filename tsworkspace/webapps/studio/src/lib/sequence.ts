@@ -27,6 +27,7 @@
 // observe state, therefore you can act. Time only moves forward: cycles end
 // in a forward loop stub, never a backward edge.
 import type { Edge, Node } from '@xyflow/react';
+import { boardOutcomes, type ForkMark, marksForEntity } from './board-outcomes';
 import { type BoardEdgeData, NODE_H, NODE_W } from './layout';
 import {
   asId,
@@ -63,6 +64,8 @@ export interface SeqStickyData extends Record<string, unknown> {
   // Branch review status (Phase 3: Studio), see `StickyData.branchStatus`
   // in layout.ts for the same convention, applied here post-hoc too.
   branchStatus?: string;
+  fork?: ForkMark | true;
+  terminal?: boolean;
 }
 
 interface SlotMember {
@@ -284,6 +287,7 @@ export function buildSequence(model: Model): { nodes: Node[]; edges: Edge[] } {
 
   const nodes: Node[] = [];
   const edges: Edge[] = [];
+  const outcomes = boardOutcomes(model);
   const nodeId = (chunk: Chunk, slot: number, member: number) => `seq-${chunks.indexOf(chunk)}-${slot}-${member}`;
 
   // Which cards of the previous moment continue into this one. A slot that
@@ -352,6 +356,7 @@ export function buildSequence(model: Model): { nodes: Node[]; edges: Edge[] } {
             instance: instanceFor(m.entity),
             moment: m.moment?.entity,
             instanceUid: instanceUidOf(m.entity, m.moment?.entity),
+            ...marksForEntity(m.entity, outcomes),
           } satisfies SeqStickyData,
           draggable: false,
           zIndex: 2,

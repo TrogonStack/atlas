@@ -15,6 +15,7 @@
 // flowing DOWNWARD: everything in a row is independent, parallel work.
 
 import type { Edge, Node } from '@xyflow/react';
+import { boardOutcomes, type ForkMark, marksForEntity } from './board-outcomes';
 import { type Entity, type EntityKind, type Model, orderedSlices, slugKey, trackingOf, versionOf } from './model';
 
 export const PLAN_NODE_W = 232;
@@ -28,6 +29,8 @@ export interface PlanArtifactData extends Record<string, unknown> {
   scenarioCount: number;
   // Delivery status from tracker overlays: the Plan is the execution view.
   status?: string;
+  fork?: ForkMark | true;
+  terminal?: boolean;
 }
 
 export interface PlanPhaseData extends Record<string, unknown> {
@@ -37,6 +40,7 @@ export interface PlanPhaseData extends Record<string, unknown> {
 
 export function buildPlan(model: Model): { nodes: Node[]; edges: Edge[]; phases: number } {
   const slices = orderedSlices(model);
+  const outcomes = boardOutcomes(model);
 
   // Latest entity per slug, to resolve slice EdgeRefs into artifact nodes.
   const bySlug = new Map<string, Entity>();
@@ -199,6 +203,7 @@ export function buildPlan(model: Model): { nodes: Node[]; edges: Edge[]; phases:
         sliceCount: sliceCount.get(k) ?? 0,
         scenarioCount: scenarioCount.get(k) ?? 0,
         status: trackingOf(model, e)[0]?.status,
+        ...marksForEntity(e, outcomes),
       } satisfies PlanArtifactData,
     });
   }

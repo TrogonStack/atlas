@@ -49,6 +49,16 @@ function PlanArtifactNode({ data, selected }: NodeProps & { data: PlanArtifactDa
               {data.scenarioCount} gwt
             </span>
           ) : null}
+          {data.fork ? (
+            <span title="Exclusive alternative outcome" className="rounded bg-sky-100 px-1">
+              or
+            </span>
+          ) : null}
+          {data.terminal ? (
+            <span title="Terminal lifecycle event" className="rounded bg-zinc-200 px-1">
+              ends
+            </span>
+          ) : null}
           {data.status ? (
             <span
               className={cn(

@@ -4,7 +4,7 @@ import { layoutBoards, namespaceOf } from './multiboard';
 import { type Body, curvePoint, distance, type Vec3 } from './ports';
 import { storefrontEntities } from './scene3d.fixture';
 import type { SceneNode, SceneSpec } from './scene3d';
-import { buildTowers, FLOOR, SIDE_R, TOWER_GAP } from './towers';
+import { buildTowers, FLOOR, SIDE_R, SUB_FLOOR, TOWER_GAP } from './towers';
 
 const storefront = () => buildModel(storefrontEntities() as never);
 
@@ -173,7 +173,7 @@ describe('buildTowers', () => {
     expect(crossings).toEqual([]);
   });
 
-  it('gives each event of a slice its own floor, in the order the Board lays them out', () => {
+  it('keeps events one command emits on the same floor, as the Board stacks that moment', () => {
     const id = (slug: string) => ({ namespace: 'shop', slug, version: '1' });
     const ref = (slug: string) => ({ id: id(slug) });
     const m = buildModel([
@@ -203,9 +203,9 @@ describe('buildTowers', () => {
     const spec = buildTowers(m);
     const placed = node(spec, 'event', 'placed').body.center.y;
     const priced = node(spec, 'event', 'priced').body.center.y;
-    expect(priced - placed).toBe(FLOOR);
+    expect(priced - placed).toBe(SUB_FLOOR);
     expect(node(spec, 'command', 'place').body.center.y).toBe(placed);
-    expect(node(spec, 'readModel', 'summary').body.center.y).toBe(priced + FLOOR);
+    expect(node(spec, 'readModel', 'summary').body.center.y).toBe(placed + FLOOR + SUB_FLOOR);
   });
 
   it('puts events without a swimlane on a tower of their own, as the Board does', () => {

@@ -572,6 +572,66 @@ describe('buildSequence: automation and same-moment packing', () => {
     );
     expect(betweenEvents).toHaveLength(0);
   });
+
+  it('marks exclusive command outcomes and a terminal failure on sequence stickies', () => {
+    const ns = 'shop';
+    const model = buildModel([
+      { command: { id: id(ns, 'capture-payment'), title: 'Capture payment' } },
+      { event: { id: id(ns, 'payment.requested'), title: 'Payment requested' } },
+      { event: { id: id(ns, 'payment.captured'), title: 'Payment captured' } },
+      { event: { id: id(ns, 'payment.failed'), title: 'Payment failed' } },
+      {
+        swimlane: {
+          id: id(ns, 'order'),
+          title: 'Order',
+          transitions: [
+            {
+              after: { id: id(ns, 'payment.requested') },
+              next: [{ event: { id: id(ns, 'payment.captured') } }, { event: { id: id(ns, 'payment.failed') } }],
+            },
+            { after: { id: id(ns, 'payment.failed') }, next: [] },
+          ],
+        },
+      },
+      {
+        commandSlice: {
+          id: id(ns, 's1-capture'),
+          title: 'capture payment',
+          command: { command: { id: id(ns, 'capture-payment') } },
+          emittedEvents: [{ event: { id: id(ns, 'payment.captured') } }, { event: { id: id(ns, 'payment.failed') } }],
+          scenarios: [
+            {
+              id: 'captured',
+              title: 'Captured',
+              when: { command: { id: id(ns, 'capture-payment') } },
+              emit: { events: [{ event: { id: id(ns, 'payment.captured') } }] },
+            },
+            {
+              id: 'failed',
+              title: 'Failed',
+              when: { command: { id: id(ns, 'capture-payment') } },
+              emit: { events: [{ event: { id: id(ns, 'payment.failed') } }] },
+            },
+          ],
+        },
+      },
+      {
+        storyboard: {
+          id: id(ns, 'sb-capture'),
+          title: 'capture',
+          slices: [{ id: id(ns, 's1-capture') }],
+        },
+      },
+    ] as never);
+    const { nodes } = buildSequence(model);
+    const failed = stickiesFor(nodes, 'payment.failed')[0];
+    const captured = stickiesFor(nodes, 'payment.captured')[0];
+    const command = stickiesFor(nodes, 'capture-payment')[0];
+    if (!command || !captured || !failed) throw new Error('expected capture stickies');
+    expect((command.data as { fork?: unknown }).fork).toBe(true);
+    expect((captured.data as { fork?: { index: number; of: number } }).fork).toEqual({ index: 1, of: 2 });
+    expect((failed.data as { terminal?: boolean }).terminal).toBe(true);
+  });
 });
 
 const twoVersionModel = (ns: string) => {
