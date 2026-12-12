@@ -32,7 +32,7 @@ pub(crate) fn validate_in_context_with_previous(
             ));
         }
     }
-    let references = trogon_atlas_core::refs::try_outbound_refs(entity).unwrap_or_else(|_| {
+    let references = trogon_atlas_core::refs::outbound_refs(entity).unwrap_or_else(|_| {
         issues.push(crate::validation::issue_error(
             "SPECIFICATION_VALUE_INVALID",
             "Native metadata is malformed".into(),

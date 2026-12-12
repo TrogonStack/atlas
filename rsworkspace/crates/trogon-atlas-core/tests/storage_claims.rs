@@ -116,6 +116,7 @@ fn every_owner_kind_keeps_read_write_and_equal_claims_as_distinct_occurrences() 
             "{kind}"
         );
         let refs: Vec<_> = outbound_refs(&stored)
+            .unwrap()
             .into_iter()
             .filter(|r| r.from_field.starts_with("storage_claims["))
             .collect();
@@ -268,7 +269,8 @@ fn retarget_rewrites_unattached_stores_and_pins_attached_ones() {
             EntityKind::DataStore,
             &id("receipts"),
             &id("fresh"),
-        );
+        )
+        .unwrap();
         assert_eq!(paths, ["storage_claims[0].store"], "{kind}");
         let claims = storage_claims::claims(&plain);
         assert!(claims[0].connection_id.is_none() && claims[1].connection_id.is_some());
@@ -279,11 +281,13 @@ fn retarget_rewrites_unattached_stores_and_pins_attached_ones() {
                 EntityKind::DataStore,
                 &id("receipts"),
                 &id("fresh")
-            ),
+            )
+            .unwrap(),
             [] as [std::string::String; 0]
         );
         assert_eq!(attached, before);
         let refs: Vec<_> = outbound_refs(&before)
+            .unwrap()
             .into_iter()
             .filter(|r| r.from_field.starts_with("storage_claims["))
             .map(|r| r.from_field)

@@ -123,17 +123,22 @@ fn topology_system_group_target_is_exact_and_retargets_only_its_typed_identity()
         ..Default::default()
     };
     trogon_atlas_core::design_topology::validate_values(&graph).unwrap();
-    let refs = trogon_atlas_core::outbound_refs(&graph);
+    let refs = trogon_atlas_core::outbound_refs(&graph).unwrap();
     assert_eq!(refs.len(), 1);
     assert_eq!(refs[0].to_kind, Some(pb::EntityKind::SystemGroup));
     assert_eq!(refs[0].to_id, from);
     assert_eq!(
-        trogon_atlas_core::retarget_refs(&mut graph, pb::EntityKind::Component, &from, &to),
+        trogon_atlas_core::retarget_refs(&mut graph, pb::EntityKind::Component, &from, &to)
+            .unwrap(),
         [] as [String; 0]
     );
     assert_eq!(
-        trogon_atlas_core::retarget_refs(&mut graph, pb::EntityKind::SystemGroup, &from, &to),
+        trogon_atlas_core::retarget_refs(&mut graph, pb::EntityKind::SystemGroup, &from, &to)
+            .unwrap(),
         ["steps[0].target.system_group"]
     );
-    assert_eq!(trogon_atlas_core::outbound_refs(&graph)[0].to_id, to);
+    assert_eq!(
+        trogon_atlas_core::outbound_refs(&graph).unwrap()[0].to_id,
+        to
+    );
 }

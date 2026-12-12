@@ -10,7 +10,7 @@ use trogon_atlas_core::transcode::TranscodePool;
 use trogon_atlas_proto as pb;
 use trogon_atlas_store::{
     refs::{
-        entity_id as ref_entity_id, entity_kind as ref_entity_kind, try_outbound_refs, OutboundRef,
+        entity_id as ref_entity_id, entity_kind as ref_entity_kind, outbound_refs, OutboundRef,
     },
     store::ListFilter,
     Store, StoredEntity,
@@ -23,7 +23,7 @@ pub(crate) fn malformed_metadata() -> Status {
 }
 
 pub(crate) fn checked_refs(entity: &pb::Entity) -> Result<Vec<OutboundRef>, Status> {
-    try_outbound_refs(entity).map_err(|_| malformed_metadata())
+    outbound_refs(entity).map_err(|_| malformed_metadata())
 }
 
 #[derive(Debug, Clone)]

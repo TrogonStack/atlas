@@ -482,7 +482,7 @@ async fn connected_product_inspection_preserves_selected_access_and_independent_
         .unwrap()
         .into_inner();
     assert_eq!(inspection.scope, repeated.scope);
-    let outbound = trogon_atlas_core::refs::outbound_refs(&persisted);
+    let outbound = trogon_atlas_core::refs::outbound_refs(&persisted).unwrap();
     assert!(!outbound
         .iter()
         .any(|r| r.to_kind == Some(pb::EntityKind::Command)

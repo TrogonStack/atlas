@@ -223,7 +223,7 @@ fn native_resources_route_and_assign_distinct_persisted_identities() {
             connections::connection_occurrences(&stored).unwrap().len(),
             1
         );
-        assert_eq!(outbound_refs(&stored)[0].to_id, id("receipt"));
+        assert_eq!(outbound_refs(&stored).unwrap()[0].to_id, id("receipt"));
     }
 }
 #[test]
@@ -426,6 +426,7 @@ fn outbound_and_generic_reference_preserve_pinned_anchor_provenance() {
         });
     let owner = prepare_entity(None, &proposed).unwrap();
     let outbound = outbound_refs(&owner)
+        .unwrap()
         .into_iter()
         .find(|r| r.to_kind == Some(EntityKind::Document))
         .unwrap();
@@ -443,7 +444,8 @@ fn outbound_and_generic_reference_preserve_pinned_anchor_provenance() {
             EntityKind::Document,
             &id("note"),
             &id("other")
-        ),
+        )
+        .unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(rewritten, owner);
@@ -739,7 +741,7 @@ fn decision_makers_and_amendments_admit_only_exact_distinct_targets() {
         connections::connection_occurrences(&stored).unwrap().len(),
         3
     );
-    assert_eq!(outbound_refs(&stored).len(), 3);
+    assert_eq!(outbound_refs(&stored).unwrap().len(), 3);
     choice_mut(&mut value).amends[0]
         .decision
         .as_mut()
@@ -875,7 +877,8 @@ fn makers_and_amendments_branch_restore_and_reference_retarget_renew_occurrences
         EntityKind::Person,
         &id("maker"),
         &id("other-maker"),
-    );
+    )
+    .unwrap();
     assert!(paths.iter().any(|path| path.contains("decision_makers")));
     connections::renew_retargeted_connection_ids(&stored, &mut retargeted).unwrap();
     assert_ne!(

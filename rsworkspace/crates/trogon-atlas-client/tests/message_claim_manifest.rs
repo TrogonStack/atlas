@@ -209,6 +209,7 @@ fn describe_keeps_every_claim_occurrence_and_exact_provenance_without_merging_eq
         }),
     };
     let outgoing: Vec<_> = outbound_refs(&entity)
+        .unwrap()
         .into_iter()
         .map(|found| trogon_atlas_proto::Reference {
             from: Some(owner.clone()),

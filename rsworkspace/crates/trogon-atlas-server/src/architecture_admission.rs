@@ -672,6 +672,7 @@ impl EventModelServiceImpl {
             catalog_budget.owner(&prepared)?;
             let changed = crate::message_claims_resources::changed(previous.as_ref(), &prepared);
             let targets = trogon_atlas_core::outbound_refs(&changed)
+                .map_err(|_| Status::invalid_argument("native metadata is invalid"))?
                 .into_iter()
                 .filter(|r| r.from_field.starts_with("message_claims."))
                 .filter_map(|r| Some((r.to_kind?, r.to_id)))
@@ -1016,7 +1017,7 @@ impl EventModelServiceImpl {
                 continue;
             }
             claim_budget.owner(resource)?;
-            let references = trogon_atlas_core::outbound_refs(resource)
+            let references = crate::graph::checked_refs(resource)?
                 .into_iter()
                 .filter(|r| r.from_field.starts_with("message_claims."))
                 .filter_map(|r| Some((r.to_kind?, r.to_id)))

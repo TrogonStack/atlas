@@ -45,7 +45,11 @@ pub(crate) fn validate_in_context(
     let Some(graph) = trogon_atlas_core::design_topology::graph(entity) else {
         return issues;
     };
-    for reference in trogon_atlas_core::refs::outbound_refs(entity) {
+    let references = trogon_atlas_core::refs::outbound_refs(entity).unwrap_or_else(|_| {
+        issue("metadata", "Native metadata is malformed");
+        Vec::new()
+    });
+    for reference in references {
         if has_dedicated_check(&reference.from_field) {
             continue;
         }
@@ -99,4 +103,36 @@ pub(crate) fn validate_in_context(
     }
     crate::validation::enrich_issues_with_catalog(&mut issues);
     issues
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_metadata_is_reported_instead_of_panicking() {
+        let entity = pb::Entity {
+            kind: Some(pb::entity::Kind::DesignGraph(pb::DesignGraph {
+                id: Some(pb::Id {
+                    namespace: "catalog".into(),
+                    slug: "checkout".into(),
+                    version: 1,
+                }),
+                metadata: vec![prost_types::Any {
+                    type_url: "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation"
+                        .into(),
+                    value: vec![0x0a, 0x05],
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let issues = validate_in_context(&entity, &ArchitectureContext::new([]));
+        let malformed: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.subject_field == "metadata")
+            .collect();
+        assert_eq!(malformed.len(), 1, "{issues:?}");
+        assert_eq!(malformed[0].message, "Native metadata is malformed");
+    }
 }

@@ -3144,7 +3144,7 @@ async fn run(
             let mut trees = Vec::new();
             for namespace in &namespaces {
                 let entities = export::fetch_namespace_entities(&mut client, namespace).await?;
-                trees.push(view::namespace_tree(namespace, &entities));
+                trees.push(view::namespace_tree(namespace, &entities)?);
             }
             if text {
                 let rendered: Vec<String> = trees.iter().map(view::render_tree).collect();

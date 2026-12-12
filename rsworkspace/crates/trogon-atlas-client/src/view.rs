@@ -16,6 +16,7 @@ use trogon_atlas_core::{
     entity_id, entity_kind, outbound_refs,
     schema::{entity_schema, schema_fields_in},
     transcode::TranscodePool,
+    OutboundRef,
 };
 use trogon_atlas_proto as pb;
 
@@ -446,7 +447,10 @@ const SLICE_KINDS: [pb::EntityKind; 4] = [
 /// Builds domain -> subdomain and storyboard -> slice -> command / event /
 /// read model / processor from the latest version of each entity. A slice's
 /// scenario references are left out: they restate its edges as examples.
-pub fn namespace_tree(namespace: &str, entities: &[pb::Entity]) -> NamespaceTree {
+///
+/// Fails when a subdomain, storyboard or slice carries malformed native
+/// metadata, rather than drawing the tree without its edges.
+pub fn namespace_tree(namespace: &str, entities: &[pb::Entity]) -> Result<NamespaceTree> {
     let index: HashMap<pb::EntityKey, &pb::Entity> = entities
         .iter()
         .filter_map(|e| Some((pb::EntityKey::new(entity_kind(e)?, entity_id(e)?), e)))
@@ -475,8 +479,21 @@ pub fn namespace_tree(namespace: &str, entities: &[pb::Entity]) -> NamespaceTree
             .unwrap_or_default(),
         children,
     };
-    let refs_of =
-        |key: &pb::EntityKey| index.get(key).map(|e| outbound_refs(e)).unwrap_or_default();
+    let refs: HashMap<&pb::EntityKey, Vec<OutboundRef>> = index
+        .iter()
+        .filter(|(key, _)| {
+            matches!(
+                key.kind,
+                pb::EntityKind::Subdomain | pb::EntityKind::Storyboard
+            ) || SLICE_KINDS.contains(&key.kind)
+        })
+        .map(|(key, entity)| {
+            outbound_refs(entity)
+                .map(|refs| (key, refs))
+                .with_context(|| format!("cannot read the references of {key}"))
+        })
+        .collect::<Result<_>>()?;
+    let refs_of = |key: &pb::EntityKey| refs.get(key).cloned().unwrap_or_default();
 
     let domains = of_kind(pb::EntityKind::Domain)
         .map(|domain| {
@@ -556,12 +573,12 @@ pub fn namespace_tree(namespace: &str, entities: &[pb::Entity]) -> NamespaceTree
         })
         .map(|k| slice_node(k))
         .collect();
-    NamespaceTree {
+    Ok(NamespaceTree {
         namespace: namespace.to_string(),
         domains,
         storyboards,
         unplaced_slices,
-    }
+    })
 }
 
 pub fn render_tree(tree: &NamespaceTree) -> String {
@@ -959,7 +976,7 @@ Referenced by:
             subdomain,
             domain,
         ];
-        let tree = namespace_tree(NS, &entities);
+        let tree = namespace_tree(NS, &entities).unwrap();
         assert_eq!(
             render_tree(&tree),
             "\
@@ -1022,7 +1039,7 @@ shop
             slice_v2,
         ];
         assert_eq!(
-            render_tree(&namespace_tree(NS, &entities)),
+            render_tree(&namespace_tree(NS, &entities).unwrap()),
             "\
 shop
 ├── domain retail@2  Retail v2
@@ -1031,6 +1048,24 @@ shop
     └── command_slice place-order-slice  place-order-slice title
         └── command place-order
 "
+        );
+    }
+
+    #[test]
+    fn tree_fails_when_a_storyboard_carries_malformed_metadata() {
+        let storyboard = entity(pb::entity::Kind::Storyboard(pb::Storyboard {
+            id: Some(id("checkout", 1)),
+            title: "Checkout".into(),
+            metadata: vec![prost_types::Any {
+                type_url: "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation".into(),
+                value: vec![0x0a, 0x05],
+            }],
+            ..Default::default()
+        }));
+        let err = namespace_tree(NS, &[storyboard]).unwrap_err();
+        assert!(
+            format!("{err:#}").contains("invalid metadata at storyboard.metadata[0]"),
+            "{err:#}"
         );
     }
 }

@@ -332,20 +332,23 @@ pub struct Model {
 
 impl Model {
     /// Build from stored or parsed entities. Entities that cannot be
-    /// rendered are returned by label, never dropped silently.
+    /// rendered, or whose references cannot be read, are returned by label,
+    /// never dropped silently.
     pub fn from_entities(entities: &[pb::Entity], types: &TranscodePool) -> (Self, Vec<String>) {
         let mut model = Model::default();
         let mut skipped = Vec::new();
         let mut rendered = Vec::new();
         for entity in entities {
-            match entity_body(entity, types) {
-                Ok((kind, key, body)) => {
+            let readable = entity_body(entity, types)
+                .and_then(|body| Ok((body, trogon_atlas_core::refs::outbound_refs(entity)?)));
+            match readable {
+                Ok(((kind, key, body), refs)) => {
                     model
                         .docs
                         .entry(kind)
                         .or_default()
                         .insert(key.clone(), body);
-                    rendered.push((kind, key, entity));
+                    rendered.push((kind, key, refs));
                 }
                 Err(err) => skipped.push(format!("{}: {err:#}", export::entity_label(entity))),
             }
@@ -354,11 +357,11 @@ impl Model {
         // from `supersedes` (a version does not pin its predecessor), from
         // untyped slice refs, or from refs that name no version.
         let mut pins = Pins::new();
-        for (kind, key, entity) in rendered {
+        for (kind, key, refs) in rendered {
             if model.latest_version(kind, &key.namespace, &key.slug) != Some(key.version) {
                 continue;
             }
-            for r in trogon_atlas_core::refs::outbound_refs(entity) {
+            for r in refs {
                 let pinned = r.from_field != "supersedes" && r.to_id.version != 0;
                 let Some(to_kind) = r.to_kind.filter(|_| pinned) else {
                     continue;
@@ -2614,5 +2617,35 @@ mod tests {
         assert!(!correlates(&other, &values));
         let only_placeholder = map(json!({"updated_at": "<derived:timestamp>"}));
         assert!(!correlates(&only_placeholder, &values));
+    }
+
+    #[test]
+    fn entities_with_malformed_annotations_are_skipped_by_label() -> Result<()> {
+        let types = TranscodePool::builtin()?;
+        // A truncated payload and one hiding an unknown wire field.
+        for payload in [vec![0x0a, 0x05], vec![0xa0, 0x06, 0x01]] {
+            let storyboard = pb::Entity {
+                system: None,
+                kind: Some(pb::entity::Kind::Storyboard(pb::Storyboard {
+                    id: Some(pb::Id {
+                        namespace: "shop".into(),
+                        slug: "checkout".into(),
+                        version: 1,
+                    }),
+                    title: "Checkout".into(),
+                    metadata: vec![prost_types::Any {
+                        type_url: "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation"
+                            .into(),
+                        value: payload,
+                    }],
+                    ..Default::default()
+                })),
+            };
+            let (model, skipped) = Model::from_entities(&[storyboard], &types);
+            assert_eq!(skipped.len(), 1, "{skipped:?}");
+            assert!(skipped[0].contains("checkout"), "{skipped:?}");
+            assert!(model.docs.is_empty());
+        }
+        Ok(())
     }
 }
