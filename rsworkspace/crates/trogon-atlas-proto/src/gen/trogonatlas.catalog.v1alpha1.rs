@@ -570,8 +570,10 @@ pub struct BranchDiffEntry {
     #[prost(message, optional, tag="5")]
     pub ours: ::core::option::Option<super::super::eventmodel::v1alpha1::Entity>,
     /// The current baseline value for this key. Absent when baseline does
-    /// not have the key (STATUS_ADDED) or baseline deleted it since `base`
-    /// (STATUS_CONFLICT_DELETE_EDIT).
+    /// not have the key: STATUS_ADDED, STATUS_CONVERGED after the branch
+    /// created and then deleted a key baseline never had, STATUS_CONVERGED
+    /// after both sides deleted the key, or STATUS_CONFLICT_DELETE_EDIT
+    /// after baseline deleted it since `base`.
     #[prost(message, optional, tag="6")]
     pub theirs: ::core::option::Option<super::super::eventmodel::v1alpha1::Entity>,
     /// Canonical-JSON field paths that differ between `ours` and `theirs`.
@@ -611,9 +613,11 @@ pub mod branch_diff_entry {
         /// Tombstone delta: the branch deletes a key baseline still has, and
         /// baseline is unchanged since `base`.
         Deleted = 3,
-        /// Baseline moved since `base`, but the new baseline content is
-        /// semantically equal to `ours` -- not a conflict. Dropped silently on
-        /// merge (nothing to apply; already converged).
+        /// The branch result already matches current baseline, so merge has
+        /// nothing to apply. This includes: baseline moved since `base` but now
+        /// equals `ours`; both sides deleted the key; the branch created the key
+        /// and then deleted it, and baseline never had it. Dropped silently on
+        /// merge.
         Converged = 4,
         /// Baseline moved since `base` AND the branch has a live (non-tombstone)
         /// edit that semantically differs from the new baseline content.

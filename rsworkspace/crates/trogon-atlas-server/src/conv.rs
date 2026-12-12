@@ -409,6 +409,16 @@ pub fn already_exists_at(actual_etag: impl Into<String>) -> Status {
     )
 }
 
+/// `NOT_FOUND` that names the missing entity key. Merge landing uses this
+/// when a delete or put cannot find the baseline row it expected.
+pub fn entity_not_found(key: &str) -> Status {
+    with_reason(
+        Code::NotFound,
+        format!("entity not found: {key}"),
+        reason::NOT_FOUND,
+    )
+}
+
 /// `NOT_FOUND` for an `if_match` write whose target is gone. Carries the
 /// planned revision so a caller can tell "absent now" from a generic miss.
 pub fn not_found_for_if_match(expected_etag: impl Into<String>) -> Status {
@@ -988,6 +998,20 @@ mod validate_id_component_tests {
             status.code(),
             status.message()
         );
+    }
+
+    #[test]
+    fn entity_not_found_names_the_missing_key() {
+        use tonic_types::StatusExt;
+
+        let status = super::entity_not_found("domain.acme-probe.acme-probe.1");
+        assert_eq!(status.code(), tonic::Code::NotFound);
+        assert_eq!(
+            status.message(),
+            "entity not found: domain.acme-probe.acme-probe.1"
+        );
+        let info = status.get_details_error_info().unwrap();
+        assert_eq!(info.reason, super::reason::NOT_FOUND);
     }
 }
 

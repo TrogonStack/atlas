@@ -1375,6 +1375,112 @@ async fn merge_branch_converged_entry_drops_silently() {
     assert_eq!(resp.applied_count, 0, "converged entries land nothing");
 }
 
+/// Issue 428: a branch that creates an entity and then deletes it must not
+/// refuse merge with a generic `entity not found`. Baseline never had the
+/// key, so the delta is a no-op.
+#[tokio::test(flavor = "multi_thread")]
+async fn merge_branch_skips_create_then_delete_that_never_existed_on_baseline() {
+    let endpoint = start_server().await;
+    let mut c = client(&endpoint).await;
+
+    c.create_branch(pb::CreateBranchRequest {
+        name: "acme-probe".into(),
+        doc: String::new(),
+    })
+    .await
+    .unwrap();
+
+    let domain = pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Domain(pb::Domain {
+            id: Some(id("acme-probe", "acme-probe", 1)),
+            title: "Probe".into(),
+            ..Default::default()
+        })),
+    };
+    c.put_entity(with_branch(put_req(domain, false), "acme-probe"))
+        .await
+        .unwrap();
+    c.delete_entity(with_branch(
+        pb::DeleteEntityRequest {
+            operation_id: String::new(),
+            kind: pb::EntityKind::Domain as i32,
+            id: Some(id("acme-probe", "acme-probe", 1)),
+            if_match: String::new(),
+            mode: pb::delete_entity_request::Mode::Force as i32,
+        },
+        "acme-probe",
+    ))
+    .await
+    .unwrap();
+
+    let entries = c
+        .diff_branch(pb::DiffBranchRequest {
+            name: "acme-probe".into(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .entries;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        diff_status(&entries[0]),
+        pb::branch_diff_entry::Status::Converged,
+        "create-then-delete of a key baseline never had must converge"
+    );
+    assert!(
+        entries[0].base.is_none(),
+        "the branch created the key, so there is no fork base"
+    );
+    assert!(
+        entries[0].theirs.is_none(),
+        "baseline must still lack the ephemeral entity"
+    );
+
+    let dry = c
+        .merge_branch(pb::MergeBranchRequest {
+            operation_id: String::new(),
+            name: "acme-probe".into(),
+            dry_run: true,
+            keep_branch: false,
+            auto_merge: false,
+        })
+        .await
+        .expect("dry-run merge must skip the create-then-delete delta")
+        .into_inner();
+    assert_eq!(
+        dry.status,
+        pb::merge_branch_response::Status::Validated as i32
+    );
+    assert_eq!(dry.applied_count, 0);
+
+    let applied = c
+        .merge_branch(pb::MergeBranchRequest {
+            operation_id: String::new(),
+            name: "acme-probe".into(),
+            dry_run: false,
+            keep_branch: true,
+            auto_merge: false,
+        })
+        .await
+        .expect("merge must land the rest of the branch after skipping the delta")
+        .into_inner();
+    assert_eq!(
+        applied.status,
+        pb::merge_branch_response::Status::Applied as i32
+    );
+    assert_eq!(applied.applied_count, 0);
+
+    let missing = c
+        .get_entity(pb::GetEntityRequest {
+            kind: pb::EntityKind::Domain as i32,
+            id: Some(id("acme-probe", "acme-probe", 1)),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(missing.code(), Code::NotFound);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn merge_branch_conflict_edit_edit_blocks_everything() {
     let endpoint = start_server().await;
