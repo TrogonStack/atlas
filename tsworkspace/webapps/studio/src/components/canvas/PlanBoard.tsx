@@ -1,12 +1,11 @@
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   Controls,
   type Edge,
   Handle,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   type NodeTypes,
   Position,
@@ -152,8 +151,8 @@ export function PlanBoard({
   useEffect(() => {
     setRfNodes(displayNodes);
   }, [displayNodes]);
-  const onNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-    setRfNodes((nds) => applyNodeChanges(changes, nds));
+  const onNodesChange = useCallback((changes: NodeChangeset<Node>) => {
+    setRfNodes((nds) => changes.applyTo(nds));
   }, []);
 
   return (
