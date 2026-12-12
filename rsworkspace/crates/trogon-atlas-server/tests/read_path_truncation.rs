@@ -174,6 +174,16 @@ async fn read_path_flags(c: &mut Client) -> Vec<(&'static str, bool)> {
         .await
         .unwrap()
         .into_inner();
+    let latent = c
+        .detect_latent_type_couplings(Request::new(pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                NS.into(),
+            )),
+            min_partial_similarity: 0.0,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
     let subgraph = c
         .extract_subgraph(Request::new(pb::ExtractSubgraphRequest {
             scope: Some(scope()),
@@ -215,6 +225,7 @@ async fn read_path_flags(c: &mut Client) -> Vec<(&'static str, bool)> {
             "check_information_completeness",
             completeness.snapshot_truncated,
         ),
+        ("detect_latent_type_couplings", latent.snapshot_truncated),
         ("extract_subgraph", subgraph.truncated),
         ("get_event_model_projection", board.truncated),
         ("get_slice_projection", slice.truncated),

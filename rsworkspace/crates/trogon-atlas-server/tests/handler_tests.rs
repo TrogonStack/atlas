@@ -3295,6 +3295,161 @@ async fn infer_data_flow_requires_scope() {
     assert_eq!(err.code(), tonic::Code::InvalidArgument);
 }
 
+// ===== detect_latent_type_couplings tests =====
+
+fn enum_field(name: &str, values: &[&str]) -> pb::FieldSpec {
+    pb::FieldSpec {
+        name: name.into(),
+        r#type: Some(pb::FieldType {
+            kind: Some(pb::field_type::Kind::Enumeration(
+                pb::field_type::EnumType {
+                    values: values.iter().map(|v| (*v).to_string()).collect(),
+                },
+            )),
+        }),
+        ..Default::default()
+    }
+}
+
+fn event_with_fields(ns: &str, slug: &str, fields: Vec<pb::FieldSpec>) -> pb::Entity {
+    pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(ns, slug, 1)),
+            title: format!("{ns}/{slug}@1"),
+            schema: Some(trogon_atlas_core::schema::pack_fields(fields)),
+            ..Default::default()
+        })),
+    }
+}
+
+fn command_with_fields(ns: &str, slug: &str, fields: Vec<pb::FieldSpec>) -> pb::Entity {
+    pb::Entity {
+        system: None,
+        kind: Some(pb::entity::Kind::Command(pb::Command {
+            id: Some(id(ns, slug, 1)),
+            title: format!("{ns}/{slug}@1"),
+            schema: Some(trogon_atlas_core::schema::pack_fields(fields)),
+            ..Default::default()
+        })),
+    }
+}
+
+async fn put_created(svc: &EventModelServiceImpl, entity: pb::Entity) {
+    svc.put_entity(Request::new(pb::PutEntityRequest {
+        operation_id: String::new(),
+        entity: Some(entity),
+        create_only: true,
+        if_match: String::new(),
+        validate_only: false,
+        force: false,
+    }))
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_reports_exact_enum_matches() {
+    let svc = svc().await;
+    let ns = "latent-exact";
+    let values = ["pending", "paid", "shipped"];
+    put_created(
+        &svc,
+        event_with_fields(ns, "order-placed", vec![enum_field("status", &values)]),
+    )
+    .await;
+    put_created(
+        &svc,
+        command_with_fields(ns, "mark-paid", vec![enum_field("status", &values)]),
+    )
+    .await;
+
+    let resp = svc
+        .detect_latent_type_couplings(Request::new(pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                ns.into(),
+            )),
+            min_partial_similarity: 0.0,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+
+    assert_eq!(
+        resp.provenance,
+        pb::AnalysisProvenance::Deterministic as i32
+    );
+    assert!(!resp.snapshot_truncated);
+    assert!(
+        resp.couplings
+            .iter()
+            .any(|c| { c.kind == pb::latent_type_coupling::Kind::ExactValueSetMatch as i32 }),
+        "{:?}",
+        resp.couplings
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_skips_two_value_enums() {
+    let svc = svc().await;
+    let ns = "latent-card";
+    put_created(
+        &svc,
+        event_with_fields(ns, "order-placed", vec![enum_field("gift", &["yes", "no"])]),
+    )
+    .await;
+    put_created(
+        &svc,
+        command_with_fields(ns, "place-order", vec![enum_field("gift", &["yes", "no"])]),
+    )
+    .await;
+
+    let resp = svc
+        .detect_latent_type_couplings(Request::new(pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                ns.into(),
+            )),
+            min_partial_similarity: 0.0,
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+
+    assert!(
+        resp.couplings.is_empty(),
+        "cardinality filter must drop 2-value enums: {:?}",
+        resp.couplings
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_requires_scope() {
+    let svc = svc().await;
+    let err = svc
+        .detect_latent_type_couplings(Request::new(pb::DetectLatentTypeCouplingsRequest {
+            scope: None,
+            min_partial_similarity: 0.0,
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), tonic::Code::InvalidArgument);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_rejects_out_of_range_similarity() {
+    let svc = svc().await;
+    let err = svc
+        .detect_latent_type_couplings(Request::new(pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                "shop".into(),
+            )),
+            min_partial_similarity: 1.5,
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), tonic::Code::InvalidArgument);
+}
+
 // ===== check_information_completeness tests =====
 
 #[tokio::test(flavor = "multi_thread")]
@@ -3375,6 +3530,7 @@ async fn get_server_info_returns_version_and_features() {
     assert!(features.branch_scoped_requests);
     assert!(features.state_preconditions);
     assert!(features.explore_vocabularies);
+    assert!(features.detect_latent_type_couplings);
     assert_eq!(resp.contract_revision, pb::CONTRACT_REVISION);
     assert_eq!(
         resp.min_client_contract_revision,

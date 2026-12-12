@@ -3,6 +3,7 @@ syntax = "proto3";
 package trogonatlas.api.eventmodel.v1alpha1;
 
 import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
 
 // ---------- Analysis (AI-driven) ---------------------------------------------
 //
@@ -134,4 +135,52 @@ message CheckInformationCompletenessResponse {
   // True when the server's entity load hit its cap, so entities beyond it
   // were never examined. A short or empty list is then not complete.
   bool snapshot_truncated = 5;
+}
+
+// Undeclared conceptual links between fields that share an inline enum
+// value set or a DomainTagAnnotation, without a named Schema, SchemaRef
+// or Enumeration reuse. Non-blocking analysis: never folded into
+// ValidateProject error counts.
+message LatentTypeCoupling {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Identical EnumType.values on unlinked fields spanning more than
+    // one top-level entity.
+    KIND_EXACT_VALUE_SET_MATCH = 1;
+    // High Jaccard similarity between distinct inline value sets.
+    KIND_PARTIAL_VALUE_SET_MATCH = 2;
+    // Same DomainTagAnnotation tag. Informational: the author already
+    // recorded the shared concept.
+    KIND_DOMAIN_TAG_MATCH = 3;
+  }
+  Kind kind = 1;
+  // members[i] owns member_field_paths[i].
+  repeated trogonatlas.eventmodel.v1alpha1.EntityRef members = 2;
+  repeated string member_field_paths = 3;
+  // 1.0 for an exact value-set or domain-tag match; Jaccard score
+  // otherwise.
+  float similarity = 4;
+  string explanation = 5;
+  float confidence = 6;
+  AnalysisProvenance provenance = 7;
+}
+
+message DetectLatentTypeCouplingsRequest {
+  // Scope by Project.id, Domain.id or namespace. Exactly one must be set.
+  oneof scope {
+    trogonatlas.type.v1alpha1.Id project_id = 1;
+    trogonatlas.type.v1alpha1.Id domain_id = 2;
+    string namespace = 3;
+  }
+  // Minimum Jaccard score for KIND_PARTIAL_VALUE_SET_MATCH. 0 means the
+  // server default (0.8). Values outside (0, 1] are rejected.
+  float min_partial_similarity = 4;
+}
+
+message DetectLatentTypeCouplingsResponse {
+  repeated LatentTypeCoupling couplings = 1;
+  AnalysisProvenance provenance = 2;
+  // True when the server's entity load hit its cap, so entities beyond it
+  // were never examined. A short or empty list is then not complete.
+  bool snapshot_truncated = 3;
 }

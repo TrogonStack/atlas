@@ -3334,7 +3334,7 @@ pub mod event_model_service_client {
             self.inner.unary(req, path, codec).await
         }
         /** Analysis. The AI does the heavy lifting; humans review the gaps it
- surfaces. Neither RPC mutates the model.
+ surfaces. These RPCs do not mutate the model.
 */
         pub async fn infer_data_flow(
             &mut self,
@@ -3391,6 +3391,39 @@ pub mod event_model_service_client {
                     GrpcMethod::new(
                         "trogonatlas.api.eventmodel.v1alpha1.EventModelService",
                         "CheckInformationCompleteness",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /** Report undeclared shared enum value sets and DomainTagAnnotation
+ links in a project, domain or namespace. Deterministic, non-blocking,
+ and never folded into ValidateProject error counts.
+*/
+        pub async fn detect_latent_type_couplings(
+            &mut self,
+            request: impl tonic::IntoRequest<super::DetectLatentTypeCouplingsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::DetectLatentTypeCouplingsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "trogonatlas.api.eventmodel.v1alpha1.EventModelService",
+                        "DetectLatentTypeCouplings",
                     ),
                 );
             self.inner.unary(req, path, codec).await
@@ -4659,7 +4692,7 @@ pub mod event_model_service_server {
             tonic::Status,
         >;
         /** Analysis. The AI does the heavy lifting; humans review the gaps it
- surfaces. Neither RPC mutates the model.
+ surfaces. These RPCs do not mutate the model.
 */
         async fn infer_data_flow(
             &self,
@@ -4674,6 +4707,17 @@ pub mod event_model_service_server {
             request: tonic::Request<super::CheckInformationCompletenessRequest>,
         ) -> std::result::Result<
             tonic::Response<super::CheckInformationCompletenessResponse>,
+            tonic::Status,
+        >;
+        /** Report undeclared shared enum value sets and DomainTagAnnotation
+ links in a project, domain or namespace. Deterministic, non-blocking,
+ and never folded into ValidateProject error counts.
+*/
+        async fn detect_latent_type_couplings(
+            &self,
+            request: tonic::Request<super::DetectLatentTypeCouplingsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::DetectLatentTypeCouplingsResponse>,
             tonic::Status,
         >;
         /** Branch lifecycle (Phase 1: Isolation). See the "Branch context" note
@@ -10069,6 +10113,60 @@ pub mod event_model_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = CheckInformationCompletenessSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings" => {
+                    #[allow(non_camel_case_types)]
+                    struct DetectLatentTypeCouplingsSvc<T: EventModelService>(
+                        pub Arc<T>,
+                    );
+                    impl<
+                        T: EventModelService,
+                    > tonic::server::UnaryService<
+                        super::DetectLatentTypeCouplingsRequest,
+                    > for DetectLatentTypeCouplingsSvc<T> {
+                        type Response = super::DetectLatentTypeCouplingsResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<
+                                super::DetectLatentTypeCouplingsRequest,
+                            >,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as EventModelService>::detect_latent_type_couplings(
+                                        &inner,
+                                        request,
+                                    )
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = DetectLatentTypeCouplingsSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

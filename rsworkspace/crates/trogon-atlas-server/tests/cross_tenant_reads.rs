@@ -463,6 +463,25 @@ async fn infer_data_flow_does_not_analyze_another_owners_slice() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_does_not_analyze_another_owners_namespace() {
+    let mut c = world().await;
+    let out = c
+        .detect_latent_type_couplings(authed(
+            pb::DetectLatentTypeCouplingsRequest {
+                scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                    NS.into(),
+                )),
+                min_partial_similarity: 0.0,
+            },
+            BETA_TOKEN,
+        ))
+        .await;
+    assert_hidden("detect_latent_type_couplings", out, |r| {
+        r.couplings.is_empty()
+    });
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn delete_entity_does_not_destroy_another_owners_entity() {
     let mut c = world().await;
     let err = c

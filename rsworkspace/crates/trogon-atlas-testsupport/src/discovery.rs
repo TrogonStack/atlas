@@ -281,6 +281,7 @@ pub fn pre_revision_server_info() -> pb::GetServerInfoResponse {
             change_feed: true,
             infer_data_flow: true,
             check_information_completeness: true,
+            detect_latent_type_couplings: true,
             diff_entities: true,
             impact_analysis: true,
             extract_subgraph: true,

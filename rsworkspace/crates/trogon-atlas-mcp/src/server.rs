@@ -30,19 +30,20 @@ use crate::{
         AnalysisScopeParams, ApplyManifestsParams, ArtifactRequestParams, BatchGetParams,
         BatchMutateJsonParams, BatchMutateParams, CatalogQueryParams, ClassifyImpactParams,
         CompileTypeLibraryParams, CreateBranchParams, DeleteBranchParams, DeleteByQueryParams,
-        DeleteEntityParams, DeleteNamespaceParams, DiffBranchParams, DiffEntitiesParams,
-        DiffManifestsParams, EmptyParams, EntitySchemaParams, EntitySpec,
-        EventModelProjectionParams, ExploreVocabulariesParams, ExportAttestedModelParams,
-        ExportNamespaceParams, ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams,
-        GetChangesetParams, GetEntityHistoryParams, GetEntityProtectionParams,
-        GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
-        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
-        ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
-        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
-        PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
-        ResolveBranchEntryParams, ResolveTypeParams, ResponsibilityQueryParams,
-        RetargetReferencesParams, RevertChangesetParams, SearchParams, SliceProjectionParams,
-        SourceRequestParams, SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
+        DeleteEntityParams, DeleteNamespaceParams, DetectLatentTypeCouplingsParams,
+        DiffBranchParams, DiffEntitiesParams, DiffManifestsParams, EmptyParams, EntitySchemaParams,
+        EntitySpec, EventModelProjectionParams, ExploreVocabulariesParams,
+        ExportAttestedModelParams, ExportNamespaceParams, ExportOpensloParams,
+        ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams, GetEntityHistoryParams,
+        GetEntityProtectionParams, GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams,
+        ImpactParams, JsonOpts, ListChangesParams, ListChangesetsParams,
+        ListEntitiesByDomainParams, ListEntitiesParams, ListEntityProtectionsParams,
+        ListVersionsParams, MergeBranchParams, MoveNamespaceParams, PlanDecisionRecordsParams,
+        ProjectionParams, ProtectEntityParams, PruneManifestsParams, PutEntityJsonParams,
+        PutEntityParams, ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams,
+        ResolveTypeParams, ResponsibilityQueryParams, RetargetReferencesParams,
+        RevertChangesetParams, SearchParams, SliceProjectionParams, SourceRequestParams,
+        SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
         ValidateEventModelParams, ValidateProjectParams, VerifyAttestedBundleParams,
         WalkScenariosParams,
     },
@@ -827,6 +828,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     ToolPolicy {
         tool: "check_information_completeness",
         rpcs: &["CheckInformationCompleteness"],
+        min_role: ToolRole::Writer,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "detect_latent_type_couplings",
+        rpcs: &["DetectLatentTypeCouplings"],
         min_role: ToolRole::Writer,
         area: ToolArea::Model,
     },
@@ -5742,6 +5749,95 @@ impl McpServer {
             .check_information_completeness(req)
             .await
             .map_err(tool_err("check_information_completeness"))?
+            .into_inner();
+        Ok(ok_envelope(&resp))
+    }
+
+    #[tool(
+        description = "Detect undeclared shared inline enum value sets and DomainTagAnnotation links across fields in a project, domain or namespace. Deterministic analysis with confidence and rationale; never folded into validate_project error counts. Scope by project_namespace+project_slug, by domain_namespace+domain_slug, OR by namespace -- set exactly one. Optional min_partial_similarity defaults to 0.8. Enums with fewer than 3 unique values are skipped.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn detect_latent_type_couplings(
+        &self,
+        Parameters(p): Parameters<DetectLatentTypeCouplingsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let has_project = p.project_namespace.is_some() || p.project_slug.is_some();
+        let has_domain = p.domain_namespace.is_some() || p.domain_slug.is_some();
+        let has_namespace = p.namespace.is_some();
+        if [has_project, has_domain, has_namespace]
+            .into_iter()
+            .filter(|set| *set)
+            .count()
+            > 1
+        {
+            return Err(rmcp::ErrorData::invalid_params(
+                "scope is exclusive: set project_namespace+project_slug, domain_namespace+domain_slug OR namespace, not several",
+                None,
+            ));
+        }
+        let scope = if let Some(ns) = p.namespace.as_ref() {
+            if ns.is_empty() {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "namespace must not be empty",
+                    None,
+                ));
+            }
+            pb::detect_latent_type_couplings_request::Scope::Namespace(ns.clone())
+        } else if let (Some(ns), Some(slug)) =
+            (p.project_namespace.as_ref(), p.project_slug.as_ref())
+        {
+            let version = p.project_version.ok_or_else(|| {
+                rmcp::ErrorData::invalid_params(
+                    "project_version is required and must be > 0 when project scope is set",
+                    None,
+                )
+            })?;
+            if version == 0 {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "project_version must be > 0",
+                    None,
+                ));
+            }
+            pb::detect_latent_type_couplings_request::Scope::ProjectId(validated_id_from(
+                ns, slug, version,
+            )?)
+        } else if let (Some(ns), Some(slug)) = (p.domain_namespace.as_ref(), p.domain_slug.as_ref())
+        {
+            let version = p.domain_version.ok_or_else(|| {
+                rmcp::ErrorData::invalid_params(
+                    "domain_version is required and must be > 0 when domain scope is set",
+                    None,
+                )
+            })?;
+            if version == 0 {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "domain_version must be > 0",
+                    None,
+                ));
+            }
+            pb::detect_latent_type_couplings_request::Scope::DomainId(validated_id_from(
+                ns, slug, version,
+            )?)
+        } else {
+            return Err(rmcp::ErrorData::invalid_params(
+                "scope is required: set project_namespace+project_slug, domain_namespace+domain_slug OR namespace",
+                None,
+            ));
+        };
+        let req = pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(scope),
+            min_partial_similarity: p.min_partial_similarity.unwrap_or(0.0),
+        };
+        let mut client = self.client();
+        let resp = client
+            .detect_latent_type_couplings(req)
+            .await
+            .map_err(tool_err("detect_latent_type_couplings"))?
             .into_inner();
         Ok(ok_envelope(&resp))
     }

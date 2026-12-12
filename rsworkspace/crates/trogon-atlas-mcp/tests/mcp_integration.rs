@@ -375,6 +375,46 @@ async fn infer_data_flow_returns_ok_for_command_slice_scope() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_returns_ok_for_namespace_scope() {
+    let endpoint = start_server().await;
+    let mut c = grpc_client(&endpoint).await;
+
+    let resp = c
+        .detect_latent_type_couplings(pb::DetectLatentTypeCouplingsRequest {
+            scope: Some(pb::detect_latent_type_couplings_request::Scope::Namespace(
+                "latent".into(),
+            )),
+            min_partial_similarity: 0.0,
+        })
+        .await
+        .unwrap()
+        .into_inner();
+
+    assert_eq!(
+        resp.provenance,
+        pb::AnalysisProvenance::Deterministic as i32
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detect_latent_type_couplings_missing_scope_is_invalid_argument() {
+    let endpoint = start_server().await;
+    let mut c = grpc_client(&endpoint).await;
+
+    let err = c
+        .detect_latent_type_couplings(pb::DetectLatentTypeCouplingsRequest {
+            scope: None,
+            min_partial_similarity: 0.0,
+        })
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code(), Code::InvalidArgument);
+    let classified = classify_status(&err);
+    assert_eq!(classified.code, ErrorCode::INVALID_PARAMS);
+}
+
 // Item 3: check_information_completeness happy path via gRPC adapter pattern.
 #[tokio::test(flavor = "multi_thread")]
 async fn check_information_completeness_returns_ok_for_slice_scope() {

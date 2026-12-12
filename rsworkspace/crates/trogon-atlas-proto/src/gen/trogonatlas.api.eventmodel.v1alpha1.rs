@@ -489,6 +489,104 @@ pub struct CheckInformationCompletenessResponse {
     #[prost(bool, tag="5")]
     pub snapshot_truncated: bool,
 }
+/// Undeclared conceptual links between fields that share an inline enum
+/// value set or a DomainTagAnnotation, without a named Schema, SchemaRef
+/// or Enumeration reuse. Non-blocking analysis: never folded into
+/// ValidateProject error counts.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct LatentTypeCoupling {
+    #[prost(enumeration="latent_type_coupling::Kind", tag="1")]
+    pub kind: i32,
+    /// members\[i\] owns member_field_paths\[i\].
+    #[prost(message, repeated, tag="2")]
+    pub members: ::prost::alloc::vec::Vec<super::super::super::eventmodel::v1alpha1::EntityRef>,
+    #[prost(string, repeated, tag="3")]
+    pub member_field_paths: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// 1.0 for an exact value-set or domain-tag match; Jaccard score
+    /// otherwise.
+    #[prost(float, tag="4")]
+    pub similarity: f32,
+    #[prost(string, tag="5")]
+    pub explanation: ::prost::alloc::string::String,
+    #[prost(float, tag="6")]
+    pub confidence: f32,
+    #[prost(enumeration="AnalysisProvenance", tag="7")]
+    pub provenance: i32,
+}
+/// Nested message and enum types in `LatentTypeCoupling`.
+pub mod latent_type_coupling {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+    #[repr(i32)]
+    pub enum Kind {
+        Unspecified = 0,
+        /// Identical EnumType.values on unlinked fields spanning more than
+        /// one top-level entity.
+        ExactValueSetMatch = 1,
+        /// High Jaccard similarity between distinct inline value sets.
+        PartialValueSetMatch = 2,
+        /// Same DomainTagAnnotation tag. Informational: the author already
+        /// recorded the shared concept.
+        DomainTagMatch = 3,
+    }
+    impl Kind {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "KIND_UNSPECIFIED",
+                Self::ExactValueSetMatch => "KIND_EXACT_VALUE_SET_MATCH",
+                Self::PartialValueSetMatch => "KIND_PARTIAL_VALUE_SET_MATCH",
+                Self::DomainTagMatch => "KIND_DOMAIN_TAG_MATCH",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "KIND_UNSPECIFIED" => Some(Self::Unspecified),
+                "KIND_EXACT_VALUE_SET_MATCH" => Some(Self::ExactValueSetMatch),
+                "KIND_PARTIAL_VALUE_SET_MATCH" => Some(Self::PartialValueSetMatch),
+                "KIND_DOMAIN_TAG_MATCH" => Some(Self::DomainTagMatch),
+                _ => None,
+            }
+        }
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct DetectLatentTypeCouplingsRequest {
+    /// Minimum Jaccard score for KIND_PARTIAL_VALUE_SET_MATCH. 0 means the
+    /// server default (0.8). Values outside (0, 1] are rejected.
+    #[prost(float, tag="4")]
+    pub min_partial_similarity: f32,
+    /// Scope by Project.id, Domain.id or namespace. Exactly one must be set.
+    #[prost(oneof="detect_latent_type_couplings_request::Scope", tags="1, 2, 3")]
+    pub scope: ::core::option::Option<detect_latent_type_couplings_request::Scope>,
+}
+/// Nested message and enum types in `DetectLatentTypeCouplingsRequest`.
+pub mod detect_latent_type_couplings_request {
+    /// Scope by Project.id, Domain.id or namespace. Exactly one must be set.
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Scope {
+        #[prost(message, tag="1")]
+        ProjectId(super::super::super::super::r#type::v1alpha1::Id),
+        #[prost(message, tag="2")]
+        DomainId(super::super::super::super::r#type::v1alpha1::Id),
+        #[prost(string, tag="3")]
+        Namespace(::prost::alloc::string::String),
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct DetectLatentTypeCouplingsResponse {
+    #[prost(message, repeated, tag="1")]
+    pub couplings: ::prost::alloc::vec::Vec<LatentTypeCoupling>,
+    #[prost(enumeration="AnalysisProvenance", tag="2")]
+    pub provenance: i32,
+    /// True when the server's entity load hit its cap, so entities beyond it
+    /// were never examined. A short or empty list is then not complete.
+    #[prost(bool, tag="3")]
+    pub snapshot_truncated: bool,
+}
 /// Origin classifications the inference engine can assign when a value
 /// doesn't come from another field. Parallels what a human would write in
 /// a sticky's narrative when explaining "where does this come from?"
@@ -6863,6 +6961,9 @@ pub mod get_server_info_response {
         /// CheckInformationCompleteness
         #[prost(bool, tag="4")]
         pub check_information_completeness: bool,
+        /// DetectLatentTypeCouplings
+        #[prost(bool, tag="23")]
+        pub detect_latent_type_couplings: bool,
         /// DiffEntities
         #[prost(bool, tag="5")]
         pub diff_entities: bool,

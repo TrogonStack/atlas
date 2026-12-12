@@ -76,7 +76,7 @@ use crate::{
     },
     diff,
     git_mirror::{self, GitMirror, MirrorAuthor, MirrorBatch, MirrorChange},
-    graph,
+    graph, latent_couplings,
     llm_analysis::LlmAnalyzer,
     metrics::ServerMetrics,
     operation_receipts,
@@ -4339,6 +4339,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 change_feed: true,
                 infer_data_flow: true,
                 check_information_completeness: true,
+                detect_latent_type_couplings: true,
                 diff_entities: true,
                 impact_analysis: true,
                 extract_subgraph: true,
@@ -11648,6 +11649,60 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             overall_score,
             provenance: provenance as i32,
             fallback_reason,
+            snapshot_truncated,
+        }))
+    }
+
+    async fn detect_latent_type_couplings(
+        &self,
+        req: Request<pb::DetectLatentTypeCouplingsRequest>,
+    ) -> Result<Response<pb::DetectLatentTypeCouplingsResponse>, Status> {
+        let vis = Self::visibility_of(&req);
+        let branch = Self::branch_from_metadata(&req)?;
+        if let Some(name) = branch.as_deref() {
+            self.require_branch(name).await?;
+        }
+        let req = req.into_inner();
+        let scope = req.scope.ok_or_else(|| {
+            Status::invalid_argument("scope is required (project_id, domain_id or namespace)")
+        })?;
+        let coupling_scope = match &scope {
+            pb::detect_latent_type_couplings_request::Scope::Namespace(ns) => {
+                if ns.is_empty() {
+                    return Err(Status::invalid_argument("namespace must not be empty"));
+                }
+                crate::conv::validate_id_component("namespace", ns)?;
+                latent_couplings::CouplingScope::Namespace(ns)
+            }
+            pb::detect_latent_type_couplings_request::Scope::ProjectId(id) => {
+                let _ = require_id(Some(id), "project_id")?;
+                latent_couplings::CouplingScope::Project(id)
+            }
+            pb::detect_latent_type_couplings_request::Scope::DomainId(id) => {
+                let _ = require_id(Some(id), "domain_id")?;
+                latent_couplings::CouplingScope::Domain(id)
+            }
+        };
+        let min_partial_similarity = if req.min_partial_similarity == 0.0 {
+            latent_couplings::DEFAULT_MIN_PARTIAL_SIMILARITY
+        } else if req.min_partial_similarity.is_finite()
+            && req.min_partial_similarity > 0.0
+            && req.min_partial_similarity <= 1.0
+        {
+            req.min_partial_similarity
+        } else {
+            return Err(Status::invalid_argument(
+                "min_partial_similarity must be 0 (default) or a value in (0, 1]",
+            ));
+        };
+        let (all, snapshot_truncated) = self
+            .snapshot_with_truncation(branch.as_deref(), &vis)
+            .await?;
+        let couplings =
+            latent_couplings::detect(all.as_ref(), coupling_scope, min_partial_similarity);
+        Ok(Response::new(pb::DetectLatentTypeCouplingsResponse {
+            couplings,
+            provenance: pb::AnalysisProvenance::Deterministic as i32,
             snapshot_truncated,
         }))
     }
