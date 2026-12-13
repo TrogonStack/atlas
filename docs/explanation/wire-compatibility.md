@@ -258,13 +258,16 @@ status as unrecognized. An older client keeps the values as numbers: binary
 round trips carry them unchanged, JSON output writes the number, and a manifest
 that names a new value fails to parse. Nothing drops them silently.
 
-Contract revision 33 adds `ReadModelSlice.source_mode`. Both mutation
+Contract revision 33 adds `ReadModelSlice.source_mode` and the matching
+`SOURCE_OWNED_FIELD_SOURCE_MODE` ownership unit. Both mutation
 compatibility floors are 33. An older server drops the unknown field, so a
 one-of projection is stored as an ordinary all-sources slice and
 `PROJECTION_MERGES_BRANCHES` treats the fork as merged. An older client that
-round-trips a slice would strip the field for the same reason. Existing slices
-with no `source_mode` stay `PROJECTION_SOURCE_MODE_UNSPECIFIED`, which means
-every listed source event belongs to that moment.
+round-trips a slice would strip the field for the same reason. An older
+server also rejects `SOURCE_OWNED_FIELD_SOURCE_MODE` because the ownership
+enum is closed. Existing slices with no `source_mode` stay
+`PROJECTION_SOURCE_MODE_UNSPECIFIED`, which means every listed source event
+belongs to that moment.
 
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
