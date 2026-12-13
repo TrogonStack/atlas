@@ -31,6 +31,8 @@ mod decision_log_queries;
 mod design_topology_queries;
 #[path = "human_interaction_queries.rs"]
 mod human_interaction_queries;
+#[path = "reference_history.rs"]
+mod reference_history;
 #[path = "responsibility_queries.rs"]
 mod responsibility_queries;
 #[cfg(test)]
@@ -10121,6 +10123,14 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             revisions: records.into_iter().map(entity_revision_to_proto).collect(),
             next_page_token,
         }))
+    }
+
+    /// Usage timeline over the ref graph. See the `reference_history` module.
+    async fn get_reference_history(
+        &self,
+        req: Request<pb::GetReferenceHistoryRequest>,
+    ) -> Result<Response<pb::GetReferenceHistoryResponse>, Status> {
+        reference_history::get_reference_history(self, req).await
     }
 
     /// Undo a changeset by writing its inverse.

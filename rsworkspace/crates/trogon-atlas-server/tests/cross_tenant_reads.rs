@@ -348,6 +348,24 @@ async fn get_entity_history_does_not_expose_another_owners_revisions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn get_reference_history_does_not_expose_another_owners_usage() {
+    let mut c = world().await;
+    let out = c
+        .get_reference_history(authed(
+            pb::GetReferenceHistoryRequest {
+                target: Some(eref(pb::EntityKind::Event, "placed")),
+                scope: Some(pb::get_reference_history_request::Scope::Namespace(
+                    NS.into(),
+                )),
+                ..Default::default()
+            },
+            BETA_TOKEN,
+        ))
+        .await;
+    assert_hidden("get_reference_history", out, |r| r.events.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn diff_entities_does_not_read_another_owners_entities() {
     let mut c = world().await;
     let out = c

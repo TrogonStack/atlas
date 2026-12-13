@@ -3049,6 +3049,38 @@ pub mod event_model_service_client {
                 );
             self.inner.unary(req, path, codec).await
         }
+        /** Usage timeline over the ref graph: when anything in scope started or
+ stopped referencing `target`. See docs/explanation/changesets.md.
+*/
+        pub async fn get_reference_history(
+            &mut self,
+            request: impl tonic::IntoRequest<super::GetReferenceHistoryRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetReferenceHistoryResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new(
+                        "trogonatlas.api.eventmodel.v1alpha1.EventModelService",
+                        "GetReferenceHistory",
+                    ),
+                );
+            self.inner.unary(req, path, codec).await
+        }
         ///
         pub async fn revert_changeset(
             &mut self,
@@ -4570,6 +4602,16 @@ pub mod event_model_service_server {
             request: tonic::Request<super::GetEntityHistoryRequest>,
         ) -> std::result::Result<
             tonic::Response<super::GetEntityHistoryResponse>,
+            tonic::Status,
+        >;
+        /** Usage timeline over the ref graph: when anything in scope started or
+ stopped referencing `target`. See docs/explanation/changesets.md.
+*/
+        async fn get_reference_history(
+            &self,
+            request: tonic::Request<super::GetReferenceHistoryRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::GetReferenceHistoryResponse>,
             tonic::Status,
         >;
         ///
@@ -9543,6 +9585,55 @@ pub mod event_model_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = GetEntityHistorySvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory" => {
+                    #[allow(non_camel_case_types)]
+                    struct GetReferenceHistorySvc<T: EventModelService>(pub Arc<T>);
+                    impl<
+                        T: EventModelService,
+                    > tonic::server::UnaryService<super::GetReferenceHistoryRequest>
+                    for GetReferenceHistorySvc<T> {
+                        type Response = super::GetReferenceHistoryResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::GetReferenceHistoryRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as EventModelService>::get_reference_history(
+                                        &inner,
+                                        request,
+                                    )
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = GetReferenceHistorySvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

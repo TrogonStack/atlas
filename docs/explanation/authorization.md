@@ -574,8 +574,8 @@ Reads that address the store by exact key do not go near the snapshot, so
 each carries its own gate.
 
 The full list of key-shaped reads that carry their own gate:
-`GetEntity`, `BatchGetEntities`, `GetEntityHistory`, `DiffEntities`,
-`GetLatestVersion`, `GetOutgoingReferences`, `GetSliceProjection`,
+`GetEntity`, `BatchGetEntities`, `GetEntityHistory`, `GetReferenceHistory`,
+`DiffEntities`, `GetLatestVersion`, `GetOutgoingReferences`, `GetSliceProjection`,
 `GetStoryboardProjection`, `GetEventModelProjection`,
 `ExportEventModelManifests`, `ExportAttestedModel`, `ValidateEventModel`, and the unscoped
 `ListChanges` poll. `DiffEntities` is two key lookups
@@ -602,8 +602,9 @@ over every owner's writes, so a bound caller's current bundle leaves it
 empty. A branch header naming a branch the caller cannot see answers
 NOT_FOUND before the branch is read, as the other branch-scoped reads do.
 
-`GetEntity`, `GetEntityHistory`, and `DiffEntities` answer **NOT_FOUND**, not
-PERMISSION_DENIED, for a namespace the caller cannot see. PERMISSION_DENIED
+`GetEntity`, `GetEntityHistory`, `GetReferenceHistory`, and `DiffEntities`
+answer **NOT_FOUND**, not PERMISSION_DENIED, for a namespace the caller
+cannot see. PERMISSION_DENIED
 would confirm that the entity exists, which turns the endpoint into an
 existence oracle over another tenant's model. `BatchGetEntities` drops
 invisible keys before the store call and reports them as `found = false`, so
