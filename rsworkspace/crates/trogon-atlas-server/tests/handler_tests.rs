@@ -3305,6 +3305,7 @@ fn enum_field(name: &str, values: &[&str]) -> pb::FieldSpec {
             kind: Some(pb::field_type::Kind::Enumeration(
                 pb::field_type::EnumType {
                     values: values.iter().map(|v| (*v).to_string()).collect(),
+                    r#ref: None,
                 },
             )),
         }),

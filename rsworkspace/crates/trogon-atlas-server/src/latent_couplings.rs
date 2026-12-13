@@ -256,9 +256,8 @@ fn walk_fields(
     }
 }
 
-/// True when the field already names a shared type. SchemaRef is live today.
-/// Enumeration.ref from issue 230 is not in this tree; when it lands, treat
-/// that named enum the same way.
+/// True when the field already names a shared type. SchemaRef and
+/// EnumType.ref are declared reuse, so they are not latent couplings.
 fn named_type_reuse(field: &pb::FieldSpec) -> bool {
     match field.r#type.as_ref().and_then(|t| t.kind.as_ref()) {
         Some(pb::field_type::Kind::Ref(r)) => matches!(
@@ -280,8 +279,16 @@ fn named_type_reuse(field: &pb::FieldSpec) -> bool {
     }
 }
 
-fn named_enumeration_reuse(_field: &pb::FieldSpec) -> bool {
-    false
+fn named_enumeration_reuse(field: &pb::FieldSpec) -> bool {
+    matches!(
+        field.r#type.as_ref().and_then(|t| t.kind.as_ref()),
+        Some(pb::field_type::Kind::Enumeration(enumeration))
+            if enumeration
+                .r#ref
+                .as_ref()
+                .and_then(|reference| reference.id.as_ref())
+                .is_some()
+    )
 }
 
 fn inline_enum_values(field: &pb::FieldSpec) -> Option<BTreeSet<String>> {
@@ -562,6 +569,7 @@ mod tests {
                 kind: Some(pb::field_type::Kind::Enumeration(
                     pb::field_type::EnumType {
                         values: values.iter().map(|v| (*v).to_string()).collect(),
+                        r#ref: None,
                     },
                 )),
             }),
@@ -760,6 +768,32 @@ mod tests {
             stored(command("mark-paid", vec![enum_field("status", &values)])),
         ];
         assert_eq!(detect_ns(&all), [] as [pb::LatentTypeCoupling; 0]);
+    }
+
+    #[test]
+    fn named_enumeration_reuse_is_not_reported_as_a_latent_coupling() {
+        let named = pb::FieldSpec {
+            name: "status".into(),
+            r#type: Some(pb::FieldType {
+                kind: Some(pb::field_type::Kind::Enumeration(
+                    pb::field_type::EnumType {
+                        values: Vec::new(),
+                        r#ref: Some(pb::EnumerationRef {
+                            id: Some(id("order-status")),
+                        }),
+                    },
+                )),
+            }),
+            ..Default::default()
+        };
+        let all = vec![
+            stored(event("order-placed", vec![named.clone()])),
+            stored(command("mark-paid", vec![named])),
+        ];
+        assert!(
+            detect_ns(&all).is_empty(),
+            "named Enumeration reuse is declared, not latent"
+        );
     }
 
     #[test]

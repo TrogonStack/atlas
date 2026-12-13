@@ -435,6 +435,10 @@ fn uncovered_paths(current: &pb::Entity, candidate: &pb::Entity) -> Vec<String> 
         (Some(K::Schema(a)), Some(K::Schema(b))) => {
             check("metadata", schema_rest(a) != schema_rest(b));
         }
+        (Some(K::Enumeration(a)), Some(K::Enumeration(b))) => {
+            check("values", a.values != b.values);
+            check("metadata", a.metadata != b.metadata);
+        }
         _ => {}
     }
     paths
@@ -724,6 +728,9 @@ fn term_property<'t>(term: &'t pb::Term, site: &str) -> Option<&'t pb::TermPrope
 }
 
 fn is_typed_field_ref(site: &str) -> bool {
+    if site.ends_with(".enumeration.ref") {
+        return true;
+    }
     (site.starts_with("fields[") || site.starts_with("schema.fields["))
         && site.strip_suffix(".ref").is_some()
 }

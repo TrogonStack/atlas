@@ -269,6 +269,16 @@ enum is closed. Existing slices with no `source_mode` stay
 `PROJECTION_SOURCE_MODE_UNSPECIFIED`, which means every listed source event
 belongs to that moment.
 
+Contract revision 34 adds `ENTITY_KIND_ENUMERATION`, `EnumType.ref`, and the
+matching `SOURCE_OWNED_FIELD_VALUES` ownership unit. Both mutation
+compatibility floors are 34. An older server would drop the unknown entity
+oneof and the new enum-ref field, turning a named enum reference into an
+empty inline enum. An older server also rejects
+`SOURCE_OWNED_FIELD_VALUES` because the ownership enum is closed. Upgrade
+the server and write clients together before authoring Enumeration entities
+or `EnumType.ref`. Inline `EnumType.values` keep their previous meaning
+when `ref` is unset.
+
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
 `is_default`. `CONTRACT_REVISION`, `MIN_CLIENT_CONTRACT_REVISION`, and

@@ -95,6 +95,7 @@ const KIND_SHORT: Record<Entity['kind'], string> = {
   dataProduct: 'data_product',
   specification: 'specification',
   systemGroup: 'system_group',
+  enumeration: 'enumeration',
 };
 
 function isOverviewMode(value: string | null): value is OverviewMode {

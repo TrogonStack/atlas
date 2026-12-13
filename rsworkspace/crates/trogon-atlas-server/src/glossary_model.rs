@@ -272,6 +272,7 @@ fn entity_title(kind: &pb::entity::Kind) -> &str {
             .as_ref()
             .map_or("", |title| title.value.as_str()),
         K::SystemGroup(value) => &value.title,
+        K::Enumeration(value) => &value.title,
     }
 }
 

@@ -172,8 +172,9 @@ before calling the RPC.
   `NO_CONSUMPTION_MODEL`.
 - Renames. The typed diff reports a renamed field as a removal and an
   addition, so a consumer of the old name is `BREAKING`.
-- Roots whose schema is a type library message, and Schema entities reached
-  through a `SchemaRef`.
+- Roots whose schema is a type library message, Schema entities reached
+  through a `SchemaRef`, and Enumeration entities reached through
+  `EnumType.ref`.
 - The exact truncation and depth signals planned for `GetImpact`. The
   classifier keeps its completeness inputs separate so it can adopt them.
 - A precondition that binds a later write to `snapshot_id`. Compare it with

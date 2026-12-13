@@ -179,6 +179,7 @@ fn field_kind(
         Kind::Bytes => K::Bytes(field_type::BytesType {}),
         Kind::Enum(e) => K::Enumeration(field_type::EnumType {
             values: e.values().map(|v| v.name().to_string()).collect(),
+            r#ref: None,
         }),
         Kind::Message(m) if m.full_name() == TIMESTAMP_MESSAGE => {
             K::Timestamp(field_type::TimestampType {})

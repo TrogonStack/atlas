@@ -44,6 +44,7 @@ const KINDS: Record<EntityKind, true> = {
   designGraph: true,
   dataProduct: true,
   specification: true,
+  enumeration: true,
 };
 
 describe('kindColors', () => {

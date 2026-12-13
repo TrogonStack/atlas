@@ -374,6 +374,7 @@ fn kind_from_short(s: &str) -> Option<EntityKind> {
         "decision" => EntityKind::Decision,
         "document" => EntityKind::Document,
         "design_graph" => EntityKind::DesignGraph,
+        "enumeration" => EntityKind::Enumeration,
         _ => return None,
     })
 }
@@ -396,6 +397,7 @@ mod tests {
     fn resource_keys_roundtrip_through_baseline_and_branch_keys() {
         for kind in [
             EntityKind::SystemGroup,
+            EntityKind::Enumeration,
             EntityKind::Channel,
             EntityKind::DataStore,
             EntityKind::DataProduct,

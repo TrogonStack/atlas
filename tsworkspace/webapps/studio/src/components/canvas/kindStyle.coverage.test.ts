@@ -39,6 +39,7 @@ const ALL_KINDS: EntityKind[] = [
   'dataProduct',
   'specification',
   'typeLibrary',
+  'enumeration',
 ];
 
 describe('kindStyle EntityKind coverage', () => {

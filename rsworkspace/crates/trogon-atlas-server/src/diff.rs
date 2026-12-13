@@ -62,6 +62,7 @@ fn kind_name(e: &pb::Entity) -> &'static str {
         Some(K::Document(_)) => "Document",
         Some(K::DesignGraph(_)) => "DesignGraph",
         Some(K::SystemGroup(_)) => "SystemGroup",
+        Some(K::Enumeration(_)) => "Enumeration",
         None => "<empty>",
     }
 }
@@ -403,6 +404,17 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
                 y.supersedes.as_ref(),
             );
             diff_field_list(ops, "fields", &x.fields, &y.fields);
+        }
+        (Some(K::Enumeration(x)), Some(K::Enumeration(y))) => {
+            scalar(ops, "title", &x.title, &y.title);
+            scalar(ops, "doc", &x.doc, &y.doc);
+            scalar(ops, "values", &x.values.join(","), &y.values.join(","));
+            diff_id_ref(
+                ops,
+                "supersedes",
+                x.supersedes.as_ref(),
+                y.supersedes.as_ref(),
+            );
         }
         (Some(K::Project(x)), Some(K::Project(y))) => {
             scalar(ops, "title", &x.title, &y.title);

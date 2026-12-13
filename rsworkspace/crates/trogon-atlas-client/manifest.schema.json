@@ -3193,6 +3193,7 @@
         "ENTITY_KIND_DESIGN_GRAPH",
         "ENTITY_KIND_DOCUMENT",
         "ENTITY_KIND_DOMAIN",
+        "ENTITY_KIND_ENUMERATION",
         "ENTITY_KIND_EVENT",
         "ENTITY_KIND_EVENT_MODEL",
         "ENTITY_KIND_EXTERNAL_SYSTEM",
@@ -3217,6 +3218,7 @@
         "ENTITY_KIND_TYPE_LIBRARY",
         "ENTITY_KIND_UI",
         "ENTITY_KIND_UI_SLICE",
+        "Enumeration",
         "Event",
         "EventModel",
         "ExternalSystem",
@@ -3264,6 +3266,7 @@
         "design_graph",
         "document",
         "domain",
+        "enumeration",
         "event",
         "event-model",
         "event_model",
@@ -3311,6 +3314,57 @@
         }
       },
       "type": "object"
+    },
+    "trogonatlas.eventmodel.v1alpha1.Enumeration": {
+      "additionalProperties": false,
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "metadata": {
+          "items": {
+            "properties": {
+              "@type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "@type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "supersedes": {
+          "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "trogonatlas.eventmodel.v1alpha1.EnumerationRef": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/_ShorthandRef"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
+            }
+          },
+          "type": "object"
+        }
+      ]
     },
     "trogonatlas.eventmodel.v1alpha1.EnvironmentName": {
       "additionalProperties": false,
@@ -4043,16 +4097,26 @@
       "type": "object"
     },
     "trogonatlas.eventmodel.v1alpha1.FieldType.EnumType": {
-      "additionalProperties": false,
-      "properties": {
-        "values": {
-          "items": {
-            "type": "string"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/_ShorthandRef"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EnumerationRef"
+            },
+            "values": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
           },
-          "type": "array"
+          "type": "object"
         }
-      },
-      "type": "object"
+      ]
     },
     "trogonatlas.eventmodel.v1alpha1.FieldType.FloatType": {
       "additionalProperties": false,
@@ -10060,6 +10124,29 @@
         "properties": {
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroup"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "ENTITY_KIND_ENUMERATION",
+              "Enumeration",
+              "enumeration"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Enumeration"
           }
         }
       }

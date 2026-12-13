@@ -430,6 +430,7 @@ fn kind_label(entity: &pb::Entity) -> String {
         Some(K::Document(_)) => "document",
         Some(K::DesignGraph(_)) => "design_graph",
         Some(K::SystemGroup(_)) => "system_group",
+        Some(K::Enumeration(_)) => "enumeration",
         None => "",
     }
     .to_string()
@@ -477,6 +478,7 @@ pub fn kind_label_for(kind: pb::EntityKind) -> &'static str {
         pb::EntityKind::Document => "document",
         pb::EntityKind::DesignGraph => "design_graph",
         pb::EntityKind::SystemGroup => "system_group",
+        pb::EntityKind::Enumeration => "enumeration",
         pb::EntityKind::Unspecified => "",
     }
 }
@@ -540,6 +542,7 @@ fn title_of(entity: &pb::Entity) -> String {
             .as_ref()
             .map_or_else(String::new, |v| v.value.clone()),
         Some(K::SystemGroup(x)) => x.title.clone(),
+        Some(K::Enumeration(x)) => x.title.clone(),
         Some(K::DesignGraph(x)) => x
             .title
             .as_ref()
@@ -660,6 +663,12 @@ fn body_of(entity: &pb::Entity) -> String {
         }
         Some(K::SystemGroup(x)) => {
             push(&mut s, &x.doc);
+        }
+        Some(K::Enumeration(x)) => {
+            push(&mut s, &x.doc);
+            for value in &x.values {
+                push(&mut s, value);
+            }
         }
         Some(K::DesignGraph(x)) => {
             push(&mut s, x.doc.as_deref().unwrap_or_default());

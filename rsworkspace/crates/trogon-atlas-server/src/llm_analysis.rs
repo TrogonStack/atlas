@@ -298,6 +298,7 @@ fn kind_label(k: pb::EntityKind) -> &'static str {
         pb::EntityKind::Document => "document",
         pb::EntityKind::DesignGraph => "design_graph",
         pb::EntityKind::SystemGroup => "system_group",
+        pb::EntityKind::Enumeration => "enumeration",
         pb::EntityKind::Unspecified => "unspecified",
     }
 }

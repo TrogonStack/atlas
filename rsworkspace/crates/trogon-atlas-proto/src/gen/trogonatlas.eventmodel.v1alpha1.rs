@@ -24,6 +24,11 @@ pub struct SchemaRef {
     pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EnumerationRef {
+    #[prost(message, optional, tag="1")]
+    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ChannelRef {
     #[prost(message, optional, tag="1")]
     pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
@@ -187,6 +192,7 @@ pub enum EntityKind {
     Document = 37,
     DesignGraph = 38,
     SystemGroup = 39,
+    Enumeration = 40,
 }
 impl EntityKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -235,6 +241,7 @@ impl EntityKind {
             Self::Document => "ENTITY_KIND_DOCUMENT",
             Self::DesignGraph => "ENTITY_KIND_DESIGN_GRAPH",
             Self::SystemGroup => "ENTITY_KIND_SYSTEM_GROUP",
+            Self::Enumeration => "ENTITY_KIND_ENUMERATION",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -280,6 +287,7 @@ impl EntityKind {
             "ENTITY_KIND_DOCUMENT" => Some(Self::Document),
             "ENTITY_KIND_DESIGN_GRAPH" => Some(Self::DesignGraph),
             "ENTITY_KIND_SYSTEM_GROUP" => Some(Self::SystemGroup),
+            "ENTITY_KIND_ENUMERATION" => Some(Self::Enumeration),
             _ => None,
         }
     }
@@ -371,6 +379,11 @@ pub mod field_type {
     pub struct EnumType {
         #[prost(string, repeated, tag="1")]
         pub values: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+        /// When set, resolve values from the named top-level Enumeration
+        /// entity. `values` must be empty when `ref` is set -- the same
+        /// anonymous/named duality Schema already has.
+        #[prost(message, optional, tag="2")]
+        pub r#ref: ::core::option::Option<super::EnumerationRef>,
     }
     #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct ObjectType {
@@ -461,6 +474,25 @@ pub struct Schema {
     pub identifiers: ::prost::alloc::vec::Vec<BusinessIdentifier>,
     #[prost(message, repeated, tag="9")]
     pub property_relationships: ::prost::alloc::vec::Vec<BusinessPropertyRelationship>,
+}
+/// Sibling to Schema, but for a bare named value-set with no object shape.
+/// Unlike Schema, id is required -- an Enumeration only exists to be
+/// referenced. FieldType.EnumType.ref names this entity; inline EnumType
+/// values remain valid when ref is unset.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Enumeration {
+    #[prost(message, optional, tag="1")]
+    pub id: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
+    #[prost(string, tag="2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub doc: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag="4")]
+    pub values: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(message, repeated, tag="5")]
+    pub metadata: ::prost::alloc::vec::Vec<::prost_types::Any>,
+    #[prost(message, optional, tag="6")]
+    pub supersedes: ::core::option::Option<super::super::r#type::v1alpha1::Id>,
 }
 /// One step of a property path. `repeated` must match the FieldSpec it names.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -6205,7 +6237,7 @@ impl DesignGraphProfile {
 pub struct Entity {
     #[prost(message, optional, tag="29")]
     pub system: ::core::option::Option<super::super::r#type::v1alpha1::SystemMeta>,
-    #[prost(oneof="entity::Kind", tags="1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40")]
+    #[prost(oneof="entity::Kind", tags="1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41")]
     pub kind: ::core::option::Option<entity::Kind>,
 }
 /// Nested message and enum types in `Entity`.
@@ -6290,6 +6322,8 @@ pub mod entity {
         DesignGraph(super::DesignGraph),
         #[prost(message, tag="40")]
         SystemGroup(super::SystemGroup),
+        #[prost(message, tag="41")]
+        Enumeration(super::Enumeration),
     }
 }
 // @@protoc_insertion_point(module)

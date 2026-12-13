@@ -14,7 +14,8 @@ import "google/protobuf/struct.proto";
 //   trogonatlas/type/v1alpha1/system_meta.proto  SystemMeta
 //   identity.proto       *Ref, EntityRef, EntityKind
 //   edges.proto          *Edge
-//   fields.proto         FieldSpec, FieldType, TypeRef, TypeKind, Schema
+//   fields.proto         FieldSpec, FieldType, TypeRef, TypeKind, Schema,
+//                        Enumeration
 //   moments.proto        Event, Command, ReadModel, Processor, UI, Screen,
 //                        Persona, Swimlane
 //   annotations.proto    Orphan, MixedSurface, SharedConsumers,
@@ -613,6 +614,7 @@ message Entity {
     Document document = 38;
     DesignGraph design_graph = 39;
     SystemGroup system_group = 40;
+    Enumeration enumeration = 41;
   }
   trogonatlas.type.v1alpha1.SystemMeta system = 29;
 }

@@ -59,6 +59,10 @@ message FieldType {
   message BytesType {}
   message EnumType {
     repeated string values = 1;
+    // When set, resolve values from the named top-level Enumeration
+    // entity. `values` must be empty when `ref` is set -- the same
+    // anonymous/named duality Schema already has.
+    EnumerationRef ref = 2;
   }
   message ObjectType {
     repeated FieldSpec fields = 1;
@@ -107,6 +111,19 @@ message Schema {
   optional bool aggregate_root = 7;
   repeated BusinessIdentifier identifiers = 8;
   repeated BusinessPropertyRelationship property_relationships = 9;
+}
+
+// Sibling to Schema, but for a bare named value-set with no object shape.
+// Unlike Schema, id is required -- an Enumeration only exists to be
+// referenced. FieldType.EnumType.ref names this entity; inline EnumType
+// values remain valid when ref is unset.
+message Enumeration {
+  trogonatlas.type.v1alpha1.Id id = 1;
+  string title = 2;
+  string doc = 3;
+  repeated string values = 4;
+  repeated google.protobuf.Any metadata = 5;
+  trogonatlas.type.v1alpha1.Id supersedes = 6;
 }
 
 // One step of a property path. `repeated` must match the FieldSpec it names.
