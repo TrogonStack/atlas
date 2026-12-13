@@ -35,15 +35,15 @@ use crate::{
         EntitySpec, EventModelProjectionParams, ExploreVocabulariesParams,
         ExportAttestedModelParams, ExportNamespaceParams, ExportOpensloParams,
         ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams, GetEntityHistoryParams,
-        GetEntityProtectionParams, GetLatestVersionParams, GetOperationParams, GetSnapshotIdParams,
-        ImpactParams, JsonOpts, ListChangesParams, ListChangesetsParams,
-        ListEntitiesByDomainParams, ListEntitiesParams, ListEntityProtectionsParams,
-        ListVersionsParams, MergeBranchParams, MoveNamespaceParams, PlanDecisionRecordsParams,
-        ProjectionParams, ProtectEntityParams, PruneManifestsParams, PutEntityJsonParams,
-        PutEntityParams, ReferencesParams, RegisterNamespaceParams, ResolveBranchEntryParams,
-        ResolveTypeParams, ResponsibilityQueryParams, RetargetReferencesParams,
-        RevertChangesetParams, SearchParams, SliceProjectionParams, SourceRequestParams,
-        SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
+        GetEntityProtectionParams, GetLatestVersionParams, GetOperationParams,
+        GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts, ListChangesParams,
+        ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
+        ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
+        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
+        PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
+        ResolveBranchEntryParams, ResolveTypeParams, ResponsibilityQueryParams,
+        RetargetReferencesParams, RevertChangesetParams, SearchParams, SliceProjectionParams,
+        SourceRequestParams, SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
         ValidateEventModelParams, ValidateProjectParams, VerifyAttestedBundleParams,
         WalkScenariosParams,
     },
@@ -768,6 +768,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
     ToolPolicy {
         tool: "get_entity_history",
         rpcs: &["GetEntityHistory"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "get_reference_history",
+        rpcs: &["GetReferenceHistory"],
         min_role: ToolRole::Reader,
         area: ToolArea::Model,
     },
@@ -5312,6 +5318,74 @@ impl McpServer {
             .get_entity_history(req)
             .await
             .map_err(tool_err("get_entity_history"))?
+            .into_inner();
+        Ok(ok_envelope(&resp))
+    }
+
+    #[tool(
+        description = "Usage timeline for one entity, newest first: when a referrer in scope started or stopped pointing at it. Answers 'since when has anything referenced this'. Baseline history only. Each call inspects at most 1,000 in-scope baseline changesets; continue with next_page_token. Set scope_namespace, or project_namespace/project_slug/project_version.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_reference_history(
+        &self,
+        Parameters(p): Parameters<GetReferenceHistoryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let kind = parse_kind(&p.kind).map_err(rmcp::ErrorData::from)?;
+        let page_size = i32::try_from(p.page_size.clamp(1, 500))
+            .map_err(|_| rmcp::ErrorData::invalid_params("page_size overflows i32", None))?;
+        let project = match (
+            p.project_namespace.as_deref(),
+            p.project_slug.as_deref(),
+            p.project_version,
+        ) {
+            (None, None, None) => None,
+            (Some(namespace), Some(slug), Some(version)) => {
+                Some(validated_id_from(namespace, slug, version)?)
+            }
+            _ => {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "project_namespace, project_slug and project_version must be set together",
+                    None,
+                ));
+            }
+        };
+        let scope = match (p.scope_namespace, project) {
+            (Some(namespace), None) => {
+                pb::get_reference_history_request::Scope::Namespace(namespace)
+            }
+            (None, Some(project)) => pb::get_reference_history_request::Scope::ProjectId(project),
+            (Some(_), Some(_)) => {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "set scope_namespace or project_*, not both",
+                    None,
+                ));
+            }
+            (None, None) => {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "scope_namespace or project_* is required",
+                    None,
+                ));
+            }
+        };
+        let req = pb::GetReferenceHistoryRequest {
+            target: Some(pb::EntityRef {
+                kind: kind as i32,
+                id: Some(validated_id_from(&p.namespace, &p.slug, p.version)?),
+            }),
+            scope: Some(scope),
+            page_token: p.page_token.unwrap_or_default(),
+            page_size,
+        };
+        let mut client = self.client();
+        let resp = client
+            .get_reference_history(req)
+            .await
+            .map_err(tool_err("get_reference_history"))?
             .into_inner();
         Ok(ok_envelope(&resp))
     }

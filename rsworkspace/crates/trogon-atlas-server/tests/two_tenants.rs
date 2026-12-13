@@ -497,6 +497,22 @@ async fn sweep_read_matrix(
     );
 
     assert_no_leak(
+        "get_reference_history",
+        c.get_reference_history(authed(
+            pb::GetReferenceHistoryRequest {
+                target: Some(eref(beta_ns, pb::EntityKind::Event, EVENT_SLUG)),
+                scope: Some(pb::get_reference_history_request::Scope::Namespace(
+                    beta_ns.into(),
+                )),
+                ..Default::default()
+            },
+            beta_token,
+        ))
+        .await,
+        acme_canary,
+    );
+
+    assert_no_leak(
         "get_slice_projection",
         c.get_slice_projection(authed(
             pb::GetSliceProjectionRequest {

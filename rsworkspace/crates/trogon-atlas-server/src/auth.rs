@@ -285,6 +285,7 @@ pub fn required_role(grpc_path: &str) -> Option<Role> {
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChangesets" => Role::Reader,
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetChangeset" => Role::Reader,
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityHistory" => Role::Reader,
+        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory" => Role::Reader,
         // Revert writes an inverse batch through the ordinary write path, so
         // it is exactly as privileged as the writes it undoes: its targets
         // are a fixed list read off a recorded changeset, not a query the
@@ -1296,6 +1297,7 @@ namespaces = ["orders/*"]
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChangesets",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetChangeset",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityHistory",
+            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateEventModel",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListValidationRules",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject",
