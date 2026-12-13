@@ -22,6 +22,7 @@ pub mod health;
 mod impact_classification;
 pub mod invariants;
 pub mod jev;
+pub mod latent_couplings;
 pub mod llm;
 pub mod llm_analysis;
 pub mod mcp;

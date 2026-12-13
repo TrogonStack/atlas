@@ -165,7 +165,8 @@ Truncation, depth, and visibility flags must use the same scope and
 snapshot identity vocabulary as coverage, so a truncated empty issue list
 cannot look complete. Read paths outside validation follow the same rule:
 `ListEntities`, `ListVersions`, `ListEntitiesByDomain`, `GetImpact`,
-`InferDataFlow` and `CheckInformationCompleteness` carry
+`InferDataFlow`, `CheckInformationCompleteness` and
+`DetectLatentTypeCouplings` carry
 `snapshot_truncated`, and projections and `ExtractSubgraph` fold the cut
 load into their existing `truncated` flag. A short or empty answer under
 either flag says nothing about the entities the load never reached. The

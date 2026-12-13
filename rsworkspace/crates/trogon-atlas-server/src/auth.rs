@@ -314,6 +314,9 @@ pub fn required_role(grpc_path: &str) -> Option<Role> {
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckInformationCompleteness" => {
             Role::Writer
         }
+        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings" => {
+            Role::Writer
+        }
 
         // Bulk reference retargeting (rewrites referrers): Writer
         "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RetargetReferences" => Role::Writer,
@@ -1324,6 +1327,7 @@ namespaces = ["orders/*"]
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RevertChangeset",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InferDataFlow",
             "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckInformationCompleteness",
+            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings",
         ];
         for path in writer_rpcs {
             assert_eq!(

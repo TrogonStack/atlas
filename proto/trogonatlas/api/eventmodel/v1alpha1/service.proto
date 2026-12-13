@@ -916,6 +916,7 @@ message GetServerInfoResponse {
     bool change_feed = 2;                     // ListChanges
     bool infer_data_flow = 3;                 // InferDataFlow
     bool check_information_completeness = 4;  // CheckInformationCompleteness
+    bool detect_latent_type_couplings = 23;   // DetectLatentTypeCouplings
     bool diff_entities = 5;                   // DiffEntities
     bool impact_analysis = 6;                 // GetImpact
     bool extract_subgraph = 7;                // ExtractSubgraph
@@ -1622,9 +1623,13 @@ service EventModelService {
   rpc ListEntitiesByDomain(ListEntitiesByDomainRequest) returns (ListEntitiesByDomainResponse);
 
   // Analysis. The AI does the heavy lifting; humans review the gaps it
-  // surfaces. Neither RPC mutates the model.
+  // surfaces. These RPCs do not mutate the model.
   rpc InferDataFlow(InferDataFlowRequest) returns (InferDataFlowResponse);
   rpc CheckInformationCompleteness(CheckInformationCompletenessRequest) returns (CheckInformationCompletenessResponse);
+  // Report undeclared shared enum value sets and DomainTagAnnotation
+  // links in a project, domain or namespace. Deterministic, non-blocking,
+  // and never folded into ValidateProject error counts.
+  rpc DetectLatentTypeCouplings(DetectLatentTypeCouplingsRequest) returns (DetectLatentTypeCouplingsResponse);
 
   // Branch lifecycle (Phase 1: Isolation). See the "Branch context" note
   // near the top of this file for how every other RPC picks up branch scope.

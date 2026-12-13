@@ -11,6 +11,7 @@ impl BuiltinAnnotation {
     pub(crate) const CODE_REF: Self = Self("trogonatlas.annotation.v1alpha1.CodeRefAnnotation");
     pub(crate) const DERIVED_FIELD: Self =
         Self("trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation");
+    pub(crate) const DOMAIN_TAG: Self = Self("trogonatlas.eventmodel.v1alpha1.DomainTagAnnotation");
     pub(crate) const LIFECYCLE: Self = Self("trogonatlas.annotation.v1alpha1.LifecycleAnnotation");
     pub(crate) const MIXED_SURFACE: Self =
         Self("trogonatlas.eventmodel.v1alpha1.MixedSurfaceAnnotation");

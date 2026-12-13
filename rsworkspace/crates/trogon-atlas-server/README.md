@@ -435,6 +435,7 @@ crash window between a write committing and its changeset landing.
   pass structure is intentional so rule ordering stays visible during
   review.
 - `graph`: reverse-reference index, closures, impact analysis.
+- `latent_couplings`: deterministic latent type-coupling detection used by `DetectLatentTypeCouplings`
 - `analysis`: flow analysis used by the `InferDataFlow` and
   `CheckInformationCompleteness` RPCs.
 - `llm` / `llm_analysis`: LLM provider abstraction (anthropic-only

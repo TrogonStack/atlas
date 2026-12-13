@@ -11,7 +11,7 @@ mod support;
 // diff_entities, put_entity (binpb variant), batch_mutate (non-json
 // variant), list_validation_rules, validate_project, delete_by_query,
 // list_entity_kinds, list_entities_by_domain, infer_data_flow,
-// check_information_completeness.
+// check_information_completeness, detect_latent_type_couplings.
 //
 // Same duplex-pipe harness as tool_lifecycle_integration.rs: a fresh
 // server/client pair against a fresh in-process gRPC backend, driven by
@@ -702,6 +702,21 @@ async fn mcp_read_tool_lifecycle_over_seeded_graph() {
     let completeness_body = call_tool_result_text(&completeness_result);
     let raw = base64_decode(completeness_body["binpb_base64"].as_str().unwrap());
     pb::CheckInformationCompletenessResponse::decode(raw.as_slice()).unwrap();
+
+    let latent_result = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("detect_latent_type_couplings")
+                .with_arguments(args_obj(&[("namespace", serde_json::json!(ns))])),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !latent_result.is_error.unwrap_or(false),
+        "{latent_result:?}"
+    );
+    let latent_body = call_tool_result_text(&latent_result);
+    let raw = base64_decode(latent_body["binpb_base64"].as_str().unwrap());
+    pb::DetectLatentTypeCouplingsResponse::decode(raw.as_slice()).unwrap();
 
     // list_entities_by_domain requires a domain -> subdomain -> bounded
     // context -> event_model realizes chain; without one seeded, the tool

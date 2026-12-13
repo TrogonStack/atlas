@@ -525,6 +525,116 @@ impl TryFrom<ValidateProjectParamsDe> for ValidateProjectParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct DetectLatentTypeCouplingsParamsDe {
+    #[serde(default)]
+    project_namespace: Option<String>,
+    #[serde(default)]
+    project_slug: Option<String>,
+    #[serde(default)]
+    project_version: Option<u64>,
+    #[serde(default)]
+    domain_namespace: Option<String>,
+    #[serde(default)]
+    domain_slug: Option<String>,
+    #[serde(default)]
+    domain_version: Option<u64>,
+    #[serde(default)]
+    namespace: Option<String>,
+    #[serde(default)]
+    min_partial_similarity: Option<f32>,
+}
+
+#[derive(Debug, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DetectLatentTypeCouplingsParams {
+    #[serde(default)]
+    pub project_namespace: Option<String>,
+    #[serde(default)]
+    pub project_slug: Option<String>,
+    /// Required (>0) when project_namespace+project_slug are set. Omitted must not become 0.
+    pub project_version: Option<u64>,
+    #[serde(default)]
+    pub domain_namespace: Option<String>,
+    #[serde(default)]
+    pub domain_slug: Option<String>,
+    /// Required (>0) when domain_namespace+domain_slug are set. Omitted must not become 0.
+    pub domain_version: Option<u64>,
+    /// Scan every field-bearing entity in this namespace. Exclusive with the project and domain scopes.
+    #[serde(default)]
+    pub namespace: Option<String>,
+    /// Minimum Jaccard score for partial enum-set matches. Omit or 0 to use the server default (0.8).
+    #[serde(default)]
+    pub min_partial_similarity: Option<f32>,
+}
+
+impl<'de> Deserialize<'de> for DetectLatentTypeCouplingsParams {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = DetectLatentTypeCouplingsParamsDe::deserialize(deserializer)?;
+        Self::try_from(raw).map_err(serde::de::Error::custom)
+    }
+}
+
+impl TryFrom<DetectLatentTypeCouplingsParamsDe> for DetectLatentTypeCouplingsParams {
+    type Error = &'static str;
+
+    fn try_from(raw: DetectLatentTypeCouplingsParamsDe) -> Result<Self, Self::Error> {
+        let has_project = raw.project_namespace.is_some() || raw.project_slug.is_some();
+        let has_domain = raw.domain_namespace.is_some() || raw.domain_slug.is_some();
+        let has_namespace = raw.namespace.is_some();
+        if [has_project, has_domain, has_namespace]
+            .into_iter()
+            .filter(|set| *set)
+            .count()
+            > 1
+        {
+            return Err(
+                "scope is exclusive: set project_namespace+project_slug, domain_namespace+domain_slug OR namespace, not several",
+            );
+        }
+        if has_project {
+            match raw.project_version {
+                Some(v) if v > 0 => {}
+                _ => {
+                    return Err(
+                        "project_version is required and must be > 0 when project scope is set",
+                    );
+                }
+            }
+        } else if let Some(0) = raw.project_version {
+            return Err("project_version must be > 0");
+        }
+        if has_domain {
+            match raw.domain_version {
+                Some(v) if v > 0 => {}
+                _ => {
+                    return Err(
+                        "domain_version is required and must be > 0 when domain scope is set",
+                    );
+                }
+            }
+        } else if let Some(0) = raw.domain_version {
+            return Err("domain_version must be > 0");
+        }
+        if let Some(score) = raw.min_partial_similarity {
+            if score != 0.0 && !(score.is_finite() && score > 0.0 && score <= 1.0) {
+                return Err("min_partial_similarity must be 0 or a value in (0, 1]");
+            }
+        }
+        Ok(Self {
+            project_namespace: raw.project_namespace,
+            project_slug: raw.project_slug,
+            project_version: raw.project_version,
+            domain_namespace: raw.domain_namespace,
+            domain_slug: raw.domain_slug,
+            domain_version: raw.domain_version,
+            namespace: raw.namespace,
+            min_partial_similarity: raw.min_partial_similarity,
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct DeleteByQueryParamsDe {
     #[serde(default)]
     project: Option<String>,
@@ -1348,6 +1458,26 @@ mod deny_unknown_params_tests {
     #[test]
     fn validate_project_params_reject_a_namespace_beside_another_scope() {
         let parsed = serde_json::from_value::<ValidateProjectParams>(serde_json::json!({
+            "namespace": "acme",
+            "domain_namespace": "acme",
+            "domain_slug": "commerce",
+            "domain_version": 1
+        }));
+        assert!(parsed.is_err(), "got {parsed:?}");
+    }
+
+    #[test]
+    fn detect_latent_type_couplings_params_accept_a_namespace_scope() {
+        let parsed = serde_json::from_value::<DetectLatentTypeCouplingsParams>(serde_json::json!({
+            "namespace": "acme"
+        }))
+        .unwrap();
+        assert_eq!(parsed.namespace.as_deref(), Some("acme"));
+    }
+
+    #[test]
+    fn detect_latent_type_couplings_params_reject_dual_scope() {
+        let parsed = serde_json::from_value::<DetectLatentTypeCouplingsParams>(serde_json::json!({
             "namespace": "acme",
             "domain_namespace": "acme",
             "domain_slug": "commerce",
