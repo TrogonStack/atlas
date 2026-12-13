@@ -6481,6 +6481,20 @@ pub(crate) fn validate_model_content_with_bindings(
                 .enumerate()
                 .filter_map(|(n, x)| Some((n, x.event.as_ref()?.id.as_ref()?)))
                 .collect();
+            // A source event or lane the lens hides is absent from `all`
+            // whether or not the fork is valid. Defer the membership check
+            // instead of reporting PROJECTION_ONE_OF_NOT_FORK from incomplete
+            // visibility-filtered data.
+            if sources.iter().any(|(_, event)| {
+                if !lens.admits(&event.namespace) {
+                    return true;
+                }
+                event_lane
+                    .get(&pb::IdKey::new(event))
+                    .is_some_and(|lane| !lens.admits(&lane.namespace))
+            }) {
+                continue;
+            }
             let event_ids: Vec<&pb::Id> = sources.iter().map(|(_, event)| *event).collect();
             if events_are_one_transition_fork(&event_ids, &event_lane, &lane_transitions) {
                 continue;
@@ -15260,6 +15274,141 @@ mod projection_ordering_tests {
             issues[0].severity,
             pb::validation_issue::Severity::Error as i32
         );
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn lens_over(namespaces: &[&str]) -> Lens {
+        Lens::Only(std::sync::Arc::new(
+            namespaces
+                .iter()
+                .map(|ns| trogon_atlas_core::NamespaceId::parse(ns).unwrap())
+                .collect(),
+        ))
+    }
+
+    fn hidden_id(namespace: &str, slug: &str) -> pb::Id {
+        pb::Id {
+            namespace: namespace.into(),
+            slug: slug.into(),
+            version: 1,
+        }
+    }
+
+    fn one_of_slice_with_sources(events: &[pb::Id]) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::ReadModelSlice(pb::ReadModelSlice {
+                id: Some(id("status")),
+                title: "status".into(),
+                source_mode: pb::ProjectionSourceMode::OneOf as i32,
+                source_events: events
+                    .iter()
+                    .map(|event| pb::EventEdge {
+                        event: Some(pb::EventRef {
+                            id: Some(event.clone()),
+                        }),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn one_of_hidden_source_events_are_not_called_an_invalid_fork() {
+        let approved = hidden_id("upstream", "review.approved");
+        let rejected = hidden_id("upstream", "review.rejected");
+        let slice = one_of_slice_with_sources(&[approved.clone(), rejected.clone()]);
+        let model = pb::EventModel {
+            id: Some(id("m")),
+            title: "m".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::ReadModelSlice as i32,
+                id: Some(id("status")),
+            }],
+            ..Default::default()
+        };
+        let hidden = validate_model_within(&model, &[stored(slice.clone())], &lens_over(&["t"]));
+        assert!(
+            hidden
+                .iter()
+                .all(|issue| issue.code != "PROJECTION_ONE_OF_NOT_FORK"),
+            "{hidden:?}"
+        );
+
+        let mut full = vec![stored(slice)];
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Event(pb::Event {
+                id: Some(approved.clone()),
+                title: "review.approved".into(),
+                swimlane: Some(pb::SwimlaneRef {
+                    id: Some(hidden_id("upstream", "review")),
+                }),
+                ..Default::default()
+            })),
+        }));
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Event(pb::Event {
+                id: Some(rejected.clone()),
+                title: "review.rejected".into(),
+                swimlane: Some(pb::SwimlaneRef {
+                    id: Some(hidden_id("upstream", "review")),
+                }),
+                ..Default::default()
+            })),
+        }));
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Swimlane(pb::Swimlane {
+                id: Some(hidden_id("upstream", "review")),
+                title: "review".into(),
+                transitions: vec![pb::swimlane::Transition {
+                    after: Some(pb::EventRef {
+                        id: Some(hidden_id("upstream", "review.submitted")),
+                    }),
+                    next: vec![
+                        pb::swimlane::transition::Next {
+                            connection_id: None,
+                            event: Some(pb::EventRef { id: Some(approved) }),
+                            doc: "guard".into(),
+                            metadata: Vec::new(),
+                        },
+                        pb::swimlane::transition::Next {
+                            connection_id: None,
+                            event: Some(pb::EventRef { id: Some(rejected) }),
+                            doc: "guard".into(),
+                            metadata: Vec::new(),
+                        },
+                    ],
+                }],
+                ..Default::default()
+            })),
+        }));
+        let visible = validate_model_within(&model, &full, &Lens::Everything);
+        assert!(
+            visible
+                .iter()
+                .all(|issue| issue.code != "PROJECTION_ONE_OF_NOT_FORK"),
+            "{visible:?}"
+        );
+    }
+
+    #[test]
+    fn one_of_visible_invalid_fork_still_errors() {
+        let issues = one_of_findings(
+            &[
+                ("review.submitted", &["review.approved"]),
+                ("review.approved", &["review.rejected"]),
+            ],
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf as i32,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "PROJECTION_ONE_OF_NOT_FORK");
     }
 
     #[test]
