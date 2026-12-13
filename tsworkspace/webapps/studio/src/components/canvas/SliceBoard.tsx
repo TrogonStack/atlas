@@ -17,6 +17,7 @@ import { useIssues } from '@/components/IssuesProvider';
 import { Button } from '@/components/ui/button';
 import { BoardEmptyState } from '@/components/ui/empty-state';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
+import { boardOutcomes, marksForEntity } from '@/lib/board-outcomes';
 import type { Severity } from '@/lib/issues';
 import {
   type Entity,
@@ -198,6 +199,7 @@ function BoardCard({
   selected,
   emphasis,
   flow,
+  marks,
   onSelect,
 }: {
   model: Model;
@@ -207,6 +209,7 @@ function BoardCard({
   selected: boolean;
   emphasis?: 'lit' | 'dim';
   flow?: FieldFlow;
+  marks?: ReturnType<typeof marksForEntity>;
   onSelect: (card: SliceCard, additive: boolean) => void;
 }) {
   const style = kindStyle(card.kind);
@@ -255,7 +258,7 @@ function BoardCard({
         selected && 'ring-2 ring-ring ring-offset-0 shadow-[3px_5px_0_rgba(0,0,0,0.14)]',
       )}
     >
-      <StickyCardBody entity={entity} />
+      <StickyCardBody entity={entity} fork={marks?.fork} terminal={marks?.terminal} />
       {trace ? <div className="mt-auto truncate font-mono text-[10px]">{trace}</div> : null}
     </button>
   );
@@ -268,6 +271,7 @@ function SliceBoardCanvas({
   highlight,
   onSelect,
   onSelectCard,
+  onOpenScenarios,
 }: {
   model: Model;
   hood: SliceNeighborhood;
@@ -275,8 +279,10 @@ function SliceBoardCanvas({
   highlight: Highlight;
   onSelect: (key: string | undefined, additive?: boolean) => void;
   onSelectCard: (card: SliceCard, additive: boolean) => void;
+  onOpenScenarios: () => void;
 }) {
   const geo = useMemo(() => sliceBoardGeometry(hood), [hood]);
+  const outcomes = useMemo(() => boardOutcomes(model), [model]);
   const slice = hood.slice;
   const issues = useIssues().for(slice.entity);
   const status = trackingOf(model, slice.entity)[0]?.status;
@@ -342,36 +348,48 @@ function SliceBoardCanvas({
           </div>
         ))}
       {own.length > 0 ? (
-        <button
-          type="button"
-          aria-label={`Slice: ${slice.entity.title}`}
-          aria-pressed={selectedKeys.has(slice.entity.key)}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(slice.entity.key, e.metaKey || e.ctrlKey || e.shiftKey);
-          }}
+        <div
           className={cn(
-            'absolute rounded-md border px-2.5 py-1 text-left',
+            'absolute rounded-md border',
             headerStyle.bg,
             headerStyle.border,
             selectedKeys.has(slice.entity.key) && 'ring-2 ring-ring',
           )}
           style={{ left: ownStart, top: 4, width: ownEnd - ownStart, height: 36 }}
         >
-          <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-500">
-            {kindStyle(slice.entity.kind).label}
-            <span className="ml-auto flex items-center gap-1">
-              <IssueBadge issues={issues} />
-              {slice.scenarios.length > 0 ? (
-                <span className="rounded bg-white/70 px-1 text-[9px] normal-case">
-                  {slice.scenarios.length === 1 ? '1 scenario' : `${slice.scenarios.length} scenarios`}
-                </span>
-              ) : null}
-              {status ? <span className="rounded bg-white/70 px-1 font-mono text-[8px]">{status}</span> : null}
-            </span>
-          </div>
-          <div className="truncate text-[12px] font-semibold leading-snug text-zinc-800">{slice.entity.title}</div>
-        </button>
+          <button
+            type="button"
+            aria-label={`Slice: ${slice.entity.title}`}
+            aria-pressed={selectedKeys.has(slice.entity.key)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(slice.entity.key, e.metaKey || e.ctrlKey || e.shiftKey);
+            }}
+            className="h-full w-full px-2.5 py-1 text-left"
+          >
+            <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-500">
+              {kindStyle(slice.entity.kind).label}
+              <span className="ml-auto flex items-center gap-1 pr-16">
+                <IssueBadge issues={issues} />
+                {status ? <span className="rounded bg-white/70 px-1 font-mono text-[8px]">{status}</span> : null}
+              </span>
+            </div>
+            <div className="truncate text-[12px] font-semibold leading-snug text-zinc-800">{slice.entity.title}</div>
+          </button>
+          <button
+            type="button"
+            data-open-scenarios=""
+            aria-label={`Open scenarios (${slice.scenarios.length})`}
+            className="absolute right-2 top-1 rounded bg-white/70 px-1 text-[9px] normal-case hover:bg-white"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(slice.entity.key);
+              onOpenScenarios();
+            }}
+          >
+            {slice.scenarios.length === 1 ? '1 scenario' : `${slice.scenarios.length} scenarios`}
+          </button>
+        </div>
       ) : null}
       <svg
         aria-hidden="true"
@@ -444,6 +462,7 @@ function SliceBoardCanvas({
             selected={Boolean(card.entity && selectedKeys.has(card.entity.key))}
             emphasis={emphasisOf(card)}
             flow={flow}
+            marks={card.entity ? marksForEntity(card.entity, outcomes) : undefined}
             onSelect={onSelectCard}
           />
         );
@@ -1093,6 +1112,7 @@ export function SliceBoard({
             hood={hood}
             selectedKeys={selectedKeys}
             highlight={highlight}
+            onOpenScenarios={() => setTab('scenarios')}
             onSelect={(key, additive) => onSelect(key, undefined, additive)}
             onSelectCard={(card, additive) => {
               // The moment is the slice that declares the card, so the

@@ -29,6 +29,7 @@
 //     ReactFlow nodes / edges.
 
 import type { Edge, Node } from '@xyflow/react';
+import { type BoardOutcomes, boardOutcomes, type ForkMark, marksForEntity } from './board-outcomes';
 import type { Glyph } from './glyphs';
 import {
   asId,
@@ -116,6 +117,11 @@ export interface StickyData extends Record<string, unknown> {
   // processor across the model; the trigger is ambiguous. Set only on
   // command stickies; renderer paints it red with an error badge.
   multipleIssuers?: boolean;
+  // Exclusive outcome of one command, derived from scenarios or lifecycle
+  // siblings. `true` marks the command; a ForkMark marks each alternative event.
+  fork?: ForkMark | true;
+  // Lifecycle row with an empty `next`: nothing may follow this event.
+  terminal?: boolean;
   // Branch review status (Phase 3: Studio) stamped by matching this
   // sticky's entity against a `/api/branch-diff` lookup at the board level
   // (see `applyBranchStatus` in branch.ts); never computed inside
@@ -209,7 +215,8 @@ class OccurrenceMap {
     // One moment, one column. A second occupant of the same lane+column
     // stacks VERTICALLY (events emitted by the same command share the
     // command's X; the second event sits below the first), so reading down
-    // a column shows everything that happened at that moment.
+    // a column shows the outcomes of that moment, including exclusive
+    // alternatives.
     let stack = 0;
     while (this.stackDepth.has(`${lane}:${col}:${stack}`)) stack++;
     this.stackDepth.set(`${lane}:${col}:${stack}`, 1);
@@ -493,17 +500,17 @@ export function boardLanes(model: Model): LaneMap {
 // Each slice owns a column. Point-in-time entities (commands, processors,
 // events) sit in the column of the slice that defines them; UI screens and
 // read models get a fresh occurrence in every slice that shows them.
-// Co-emitted events fan side-by-side at fractional sub-columns of
-// the emitting slice's column (base + j*0.001).
+// Events a command emits share that slice's column: they are one moment,
+// stacked when they land on the same stream. Exclusive alternatives stay
+// stacked too, and the fork mark (not a later column) shows they are
+// alternatives.
 // =============================================================================
 function placeSlicePrimaries(occs: OccurrenceMap, slices: Slice[]): void {
   slices.forEach((slice, col) => {
     if (slice.kind === 'commandSlice') {
       occs.place('ui', slice.ui?.id, col);
       occs.place('command', slice.command?.id, col);
-      slice.events.forEach((ev, j) => {
-        occs.place('event', ev.id, col + j * 0.001);
-      });
+      for (const ev of slice.events) occs.place('event', ev.id, col);
     }
     if (slice.kind === 'readModelSlice') {
       occs.place('readModel', slice.readModel?.id, col);
@@ -551,7 +558,7 @@ function placeConsumerSources(occs: OccurrenceMap, slices: Slice[]): void {
 // Point-in-time entities referenced but never defined by a slice (e.g. an
 // automation's emitted command without its own slice, external events) still
 // need a column: first reference wins. Co-emitted events from a commandSlice
-// fan out at fractional sub-columns; readModelSlice's source events reuse
+// share the slice column; readModelSlice's source events reuse
 // existing occurrences and fall back to the slice column.
 // =============================================================================
 function placeReferencedFallbacks(occs: OccurrenceMap, slices: Slice[]): void {
@@ -559,9 +566,7 @@ function placeReferencedFallbacks(occs: OccurrenceMap, slices: Slice[]): void {
     const commandCol = slice.kind === 'automationSlice' ? col + 0.002 : col;
     occs.place('command', slice.command?.id, commandCol);
     if (slice.kind === 'commandSlice') {
-      slice.events.forEach((ev, j) => {
-        occs.place('event', ev.id, col + j * 0.001);
-      });
+      for (const ev of slice.events) occs.place('event', ev.id, col);
     } else {
       for (const ev of slice.events) occs.place('event', ev.id, col);
     }
@@ -1002,6 +1007,7 @@ function buildStickyNodes(
   brokenCommands: Set<string>,
   multiIssuerCommands: Set<string>,
   roadsByOcc: Map<string, { title: string; doc: string }[]>,
+  outcomes: BoardOutcomes,
 ): Node[] {
   // Instance ordinals: number each occurrence of a type along time so unique
   // instances are tellable apart on the card itself.
@@ -1017,6 +1023,7 @@ function buildStickyNodes(
   const out: Node[] = [];
   for (const occ of occs.occurrences.values()) {
     const moment = occ.synthetic ? undefined : slices[Math.floor(occ.col + 0.0001)]?.entity;
+    const marks = marksForEntity(occ.entity, outcomes);
     out.push({
       id: occ.id,
       type: 'sticky',
@@ -1035,6 +1042,8 @@ function buildStickyNodes(
         roads: roadsByOcc.get(occ.id),
         noEmittedEvents: occ.entity.kind === 'command' && brokenCommands.has(occ.entity.key),
         multipleIssuers: occ.entity.kind === 'command' && multiIssuerCommands.has(occ.entity.key),
+        fork: marks.fork,
+        terminal: marks.terminal,
       } satisfies StickyData,
     });
   }
@@ -1214,7 +1223,17 @@ export function layoutBoard(model: Model): { nodes: Node[]; edges: Edge[] } {
 
   const brokenCommands = commandsWithoutEmittedEvents(model);
   const multiIssuerCommands = commandsWithMultipleIssuers(model);
-  const stickyNodes = buildStickyNodes(occs, model, slices, visual, brokenCommands, multiIssuerCommands, roadsByOcc);
+  const outcomes = boardOutcomes(model);
+  const stickyNodes = buildStickyNodes(
+    occs,
+    model,
+    slices,
+    visual,
+    brokenCommands,
+    multiIssuerCommands,
+    roadsByOcc,
+    outcomes,
+  );
   const edges = buildEdges(occs, model, slices, rmLinks);
 
   return {

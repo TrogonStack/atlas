@@ -245,6 +245,15 @@ export function ModelShell({
     },
     [selectEntity],
   );
+  const openSliceScenarios = useCallback(
+    (key: string) => {
+      selectEntity(key);
+      // selectEntity resets the tab to Details; the later write lands the
+      // drawer on Scenarios, the same batching the validation jump uses.
+      setInspectorTab('scenarios');
+    },
+    [selectEntity],
+  );
   const selectEdge = useCallback((edge: SelectedEdge, additive?: boolean) => {
     setValidationOpen(false);
     setHistoryOpen(false);
@@ -700,6 +709,7 @@ export function ModelShell({
                       onSelectEdge={selectEdge}
                       focus={focusReq}
                       branchStatusLookup={branchLookup}
+                      onOpenSliceScenarios={openSliceScenarios}
                     />
                   </ErrorBoundary>
                 ) : activeView === 'sequence' ? (
@@ -711,6 +721,7 @@ export function ModelShell({
                       onSelectEdge={selectEdge}
                       focus={focusReq}
                       branchStatusLookup={branchLookup}
+                      onOpenSliceScenarios={openSliceScenarios}
                     />
                   </ErrorBoundary>
                 ) : activeView === 'slice' ? (

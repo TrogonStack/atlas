@@ -11,10 +11,12 @@ import {
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BranchStatus } from '@/lib/branch';
+import { scenarioOverlayKeys } from '@/lib/board-outcomes';
 import type { BoardEdgeData, LaneData, StickyData } from '@/lib/layout';
-import type { Model } from '@/lib/model';
-import { slugKey } from '@/lib/model';
+import type { Model, ScenarioView, SliceView } from '@/lib/model';
+import { latestSliceBySlug, slugKey } from '@/lib/model';
 import { layoutBoards } from '@/lib/multiboard';
+import { BoardTopRight } from './BoardTopRight';
 import { typedNode } from './nodeTypes';
 import {
   BandNode,
@@ -28,6 +30,37 @@ import {
 } from './StickyNode';
 import { type FocusRequest, useFocusNode } from './useFocusNode';
 import { usePersistedViewport } from './usePersistedViewport';
+
+function wantsScenarios(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('[data-open-scenarios]'));
+}
+
+function scenarioOptionValue(sliceKey: string, scenario: ScenarioView, index: number): string {
+  if (scenario.id) return `${sliceKey}#id:${scenario.id}`;
+  if (scenario.title) return `${sliceKey}#title:${scenario.title}`;
+  return `${sliceKey}#index:${index}`;
+}
+
+function scenarioOverlayUsesIndex(overlay: string): boolean {
+  const marker = overlay.indexOf('#');
+  return marker >= 0 && overlay.slice(marker).startsWith('#index:');
+}
+
+function sameScenarioChoices(left: { value: string }[], right: { value: string }[]): boolean {
+  return left.length === right.length && left.every((choice, index) => choice.value === right[index]?.value);
+}
+
+function overlayScenario(model: Model, overlay: string): { slice: SliceView; scenario: ScenarioView } | undefined {
+  if (!overlay) return undefined;
+  for (const slice of latestSliceBySlug(model).values()) {
+    const index = slice.scenarios.findIndex(
+      (scenario, i) => scenarioOptionValue(slice.entity.key, scenario, i) === overlay,
+    );
+    const scenario = index >= 0 ? slice.scenarios[index] : undefined;
+    if (scenario) return { slice, scenario };
+  }
+  return undefined;
+}
 
 const nodeTypes: NodeTypes = {
   sticky: typedNode(StickyNode),
@@ -72,6 +105,7 @@ export function Board({
   onSelectEdge,
   focus,
   branchStatusLookup,
+  onOpenSliceScenarios,
 }: {
   model: Model;
   selections: Selection[];
@@ -86,8 +120,44 @@ export function Board({
   focus?: FocusRequest;
   /** BADGES (Phase 3: Studio): stamped onto matching `sticky` nodes below the layout memo. */
   branchStatusLookup?: Map<string, BranchStatus>;
+  onOpenSliceScenarios?: (key: string) => void;
 }) {
   const { nodes: layoutNodes, edges } = useMemo(() => layoutBoards(model), [model]);
+  const [overlay, setOverlay] = useState<string>('');
+  const scenarioChoices = useMemo(() => {
+    const out: { value: string; label: string }[] = [];
+    for (const slice of latestSliceBySlug(model).values()) {
+      slice.scenarios.forEach((s, index) => {
+        out.push({
+          value: scenarioOptionValue(slice.entity.key, s, index),
+          label: `${slice.entity.title}: ${s.title || s.id || `scenario ${index + 1}`}`,
+        });
+      });
+    }
+    return out;
+  }, [model]);
+  const previousScenarioChoices = useRef(scenarioChoices);
+  useEffect(() => {
+    const previous = previousScenarioChoices.current;
+    previousScenarioChoices.current = scenarioChoices;
+    if (!overlay) return;
+    if (!scenarioChoices.some((choice) => choice.value === overlay)) {
+      setOverlay('');
+      return;
+    }
+    // Index is only a snapshot position. A live insert can keep the same
+    // `#index:N` value on a different untitled scenario, so clear unless the
+    // choice list is unchanged.
+    if (scenarioOverlayUsesIndex(overlay) && !sameScenarioChoices(previous, scenarioChoices)) {
+      setOverlay('');
+    }
+  }, [overlay, scenarioChoices]);
+  const selectedOverlay = useMemo(() => overlayScenario(model, overlay), [model, overlay]);
+  const overlayKeys = useMemo(
+    () => (selectedOverlay ? scenarioOverlayKeys(selectedOverlay.slice, selectedOverlay.scenario) : undefined),
+    [selectedOverlay],
+  );
+  const overlayReject = selectedOverlay?.scenario.reject;
   // Post-processing step, deliberately not threaded through layoutBoards
   // itself: `composeGroups` (in multiboard.ts) always wraps the layout
   // engine, so extending its signature would ripple through every board
@@ -113,6 +183,19 @@ export function Board({
   // selecting a connection already dims unrelated connections, so the flow
   // in and out of the selection reads at a glance.
   const focusSets = useMemo(() => {
+    if (overlayKeys) {
+      const litNodeIds = new Set<string>();
+      for (const n of nodes) {
+        if (n.type !== 'sticky') continue;
+        const entity = (n.data as StickyData).entity;
+        if (overlayKeys.has(slugKey(entity.kind, entity.id))) litNodeIds.add(n.id);
+      }
+      const litEdgeIds = new Set<string>();
+      for (const e of edges) {
+        if (litNodeIds.has(e.source) && litNodeIds.has(e.target)) litEdgeIds.add(e.id);
+      }
+      return { selectedEdgeIds: new Set<string>(), litEdgeIds, litNodeIds, dimStickies: true };
+    }
     const entitySel = selections.filter((s): s is Extract<Selection, { type: 'entity' }> => s.type === 'entity');
     const selectedEdgeIds = new Set(selections.filter((s) => s.type === 'edge').map((s) => s.id));
     const occIds = new Set(entitySel.filter((s) => s.occId).map((s) => s.occId));
@@ -135,7 +218,7 @@ export function Board({
     // Stickies only dim for sticky selections: a connection-only selection
     // keeps the historical edges-fade-nodes-stay behavior.
     return { selectedEdgeIds, litEdgeIds, litNodeIds, dimStickies: stickyIds.size > 0 };
-  }, [nodes, edges, selections]);
+  }, [nodes, edges, selections, overlayKeys]);
 
   const displayEdges = useMemo(() => {
     if (!focusSets) return edges;
@@ -160,7 +243,7 @@ export function Board({
         const entityKey = (n.data as StickyData).entity.key;
         const selected = occIds.has(n.id) || keysWithoutOcc.has(entityKey);
         const dimmed = dimStickies && !focusSets?.litNodeIds.has(n.id);
-        return dimmed ? { ...n, selected, style: { ...n.style, opacity: 0.15 } } : { ...n, selected };
+        return dimmed ? { ...n, selected, style: { ...n.style, opacity: 0.15 } } : { ...n, selected, style: n.style };
       }
       if (n.type === 'sliceHeader' || n.type === 'storyboardHeader' || n.type === 'eventModelHeader')
         return { ...n, selected: keys.has((n.data as StickyData).entity.key) };
@@ -228,57 +311,86 @@ export function Board({
   }, [fitView, focus, nodes, restored]);
 
   return (
-    <ReactFlow
-      nodes={rfNodes}
-      edges={displayEdges}
-      nodeTypes={nodeTypes}
-      fitView={!focus && !restored}
-      minZoom={0.1}
-      proOptions={{ hideAttribution: true }}
-      onMoveEnd={onMoveEnd}
-      onNodesChange={onNodesChange}
-      onNodeClick={(e, node) => {
-        const additive = e.metaKey || e.ctrlKey || e.shiftKey;
-        if (node.type === 'sticky') {
-          const d = node.data as StickyData;
-          onSelect(d.entity.key, node.id, additive, d.instanceUid, d.moment?.key);
-        } else if (node.type === 'sliceHeader' || node.type === 'storyboardHeader' || node.type === 'eventModelHeader')
-          onSelect((node.data as StickyData).entity.key, undefined, additive);
-        else if (node.type === 'lane') {
-          // Persona/stream lanes are entities; other lanes act like the pane.
-          const entity = (node.data as LaneData).entity;
-          onSelect(entity?.key, undefined, additive && Boolean(entity));
-        } else if (node.type === 'contextHeader') {
-          const entity = (node.data as { entity?: { key: string } }).entity;
-          if (entity) onSelect(entity.key, undefined, additive);
-        }
-      }}
-      onEdgeClick={(e, edge) => {
-        const additive = e.metaKey || e.ctrlKey || e.shiftKey;
-        onSelectEdge({ id: edge.id, data: edge.data as BoardEdgeData }, additive);
-      }}
-      onPaneClick={() => onSelect(undefined)}
-      nodesConnectable={false}
-      nodesDraggable={false}
-      elevateNodesOnSelect
-    >
-      <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
-      <Controls showInteractive={false} />
-      <MiniMap
-        pannable
-        zoomable
-        nodeColor={(n) => {
-          // Lanes give the minimap the board's shape; stickies are tiny at
-          // this scale, so their stroke (below) does the color work.
-          if (n.type === 'lane') return (n.data as LaneData).tint;
-          if (n.type === 'sticky') return MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8';
-          return 'transparent';
+    <>
+      <BoardTopRight>
+        <label className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm">
+          <span className="text-muted-foreground">Scenario</span>
+          <select
+            aria-label="Scenario overlay"
+            value={overlay}
+            onChange={(e) => setOverlay(e.target.value)}
+            className="max-w-[18rem] cursor-pointer bg-transparent outline-none"
+          >
+            <option value="">None</option>
+            {scenarioChoices.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          {overlayReject ? (
+            <span className="font-mono text-[10px] font-semibold text-red-700">rejects {overlayReject.reasonCode}</span>
+          ) : null}
+        </label>
+      </BoardTopRight>
+      <ReactFlow
+        nodes={rfNodes}
+        edges={displayEdges}
+        nodeTypes={nodeTypes}
+        fitView={!focus && !restored}
+        minZoom={0.1}
+        proOptions={{ hideAttribution: true }}
+        onMoveEnd={onMoveEnd}
+        onNodesChange={onNodesChange}
+        onNodeClick={(e, node) => {
+          const additive = e.metaKey || e.ctrlKey || e.shiftKey;
+          if (node.type === 'sticky') {
+            const d = node.data as StickyData;
+            onSelect(d.entity.key, node.id, additive, d.instanceUid, d.moment?.key);
+          } else if (
+            node.type === 'sliceHeader' ||
+            node.type === 'storyboardHeader' ||
+            node.type === 'eventModelHeader'
+          ) {
+            const key = (node.data as StickyData).entity.key;
+            onSelect(key, undefined, additive);
+            if (node.type === 'sliceHeader' && wantsScenarios(e.target)) onOpenSliceScenarios?.(key);
+          } else if (node.type === 'lane') {
+            // Persona/stream lanes are entities; other lanes act like the pane.
+            const entity = (node.data as LaneData).entity;
+            onSelect(entity?.key, undefined, additive && Boolean(entity));
+          } else if (node.type === 'contextHeader') {
+            const entity = (node.data as { entity?: { key: string } }).entity;
+            if (entity) onSelect(entity.key, undefined, additive);
+          }
         }}
-        nodeStrokeWidth={24}
-        nodeStrokeColor={(n) =>
-          n.type === 'sticky' ? (MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8') : 'transparent'
-        }
-      />
-    </ReactFlow>
+        onEdgeClick={(e, edge) => {
+          const additive = e.metaKey || e.ctrlKey || e.shiftKey;
+          onSelectEdge({ id: edge.id, data: edge.data as BoardEdgeData }, additive);
+        }}
+        onPaneClick={() => onSelect(undefined)}
+        nodesConnectable={false}
+        nodesDraggable={false}
+        elevateNodesOnSelect
+      >
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
+        <Controls showInteractive={false} />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor={(n) => {
+            // Lanes give the minimap the board's shape; stickies are tiny at
+            // this scale, so their stroke (below) does the color work.
+            if (n.type === 'lane') return (n.data as LaneData).tint;
+            if (n.type === 'sticky') return MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8';
+            return 'transparent';
+          }}
+          nodeStrokeWidth={24}
+          nodeStrokeColor={(n) =>
+            n.type === 'sticky' ? (MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8') : 'transparent'
+          }
+        />
+      </ReactFlow>
+    </>
   );
 }

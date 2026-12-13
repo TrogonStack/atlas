@@ -589,6 +589,75 @@ describe('layoutBoard', () => {
     expect(distinctX.size, 'all nodes collapsed to one column').toBeGreaterThan(1);
   });
 
+  it('stacks events one command emits in the same column', () => {
+    const model = buildModel(multiEmitEntities() as never);
+    const { nodes } = layoutBoard(model);
+    const events = nodes
+      .filter((n) => (n.data as { entity?: { kind?: string } }).entity?.kind === 'event')
+      .sort((a, b) => a.position.y - b.position.y);
+    expect(events).toHaveLength(2);
+    expect(Math.round(events[0].position.x)).toBe(Math.round(events[1].position.x));
+    expect(events[1].position.y).toBeGreaterThan(events[0].position.y);
+  });
+
+  it('stamps fork and terminal marks from scenarios and the lifecycle', () => {
+    const ns = 'shop';
+    const model = buildModel([
+      { command: { id: id(ns, 'capture-payment'), title: 'Capture payment' } },
+      { event: { id: id(ns, 'payment.requested'), title: 'Payment requested', swimlane: { id: id(ns, 'order') } } },
+      { event: { id: id(ns, 'payment.captured'), title: 'Payment captured', swimlane: { id: id(ns, 'order') } } },
+      { event: { id: id(ns, 'payment.failed'), title: 'Payment failed', swimlane: { id: id(ns, 'order') } } },
+      {
+        swimlane: {
+          id: id(ns, 'order'),
+          title: 'Order',
+          transitions: [
+            {
+              after: { id: id(ns, 'payment.requested') },
+              next: [{ event: { id: id(ns, 'payment.captured') } }, { event: { id: id(ns, 'payment.failed') } }],
+            },
+            { after: { id: id(ns, 'payment.failed') }, next: [] },
+          ],
+        },
+      },
+      {
+        commandSlice: {
+          id: id(ns, 'capture-payment-slice'),
+          title: 'Capture payment',
+          command: { command: { id: id(ns, 'capture-payment') } },
+          emittedEvents: [{ event: { id: id(ns, 'payment.captured') } }, { event: { id: id(ns, 'payment.failed') } }],
+          scenarios: [
+            {
+              id: 'captured',
+              title: 'Captured',
+              when: { command: { id: id(ns, 'capture-payment') } },
+              emit: { events: [{ event: { id: id(ns, 'payment.captured') } }] },
+            },
+            {
+              id: 'failed',
+              title: 'Failed',
+              when: { command: { id: id(ns, 'capture-payment') } },
+              emit: { events: [{ event: { id: id(ns, 'payment.failed') } }] },
+            },
+          ],
+        },
+      },
+    ] as never);
+    const { nodes } = layoutBoard(model);
+    const bySlug = (slug: string) =>
+      nodes.find((n) => (n.data as { entity?: { id?: { slug?: string } } }).entity?.id?.slug === slug);
+    const command = bySlug('capture-payment');
+    const captured = bySlug('payment.captured');
+    const failed = bySlug('payment.failed');
+    if (!command || !captured || !failed) throw new Error('expected capture stickies');
+    expect((command.data as { fork?: unknown }).fork).toBe(true);
+    expect((captured.data as { fork?: { index: number; of: number } }).fork).toEqual({
+      index: 1,
+      of: 2,
+    });
+    expect((failed.data as { terminal?: boolean }).terminal).toBe(true);
+  });
+
   it('connects a command slice to every event it emits', () => {
     const model = buildModel(multiEmitEntities() as never);
     const { nodes, edges } = layoutBoard(model);

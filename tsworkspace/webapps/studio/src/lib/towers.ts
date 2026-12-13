@@ -40,8 +40,8 @@ const CARD_W = 48;
 const CARD_H = 16;
 const CARD_D = 2;
 /** Height of one floor, and of each extra row when a floor holds several items of one kind. */
+export const SUB_FLOOR = 18;
 export const FLOOR = 24;
-const SUB_FLOOR = 18;
 
 type Role = 'event' | 'command' | 'readModel' | 'processor';
 

@@ -165,6 +165,61 @@ describe('buildPlan: scenario counts roll up', () => {
     const data = mustFind(cmdNode).data as { scenarioCount: number };
     expect(data.scenarioCount).toBe(2);
   });
+
+  it('stamps fork and terminal marks on plan artifacts from the model', () => {
+    const model = buildModel([
+      { command: { id: id('shop', 'capture-payment'), title: 'Capture payment' } },
+      { event: { id: id('shop', 'payment.requested'), title: 'Payment requested' } },
+      { event: { id: id('shop', 'payment.captured'), title: 'Payment captured' } },
+      { event: { id: id('shop', 'payment.failed'), title: 'Payment failed' } },
+      {
+        swimlane: {
+          id: id('shop', 'order'),
+          title: 'Order',
+          transitions: [
+            {
+              after: { id: id('shop', 'payment.requested') },
+              next: [
+                { event: { id: id('shop', 'payment.captured') } },
+                { event: { id: id('shop', 'payment.failed') } },
+              ],
+            },
+            { after: { id: id('shop', 'payment.failed') }, next: [] },
+          ],
+        },
+      },
+      {
+        commandSlice: {
+          id: id('shop', 's1'),
+          title: 'capture',
+          command: { command: { id: id('shop', 'capture-payment') } },
+          emittedEvents: [
+            { event: { id: id('shop', 'payment.captured') } },
+            { event: { id: id('shop', 'payment.failed') } },
+          ],
+          scenarios: [
+            {
+              id: 'captured',
+              when: { command: { id: id('shop', 'capture-payment') } },
+              emit: { events: [{ event: { id: id('shop', 'payment.captured') } }] },
+            },
+            {
+              id: 'failed',
+              when: { command: { id: id('shop', 'capture-payment') } },
+              emit: { events: [{ event: { id: id('shop', 'payment.failed') } }] },
+            },
+          ],
+        },
+      },
+    ] as never);
+    const { nodes } = buildPlan(model);
+    const captured = nodes.find((n) => n.type === 'planArtifact' && n.id.includes('payment.captured'));
+    const failed = nodes.find((n) => n.type === 'planArtifact' && n.id.includes('payment.failed'));
+    const command = nodes.find((n) => n.type === 'planArtifact' && n.id.includes('capture-payment'));
+    expect((mustFind(command).data as { fork?: unknown }).fork).toBe(true);
+    expect((mustFind(captured).data as { fork?: { index: number; of: number } }).fork).toEqual({ index: 1, of: 2 });
+    expect((mustFind(failed).data as { terminal?: boolean }).terminal).toBe(true);
+  });
 });
 
 describe('buildPlan: UI without persona', () => {

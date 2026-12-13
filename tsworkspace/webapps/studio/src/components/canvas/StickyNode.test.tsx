@@ -5,10 +5,10 @@
 // (SliceHeaderNode, GapHeaderNode, EventModelHeaderNode, StoryboardHeaderNode,
 // BandNode, LaneNode, ContextHeaderNode).
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { ComponentProps } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { IssuesProvider } from '@/components/IssuesProvider';
 import { buildIssueIndex } from '@/lib/issues';
@@ -210,6 +210,21 @@ describe('StickyNode', () => {
     expect(screen.getAllByText('conflict').length).toBeGreaterThan(0);
   });
 
+  it('renders fork and terminal marks on an event sticky', () => {
+    render(
+      <ReactFlowProvider>
+        <StickyNode
+          {...asProps<StickyNodeProps>({
+            data: { entity: eventEntity(), fork: { index: 2, of: 2 }, terminal: true },
+            selected: false,
+          })}
+        />
+      </ReactFlowProvider>,
+    );
+    expect(screen.getByText('or 2/2')).toBeDefined();
+    expect(screen.getByText('ends')).toBeDefined();
+  });
+
   it('renders selected with the ring style applied without crashing', () => {
     render(
       <ReactFlowProvider>
@@ -251,8 +266,43 @@ describe('SliceHeaderNode', () => {
       />,
     );
     expect(screen.getByText('2 gwt')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Open scenarios (2)' })).toBeDefined();
     expect(screen.getByText('blocked')).toBeDefined();
     expect(screen.getByText('v↑2')).toBeDefined();
+  });
+
+  it('shows a scenario count link even when the slice has none', () => {
+    render(
+      <SliceHeaderNode
+        {...asProps<SliceHeaderNodeProps>({
+          data: { sliceKind: 'commandSlice', entity: commandEntity() },
+          selected: false,
+        })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Open scenarios (0)' })).toBeDefined();
+  });
+
+  it('lets a scenario-count click reach the board node handler', () => {
+    const onParentClick = vi.fn();
+    const parent = document.createElement('div');
+    parent.addEventListener('click', onParentClick);
+    document.body.appendChild(parent);
+    render(
+      <SliceHeaderNode
+        {...asProps<SliceHeaderNodeProps>({
+          data: {
+            sliceKind: 'commandSlice',
+            entity: commandEntity({ scenarios: [{ id: 's1' }] }),
+          },
+          selected: false,
+        })}
+      />,
+      { container: parent },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open scenarios (1)' }));
+    expect(onParentClick).toHaveBeenCalled();
+    parent.remove();
   });
 
   it('falls back to the raw slice kind label for an unknown kind', () => {
