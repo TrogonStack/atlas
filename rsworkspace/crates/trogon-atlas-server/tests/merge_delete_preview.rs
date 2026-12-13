@@ -104,7 +104,7 @@ async fn merge_preview_deletes_a_baseline_entity_omitted_from_the_snapshot() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn merge_preview_rejects_a_delete_that_never_existed_on_baseline() {
+async fn merge_preview_skips_a_create_then_delete_that_never_existed_on_baseline() {
     let service = service().await;
     create_branch(&service).await;
     service
@@ -112,19 +112,33 @@ async fn merge_preview_rejects_a_delete_that_never_existed_on_baseline() {
         .await
         .unwrap();
     delete_on_branch(&service).await;
-    let mut errors = Vec::new();
     for dry_run in [true, false] {
-        errors.push(
-            service
-                .merge_branch(Request::new(pb::MergeBranchRequest {
-                    name: "deletion".into(),
-                    dry_run,
-                    ..Default::default()
-                }))
-                .await
-                .unwrap_err()
-                .code(),
+        let merged = service
+            .merge_branch(Request::new(pb::MergeBranchRequest {
+                name: "deletion".into(),
+                dry_run,
+                ..Default::default()
+            }))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(merged.applied_count, 0);
+        assert_eq!(merged.deleted_count, 0);
+        assert_eq!(
+            merged.status,
+            if dry_run {
+                pb::merge_branch_response::Status::Validated
+            } else {
+                pb::merge_branch_response::Status::Applied
+            } as i32
         );
+        let missing = service
+            .get_entity(Request::new(pb::GetEntityRequest {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id("removed")),
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(missing.code(), Code::NotFound);
     }
-    assert_eq!(errors, [Code::NotFound, Code::Aborted]);
 }

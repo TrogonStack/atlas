@@ -161,6 +161,11 @@ A reviewer who needs model-wide rules still runs validate separately (or
 waits for coverage reporting to make the narrower merge scope explicit on
 the wire).
 
+A tombstone whose key never existed on baseline is `CONVERGED`, not
+`DELETED`. That is the create-then-delete case: the branch authored the
+entity and later removed it, so both sides currently have nothing. Merge
+drops the entry. `DELETED` means baseline still has the key.
+
 Independently creating the same key on baseline and a branch creates distinct
 owner incarnations, even when the authored content matches. This remains an
 edit/edit conflict with `system.uid` as a conflicting path. Choose an incarnation

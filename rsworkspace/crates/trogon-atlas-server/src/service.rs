@@ -2820,7 +2820,11 @@ impl EventModelServiceImpl {
         };
 
         let status = if delta.tombstone {
-            if !baseline_moved {
+            if theirs.is_none() && delta.base.is_none() {
+                // The branch created this key and later deleted it. Baseline
+                // never had it, so both sides currently have nothing.
+                pb::branch_diff_entry::Status::Converged
+            } else if !baseline_moved {
                 pb::branch_diff_entry::Status::Deleted
             } else if theirs.is_some() {
                 pb::branch_diff_entry::Status::ConflictEditDelete
@@ -11820,15 +11824,21 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
         // CONVERGED entries are dropped silently: nothing to land, and
         // `UpdateBranch`/a future diff will see them collapse once the
         // delta rows are cleaned up. Only ADDED/CHANGED/DELETED land.
+        // A DELETED entry whose baseline row is already gone is the same
+        // no-op as CONVERGED; landing a delete of that missing key would
+        // fail the whole merge with NOT_FOUND.
         let landable: Vec<&pb::BranchDiffEntry> = classified
             .iter()
-            .filter(|e| {
-                matches!(
-                    branch_diff_entry_status(e.status),
-                    pb::branch_diff_entry::Status::Added
-                        | pb::branch_diff_entry::Status::Changed
-                        | pb::branch_diff_entry::Status::Deleted
-                )
+            .filter(|e| match branch_diff_entry_status(e.status) {
+                pb::branch_diff_entry::Status::Added | pb::branch_diff_entry::Status::Changed => {
+                    true
+                }
+                pb::branch_diff_entry::Status::Deleted => e.theirs.is_some(),
+                pb::branch_diff_entry::Status::Unspecified
+                | pb::branch_diff_entry::Status::Converged
+                | pb::branch_diff_entry::Status::ConflictEditEdit
+                | pb::branch_diff_entry::Status::ConflictEditDelete
+                | pb::branch_diff_entry::Status::ConflictDeleteEdit => false,
             })
             .collect();
         let landed = LandedCounts::of(landable.iter().map(|e| e.status));
@@ -11962,7 +11972,8 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             // Full detection already ran above; validate the post-merge
             // world via an in-memory overlay without persisting anything.
             let (pre_all, snapshot_truncated) = self.snapshot_with_truncation(None, &vis).await?;
-            let outcomes = dry_run::apply_landing(&pre_all, &ops).map_err(store_err)?;
+            let outcomes = dry_run::apply_landing(&pre_all, &ops)
+                .map_err(|err| merge_land_store_err(&ops, err))?;
             let post_world = world_with_outcomes(
                 &pre_all,
                 op_metas.iter().map(|meta| (meta.kind, &meta.id)),
@@ -12234,10 +12245,10 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             // settle it once it knows what actually landed.
             Err(err) if err.is_partial_apply() => {
                 self.note_entity_write(None, true).await;
-                return Err(store_err(err));
+                return Err(merge_land_store_err(&ops, err));
             }
             Err(err) => {
-                let status = store_err(err);
+                let status = merge_land_store_err(&ops, err);
                 if let Some(key) = &claim_key {
                     operation_receipts::settle_for_status(&*self.store, key, &status).await;
                 }
@@ -13163,6 +13174,73 @@ fn merge_retired_versions(metas: &[OpMetaLike], baseline: &[StoredEntity]) -> Ve
             })
         })
         .collect()
+}
+
+/// Map a merge landing failure, naming the entity when a land op hits a
+/// missing baseline row. The generic store `NotFound` message does not
+/// identify which delta failed, which made a skipped create-then-delete
+/// delta impossible to locate.
+fn merge_land_store_err(
+    ops: &[trogon_atlas_store::store::BranchLandOp],
+    err: trogon_atlas_store::error::StoreError,
+) -> Status {
+    let (index, source) = match &err {
+        trogon_atlas_store::error::StoreError::BatchFailed { index, source } => {
+            (Some(*index), source.as_ref())
+        }
+        other => (None, other),
+    };
+    if matches!(source, trogon_atlas_store::error::StoreError::NotFound) {
+        if let Some(key) = index.and_then(|i| ops.get(i)).and_then(branch_land_op_key) {
+            return crate::conv::entity_not_found(&key);
+        }
+    }
+    store_err(err)
+}
+
+fn branch_land_op_key(op: &trogon_atlas_store::store::BranchLandOp) -> Option<String> {
+    match op {
+        trogon_atlas_store::store::BranchLandOp::Put { kind, ours, .. } => {
+            let id = entity_id(ours).ok()?;
+            Some(trogon_atlas_store::key::entity_key(*kind, id))
+        }
+        trogon_atlas_store::store::BranchLandOp::Delete { kind, id, .. } => {
+            Some(trogon_atlas_store::key::entity_key(*kind, id))
+        }
+    }
+}
+
+#[cfg(test)]
+mod merge_land_store_err_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use trogon_atlas_proto as pb;
+    use trogon_atlas_store::{error::StoreError, store::BranchLandOp};
+
+    use super::merge_land_store_err;
+
+    #[test]
+    fn batch_not_found_names_the_deleted_entity() {
+        let ops = [BranchLandOp::Delete {
+            kind: pb::EntityKind::Domain,
+            id: pb::Id {
+                namespace: "acme-probe".into(),
+                slug: "acme-probe".into(),
+                version: 1,
+            },
+            expected_baseline_etag: String::new(),
+        }];
+        let err = StoreError::BatchFailed {
+            index: 0,
+            source: Box::new(StoreError::NotFound),
+        };
+        let status = merge_land_store_err(&ops, err);
+        assert_eq!(status.code(), tonic::Code::NotFound);
+        assert_eq!(
+            status.message(),
+            "entity not found: domain.acme-probe.acme-probe.1"
+        );
+    }
 }
 
 /// True for any of the four conflict classes (see
