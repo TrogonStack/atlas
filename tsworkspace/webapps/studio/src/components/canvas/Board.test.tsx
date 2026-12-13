@@ -104,6 +104,48 @@ describe('Board', () => {
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
   });
 
+  it('keeps an untitled scenario overlay when the scenario list is unchanged', () => {
+    const model = untitledIdentityOverlayModel();
+    const { rerender } = render(<Board model={model} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
+      target: { value: 'commandSlice:demo/capture-payment-slice@1#index:1' },
+    });
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
+
+    rerender(
+      <Board model={untitledIdentityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
+    );
+    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe(
+      'commandSlice:demo/capture-payment-slice@1#index:1',
+    );
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
+  });
+
+  it('clears an untitled scenario overlay when a live update inserts another scenario first', () => {
+    const { rerender } = render(
+      <Board model={untitledIdentityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
+      target: { value: 'commandSlice:demo/capture-payment-slice@1#index:1' },
+    });
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
+
+    rerender(
+      <Board
+        model={untitledIdentityOverlayModel({ insertFirst: true })}
+        selections={[]}
+        onSelect={vi.fn()}
+        onSelectEdge={vi.fn()}
+      />,
+    );
+    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe('');
+    expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
+    expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBeUndefined();
+  });
+
   it('opens the Scenarios tab from a slice header scenario count', () => {
     const onSelect = vi.fn();
     const onOpenSliceScenarios = vi.fn();
@@ -230,6 +272,44 @@ function identityOverlayModel(opts: { insertFirst?: boolean } = {}) {
     scenarios.unshift({
       id: 'started',
       title: 'Payment started',
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.started') } }] },
+    });
+  }
+  return buildModel([
+    { command: { id: wireId('capture-payment'), title: 'Capture payment' } },
+    { event: { id: wireId('payment.started'), title: 'Payment started' } },
+    { event: { id: wireId('payment.captured'), title: 'Payment captured' } },
+    { event: { id: wireId('payment.failed'), title: 'Payment failed' } },
+    {
+      commandSlice: {
+        id: wireId('capture-payment-slice'),
+        title: 'Capture payment',
+        command: { command: { id: wireId('capture-payment') } },
+        emittedEvents: [
+          { event: { id: wireId('payment.started') } },
+          { event: { id: wireId('payment.captured') } },
+          { event: { id: wireId('payment.failed') } },
+        ],
+        scenarios,
+      },
+    },
+  ] as never);
+}
+
+function untitledIdentityOverlayModel(opts: { insertFirst?: boolean } = {}) {
+  const scenarios = [
+    {
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.captured') } }] },
+    },
+    {
+      when: { command: { id: wireId('capture-payment') } },
+      emit: { events: [{ event: { id: wireId('payment.failed') } }] },
+    },
+  ];
+  if (opts.insertFirst) {
+    scenarios.unshift({
       when: { command: { id: wireId('capture-payment') } },
       emit: { events: [{ event: { id: wireId('payment.started') } }] },
     });

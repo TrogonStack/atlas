@@ -41,6 +41,15 @@ function scenarioOptionValue(sliceKey: string, scenario: ScenarioView, index: nu
   return `${sliceKey}#index:${index}`;
 }
 
+function scenarioOverlayUsesIndex(overlay: string): boolean {
+  const marker = overlay.indexOf('#');
+  return marker >= 0 && overlay.slice(marker).startsWith('#index:');
+}
+
+function sameScenarioChoices(left: { value: string }[], right: { value: string }[]): boolean {
+  return left.length === right.length && left.every((choice, index) => choice.value === right[index]?.value);
+}
+
 function overlayScenario(model: Model, overlay: string): { slice: SliceView; scenario: ScenarioView } | undefined {
   if (!overlay) return undefined;
   for (const slice of latestSliceBySlug(model).values()) {
@@ -127,8 +136,21 @@ export function Board({
     }
     return out;
   }, [model]);
+  const previousScenarioChoices = useRef(scenarioChoices);
   useEffect(() => {
-    if (overlay && !scenarioChoices.some((choice) => choice.value === overlay)) setOverlay('');
+    const previous = previousScenarioChoices.current;
+    previousScenarioChoices.current = scenarioChoices;
+    if (!overlay) return;
+    if (!scenarioChoices.some((choice) => choice.value === overlay)) {
+      setOverlay('');
+      return;
+    }
+    // Index is only a snapshot position. A live insert can keep the same
+    // `#index:N` value on a different untitled scenario, so clear unless the
+    // choice list is unchanged.
+    if (scenarioOverlayUsesIndex(overlay) && !sameScenarioChoices(previous, scenarioChoices)) {
+      setOverlay('');
+    }
   }, [overlay, scenarioChoices]);
   const selectedOverlay = useMemo(() => overlayScenario(model, overlay), [model, overlay]);
   const overlayKeys = useMemo(
