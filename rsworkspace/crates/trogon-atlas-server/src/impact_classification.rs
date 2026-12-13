@@ -212,8 +212,11 @@ impl<'a> RootChange<'a> {
                 })
                 .collect(),
         };
-        let uncovered = match shape {
+        let uncovered = match &shape {
             RootShape::Fields { .. } => uncovered_paths(current, candidate),
+            RootShape::Unsupported if is_enumeration_pair(current, candidate) => {
+                uncovered_paths(current, candidate)
+            }
             RootShape::OpaqueSchema | RootShape::Unsupported => Vec::new(),
         };
         Self {
@@ -283,6 +286,16 @@ fn decodable_schema(any: &prost_types::Any) -> bool {
 fn has_schema_slot(kind: &pb::entity::Kind) -> bool {
     use pb::entity::Kind as K;
     matches!(kind, K::Event(_) | K::Command(_) | K::ReadModel(_))
+}
+
+fn is_enumeration_pair(current: &pb::Entity, candidate: &pb::Entity) -> bool {
+    matches!(
+        (current.kind.as_ref(), candidate.kind.as_ref()),
+        (
+            Some(pb::entity::Kind::Enumeration(_)),
+            Some(pb::entity::Kind::Enumeration(_))
+        )
+    )
 }
 
 fn candidate_fields(candidate: &pb::Entity) -> Vec<pb::FieldSpec> {
@@ -436,7 +449,6 @@ fn uncovered_paths(current: &pb::Entity, candidate: &pb::Entity) -> Vec<String> 
             check("metadata", schema_rest(a) != schema_rest(b));
         }
         (Some(K::Enumeration(a)), Some(K::Enumeration(b))) => {
-            check("values", a.values != b.values);
             check("metadata", a.metadata != b.metadata);
         }
         _ => {}
@@ -1318,5 +1330,37 @@ mod tests {
             value: vec![0xff],
         };
         assert!(!decodable_schema(&malformed));
+    }
+
+    fn enumeration(metadata: Vec<prost_types::Any>) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Enumeration(pb::Enumeration {
+                id: Some(pb::Id {
+                    namespace: "shop".into(),
+                    slug: "order-status".into(),
+                    version: 1,
+                }),
+                title: "Order status".into(),
+                values: vec!["open".into(), "closed".into()],
+                metadata,
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn enumeration_metadata_is_uncovered_for_unsupported_roots() {
+        let current = enumeration(Vec::new());
+        let candidate = enumeration(vec![prost_types::Any {
+            type_url: "type.googleapis.com/google.protobuf.StringValue".into(),
+            value: b"note".to_vec(),
+        }]);
+        assert!(matches!(
+            root_shape(&current, &candidate),
+            RootShape::Unsupported
+        ));
+        let root = RootChange::new(&current, &candidate, &[], &[]);
+        assert_eq!(root.uncovered, vec!["metadata".to_string()]);
     }
 }

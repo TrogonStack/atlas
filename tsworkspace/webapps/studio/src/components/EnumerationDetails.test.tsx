@@ -48,6 +48,46 @@ it('labels named and inline enum fields', () => {
   expect(event?.fields.map(fieldTypeLabel)).toEqual(['enum shop/order-status@1', 'enum(web | store)']);
 });
 
+it('shows a named enum ref nested inside an object field', () => {
+  const model = buildModel([
+    {
+      enumeration: {
+        id: id('order-status'),
+        title: 'Order status',
+        values: ['open', 'closed'],
+      },
+    },
+    {
+      schema: {
+        id: id('order'),
+        title: 'Order',
+        fields: [
+          {
+            name: 'details',
+            type: {
+              object: {
+                fields: [
+                  {
+                    name: 'status',
+                    type: { enumeration: { ref: { id: id('order-status') } } },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    },
+  ]);
+  const schema = model.entities.find((entity) => entity.kind === 'schema');
+  const enumeration = model.entities.find((entity) => entity.kind === 'enumeration');
+  if (!schema || !enumeration) throw new Error('fixture missing');
+  const select = vi.fn();
+  render(<EnumerationDetails entity={schema} model={model} onSelect={select} />);
+  fireEvent.click(screen.getByRole('button', { name: /details\.status: shop\/order-status@1/ }));
+  expect(select).toHaveBeenCalledWith(enumeration.key);
+});
+
 it('shows Enumeration values and links a named enum ref', () => {
   const model = fixture();
   const enumeration = model.entities.find((entity) => entity.kind === 'enumeration');

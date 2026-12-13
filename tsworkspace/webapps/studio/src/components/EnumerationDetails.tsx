@@ -9,6 +9,24 @@ function namedEnum(field: FieldSpec) {
   return cfg ? enumerationRefId(cfg.ref) : undefined;
 }
 
+type NamedEnumRef = {
+  path: string;
+  id: NonNullable<ReturnType<typeof namedEnum>>;
+};
+
+function collectNamedEnumRefs(fields: FieldSpec[], prefix = ''): NamedEnumRef[] {
+  const refs: NamedEnumRef[] = [];
+  for (const field of fields) {
+    const name = String(field.name ?? '?');
+    const path = prefix === '' ? name : `${prefix}.${name}`;
+    const id = namedEnum(field);
+    if (id) refs.push({ path, id });
+    const nested = field.type?.object?.fields;
+    if (Array.isArray(nested)) refs.push(...collectNamedEnumRefs(nested, path));
+  }
+  return refs;
+}
+
 export function EnumerationDetails({
   entity,
   model,
@@ -19,9 +37,7 @@ export function EnumerationDetails({
   onSelect?: (key: string) => void;
 }) {
   const values = valuesOf(entity);
-  const refs = entity.fields
-    .map((field) => ({ field, id: namedEnum(field) }))
-    .filter((row): row is { field: FieldSpec; id: NonNullable<ReturnType<typeof namedEnum>> } => Boolean(row.id));
+  const refs = collectNamedEnumRefs(entity.fields);
 
   if (entity.kind !== 'enumeration' && refs.length === 0) return null;
 
@@ -47,7 +63,7 @@ export function EnumerationDetails({
         <>
           <h3 className="font-semibold">Named enumeration refs</h3>
           <ul className="space-y-1">
-            {refs.map(({ field, id }) => {
+            {refs.map(({ path, id }) => {
               const target = model.entities.find(
                 (candidate) =>
                   candidate.kind === 'enumeration' &&
@@ -55,9 +71,9 @@ export function EnumerationDetails({
                   candidate.id.slug === id.slug &&
                   candidate.id.version === id.version,
               );
-              const label = `${String(field.name ?? '?')}: ${id.namespace}/${id.slug}@${id.version}`;
+              const label = `${path}: ${id.namespace}/${id.slug}@${id.version}`;
               return (
-                <li key={`${field.name}-${id.slug}`}>
+                <li key={`${path}-${id.namespace}/${id.slug}@${id.version}`}>
                   {target && onSelect ? (
                     <button type="button" className="text-left text-xs underline" onClick={() => onSelect(target.key)}>
                       {label}

@@ -112,11 +112,27 @@ async fn enumeration_cli_apply_export_validate_and_refs() {
         &endpoint,
         &["--format", "json", "validate", "cli-enums/checkout@1"],
     );
-    let body = String::from_utf8_lossy(&validate.stdout);
     assert!(
-        !body.contains("ENUM_REF_MISSING") && !body.contains("DANGLING_REF"),
-        "{body}\n{}",
+        validate.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&validate.stdout),
         String::from_utf8_lossy(&validate.stderr)
+    );
+    let outcome: serde_json::Value =
+        serde_json::from_str(&String::from_utf8(validate.stdout).unwrap()).unwrap();
+    assert_eq!(outcome["ok"], true, "{outcome}");
+    let codes: Vec<&str> = outcome["data"]["validation"]
+        .as_array()
+        .map(|issues| {
+            issues
+                .iter()
+                .filter_map(|issue| issue["code"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(
+        !codes.contains(&"ENUM_REF_MISSING") && !codes.contains(&"DANGLING_REF"),
+        "{outcome}"
     );
 }
 

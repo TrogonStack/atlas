@@ -68,7 +68,7 @@ reason in `incompleteness`.
 | `ops` | `DiffEntities(current, candidate)`, the vocabulary every causal op is drawn from. |
 | `verdict` | The worst dependent classification, raised to `UNKNOWN` when `incompleteness` is non-empty. `BUMP_ONLY` when complete and nothing breaks, including when nothing depends on `current`. |
 | `incompleteness` | Why the dependent set may be partial. See below. |
-| `uncovered_changes` | Parts of the entity that differ but that the typed diff does not compare, e.g. `swimlane`, `key`, `schema.metadata`. |
+| `uncovered_changes` | Parts of the entity that differ but that the typed diff does not compare, e.g. `swimlane`, `key`, `schema.metadata`, Enumeration `metadata`. |
 | `counts` | `breaking`, `bump_only` and `unknown` over every dependent, not just the page. |
 | `dependents` | One `DependentImpact` per dependent. |
 

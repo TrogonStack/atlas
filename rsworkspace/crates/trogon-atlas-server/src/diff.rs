@@ -408,7 +408,14 @@ fn diff_common(a: &pb::Entity, b: &pb::Entity, ops: &mut Vec<pb::DiffOp>) {
         (Some(K::Enumeration(x)), Some(K::Enumeration(y))) => {
             scalar(ops, "title", &x.title, &y.title);
             scalar(ops, "doc", &x.doc, &y.doc);
-            scalar(ops, "values", &x.values.join(","), &y.values.join(","));
+            if x.values != y.values {
+                scalar(
+                    ops,
+                    "values",
+                    &serde_json::json!(x.values).to_string(),
+                    &serde_json::json!(y.values).to_string(),
+                );
+            }
             diff_id_ref(
                 ops,
                 "supersedes",
@@ -1807,6 +1814,35 @@ mod tests {
             ops[0].path.contains("amount"),
             "expected removed field 'amount' in path"
         );
+    }
+
+    fn enumeration(values: &[&str]) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Enumeration(pb::Enumeration {
+                id: Some(pb::Id {
+                    namespace: "shop".into(),
+                    slug: "order-status".into(),
+                    version: 1,
+                }),
+                title: "Order status".into(),
+                values: values.iter().map(|value| (*value).to_string()).collect(),
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn enumeration_values_keep_element_boundaries() {
+        let a = enumeration(&["a,b", "c"]);
+        let b = enumeration(&["a", "b,c"]);
+        let ops = diff_entities(&a, &b);
+        let values = ops
+            .iter()
+            .find(|op| op.path == "values")
+            .expect("comma-joined values must still produce a values op");
+        assert_eq!(values.before, r#"["a,b","c"]"#);
+        assert_eq!(values.after, r#"["a","b,c"]"#);
     }
 
     #[test]
