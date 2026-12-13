@@ -30,25 +30,14 @@ metadata:
   name: progress-payment-rms
   namespace: acme-order-workflow
 spec:
-  doc: The order moves to paid.
+  doc: The order moves to paid or payment failed.
   projectionRole: PROJECTION_ROLE_UPSERT
   readModel: order-progress
   sourceEvents:
   - payment.captured
-  title: 'Progress: payment.captured'
----
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
-kind: ReadModelSlice
-metadata:
-  name: progress-payment-failed-rms
-  namespace: acme-order-workflow
-spec:
-  doc: The order moves to payment failed.
-  projectionRole: PROJECTION_ROLE_UPSERT
-  readModel: order-progress
-  sourceEvents:
   - payment.failed
-  title: 'Progress: payment.failed'
+  sourceMode: PROJECTION_SOURCE_MODE_ONE_OF
+  title: 'Progress: payment outcome'
 ---
 apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice

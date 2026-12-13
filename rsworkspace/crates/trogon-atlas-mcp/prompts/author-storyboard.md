@@ -9,11 +9,15 @@ JSON, and write it back with put_entity_json.
   type's full source list (the ReadModel entity carries the type-level list).
 - Projection adjacency: every event's read-model projections come directly
   after the emitting slice, before the next command or automation slice acts.
-  Updates from divergent branches (e.g. approve vs reject) are separate slices,
-  never merged (PROJECTION_MERGES_BRANCHES warns when one slice projects two
-  alternative successors of a lane transition). To project both in one slice,
-  emit one event with an outcome field instead, which drops the fork from the
-  lane's transitions.
+  Alternative successors of one lane transition (e.g. approve vs reject) can
+  feed one view in one ReadModelSlice when `sourceMode` is
+  `PROJECTION_SOURCE_MODE_ONE_OF`. That slice lists the alternative events and
+  is one moment with branches; the fork stays on `Swimlane.transitions`, so
+  `SCENARIO_TRANSITION_VIOLATION` can still check each branch. Listing those
+  events without ONE_OF warns (`PROJECTION_MERGES_BRANCHES`). A ONE_OF slice
+  whose events are not siblings of one fork errors
+  (`PROJECTION_ONE_OF_NOT_FORK`). Split slices remain valid. One event with an
+  outcome field still drops the fork from the lane's transitions.
 - One processor issues exactly one command; branching outcomes are separate
   automation slices with separate processors. Record 'these ship as one worker'
   with a Component entity listing them as members, not by sharing entities.

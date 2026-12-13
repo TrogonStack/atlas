@@ -4887,6 +4887,7 @@ pub enum SourceOwnedField {
     EntrySteps = 111,
     LayoutDocument = 112,
     Summary = 113,
+    SourceMode = 114,
 }
 impl SourceOwnedField {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -5009,6 +5010,7 @@ impl SourceOwnedField {
             Self::EntrySteps => "SOURCE_OWNED_FIELD_ENTRY_STEPS",
             Self::LayoutDocument => "SOURCE_OWNED_FIELD_LAYOUT_DOCUMENT",
             Self::Summary => "SOURCE_OWNED_FIELD_SUMMARY",
+            Self::SourceMode => "SOURCE_OWNED_FIELD_SOURCE_MODE",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -5128,6 +5130,7 @@ impl SourceOwnedField {
             "SOURCE_OWNED_FIELD_ENTRY_STEPS" => Some(Self::EntrySteps),
             "SOURCE_OWNED_FIELD_LAYOUT_DOCUMENT" => Some(Self::LayoutDocument),
             "SOURCE_OWNED_FIELD_SUMMARY" => Some(Self::Summary),
+            "SOURCE_OWNED_FIELD_SOURCE_MODE" => Some(Self::SourceMode),
             _ => None,
         }
     }

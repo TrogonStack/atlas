@@ -5409,6 +5409,14 @@
       ],
       "type": "string"
     },
+    "trogonatlas.eventmodel.v1alpha1.ProjectionSourceMode": {
+      "enum": [
+        "PROJECTION_SOURCE_MODE_ALL",
+        "PROJECTION_SOURCE_MODE_ONE_OF",
+        "PROJECTION_SOURCE_MODE_UNSPECIFIED"
+      ],
+      "type": "string"
+    },
     "trogonatlas.eventmodel.v1alpha1.PropertyPath": {
       "additionalProperties": false,
       "properties": {
@@ -5760,6 +5768,9 @@
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventEdge"
           },
           "type": "array"
+        },
+        "sourceMode": {
+          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProjectionSourceMode"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"

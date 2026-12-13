@@ -40,6 +40,18 @@ enum ProjectionRole {
   PROJECTION_ROLE_DELETE = 2;  // removes the row identified by the read model's `key`
 }
 
+// How a ReadModelSlice treats the events in `source_events`.
+//
+// ALL (and UNSPECIFIED, which means the same) lists events that all belong
+// to this moment. ONE_OF lists alternative successors of one lane
+// transition: exactly one of those events occurred, the slice is one
+// moment with branches, and the fork stays in Swimlane.transitions.
+enum ProjectionSourceMode {
+  PROJECTION_SOURCE_MODE_UNSPECIFIED = 0;
+  PROJECTION_SOURCE_MODE_ALL = 1;
+  PROJECTION_SOURCE_MODE_ONE_OF = 2;
+}
+
 // ReadModel slice: Event(s) -> ReadModel
 //
 // The projection alone. Who DISPLAYS the read model is a UiSlice and who
@@ -65,6 +77,10 @@ message ReadModelSlice {
   // (RM_SLICE_ROLE_MISSING). Roles do not change field-sourcing
   // rules yet except that keys are required for BOTH roles.
   ProjectionRole projection_role = 9;
+  // Whether `source_events` all belong to this moment (ALL) or are
+  // alternative successors of one transition (ONE_OF). UNSPECIFIED is
+  // treated as ALL so existing slices keep their meaning.
+  ProjectionSourceMode source_mode = 10;
 }
 
 // Automation slice: ReadModel(s) -> Processor -> Command(s)

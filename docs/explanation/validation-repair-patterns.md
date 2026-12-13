@@ -446,24 +446,27 @@ recorded.
   `acme-customer-data-deletion/read-model.yaml` as unformatted on main. That
   file is left alone.
 
-## Separate projections for alternative workflow outcomes
+## One view of alternative workflow outcomes
 
-`PROJECTION_MERGES_BRANCHES` on the order workflow's
-`progress-payment-rms` identifies a projection slice containing both
-`payment.captured` and `payment.failed`. The order lane declares those
-events as alternative successors of `tax.calculated`; they are different
-branches, not successive moments.
+`PROJECTION_MERGES_BRANCHES` identifies a projection slice containing both
+`payment.captured` and `payment.failed` without declaring those events as a
+one-of. The order lane declares those events as alternative successors of
+`tax.calculated`; they are different branches, not successive moments.
 
 Keep both events, the lane transitions, command scenarios, and the shared
-`order-progress` read model. Give each payment outcome its own
-ReadModelSlice, and include both slices in the EventModel and directly
-after `capture-payment-slice` in the storyboard, before any automation
-acts. The read model can aggregate both outcomes without treating their
-projection as one slice.
+`order-progress` read model. On the projection slice, list both events in
+`sourceEvents` and set `sourceMode: PROJECTION_SOURCE_MODE_ONE_OF`. The
+slice is one moment with branches. The fork stays on the lane, so
+`SCENARIO_TRANSITION_VIOLATION` can still check each branch. Place that
+slice in the EventModel and directly after `capture-payment-slice` in the
+storyboard, before any automation acts.
 
-Removing a source event or a lane transition would erase the failure or
-success path. Replacing the events with an outcome field would change the
-workflow contract. Splitting only the projection preserves both paths.
+Split slices, one per branch, remain valid. Removing a source event or a
+lane transition would erase the failure or success path. Replacing the
+events with an outcome field would change the workflow contract and drop
+the fork from `Swimlane.transitions`. `PROJECTION_ONE_OF_NOT_FORK` means
+the slice claimed ONE_OF for events that are not alternative successors of
+one transition; restore the matching fork events or drop ONE_OF.
 
 The fixture-backed `example_manifests_validate` tests reproduce the
 finding before this repair and validate all example models and the Acme

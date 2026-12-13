@@ -447,8 +447,14 @@ pub fn rule_catalog() -> Vec<pb::ValidationRule> {
           "A read model slice projects an event, but one or more command/automation slices run between the emitter and the projection. Project each event into its read models before the next command or automation acts.",
           ReadModelSlice, "source_events", "storyboard"),
         r("PROJECTION_MERGES_BRANCHES", Warning, "Read model slice merges divergent branches",
-          "A read model slice projects two or more events that are alternative successors in one lane transition (for example review.approved and review.rejected). Divergent branches are separate slices: split into one projection slice per branch, or use one event with an outcome field, which drops the fork from the lane transitions.",
+          "A read model slice projects two or more events that are alternative successors in one lane transition (for example review.approved and review.rejected) without declaring those events as a one-of. Set source_mode to PROJECTION_SOURCE_MODE_ONE_OF so one slice can project the fork, split into one projection slice per branch, or use one event with an outcome field, which drops the fork from the lane transitions.",
           ReadModelSlice, "source_events", "storyboard"),
+        r("PROJECTION_ONE_OF_NOT_FORK", Error, "One-of projection is not a lane fork",
+          "A ReadModelSlice with source_mode PROJECTION_SOURCE_MODE_ONE_OF must list two or more distinct events that are alternative successors of one swimlane transition. Sequential events, a single branch, or events that are not siblings of one fork cannot share one one-of moment.",
+          ReadModelSlice, "source_events", "model"),
+        r("PROJECTION_SOURCE_MODE_INVALID", Error, "Read model slice source mode is unknown",
+          "A ReadModelSlice source_mode must be PROJECTION_SOURCE_MODE_UNSPECIFIED, PROJECTION_SOURCE_MODE_ALL, or PROJECTION_SOURCE_MODE_ONE_OF. An unknown value is refused so a later mode cannot silently behave like ALL.",
+          ReadModelSlice, "source_mode", "model"),
         r("RM_SLICE_EVENT_NOT_DECLARED", Error, "Read model slice consumes event not declared on the read model",
           "A ReadModelSlice cites an event in source_events that the ReadModel itself does not declare it consumes.",
           ReadModelSlice, "source_events", "storyboard"),
@@ -674,7 +680,7 @@ fn evidence_roles(code: &str) -> &'static [Role] {
         "EVENT_MULTIPLE_EMITTERS" => &[Role::Emitter],
         "SLICE_STALE_REF" => &[Role::StalePin, Role::LatestVersion],
         "PROJECTION_BEFORE_EMITTER" => &[Role::Consumer, Role::LaterEmitter],
-        "PROJECTION_MERGES_BRANCHES" => &[Role::Consumer],
+        "PROJECTION_MERGES_BRANCHES" | "PROJECTION_ONE_OF_NOT_FORK" => &[Role::Consumer],
         "PROJECTION_NOT_ADJACENT" => &[
             Role::Consumer,
             Role::EarlierEmitter,
@@ -755,6 +761,8 @@ mod catalog_drift_tests {
         "PROJECTION_BEFORE_EMITTER",
         "PROJECTION_MERGES_BRANCHES",
         "PROJECTION_NOT_ADJACENT",
+        "PROJECTION_ONE_OF_NOT_FORK",
+        "PROJECTION_SOURCE_MODE_INVALID",
         "READ_MODEL_FIELD_UNSOURCED",
         "READ_MODEL_MULTIPLE_AUTOMATIONS",
         "READ_MODEL_SHARED_CONSUMERS",
@@ -923,6 +931,7 @@ mod catalog_drift_tests {
             "PROJECTION_BEFORE_EMITTER",
             "PROJECTION_MERGES_BRANCHES",
             "PROJECTION_NOT_ADJACENT",
+            "PROJECTION_ONE_OF_NOT_FORK",
         ] {
             assert!(!roles(code).is_empty(), "{code} carries evidence");
         }
@@ -1991,6 +2000,53 @@ pub(crate) fn validate_store_hygiene(all: &[StoredEntity]) -> Vec<pb::Validation
 }
 
 type LaneTransitions<'a> = HashMap<pb::IdKey, &'a Vec<pb::swimlane::Transition>>;
+
+fn projection_source_mode(rs: &pb::ReadModelSlice) -> Result<pb::ProjectionSourceMode, i32> {
+    pb::ProjectionSourceMode::try_from(rs.source_mode).map_err(|_| rs.source_mode)
+}
+
+fn source_mode_is_one_of(mode: pb::ProjectionSourceMode) -> bool {
+    match mode {
+        pb::ProjectionSourceMode::OneOf => true,
+        pb::ProjectionSourceMode::Unspecified | pb::ProjectionSourceMode::All => false,
+    }
+}
+
+/// True when two or more distinct events are alternative successors of one
+/// transition on one lane. Sequential events fail this check.
+fn events_are_one_transition_fork(
+    events: &[&pb::Id],
+    event_lane: &HashMap<pb::IdKey, pb::Id>,
+    lane_transitions: &LaneTransitions<'_>,
+) -> bool {
+    let distinct: HashSet<pb::IdKey> = events.iter().map(|event| pb::IdKey::new(event)).collect();
+    if distinct.len() < 2 {
+        return false;
+    }
+    let Some(first) = events.first() else {
+        return false;
+    };
+    let Some(lane) = event_lane.get(&pb::IdKey::new(first)) else {
+        return false;
+    };
+    if events
+        .iter()
+        .any(|event| event_lane.get(&pb::IdKey::new(event)) != Some(lane))
+    {
+        return false;
+    }
+    let Some(transitions) = lane_transitions.get(&pb::IdKey::new(lane)) else {
+        return false;
+    };
+    transitions.iter().any(|transition| {
+        let next: HashSet<pb::IdKey> = transition
+            .next
+            .iter()
+            .filter_map(|next| next.event.as_ref()?.id.as_ref().map(pb::IdKey::new))
+            .collect();
+        distinct.iter().all(|event| next.contains(event))
+    })
+}
 
 /// Event-to-lane and lane-to-transitions maps shared by the rules that read
 /// swimlane lifecycles. Lanes without transitions are left out of the second map.
@@ -6281,9 +6337,10 @@ pub(crate) fn validate_model_content_with_bindings(
         }
     }
 
-    // Updates from divergent branches are separate slices. A read
-    // model slice that projects two alternative successors of one lane
-    // transition merges the fork into one moment.
+    // Updates from divergent branches are a one-of projection, separate
+    // slices, or an outcome-field event. A read model slice that projects
+    // two alternative successors of one lane transition without ONE_OF
+    // merges the fork into one moment.
     {
         let (event_lane, lane_transitions) = lane_maps(all);
         for m in visible_members() {
@@ -6300,6 +6357,11 @@ pub(crate) fn validate_model_content_with_bindings(
             }) else {
                 continue;
             };
+            match projection_source_mode(rs) {
+                Ok(mode) if source_mode_is_one_of(mode) => continue,
+                Ok(_) => {}
+                Err(_) => continue,
+            }
             let sources: Vec<(usize, &pb::Id)> = rs
                 .source_events
                 .iter()
@@ -6350,7 +6412,7 @@ pub(crate) fn validate_model_content_with_bindings(
                         severity: pb::validation_issue::Severity::Warning as i32,
                         code: "PROJECTION_MERGES_BRANCHES".into(),
                         message: format!(
-                            "read model slice {}/{}@{} projects {} which are alternative successors on lane {}/{}@{}; divergent branches are separate slices: split into one projection slice per branch, or emit one event with an outcome field (this drops the fork from the lane transitions)",
+                            "read model slice {}/{}@{} projects {} which are alternative successors on lane {}/{}@{}; declare source_mode PROJECTION_SOURCE_MODE_ONE_OF to project the fork as one moment, split into one projection slice per branch, or emit one event with an outcome field (this drops the fork from the lane transitions)",
                             rs_id.namespace, rs_id.slug, rs_id.version,
                             names.join(" and "),
                             lane.namespace, lane.slug, lane.version,
@@ -6369,6 +6431,99 @@ pub(crate) fn validate_model_content_with_bindings(
                     });
                 }
             }
+        }
+    }
+
+    // A declared one-of projection is one moment with branches. The events
+    // must be alternative successors of one lane transition so the fork
+    // stays on Swimlane.transitions for SCENARIO_TRANSITION_VIOLATION.
+    {
+        let (event_lane, lane_transitions) = lane_maps(all);
+        for m in visible_members() {
+            let (Some(rs_id), Ok(pb::EntityKind::ReadModelSlice)) =
+                (m.id.as_ref(), pb::EntityKind::try_from(m.kind))
+            else {
+                continue;
+            };
+            let Some(rs) = all.iter().find_map(|se| match se.entity.kind.as_ref() {
+                Some(pb::entity::Kind::ReadModelSlice(rs)) if rs.id.as_ref() == Some(rs_id) => {
+                    Some(rs)
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            let subject = Some(pb::EntityRef {
+                kind: pb::EntityKind::ReadModelSlice as i32,
+                id: Some(rs_id.clone()),
+            });
+            match projection_source_mode(rs) {
+                Ok(mode) if !source_mode_is_one_of(mode) => continue,
+                Ok(_) => {}
+                Err(raw) => {
+                    issues.push(pb::ValidationIssue {
+                        severity: pb::validation_issue::Severity::Error as i32,
+                        code: "PROJECTION_SOURCE_MODE_INVALID".into(),
+                        message: format!(
+                            "read model slice {}/{}@{} has unknown source_mode {raw}; use PROJECTION_SOURCE_MODE_UNSPECIFIED, PROJECTION_SOURCE_MODE_ALL, or PROJECTION_SOURCE_MODE_ONE_OF",
+                            rs_id.namespace, rs_id.slug, rs_id.version,
+                        ),
+                        subject,
+                        subject_field: "source_mode".into(),
+                        ..Default::default()
+                    });
+                    continue;
+                }
+            }
+            let sources: Vec<(usize, &pb::Id)> = rs
+                .source_events
+                .iter()
+                .enumerate()
+                .filter_map(|(n, x)| Some((n, x.event.as_ref()?.id.as_ref()?)))
+                .collect();
+            // A source event or lane the lens hides is absent from `all`
+            // whether or not the fork is valid. Defer the membership check
+            // instead of reporting PROJECTION_ONE_OF_NOT_FORK from incomplete
+            // visibility-filtered data.
+            if sources.iter().any(|(_, event)| {
+                if !lens.admits(&event.namespace) {
+                    return true;
+                }
+                event_lane
+                    .get(&pb::IdKey::new(event))
+                    .is_some_and(|lane| !lens.admits(&lane.namespace))
+            }) {
+                continue;
+            }
+            let event_ids: Vec<&pb::Id> = sources.iter().map(|(_, event)| *event).collect();
+            if events_are_one_transition_fork(&event_ids, &event_lane, &lane_transitions) {
+                continue;
+            }
+            let names: Vec<String> = sources
+                .iter()
+                .map(|(_, s)| format!("{}/{}@{}", s.namespace, s.slug, s.version))
+                .collect();
+            issues.push(pb::ValidationIssue {
+                severity: pb::validation_issue::Severity::Error as i32,
+                code: "PROJECTION_ONE_OF_NOT_FORK".into(),
+                message: format!(
+                    "read model slice {}/{}@{} declares source_mode PROJECTION_SOURCE_MODE_ONE_OF for {}, but those events are not two or more alternative successors of one lane transition",
+                    rs_id.namespace, rs_id.slug, rs_id.version,
+                    if names.is_empty() {
+                        "no source events".into()
+                    } else {
+                        names.join(" and ")
+                    },
+                ),
+                subject,
+                subject_field: "source_events".into(),
+                evidence: finding_evidence::canonical(sources.iter().map(|(k, s)| {
+                    Evidence::new(Role::Consumer, pb::EntityKind::ReadModelSlice, rs_id)
+                        .at(format!("source_events[{k}]"))
+                        .pointing_at(pb::EntityKind::Event, s)
+                })),
+                ..Default::default()
+            });
         }
     }
 
@@ -14915,12 +15070,38 @@ mod projection_ordering_tests {
         }
     }
 
+    fn rm_slice_with_mode(
+        slug: &str,
+        events: &[&str],
+        mode: pb::ProjectionSourceMode,
+    ) -> pb::Entity {
+        let mut entity = rm_slice(slug, events);
+        if let Some(pb::entity::Kind::ReadModelSlice(rs)) = entity.kind.as_mut() {
+            rs.source_mode = mode as i32;
+        }
+        entity
+    }
+
     fn merge_findings(
         transitions: &[(&str, &[&str])],
         events: &[&str],
         lane_events: &[&str],
     ) -> Vec<pb::ValidationIssue> {
-        let mut all = vec![stored(rm_slice("status", events))];
+        merge_findings_with_mode(
+            transitions,
+            events,
+            lane_events,
+            pb::ProjectionSourceMode::Unspecified,
+        )
+    }
+
+    fn merge_findings_with_mode(
+        transitions: &[(&str, &[&str])],
+        events: &[&str],
+        lane_events: &[&str],
+        mode: pb::ProjectionSourceMode,
+    ) -> Vec<pb::ValidationIssue> {
+        let mut all = vec![stored(rm_slice_with_mode("status", events, mode))];
         if !transitions.is_empty() {
             all.push(stored(lane_with_transitions(transitions)));
         }
@@ -14929,6 +15110,30 @@ mod projection_ordering_tests {
         validate_model(&m, &all)
             .into_iter()
             .filter(|i| i.code == "PROJECTION_MERGES_BRANCHES")
+            .collect()
+    }
+
+    fn one_of_findings(
+        transitions: &[(&str, &[&str])],
+        events: &[&str],
+        lane_events: &[&str],
+        mode: i32,
+    ) -> Vec<pb::ValidationIssue> {
+        let mut slice = rm_slice("status", events);
+        if let Some(pb::entity::Kind::ReadModelSlice(rs)) = slice.kind.as_mut() {
+            rs.source_mode = mode;
+        }
+        let mut all = vec![stored(slice)];
+        if !transitions.is_empty() {
+            all.push(stored(lane_with_transitions(transitions)));
+        }
+        all.extend(lane_events.iter().map(|e| stored(event(e, "review"))));
+        let m = model(&[(pb::EntityKind::ReadModelSlice, "status")]);
+        validate_model(&m, &all)
+            .into_iter()
+            .filter(|i| {
+                i.code == "PROJECTION_ONE_OF_NOT_FORK" || i.code == "PROJECTION_SOURCE_MODE_INVALID"
+            })
             .collect()
     }
 
@@ -14987,6 +15192,287 @@ mod projection_ordering_tests {
     fn events_without_lane_transitions_do_not_warn() {
         let issues = merge_findings(&[], &["review.approved", "review.rejected"], ALL_EVENTS);
         assert!(issues.is_empty(), "{issues:?}");
+    }
+
+    #[test]
+    fn one_of_alternative_successors_do_not_merge_warn() {
+        let issues = merge_findings_with_mode(
+            FORK,
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf,
+        );
+        assert!(issues.is_empty(), "{issues:?}");
+        let invalid = one_of_findings(
+            FORK,
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf as i32,
+        );
+        assert!(invalid.is_empty(), "{invalid:?}");
+    }
+
+    #[test]
+    fn all_mode_still_warns_on_merged_siblings() {
+        let issues = merge_findings_with_mode(
+            FORK,
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::All,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert!(
+            issues[0].message.contains("ONE_OF") || issues[0].message.contains("one-of"),
+            "{}",
+            issues[0].message
+        );
+    }
+
+    #[test]
+    fn one_of_sequential_events_are_not_a_fork() {
+        let chain: &[(&str, &[&str])] = &[
+            ("review.submitted", &["review.approved"]),
+            ("review.approved", &["review.rejected"]),
+        ];
+        let issues = one_of_findings(
+            chain,
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf as i32,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "PROJECTION_ONE_OF_NOT_FORK");
+        assert_eq!(
+            issues[0].severity,
+            pb::validation_issue::Severity::Error as i32
+        );
+    }
+
+    #[test]
+    fn one_of_single_event_is_not_a_fork() {
+        let issues = one_of_findings(
+            FORK,
+            &["review.approved"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf as i32,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "PROJECTION_ONE_OF_NOT_FORK");
+    }
+
+    #[test]
+    fn unknown_source_mode_errors() {
+        let issues = one_of_findings(
+            FORK,
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            99,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "PROJECTION_SOURCE_MODE_INVALID");
+        assert_eq!(
+            issues[0].severity,
+            pb::validation_issue::Severity::Error as i32
+        );
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn lens_over(namespaces: &[&str]) -> Lens {
+        Lens::Only(std::sync::Arc::new(
+            namespaces
+                .iter()
+                .map(|ns| trogon_atlas_core::NamespaceId::parse(ns).unwrap())
+                .collect(),
+        ))
+    }
+
+    fn hidden_id(namespace: &str, slug: &str) -> pb::Id {
+        pb::Id {
+            namespace: namespace.into(),
+            slug: slug.into(),
+            version: 1,
+        }
+    }
+
+    fn one_of_slice_with_sources(events: &[pb::Id]) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::ReadModelSlice(pb::ReadModelSlice {
+                id: Some(id("status")),
+                title: "status".into(),
+                source_mode: pb::ProjectionSourceMode::OneOf as i32,
+                source_events: events
+                    .iter()
+                    .map(|event| pb::EventEdge {
+                        event: Some(pb::EventRef {
+                            id: Some(event.clone()),
+                        }),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn one_of_hidden_source_events_are_not_called_an_invalid_fork() {
+        let approved = hidden_id("upstream", "review.approved");
+        let rejected = hidden_id("upstream", "review.rejected");
+        let slice = one_of_slice_with_sources(&[approved.clone(), rejected.clone()]);
+        let model = pb::EventModel {
+            id: Some(id("m")),
+            title: "m".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::ReadModelSlice as i32,
+                id: Some(id("status")),
+            }],
+            ..Default::default()
+        };
+        let hidden = validate_model_within(&model, &[stored(slice.clone())], &lens_over(&["t"]));
+        assert!(
+            hidden
+                .iter()
+                .all(|issue| issue.code != "PROJECTION_ONE_OF_NOT_FORK"),
+            "{hidden:?}"
+        );
+
+        let mut full = vec![stored(slice)];
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Event(pb::Event {
+                id: Some(approved.clone()),
+                title: "review.approved".into(),
+                swimlane: Some(pb::SwimlaneRef {
+                    id: Some(hidden_id("upstream", "review")),
+                }),
+                ..Default::default()
+            })),
+        }));
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Event(pb::Event {
+                id: Some(rejected.clone()),
+                title: "review.rejected".into(),
+                swimlane: Some(pb::SwimlaneRef {
+                    id: Some(hidden_id("upstream", "review")),
+                }),
+                ..Default::default()
+            })),
+        }));
+        full.push(stored(pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Swimlane(pb::Swimlane {
+                id: Some(hidden_id("upstream", "review")),
+                title: "review".into(),
+                transitions: vec![pb::swimlane::Transition {
+                    after: Some(pb::EventRef {
+                        id: Some(hidden_id("upstream", "review.submitted")),
+                    }),
+                    next: vec![
+                        pb::swimlane::transition::Next {
+                            connection_id: None,
+                            event: Some(pb::EventRef { id: Some(approved) }),
+                            doc: "guard".into(),
+                            metadata: Vec::new(),
+                        },
+                        pb::swimlane::transition::Next {
+                            connection_id: None,
+                            event: Some(pb::EventRef { id: Some(rejected) }),
+                            doc: "guard".into(),
+                            metadata: Vec::new(),
+                        },
+                    ],
+                }],
+                ..Default::default()
+            })),
+        }));
+        let visible = validate_model_within(&model, &full, &Lens::Everything);
+        assert!(
+            visible
+                .iter()
+                .all(|issue| issue.code != "PROJECTION_ONE_OF_NOT_FORK"),
+            "{visible:?}"
+        );
+    }
+
+    #[test]
+    fn one_of_visible_invalid_fork_still_errors() {
+        let issues = one_of_findings(
+            &[
+                ("review.submitted", &["review.approved"]),
+                ("review.approved", &["review.rejected"]),
+            ],
+            &["review.approved", "review.rejected"],
+            ALL_EVENTS,
+            pb::ProjectionSourceMode::OneOf as i32,
+        );
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(issues[0].code, "PROJECTION_ONE_OF_NOT_FORK");
+    }
+
+    #[test]
+    fn one_of_projection_keeps_lane_fork_for_scenario_checks() {
+        let command = pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::CommandSlice(pb::CommandSlice {
+                id: Some(id("decide-slice")),
+                title: "decide-slice".into(),
+                command: Some(pb::CommandEdge {
+                    command: Some(pb::CommandRef {
+                        id: Some(id("decide-review")),
+                    }),
+                    ..Default::default()
+                }),
+                scenarios: vec![pb::CommandScenario {
+                    id: "illegal".into(),
+                    title: "illegal".into(),
+                    given: vec![pb::EventExample {
+                        event: Some(pb::EventRef {
+                            id: Some(id("review.submitted")),
+                        }),
+                        payload: None,
+                    }],
+                    when: Some(pb::CommandExample {
+                        command: Some(pb::CommandRef {
+                            id: Some(id("decide-review")),
+                        }),
+                        payload: None,
+                    }),
+                    then: Some(pb::command_scenario::Then::Emit(pb::EmittedEvents {
+                        events: vec![pb::EventExample {
+                            event: Some(pb::EventRef {
+                                id: Some(id("review.submitted")),
+                            }),
+                            payload: None,
+                        }],
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+        };
+        let all = vec![
+            stored(event("review.submitted", "review")),
+            stored(event("review.approved", "review")),
+            stored(event("review.rejected", "review")),
+            stored(lane_with_transitions(FORK)),
+            stored(command.clone()),
+            stored(rm_slice_with_mode(
+                "status",
+                &["review.approved", "review.rejected"],
+                pb::ProjectionSourceMode::OneOf,
+            )),
+        ];
+        let issues = validate_scenarios(&command, &all);
+        assert_eq!(
+            issues
+                .iter()
+                .filter(|i| i.code == "SCENARIO_TRANSITION_VIOLATION")
+                .count(),
+            1,
+            "{issues:?}"
+        );
     }
 
     // Catalog: "emitting command slice comes later (or never)".

@@ -148,11 +148,17 @@ command.
 The storyboard lists the slices in time order. Each AutomationSlice sits
 after the projection of the event that made its row true. The board reads
 as the chain: `calculate-tax`, the progress projection, `capture-payment`,
-and then the payment outcome projections: `payment.captured` leads to
-`ship-order`, while `payment.failed` leads to `cancel-order`. Each outcome
-has its own ReadModelSlice, even though both update `order-progress`.
-Combining the alternative successors in one slice reports
-`PROJECTION_MERGES_BRANCHES` (Warning).
+and then the payment outcome projection. `payment.captured` and
+`payment.failed` are alternative successors of `tax.calculated`, and both
+update `order-progress`, so one ReadModelSlice lists both events and sets
+`sourceMode: PROJECTION_SOURCE_MODE_ONE_OF`. That slice is one moment with
+branches. The lane still declares the fork, so a scenario that emits an
+event the lane does not allow next is still reported
+(`SCENARIO_TRANSITION_VIOLATION`, Warning). After the projection,
+`payment.captured` leads to `ship-order`, while `payment.failed` leads to
+`cancel-order`. Listing the two payment events on one slice without ONE_OF
+reports `PROJECTION_MERGES_BRANCHES` (Warning). Split slices, one per
+branch, remain valid when each outcome is its own moment.
 
 ## Validate
 
