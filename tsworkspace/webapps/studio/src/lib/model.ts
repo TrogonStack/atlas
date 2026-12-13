@@ -61,7 +61,8 @@ export type EntityKind =
   | 'designGraph'
   | 'dataProduct'
   | 'specification'
-  | 'systemGroup';
+  | 'systemGroup'
+  | 'enumeration';
 
 export interface FieldTypeConfig {
   version?: number;
@@ -89,7 +90,11 @@ export function fieldTypeLabel(f: FieldSpec): string | undefined {
   if (!kind) return undefined;
   const cfg = (f.type as Record<string, FieldTypeConfig>)[kind] ?? {};
   if (kind === 'uuid' && cfg.version) return `uuid v${cfg.version}`;
-  if (kind === 'enumeration') return `enum(${(cfg.values ?? []).join(' | ')})`;
+  if (kind === 'enumeration') {
+    const named = enumerationRefId(cfg.ref);
+    if (named) return `enum ${named.namespace}/${named.slug}@${named.version}`;
+    return `enum(${(cfg.values ?? []).join(' | ')})`;
+  }
   if (kind === 'object') return `object{${(cfg.fields ?? []).map((x) => x.name).join(', ')}}`;
   return kind;
 }
@@ -448,6 +453,7 @@ const KIND_SET: ReadonlySet<string> = new Set([
   'dataProduct',
   'specification',
   'systemGroup',
+  'enumeration',
 ]);
 
 const WIRE_KIND: Record<string, EntityKind> = {
@@ -490,6 +496,7 @@ const WIRE_KIND: Record<string, EntityKind> = {
   ENTITY_KIND_DATA_PRODUCT: 'dataProduct',
   ENTITY_KIND_SPECIFICATION: 'specification',
   ENTITY_KIND_SYSTEM_GROUP: 'systemGroup',
+  ENTITY_KIND_ENUMERATION: 'enumeration',
 };
 
 export function wireKind(wire: unknown): EntityKind | undefined {
@@ -639,7 +646,17 @@ function fieldsOf(bodyObj: Record<string, unknown>): FieldSpec[] {
       typeUrl.endsWith('/Schema');
     if (isSchema && Array.isArray(s.fields)) return s.fields as FieldSpec[];
   }
+  if (Array.isArray(bodyObj.fields)) return bodyObj.fields as FieldSpec[];
+  if (Array.isArray(bodyObj.state)) return bodyObj.state as FieldSpec[];
   return [];
+}
+
+export function enumerationRefId(ref: unknown): EntityId | undefined {
+  if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return undefined;
+  const id = (ref as { id?: unknown }).id;
+  if (!id || typeof id !== 'object') return undefined;
+  const parsed = asId(id);
+  return parsed.slug ? parsed : undefined;
 }
 
 function normalizeEntity(wire: WireEntity): Entity | undefined {

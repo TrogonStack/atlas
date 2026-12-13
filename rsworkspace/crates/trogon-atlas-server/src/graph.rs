@@ -1059,6 +1059,7 @@ fn supersedes_of(entity: &pb::Entity) -> Option<&pb::Id> {
         K::Document(x) => x.supersedes.as_ref(),
         K::DesignGraph(x) => x.supersedes.as_ref(),
         K::SystemGroup(x) => x.supersedes.as_ref(),
+        K::Enumeration(x) => x.supersedes.as_ref(),
     }
 }
 

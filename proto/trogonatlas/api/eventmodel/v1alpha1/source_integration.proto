@@ -140,6 +140,7 @@ enum SourceOwnedField {
   SOURCE_OWNED_FIELD_LAYOUT_DOCUMENT = 112;
   SOURCE_OWNED_FIELD_SUMMARY = 113;
   SOURCE_OWNED_FIELD_SOURCE_MODE = 114;
+  SOURCE_OWNED_FIELD_VALUES = 115;
 }
 message SourceNoOwnership {}
 message SourceWholeOwnerOwnership {}

@@ -146,6 +146,7 @@ pub fn connection_subject_owner(kind: EntityKind) -> bool {
             | EntityKind::ExternalSystem
             | EntityKind::Domain
             | EntityKind::Schema
+            | EntityKind::Enumeration
             | EntityKind::SystemGroup
     )
 }

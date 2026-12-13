@@ -39,4 +39,5 @@ export const KIND_SHORT_TO_CAMEL: Record<string, string> = {
   document: 'document',
   design_graph: 'designGraph',
   system_group: 'systemGroup',
+  enumeration: 'enumeration',
 };

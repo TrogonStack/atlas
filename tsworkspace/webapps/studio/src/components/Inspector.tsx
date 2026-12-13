@@ -9,6 +9,7 @@ import { CommunicationIntentDetails } from '@/components/CommunicationIntentDeta
 import { MessageClaimsDetails } from '@/components/MessageClaimsDetails';
 import { ArchitecturalRelationshipDetails } from '@/components/ArchitecturalRelationshipDetails';
 import { SchemaBusinessDetails } from '@/components/SchemaBusinessDetails';
+import { EnumerationDetails } from '@/components/EnumerationDetails';
 import { ArchitectureResourceDetails } from '@/components/ArchitectureResourceDetails';
 import {
   AgentAnnotationDetails,
@@ -710,6 +711,7 @@ export function Inspector({
           <ArchitectureResourceDetails entity={entity} model={model} onSelect={onSelect} />
           <ArchitecturalRelationshipDetails entity={entity} model={model} onSelect={onSelect} />
           <SchemaBusinessDetails entity={entity} model={model} />
+          <EnumerationDetails entity={entity} model={model} onSelect={onSelect} />
           <SystemGroupDetails entity={entity} model={model} onSelect={onSelect} />
           <CommunicationIntentDetails entity={entity} model={model} onSelect={onSelect} />
           <MessageClaimsDetails entity={entity} model={model} onSelect={onSelect} />

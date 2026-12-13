@@ -100,6 +100,7 @@ pub fn outbound_refs(entity: &Entity) -> Result<Vec<OutboundRef>, MetadataError>
         EntityOneof::Document(x) => x.supersedes.as_ref(),
         EntityOneof::DesignGraph(x) => x.supersedes.as_ref(),
         EntityOneof::SystemGroup(x) => x.supersedes.as_ref(),
+        EntityOneof::Enumeration(x) => x.supersedes.as_ref(),
     };
     if let Some(s) = supersedes_of {
         if let Some(self_kind) = entity_kind(entity) {
@@ -190,7 +191,7 @@ pub fn outbound_refs(entity: &Entity) -> Result<Vec<OutboundRef>, MetadataError>
                 });
             }
         }
-        EntityOneof::Persona(_) | EntityOneof::Screen(_) => {}
+        EntityOneof::Persona(_) | EntityOneof::Screen(_) | EntityOneof::Enumeration(_) => {}
         EntityOneof::ExternalSystem(x) => {
             crate::architectural_relationships::outbound(&x.relationships, &mut out);
             crate::communication_intent::outbound(&x.communications, &mut out);
@@ -1086,6 +1087,15 @@ fn collect_field_refs(
             }
         }
     }
+    if let Some(FieldTypeKind::Enumeration(enum_type)) = kind {
+        if let Some(id) = enum_type.r#ref.as_ref().and_then(|r| r.id.clone()) {
+            out.push(OutboundRef {
+                to_kind: Some(EntityKind::Enumeration),
+                to_id: id,
+                from_field: format!("{prefix}.enumeration.ref"),
+            });
+        }
+    }
     if let Some(FieldTypeKind::Object(obj)) = kind {
         for (i, sub) in obj.fields.iter().enumerate() {
             collect_field_refs(sub, &format!("{prefix}.fields[{i}]"), out, depth + 1);
@@ -1192,6 +1202,7 @@ pub fn entity_kind(entity: &Entity) -> Option<EntityKind> {
         EntityOneof::Document(_) => EntityKind::Document,
         EntityOneof::DesignGraph(_) => EntityKind::DesignGraph,
         EntityOneof::SystemGroup(_) => EntityKind::SystemGroup,
+        EntityOneof::Enumeration(_) => EntityKind::Enumeration,
     })
 }
 
@@ -1240,6 +1251,7 @@ pub fn entity_id(entity: &Entity) -> Option<&Id> {
         EntityOneof::Document(x) => x.id.as_ref(),
         EntityOneof::DesignGraph(x) => x.id.as_ref(),
         EntityOneof::SystemGroup(x) => x.id.as_ref(),
+        EntityOneof::Enumeration(x) => x.id.as_ref(),
     }
 }
 
@@ -1315,6 +1327,7 @@ pub fn retarget_refs(
             EntityOneof::Document(x) => x.supersedes.as_mut(),
             EntityOneof::DesignGraph(x) => x.supersedes.as_mut(),
             EntityOneof::SystemGroup(x) => x.supersedes.as_mut(),
+            EntityOneof::Enumeration(x) => x.supersedes.as_mut(),
         };
         if self_kind_matches {
             if let Some(s) = supersedes_opt {
@@ -1421,7 +1434,7 @@ pub fn retarget_refs(
                 }
             }
         }
-        EntityOneof::Persona(_) | EntityOneof::Screen(_) => {}
+        EntityOneof::Persona(_) | EntityOneof::Screen(_) | EntityOneof::Enumeration(_) => {}
         EntityOneof::ExternalSystem(x) => {
             crate::architectural_relationships::retarget(
                 &mut x.relationships,
@@ -2439,6 +2452,7 @@ fn matches_kind(kind: &EntityOneof, ek: EntityKind) -> bool {
             | (EntityOneof::Document(_), EntityKind::Document)
             | (EntityOneof::DesignGraph(_), EntityKind::DesignGraph)
             | (EntityOneof::SystemGroup(_), EntityKind::SystemGroup)
+            | (EntityOneof::Enumeration(_), EntityKind::Enumeration)
     )
 }
 
@@ -2468,6 +2482,24 @@ fn retarget_field_refs(
         .as_ref()
         .and_then(|t| t.kind.as_ref())
         .is_some_and(|k| matches!(k, FieldTypeKind::Object(_)));
+    let is_enumeration = field
+        .r#type
+        .as_ref()
+        .and_then(|t| t.kind.as_ref())
+        .is_some_and(|k| matches!(k, FieldTypeKind::Enumeration(_)));
+
+    if is_enumeration && from_kind == EntityKind::Enumeration {
+        if let Some(FieldTypeKind::Enumeration(enum_type)) =
+            field.r#type.as_mut().and_then(|t| t.kind.as_mut())
+        {
+            if enum_type.r#ref.as_ref().and_then(|r| r.id.as_ref()) == Some(from_id) {
+                if let Some(enumeration_ref) = enum_type.r#ref.as_mut() {
+                    enumeration_ref.id = Some(to_id.clone());
+                    out.push(format!("{prefix}.enumeration.ref"));
+                }
+            }
+        }
+    }
 
     if is_ref {
         if let Some(FieldTypeKind::Ref(rt)) = field.r#type.as_mut().and_then(|t| t.kind.as_mut()) {
@@ -4043,6 +4075,81 @@ mod tests {
             }),
             ..Default::default()
         }
+    }
+
+    fn field_spec_enum_ref(name: &str, target: Id) -> FieldSpec {
+        FieldSpec {
+            name: name.into(),
+            r#type: Some(FieldType {
+                kind: Some(field_type::Kind::Enumeration(field_type::EnumType {
+                    values: Vec::new(),
+                    r#ref: Some(EnumerationRef { id: Some(target) }),
+                })),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn named_enum_ref_must_appear_in_outbound_refs() {
+        let target = id("ns", "order-status");
+        let entity = make_entity(entity::Kind::ReadModel(ReadModel {
+            id: Some(id("ns", "order-summary")),
+            schema: Some(crate::schema::pack_fields(vec![field_spec_enum_ref(
+                "status",
+                target.clone(),
+            )])),
+            ..Default::default()
+        }));
+        let refs = outbound_refs(&entity).unwrap();
+        assert!(
+            refs.iter().any(|r| {
+                r.to_kind == Some(EntityKind::Enumeration)
+                    && r.to_id == target
+                    && r.from_field == "schema.fields[0].enumeration.ref"
+            }),
+            "EnumType.ref must be an outbound ref; got {refs:?}"
+        );
+    }
+
+    #[test]
+    fn named_enum_ref_must_be_retargetable() {
+        let old = id("ns", "order-status");
+        let new = id("ns", "order-status-v2");
+        let mut entity = make_entity(entity::Kind::Schema(Schema {
+            id: Some(id("ns", "order")),
+            fields: vec![field_spec_enum_ref("status", old.clone())],
+            ..Default::default()
+        }));
+        let rewritten = retarget_refs(&mut entity, EntityKind::Enumeration, &old, &new).unwrap();
+        assert_eq!(rewritten, vec!["fields[0].enumeration.ref".to_string()]);
+        let refs = outbound_refs(&entity).unwrap();
+        assert_eq!(refs[0].to_kind, Some(EntityKind::Enumeration));
+        assert_eq!(refs[0].to_id, new);
+    }
+
+    #[test]
+    fn inline_enum_values_are_not_an_enumeration_ref() {
+        let entity = make_entity(entity::Kind::Event(Event {
+            id: Some(id("ns", "placed")),
+            schema: Some(crate::schema::pack_fields(vec![FieldSpec {
+                name: "channel".into(),
+                r#type: Some(FieldType {
+                    kind: Some(field_type::Kind::Enumeration(field_type::EnumType {
+                        values: vec!["web".into(), "store".into()],
+                        r#ref: None,
+                    })),
+                }),
+                ..Default::default()
+            }])),
+            ..Default::default()
+        }));
+        let refs = outbound_refs(&entity).unwrap();
+        assert!(
+            refs.iter()
+                .all(|r| r.to_kind != Some(EntityKind::Enumeration)),
+            "inline EnumType.values must stay local; got {refs:?}"
+        );
     }
 
     /// A field whose type is a `TypeRef::Schema` (a structural ref to a

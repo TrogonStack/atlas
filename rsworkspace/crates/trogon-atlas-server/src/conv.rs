@@ -570,6 +570,7 @@ pub fn entity_kind(entity: &pb::Entity) -> Result<pb::EntityKind, Status> {
         Some(K::Document(_)) => Ok(pb::EntityKind::Document),
         Some(K::DesignGraph(_)) => Ok(pb::EntityKind::DesignGraph),
         Some(K::SystemGroup(_)) => Ok(pb::EntityKind::SystemGroup),
+        Some(K::Enumeration(_)) => Ok(pb::EntityKind::Enumeration),
         None => Err(Status::invalid_argument("entity.kind oneof is required")),
     }
 }
@@ -616,6 +617,7 @@ pub fn entity_id(entity: &pb::Entity) -> Result<&pb::Id, Status> {
         Some(K::Document(x)) => x.id.as_ref(),
         Some(K::DesignGraph(x)) => x.id.as_ref(),
         Some(K::SystemGroup(x)) => x.id.as_ref(),
+        Some(K::Enumeration(x)) => x.id.as_ref(),
         None => return Err(Status::invalid_argument("entity.kind oneof is required")),
     };
     let id = id.ok_or_else(|| Status::invalid_argument("entity.id is required"))?;
@@ -656,6 +658,8 @@ pub fn validate_entity_content(entity: &pb::Entity) -> Result<(), Status> {
     trogon_atlas_core::system_group::validate_values(entity)
         .map_err(|error| Status::invalid_argument(error.to_string()))?;
     trogon_atlas_core::business_data::validate_entity(entity)
+        .map_err(|error| Status::invalid_argument(error.to_string()))?;
+    trogon_atlas_core::enumeration::validate_values(entity)
         .map_err(|error| Status::invalid_argument(error.to_string()))?;
     trogon_atlas_core::channel_links::validate_values(entity)
         .map_err(|error| Status::invalid_argument(error.to_string()))?;
@@ -753,6 +757,7 @@ pub fn validate_entity_content(entity: &pb::Entity) -> Result<(), Status> {
             x.metadata.len(),
         ),
         Some(K::SystemGroup(x)) => (x.title.as_str(), x.doc.as_str(), 0, x.metadata.len()),
+        Some(K::Enumeration(x)) => (x.title.as_str(), x.doc.as_str(), 0, x.metadata.len()),
         Some(K::DesignGraph(x)) => (
             x.title.as_ref().map_or("", |v| v.value.as_str()),
             x.doc.as_deref().unwrap_or_default(),

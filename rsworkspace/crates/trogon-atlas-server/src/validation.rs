@@ -187,6 +187,8 @@ pub fn entity_kind_catalog() -> Vec<pb::EntityKindInfo> {
           "A native flow or diagram of steps and labeled transitions over exact catalog targets."),
         k(pb::EntityKind::SystemGroup, "ENTITY_KIND_SYSTEM_GROUP", "systemGroup", "System Group", "System Groups",
           "An abstract curation of exact Components, External Systems, Data Stores, Schemas, Design Graphs and other groups, with optional group relationships and human or software actors. Membership grants no ownership, deployment or runtime meaning."),
+        k(pb::EntityKind::Enumeration, "ENTITY_KIND_ENUMERATION", "enumeration", "Enumeration", "Enumerations",
+          "A named value-set with no object shape. Fields reuse it through EnumType.ref instead of repeating inline values."),
         k(TypeLibrary, "ENTITY_KIND_TYPE_LIBRARY", "typeLibrary", "Type Library", "Type Libraries",
           "Tenant-owned protobuf source files under a package prefix the library owns. The server compiles them on demand; the source is the only stored form."),
     ]
@@ -282,6 +284,21 @@ pub fn rule_catalog() -> Vec<pb::ValidationRule> {
         r("DOMAIN_MEMBERSHIP_REPEAT", Info, "Repeated domain member",
           "Equal members remain distinct authored connections; repeats are reported by exact target.",
           pb::EntityKind::Domain, "members", "architecture"),
+        r("ENUM_REF_WITH_INLINE_VALUES", Error, "Named enumeration also lists inline values",
+          "A field that names an Enumeration must leave EnumType.values empty. Inline values stay valid only when ref is unset.",
+          Unspecified, "", "model"),
+        r("ENUM_REF_MISSING", Error, "Enumeration reference does not resolve",
+          "A field names an Enumeration that is not in the store.",
+          Unspecified, "", "model"),
+        r("ENUMERATION_VALUES_EMPTY", Error, "Enumeration declares no values",
+          "A named Enumeration must declare at least one value.",
+          pb::EntityKind::Enumeration, "values", "model"),
+        r("ENUMERATION_VALUES_BLANK", Error, "Enumeration value is blank",
+          "Every Enumeration value must be a non-empty string after trimming whitespace.",
+          pb::EntityKind::Enumeration, "values", "model"),
+        r("ENUMERATION_VALUES_DUPLICATE", Error, "Enumeration values are not unique",
+          "A named Enumeration must not repeat the same value.",
+          pb::EntityKind::Enumeration, "values", "model"),
         r("CHANNEL_OBSERVATION_UNRESOLVED", Error, "Channel observation does not resolve",
           "A binding selects an exact AutomationSlice source ReadModel occurrence and its paired Processor.",
           pb::EntityKind::Channel, "bindings.observation", "architecture"),
@@ -715,6 +732,11 @@ mod catalog_drift_tests {
         "DOMAIN_MEMBERSHIP_CYCLE",
         "SYSTEM_GROUP_MEMBERSHIP_REPEAT",
         "DOMAIN_MEMBERSHIP_REPEAT",
+        "ENUM_REF_WITH_INLINE_VALUES",
+        "ENUM_REF_MISSING",
+        "ENUMERATION_VALUES_EMPTY",
+        "ENUMERATION_VALUES_BLANK",
+        "ENUMERATION_VALUES_DUPLICATE",
         "AMBIGUITY_DANGLING_TERM",
         "AMBIGUITY_TOO_FEW_TERMS",
         "AMBIGUITY_UNSPECIFIED_KIND",
@@ -882,6 +904,7 @@ mod catalog_drift_tests {
             pb::EntityKind::Document,
             pb::EntityKind::DesignGraph,
             pb::EntityKind::SystemGroup,
+            pb::EntityKind::Enumeration,
         ];
         let got: HashSet<i32> = entity_kind_catalog().iter().map(|i| i.kind).collect();
         let missing: Vec<i32> = want
@@ -1377,6 +1400,7 @@ pub(crate) fn entity_metadata(entity: &pb::Entity) -> &[prost_types::Any] {
         Some(pb::entity::Kind::Document(x)) => &x.metadata,
         Some(pb::entity::Kind::DesignGraph(x)) => &x.metadata,
         Some(pb::entity::Kind::SystemGroup(x)) => &x.metadata,
+        Some(pb::entity::Kind::Enumeration(x)) => &x.metadata,
         None => &[],
     }
 }
@@ -1423,6 +1447,7 @@ pub(crate) fn entity_metadata_mut(entity: &mut pb::Entity) -> Option<&mut Vec<pr
         Some(pb::entity::Kind::Document(x)) => Some(&mut x.metadata),
         Some(pb::entity::Kind::DesignGraph(x)) => Some(&mut x.metadata),
         Some(pb::entity::Kind::SystemGroup(x)) => Some(&mut x.metadata),
+        Some(pb::entity::Kind::Enumeration(x)) => Some(&mut x.metadata),
         None => None,
     }
 }
@@ -8630,8 +8655,108 @@ pub(crate) fn validate_model_content_with_bindings(
         }
     }
 
+    validate_enumerations(model, all, &member_set, &known, lens, &mut issues);
+
     enrich_issues_with_catalog(&mut issues);
     issues
+}
+
+fn validate_enumerations(
+    model: &pb::EventModel,
+    all: &[StoredEntity],
+    member_set: &HashSet<pb::EntityKey>,
+    known: &HashSet<pb::EntityKey>,
+    lens: &Lens,
+    issues: &mut Vec<pb::ValidationIssue>,
+) {
+    for se in all {
+        let Some(kind) = entity_kind(&se.entity) else {
+            continue;
+        };
+        let Some(id) = entity_id(&se.entity) else {
+            continue;
+        };
+        if !member_set.contains(&pb::EntityKey::new(kind, id)) {
+            continue;
+        }
+        if !outbound_pass_walks(model, id) {
+            continue;
+        }
+        let subject = Some(pb::EntityRef {
+            kind: kind as i32,
+            id: Some(id.clone()),
+        });
+        if let Some(pb::entity::Kind::Enumeration(enumeration)) = se.entity.kind.as_ref() {
+            if enumeration.values.is_empty() {
+                issues.push(issue_error(
+                    "ENUMERATION_VALUES_EMPTY",
+                    "enumeration.values must declare at least one value".into(),
+                    subject.clone(),
+                    "values",
+                ));
+            } else {
+                if enumeration
+                    .values
+                    .iter()
+                    .any(|value| value.trim().is_empty())
+                {
+                    issues.push(issue_error(
+                        "ENUMERATION_VALUES_BLANK",
+                        "enumeration.values entries must be non-empty".into(),
+                        subject.clone(),
+                        "values",
+                    ));
+                }
+                let unique: HashSet<&str> = enumeration.values.iter().map(String::as_str).collect();
+                if unique.len() != enumeration.values.len() {
+                    issues.push(issue_error(
+                        "ENUMERATION_VALUES_DUPLICATE",
+                        "enumeration.values must be unique".into(),
+                        subject.clone(),
+                        "values",
+                    ));
+                }
+            }
+        }
+        for occurrence in trogon_atlas_core::enumeration::entity_enum_occurrences(&se.entity) {
+            if occurrence.enum_type.r#ref.is_some() && !occurrence.enum_type.values.is_empty() {
+                issues.push(issue_error(
+                    "ENUM_REF_WITH_INLINE_VALUES",
+                    format!(
+                        "{} keeps inline values while naming an Enumeration",
+                        occurrence.path
+                    ),
+                    subject.clone(),
+                    &occurrence.path,
+                ));
+            }
+            let Some(reference) = occurrence.enum_type.r#ref.as_ref() else {
+                continue;
+            };
+            let Some(id) = reference.id.as_ref() else {
+                issues.push(issue_error(
+                    "ENUM_REF_MISSING",
+                    format!("{} names an Enumeration without an id", occurrence.path),
+                    subject.clone(),
+                    &occurrence.path,
+                ));
+                continue;
+            };
+            let key = pb::EntityKey::new(pb::EntityKind::Enumeration, id);
+            if known.contains(&key) || !lens.admits(&id.namespace) {
+                continue;
+            }
+            issues.push(issue_error(
+                "ENUM_REF_MISSING",
+                format!(
+                    "{} -> enumeration:{}/{}@{} is unresolved",
+                    occurrence.path, id.namespace, id.slug, id.version
+                ),
+                subject.clone(),
+                &occurrence.path,
+            ));
+        }
+    }
 }
 
 /// Extracts the top-level `{...}` placeholders from a `stream_id` template,
@@ -17781,5 +17906,232 @@ mod term_property_tests {
         assert!(validate_model_content(&outside, &all)
             .iter()
             .all(|issue| !issue.code.starts_with("TERM_PROPERTY_")));
+    }
+}
+
+#[cfg(test)]
+mod enumeration_tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn id(slug: &str) -> pb::Id {
+        pb::Id {
+            namespace: "shop".into(),
+            slug: slug.into(),
+            version: 1,
+        }
+    }
+
+    fn stored(entity: pb::Entity) -> StoredEntity {
+        StoredEntity {
+            entity,
+            etag: "1".into(),
+        }
+    }
+
+    fn enumeration(values: Vec<&str>) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Enumeration(pb::Enumeration {
+                id: Some(id("order-status")),
+                title: "Order status".into(),
+                values: values.into_iter().map(str::to_string).collect(),
+                ..Default::default()
+            })),
+        }
+    }
+
+    fn schema_enum(values: Vec<&str>, named: bool) -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Schema(pb::Schema {
+                id: Some(id("order")),
+                title: "Order".into(),
+                fields: vec![pb::FieldSpec {
+                    name: "status".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::Enumeration(
+                            pb::field_type::EnumType {
+                                values: values.into_iter().map(str::to_string).collect(),
+                                r#ref: named.then_some(pb::EnumerationRef {
+                                    id: Some(id("order-status")),
+                                }),
+                            },
+                        )),
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+        }
+    }
+
+    fn model() -> pb::EventModel {
+        pb::EventModel {
+            id: Some(id("checkout")),
+            title: "checkout".into(),
+            members: vec![
+                pb::EntityRef {
+                    kind: pb::EntityKind::Schema as i32,
+                    id: Some(id("order")),
+                },
+                pb::EntityRef {
+                    kind: pb::EntityKind::Enumeration as i32,
+                    id: Some(id("order-status")),
+                },
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn count(issues: &[pb::ValidationIssue], code: &str) -> usize {
+        issues.iter().filter(|issue| issue.code == code).count()
+    }
+
+    #[test]
+    fn named_enum_resolves_when_the_enumeration_exists() {
+        let all = vec![
+            stored(schema_enum(Vec::new(), true)),
+            stored(enumeration(vec!["open", "closed"])),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(count(&issues, "ENUM_REF_MISSING"), 0, "{issues:?}");
+        assert_eq!(count(&issues, "DANGLING_REF"), 0, "{issues:?}");
+        assert_eq!(
+            count(&issues, "ENUM_REF_WITH_INLINE_VALUES"),
+            0,
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn missing_enumeration_fails_validation() {
+        let all = vec![stored(schema_enum(Vec::new(), true))];
+        let issues = validate_model(&model(), &all);
+        assert!(count(&issues, "ENUM_REF_MISSING") >= 1, "{issues:?}");
+        assert!(count(&issues, "DANGLING_REF") >= 1, "{issues:?}");
+    }
+
+    #[test]
+    fn named_enum_with_inline_values_fails_validation() {
+        let all = vec![
+            stored(schema_enum(vec!["open"], true)),
+            stored(enumeration(vec!["open", "closed"])),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(
+            count(&issues, "ENUM_REF_WITH_INLINE_VALUES"),
+            1,
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn empty_enumeration_values_fail_validation() {
+        let all = vec![
+            stored(schema_enum(Vec::new(), true)),
+            stored(enumeration(Vec::new())),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_EMPTY"), 1, "{issues:?}");
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_BLANK"), 0, "{issues:?}");
+        assert_eq!(
+            count(&issues, "ENUMERATION_VALUES_DUPLICATE"),
+            0,
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn blank_enumeration_values_fail_validation() {
+        let all = vec![
+            stored(schema_enum(Vec::new(), true)),
+            stored(enumeration(vec!["open", " "])),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_BLANK"), 1, "{issues:?}");
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_EMPTY"), 0, "{issues:?}");
+        assert_eq!(
+            count(&issues, "ENUMERATION_VALUES_DUPLICATE"),
+            0,
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn duplicate_enumeration_values_fail_validation() {
+        let all = vec![
+            stored(schema_enum(Vec::new(), true)),
+            stored(enumeration(vec!["open", "open"])),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(
+            count(&issues, "ENUMERATION_VALUES_DUPLICATE"),
+            1,
+            "{issues:?}"
+        );
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_EMPTY"), 0, "{issues:?}");
+        assert_eq!(count(&issues, "ENUMERATION_VALUES_BLANK"), 0, "{issues:?}");
+    }
+
+    fn unrelated_schema_with_missing_enum() -> pb::Entity {
+        pb::Entity {
+            system: None,
+            kind: Some(pb::entity::Kind::Schema(pb::Schema {
+                id: Some(id("other-order")),
+                title: "Other order".into(),
+                fields: vec![pb::FieldSpec {
+                    name: "status".into(),
+                    r#type: Some(pb::FieldType {
+                        kind: Some(pb::field_type::Kind::Enumeration(
+                            pb::field_type::EnumType {
+                                values: Vec::new(),
+                                r#ref: Some(pb::EnumerationRef {
+                                    id: Some(id("ghost")),
+                                }),
+                            },
+                        )),
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+        }
+    }
+
+    #[test]
+    fn unrelated_store_entities_do_not_fail_this_model() {
+        let all = vec![
+            stored(schema_enum(Vec::new(), true)),
+            stored(enumeration(vec!["open", "closed"])),
+            stored(unrelated_schema_with_missing_enum()),
+        ];
+        let issues = validate_model(&model(), &all);
+        assert_eq!(count(&issues, "ENUM_REF_MISSING"), 0, "{issues:?}");
+        assert!(
+            issues.iter().all(|issue| issue
+                .subject
+                .as_ref()
+                .and_then(|subject| subject.id.as_ref())
+                .is_none_or(|id| id.slug != "other-order")),
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn inline_enum_values_remain_valid_without_a_ref() {
+        let all = vec![stored(schema_enum(vec!["open", "closed"], false))];
+        let mut model = model();
+        model
+            .members
+            .retain(|member| member.kind != pb::EntityKind::Enumeration as i32);
+        let issues = validate_model(&model, &all);
+        assert_eq!(count(&issues, "ENUM_REF_MISSING"), 0, "{issues:?}");
+        assert_eq!(
+            count(&issues, "ENUM_REF_WITH_INLINE_VALUES"),
+            0,
+            "{issues:?}"
+        );
     }
 }

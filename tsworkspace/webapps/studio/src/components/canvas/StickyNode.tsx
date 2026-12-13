@@ -93,6 +93,7 @@ const KIND_STYLE: Record<
   },
   specification: { bg: 'bg-slate-100', border: 'border-slate-400', label: 'Specification', icon: ListChecks },
   typeLibrary: { bg: 'bg-slate-100', border: 'border-slate-400', label: 'Type Library', icon: ListChecks },
+  enumeration: { bg: 'bg-lime-50', border: 'border-lime-300', label: 'Enumeration', icon: ListChecks },
 };
 
 export function kindStyle(kind: EntityKind) {

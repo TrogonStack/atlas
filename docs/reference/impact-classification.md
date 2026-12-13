@@ -68,7 +68,7 @@ reason in `incompleteness`.
 | `ops` | `DiffEntities(current, candidate)`, the vocabulary every causal op is drawn from. |
 | `verdict` | The worst dependent classification, raised to `UNKNOWN` when `incompleteness` is non-empty. `BUMP_ONLY` when complete and nothing breaks, including when nothing depends on `current`. |
 | `incompleteness` | Why the dependent set may be partial. See below. |
-| `uncovered_changes` | Parts of the entity that differ but that the typed diff does not compare, e.g. `swimlane`, `key`, `schema.metadata`. |
+| `uncovered_changes` | Parts of the entity that differ but that the typed diff does not compare, e.g. `swimlane`, `key`, `schema.metadata`, Enumeration `metadata`. |
 | `counts` | `breaking`, `bump_only` and `unknown` over every dependent, not just the page. |
 | `dependents` | One `DependentImpact` per dependent. |
 
@@ -172,8 +172,9 @@ before calling the RPC.
   `NO_CONSUMPTION_MODEL`.
 - Renames. The typed diff reports a renamed field as a removal and an
   addition, so a consumer of the old name is `BREAKING`.
-- Roots whose schema is a type library message, and Schema entities reached
-  through a `SchemaRef`.
+- Roots whose schema is a type library message, Schema entities reached
+  through a `SchemaRef`, and Enumeration entities reached through
+  `EnumType.ref`.
 - The exact truncation and depth signals planned for `GetImpact`. The
   classifier keeps its completeness inputs separate so it can adopt them.
 - A precondition that binds a later write to `snapshot_id`. Compare it with

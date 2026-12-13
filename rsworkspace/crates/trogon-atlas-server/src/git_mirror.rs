@@ -412,6 +412,7 @@ fn kind_dir(kind: pb::EntityKind) -> &'static str {
         pb::EntityKind::Document => "documents",
         pb::EntityKind::DesignGraph => "design_graphs",
         pb::EntityKind::SystemGroup => "system_groups",
+        pb::EntityKind::Enumeration => "enumerations",
         pb::EntityKind::Unspecified => "unspecified",
     }
 }

@@ -42,6 +42,7 @@ const ALL_ENTITY_KINDS: EntityKind[] = [
   'decision',
   'document',
   'designGraph',
+  'enumeration',
 ];
 
 describe('KIND_SHORT_TO_CAMEL registry completeness', () => {

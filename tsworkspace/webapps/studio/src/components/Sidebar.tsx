@@ -28,6 +28,7 @@ const LEGEND: { kind: Entity['kind']; label: string; swatch: string }[] = [
   { kind: 'domain', label: 'Domain', swatch: 'bg-indigo-100' },
   { kind: 'subdomain', label: 'Subdomain', swatch: 'bg-indigo-50' },
   { kind: 'schema', label: 'Schema', swatch: 'bg-slate-100' },
+  { kind: 'enumeration', label: 'Enumeration', swatch: 'bg-lime-100' },
   { kind: 'project', label: 'Project', swatch: 'bg-cyan-100' },
   { kind: 'screen', label: 'Screen', swatch: 'bg-teal-100' },
   { kind: 'term', label: 'Term', swatch: 'bg-lime-100' },
