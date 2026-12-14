@@ -34,8 +34,8 @@ function loadServiceCtor(protoPath, includeDir) {
     oneofs: false,
     includeDirs: [includeDir ?? path.dirname(protoPath)],
   });
-  const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas?.api?.eventmodel?.v1alpha1;
-  return pkg?.EventModelService;
+  const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas?.api?.v1alpha1;
+  return pkg?.AtlasService;
 }
 
 /** @param {string} filePath @param {string} py */
@@ -47,13 +47,13 @@ function pyEval(filePath, py) {
   ).trim();
 }
 
-const SERVICE_PKG_DIR = path.join('trogonatlas', 'api', 'eventmodel', 'v1alpha1');
-const MODEL_PKG_DIR = path.join('trogonatlas', 'eventmodel', 'v1alpha1');
+const SERVICE_PKG_DIR = path.join('trogonatlas', 'api', 'v1alpha1');
+const MODEL_PKG_DIR = path.join('trogonatlas', 'model', 'v1alpha1');
 
 describe('proto entrypoint contract', () => {
   const protoRoot = path.resolve(atlasRoot, 'proto');
 
-  it('service.proto exposes EventModelService (production Dockerfile PROTO_PATH)', () => {
+  it('service.proto exposes AtlasService (production Dockerfile PROTO_PATH)', () => {
     const ctor = loadServiceCtor(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), protoRoot);
     expect(typeof ctor).toBe('function');
   });
@@ -62,8 +62,8 @@ describe('proto entrypoint contract', () => {
     const definitions = protoLoader.loadSync(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), {
       keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot],
     });
-    const entityCodec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
-    const kind = definitions['trogonatlas.eventmodel.v1alpha1.EntityKind'];
+    const entityCodec = definitions['trogonatlas.model.v1alpha1.Entity'];
+    const kind = definitions['trogonatlas.identity.v1alpha1.EntityKind'];
     expect(kind.type.value).toContainEqual(expect.objectContaining({ name: 'ENTITY_KIND_SPECIFICATION', number: 32 }));
     const entity = { specification: {
       id: { namespace: 'shop', slug: 'contract', version: '2' }, title: 'Order contract',
@@ -77,24 +77,24 @@ describe('proto entrypoint contract', () => {
     const definitions = protoLoader.loadSync(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), {
       keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot],
     });
-    expect(definitions['trogonatlas.eventmodel.v1alpha1.EntityKind'].type.value)
+    expect(definitions['trogonatlas.identity.v1alpha1.EntityKind'].type.value)
       .toContainEqual(expect.objectContaining({ name: 'ENTITY_KIND_DATA_PRODUCT', number: 33 }));
     const id = { namespace: 'shop', slug: 'offering', version: '2' };
     const product = { id, title: 'Offering', inputs: [{ portId: { value: 'input-port' }, name: { value: 'Input' } }], outputs: [
       { portId: { value: 'output-port' }, name: { value: 'Output' }, derivedFrom: {}, contract: { connectionId: { value: 'contract-id' }, contractType: { schema: { ownerUid: 'spec-uid', memberId: { value: 'schema-member' }, kind: 'CONTRACT_MEMBER_KIND_SCHEMA', specification: { id } }, expectedDigest: { sha256: 'a'.repeat(64) }, expectedArtifactId: { value: 'artifact-member' } } }, access: ['access-a', 'access-b'].map((value) => ({ connectionId: { value }, operation: { operation: { specification: { id }, ownerUid: 'spec-uid', memberId: { value: 'operation-member' }, kind: 'CONTRACT_MEMBER_KIND_OPERATION' }, response: { owner: { kind: 'ENTITY_KIND_SPECIFICATION', id }, ownerUid: 'spec-uid', id: { value: 'response-id' } } } })) },
     ] };
-    const codec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+    const codec = definitions['trogonatlas.model.v1alpha1.Entity'];
     expect(codec.deserialize(codec.serialize({ dataProduct: product }))).toEqual({ dataProduct: product });
     const response = { product, etag: 'etag', scope: { branch: 'review', revision: 'checked-revision' }, ports: [{ port: { product: { id }, ownerUid: 'product-uid', portId: { value: 'output-port' }, direction: 'DATA_PORT_DIRECTION_OUTPUT' }, data: 'DATA_PRODUCT_SELECTION_STATE_UNDECLARED', incomplete: true }], incomplete: true };
-    const inspectCodec = definitions['trogonatlas.api.eventmodel.v1alpha1.InspectDataProductResponse'];
+    const inspectCodec = definitions['trogonatlas.api.v1alpha1.InspectDataProductResponse'];
     expect(inspectCodec.deserialize(inspectCodec.serialize(response))).toEqual(response);
     expect(Object.values(loadServiceCtor(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), protoRoot).service).some((method) => method.path.endsWith('/InspectDataProduct'))).toBe(true);
   });
 
-  it('event_model.proto does not expose EventModelService (must not be PROTO_PATH)', () => {
-    // service definitions live in service.proto; using event_model.proto as
-    // PROTO_PATH leaves EventModelService undefined at studio boot.
-    const ctor = loadServiceCtor(path.join(protoRoot, MODEL_PKG_DIR, 'event_model.proto'), protoRoot);
+  it('entity.proto does not expose AtlasService (must not be PROTO_PATH)', () => {
+    // service definitions live in service.proto; using entity.proto as
+    // PROTO_PATH leaves AtlasService undefined at studio boot.
+    const ctor = loadServiceCtor(path.join(protoRoot, MODEL_PKG_DIR, 'entity.proto'), protoRoot);
     expect(typeof ctor).not.toBe('function');
   });
 });
@@ -107,16 +107,16 @@ describe('PROTO_INCLUDES anchors on PROTO_PATH, not on server __dirname', () => 
   // includeDirs from PROTO_PATH's own directory, not from a fixed number
   // of __dirname levels, or that depth mismatch resolves includeDirs
   // outside the deployed package and every cross-file proto import fails.
-  it('resolves EventModelService under the deployed (pnpm deploy) directory shape', () => {
+  it('resolves AtlasService under the deployed (pnpm deploy) directory shape', () => {
     const deployDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trogon-atlas-studio-deploy-'));
     try {
       fs.mkdirSync(path.join(deployDir, 'server'));
       fs.symlinkSync(path.resolve(atlasRoot, 'proto'), path.join(deployDir, 'proto'), 'dir');
 
       const protoPath = path.join(deployDir, 'proto', SERVICE_PKG_DIR, 'service.proto');
-      // Mirrors index.mjs: includeDirs is four segments above the file
+      // Mirrors index.mjs: includeDirs is three segments above the file
       // service.proto itself lives in, derived from PROTO_PATH.
-      const includeDir = path.resolve(path.dirname(protoPath), '..', '..', '..', '..');
+      const includeDir = path.resolve(path.dirname(protoPath), '..', '..', '..');
       expect(includeDir).toBe(path.join(deployDir, 'proto'));
 
       const ctor = loadServiceCtor(protoPath, includeDir);
@@ -128,7 +128,7 @@ describe('PROTO_INCLUDES anchors on PROTO_PATH, not on server __dirname', () => 
 });
 
 describe('dev compose PROTO_PATH', () => {
-  it('base compose (the file RUNBOOK invokes with -f alone) points PROTO_PATH at a file that exposes EventModelService', () => {
+  it('base compose (the file RUNBOOK invokes with -f alone) points PROTO_PATH at a file that exposes AtlasService', () => {
     const protoPath = pyEval(
       fixturesCompose,
       'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d["services"]["trogon-atlas-studio"]["environment"]["PROTO_PATH"])',
@@ -141,8 +141,16 @@ describe('dev compose PROTO_PATH', () => {
     const ctor = loadServiceCtor(hostProto, path.resolve(atlasRoot, 'proto'));
     expect(
       typeof ctor,
-      `PROTO_PATH=${protoPath} (host ${hostProto}) must define EventModelService; override-only fixes do not help RUNBOOK's docker compose -f …/compose.yaml`,
+      `PROTO_PATH=${protoPath} (host ${hostProto}) must define AtlasService; override-only fixes do not help RUNBOOK's docker compose -f …/compose.yaml`,
     ).toBe('function');
+  });
+
+  it('mounts the checkout proto tree read-only for the codec tests alongside the workspace', () => {
+    const mounts = JSON.parse(pyEval(
+      fixturesCompose,
+      'import json,sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(json.dumps(d["services"]["trogon-atlas-studio"]["volumes"]))',
+    ));
+    expect(mounts).toContain('../../../../proto:/proto:ro');
   });
 
   it('base compose and override both point PROTO_PATH at service.proto', () => {
@@ -154,8 +162,8 @@ describe('dev compose PROTO_PATH', () => {
       fixturesOverride,
       'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d["services"]["trogon-atlas-studio"]["environment"]["PROTO_PATH"])',
     );
-    expect(base).toBe('/app/proto/trogonatlas/api/eventmodel/v1alpha1/service.proto');
-    expect(ovr).toBe('/app/proto/trogonatlas/api/eventmodel/v1alpha1/service.proto');
+    expect(base).toBe('/app/proto/trogonatlas/api/v1alpha1/service.proto');
+    expect(ovr).toBe('/app/proto/trogonatlas/api/v1alpha1/service.proto');
   });
 });
 
@@ -635,10 +643,10 @@ describe('studio production Dockerfile lockfile contract', () => {
     expect(installIdx).toBeLessThan(copyAllIdx);
   });
 
-  it('sets PROTO_PATH to service.proto (EventModelService entrypoint)', () => {
+  it('sets PROTO_PATH to service.proto (AtlasService entrypoint)', () => {
     const dockerfile = fs.readFileSync(studioDockerfile, 'utf8');
-    expect(dockerfile).toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/api\/eventmodel\/v1alpha1\/service\.proto/);
-    expect(dockerfile).not.toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/eventmodel\/v1alpha1\/event_model\.proto/);
+    expect(dockerfile).toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/api\/v1alpha1\/service\.proto/);
+    expect(dockerfile).not.toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/model\/v1alpha1\/entity\.proto/);
   });
 });
 
