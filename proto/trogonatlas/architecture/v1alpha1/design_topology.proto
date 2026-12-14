@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package trogonatlas.architecture.v1alpha1;
+
+import "google/protobuf/any.proto";
+import "trogonatlas/identity/v1alpha1/catalog_values.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/selectors.proto";
+import "trogonatlas/type/v1alpha1/connection_id.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+
+enum DesignGraphProfile {
+  DESIGN_GRAPH_PROFILE_UNSPECIFIED = 0;
+  DESIGN_GRAPH_PROFILE_FLOW = 1;
+  DESIGN_GRAPH_PROFILE_DIAGRAM = 2;
+}
+message TopologyActor {
+  trogonatlas.identity.v1alpha1.CatalogTitle name = 1;
+  trogonatlas.identity.v1alpha1.CatalogText summary = 2;
+}
+message TopologyCustomStep {
+  trogonatlas.identity.v1alpha1.CatalogTitle title = 1;
+  trogonatlas.identity.v1alpha1.CatalogText summary = 2;
+  string icon = 3;
+  string url = 4;
+  map<string, string> properties = 5;
+}
+message TopologyExternalSystem {
+  trogonatlas.identity.v1alpha1.CatalogTitle name = 1;
+  trogonatlas.identity.v1alpha1.CatalogText summary = 2;
+  string url = 3;
+}
+message TopologyStepTarget {
+  oneof selection {
+    trogonatlas.identity.v1alpha1.CatalogSubject catalog_message = 1;
+    trogonatlas.identity.v1alpha1.EntityRef component = 2;
+    trogonatlas.identity.v1alpha1.EntityRef channel = 3;
+    trogonatlas.identity.v1alpha1.EntityRef data_store = 4;
+    trogonatlas.identity.v1alpha1.EntityRef data_product = 5;
+    trogonatlas.identity.v1alpha1.DesignGraphRef subflow = 6;
+    TopologyActor actor = 7;
+    TopologyCustomStep custom = 8;
+    TopologyExternalSystem external_system = 9;
+    trogonatlas.identity.v1alpha1.SystemGroupRef system_group = 10;
+  }
+}
+message TopologyTransition {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.CatalogTitle label = 2;
+  trogonatlas.identity.v1alpha1.LocalValueId target_step_id = 3;
+}
+message TopologyStep {
+  trogonatlas.identity.v1alpha1.LocalValueId step_id = 1;
+  trogonatlas.identity.v1alpha1.CatalogTitle title = 2;
+  trogonatlas.identity.v1alpha1.CatalogText summary = 3;
+  TopologyStepTarget target = 4;
+  repeated TopologyTransition transitions = 5;
+}
+message DesignGraph {
+  trogonatlas.type.v1alpha1.Id id = 1;
+  trogonatlas.identity.v1alpha1.CatalogTitle title = 2;
+  optional string doc = 3;
+  DesignGraphProfile profile = 4;
+  repeated TopologyStep steps = 5;
+  repeated trogonatlas.identity.v1alpha1.LocalValueId entry_steps = 6;
+  repeated trogonatlas.identity.v1alpha1.SubjectAssociation subjects = 7;
+  trogonatlas.identity.v1alpha1.DocumentRef layout_document = 8;
+  repeated google.protobuf.Any metadata = 9;
+  trogonatlas.type.v1alpha1.Id supersedes = 10;
+}

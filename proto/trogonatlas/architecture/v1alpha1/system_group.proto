@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+package trogonatlas.architecture.v1alpha1;
+
+import "google/protobuf/any.proto";
+import "trogonatlas/identity/v1alpha1/catalog_values.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/connection_id.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+
+// Descriptive classification of a group. It grants no ownership and does not
+// restrict which authorized members a group may list.
+enum SystemGroupScope {
+  SYSTEM_GROUP_SCOPE_UNSPECIFIED = 0;
+  SYSTEM_GROUP_SCOPE_INTERNAL = 1;
+  SYSTEM_GROUP_SCOPE_EXTERNAL = 2;
+}
+
+message SystemGroupMember {
+  oneof target {
+    trogonatlas.identity.v1alpha1.SystemGroupRef system_group = 1;
+    trogonatlas.identity.v1alpha1.ComponentRef component = 2;
+    trogonatlas.identity.v1alpha1.ExternalSystemRef external_system = 3;
+    trogonatlas.identity.v1alpha1.DataStoreRef data_store = 4;
+    trogonatlas.identity.v1alpha1.SchemaRef schema = 5;
+    trogonatlas.identity.v1alpha1.DesignGraphRef design_graph = 6;
+  }
+}
+
+message SystemGroupMembership {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  SystemGroupMember member = 2;
+  trogonatlas.identity.v1alpha1.CatalogText doc = 3;
+}
+
+message SystemGroupRelationship {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.SystemGroupRef target = 2;
+  trogonatlas.identity.v1alpha1.CatalogTitle label = 3; // optional; omission never erases the authored edge
+  trogonatlas.identity.v1alpha1.CatalogText doc = 4;
+}
+
+enum SystemActorDirection {
+  SYSTEM_ACTOR_DIRECTION_UNSPECIFIED = 0;
+  SYSTEM_ACTOR_DIRECTION_INBOUND = 1; // actor toward the group
+  SYSTEM_ACTOR_DIRECTION_OUTBOUND = 2; // group toward the actor
+}
+
+message SystemActorTarget {
+  oneof target {
+    trogonatlas.identity.v1alpha1.PersonaRef persona = 1;
+    trogonatlas.identity.v1alpha1.ComponentRef component = 2;
+    trogonatlas.identity.v1alpha1.ExternalSystemRef external_system = 3;
+    trogonatlas.identity.v1alpha1.SystemGroupRef system_group = 4;
+  }
+}
+
+message SystemActorLink {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  SystemActorTarget target = 2;
+  SystemActorDirection direction = 3;
+  trogonatlas.identity.v1alpha1.CatalogTitle label = 4; // optional; presence is authored
+  trogonatlas.identity.v1alpha1.CatalogText doc = 5;
+}
+
+// An abstract grouping of exact architectural entities. It is neither a
+// deployable Component nor a third-party ExternalSystem. Membership is a
+// curation claim made by the group: no ownership, deployment, exclusivity,
+// permission or runtime meaning.
+message SystemGroup {
+  trogonatlas.type.v1alpha1.Id id = 1;
+  string title = 2;
+  string doc = 3;
+  repeated google.protobuf.Any metadata = 4;
+  trogonatlas.type.v1alpha1.Id supersedes = 5;
+  SystemGroupScope scope = 6;
+  repeated SystemGroupMembership members = 7;
+  repeated SystemGroupRelationship relationships = 8;
+  repeated SystemActorLink actors = 9;
+}
+
+message DomainMember {
+  oneof target {
+    trogonatlas.identity.v1alpha1.DomainRef domain = 1;
+    trogonatlas.identity.v1alpha1.SystemGroupRef system_group = 2;
+    trogonatlas.identity.v1alpha1.ComponentRef component = 3;
+    trogonatlas.identity.v1alpha1.DataProductRef data_product = 4;
+    trogonatlas.identity.v1alpha1.SchemaRef schema = 5;
+    trogonatlas.identity.v1alpha1.DesignGraphRef design_graph = 6;
+    trogonatlas.identity.v1alpha1.ExternalSystemRef external_system = 7;
+  }
+}
+
+message DomainMembership {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  DomainMember member = 2;
+  trogonatlas.identity.v1alpha1.CatalogText doc = 3;
+}

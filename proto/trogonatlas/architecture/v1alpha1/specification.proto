@@ -1,0 +1,219 @@
+syntax = "proto3";
+
+package trogonatlas.architecture.v1alpha1;
+
+import "google/protobuf/any.proto";
+import "trogonatlas/architecture/v1alpha1/architecture.proto";
+import "trogonatlas/architecture/v1alpha1/resource_association_values.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/selectors.proto";
+import "trogonatlas/type/v1alpha1/connection_id.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+
+message MemberName {
+  string value = 1;
+}
+message ArtifactPath {
+  string value = 1;
+}
+message FormatVersion {
+  string value = 1;
+}
+
+message ContractFormat {
+  enum Known {
+    KNOWN_UNSPECIFIED = 0;
+    KNOWN_OPENAPI = 1;
+    KNOWN_ASYNCAPI = 2;
+    KNOWN_GRAPHQL = 3;
+    KNOWN_JSON_SCHEMA = 4;
+    KNOWN_AVRO = 5;
+    KNOWN_PROTOBUF = 6;
+  }
+  oneof kind {
+    Known known = 1;
+    string other = 2;
+  }
+}
+
+message ContractArtifact {
+  trogonatlas.identity.v1alpha1.ContractMemberId member_id = 1;
+  MemberName name = 2;
+  optional string doc = 3;
+  ArtifactPath path = 4;
+  ContractFormat format = 5;
+  FormatVersion format_version = 6;
+  trogonatlas.identity.v1alpha1.MediaType media_type = 7;
+  string content = 8;
+  trogonatlas.identity.v1alpha1.ContentDigest digest = 9;
+}
+
+message LocalArtifactSelection {
+  trogonatlas.identity.v1alpha1.ContractMemberId artifact_id = 1;
+  trogonatlas.identity.v1alpha1.ContentDigest expected_digest = 2;
+}
+
+message SchemaDefinition {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  oneof target {
+    LocalArtifactSelection artifact = 2;
+    trogonatlas.identity.v1alpha1.SchemaRef schema = 3;
+  }
+  trogonatlas.identity.v1alpha1.OpaqueTypeSelector selector = 4;
+}
+
+message ContractSchema {
+  trogonatlas.identity.v1alpha1.ContractMemberId member_id = 1;
+  MemberName name = 2;
+  optional string doc = 3;
+  SchemaDefinition definition = 4;
+}
+
+message EnvironmentName {
+  string value = 1;
+}
+
+message SchemaBinding {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    ROLE_PAYLOAD = 1;
+    ROLE_HEADERS = 2;
+  }
+  Role role = 2;
+  oneof type {
+    trogonatlas.identity.v1alpha1.ContractMemberId local_schema = 3;
+    trogonatlas.identity.v1alpha1.ContractTypeRef contract_type = 4;
+    trogonatlas.identity.v1alpha1.SchemaRef schema = 5;
+    trogonatlas.identity.v1alpha1.TypeLibraryTypeRef library_type = 6;
+  }
+  optional string doc = 7;
+  repeated EnvironmentName environments = 8;
+  optional bool is_default = 9;
+}
+
+// Independent declaration that a returned message is carried by an exact
+// channel. This is not a Component or Domain claim and not an operation binding.
+message MessageChannelDeclaration {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.ContractMemberId member_id = 2;
+  trogonatlas.identity.v1alpha1.ChannelRef channel = 3;
+  map<string, string> parameter_values = 4;
+  optional ClaimDeliveryMode delivery_mode = 5;
+  optional string doc = 6;
+}
+
+message MessageReadModelMapping {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.ReadModelRef read_model = 2;
+}
+
+message ContractMessage {
+  trogonatlas.identity.v1alpha1.ContractMemberId member_id = 1;
+  MemberName name = 2;
+  optional string doc = 3;
+  repeated SchemaBinding schemas = 4;
+  MessageReadModelMapping mapping = 5;
+}
+
+message OperationMessage {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.ContractMemberId message_id = 2;
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    ROLE_REQUEST = 1;
+    ROLE_RESPONSE = 2;
+    ROLE_NOTIFICATION = 3;
+  }
+  Role role = 3;
+  optional string doc = 4;
+}
+
+message HttpOperationBinding {
+  string method = 1;
+  string path = 2;
+  repeated uint32 response_status_codes = 3;
+}
+message RpcOperationBinding {
+  string service = 1;
+  string method = 2;
+}
+message ChannelOperationBinding {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  trogonatlas.identity.v1alpha1.ChannelRef channel = 2;
+}
+message GraphqlOperationBinding {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_QUERY = 1;
+    KIND_MUTATION = 2;
+    KIND_SUBSCRIPTION = 3;
+  }
+  Kind kind = 1;
+  string field = 2;
+}
+message OtherOperationBinding {
+  ProtocolName protocol = 1;
+  string description = 2;
+}
+message OperationBinding {
+  oneof kind {
+    HttpOperationBinding http = 1;
+    RpcOperationBinding rpc = 2;
+    ChannelOperationBinding channel = 3;
+    GraphqlOperationBinding graphql = 4;
+    OtherOperationBinding other = 5;
+  }
+}
+
+message ContractOperation {
+  trogonatlas.identity.v1alpha1.ContractMemberId member_id = 1;
+  MemberName name = 2;
+  optional string doc = 3;
+  OperationBinding binding = 4;
+  repeated OperationMessage messages = 5;
+}
+
+message ProviderTarget {
+  oneof target {
+    trogonatlas.identity.v1alpha1.ComponentRef component = 1;
+    trogonatlas.identity.v1alpha1.ExternalSystemRef external_system = 2;
+  }
+}
+message ProviderExposure {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  ProviderTarget provider = 2;
+  trogonatlas.identity.v1alpha1.ContractMemberId operation_id = 3;
+  optional string doc = 4;
+}
+message ApiUsage {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  ProviderTarget caller = 2;
+  trogonatlas.identity.v1alpha1.ContractMemberId operation_id = 3;
+  trogonatlas.type.v1alpha1.ConnectionId exposure_id = 4;
+  optional string doc = 5;
+}
+message ContractDependency {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  oneof target {
+    trogonatlas.identity.v1alpha1.SpecificationRef specification = 2;
+    trogonatlas.identity.v1alpha1.TypeLibraryRef type_library = 3;
+  }
+  optional string doc = 4;
+}
+
+message Specification {
+  trogonatlas.type.v1alpha1.Id id = 1;
+  string title = 2;
+  optional string doc = 3;
+  repeated google.protobuf.Any metadata = 4;
+  trogonatlas.type.v1alpha1.Id supersedes = 5;
+  repeated ContractArtifact artifacts = 6;
+  repeated ContractSchema schemas = 7;
+  repeated ContractMessage messages = 8;
+  repeated ContractOperation operations = 9;
+  repeated ProviderExposure exposures = 10;
+  repeated ApiUsage usages = 11;
+  repeated ContractDependency dependencies = 12;
+  repeated MessageChannelDeclaration message_channels = 13;
+}

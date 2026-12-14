@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/model/v1alpha1/entity.proto";
+
+message SearchResult {
+  trogonatlas.model.v1alpha1.Entity entity = 1;
+  float score = 2; // higher = better; comparable only within one response
+  string excerpt = 3; // optional human-readable snippet
+}

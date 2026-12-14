@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trogonatlas.adr.v1alpha1;
 
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
 import "trogonatlas/type/v1alpha1/calendar_date.proto";
 
 // Architecture decision record profile. A record is a Decision: this package
@@ -12,18 +12,26 @@ import "trogonatlas/type/v1alpha1/calendar_date.proto";
 
 // Logical decision log name, such as a repository's ADR directory. Never a
 // URL or filesystem path.
-message LogName { string value = 1; }
+message LogName {
+  string value = 1;
+}
 
 // Source-assigned record identifier, kept verbatim, such as "0007".
-message RecordId { string value = 1; }
+message RecordId {
+  string value = 1;
+}
 
 // Verbatim status label from the source. Descriptive only: it never sets,
 // implies or overrides the Decision's native status.
-message SourceStatusLabel { string value = 1; }
+message SourceStatusLabel {
+  string value = 1;
+}
 
 // Lowercase hexadecimal SHA-256 of the bytes the structured fields were
 // mapped from.
-message Sha256Digest { string value = 1; }
+message Sha256Digest {
+  string value = 1;
+}
 
 // Source convention the record was written in. Descriptive only.
 enum RecordTemplate {
@@ -36,7 +44,7 @@ enum RecordTemplate {
 // Pin from a record to its retained source. `document` selects one whole
 // Document that the same Decision already lists in `documents`.
 message RecordSource {
-  trogonatlas.eventmodel.v1alpha1.DocumentRef document = 1;
+  trogonatlas.identity.v1alpha1.DocumentRef document = 1;
   Sha256Digest digest = 2;
 }
 
@@ -64,8 +72,8 @@ enum ReviewVerdict {
 // appear once per role.
 message RecordParticipant {
   oneof assignee {
-    trogonatlas.eventmodel.v1alpha1.PersonRef person = 1;
-    trogonatlas.eventmodel.v1alpha1.TeamRef team = 2;
+    trogonatlas.identity.v1alpha1.PersonRef person = 1;
+    trogonatlas.identity.v1alpha1.TeamRef team = 2;
   }
   ParticipantRole role = 3;
   ReviewVerdict verdict = 4;

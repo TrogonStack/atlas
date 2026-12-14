@@ -184,7 +184,7 @@ jobs:
       - name: generated code is up to date
         run: mise run github:workflows:ci:proto-generated
 
-      - name: eventmodel never imports adr
+      - name: Atlas package import table
         run: mise run github:workflows:ci:proto-imports
 
       - name: buf breaking against main

@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package trogonatlas.schema.v1alpha1;
+
+// Schema-owned annotations packed into google.protobuf.Any.
+
+// Marks an individual FieldSpec as system-derived: the value is NOT
+// provided by a command payload, NOT pulled from a source ReadModel
+// (in the automation case), and NOT carried by another event/command
+// on the stream -- the runtime computes it from outside the model
+// (clock, generated UUID, workflow context, sequence counter, etc.).
+// Suppresses EVENT_FIELD_UNSOURCED and AUTOMATION_COMMAND_FIELD_UNSOURCED
+// for the annotated field. The doc must be non-empty: silence is what
+// the annotation is meant to replace.
+message DerivedFieldAnnotation {
+  // Required. Explain where the runtime gets this value, e.g.
+  // "now() at activity start" or "Temporal workflow_id from the
+  // activity context".
+  string doc = 1;
+  Kind kind = 2;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_TIMESTAMP = 1; // current time at event-emission moment
+    KIND_UUID = 2; // runtime-generated identifier
+    KIND_SEQUENCE = 3; // monotonic counter / stream offset
+    KIND_CONTEXT = 4; // pulled from runtime context (workflow_id, session, principal)
+    KIND_OTHER = 5;
+  }
+}
+
+// Marks a field as personal data: information about an identifiable
+// person. Events are immutable, so a personal-data field on an event needs a
+// declared way to make the value unrecoverable when the person asks to be
+// forgotten.
+message PersonalDataAnnotation {
+  // Required. What personal data this is and whose, e.g. "customer's
+  // shipping address".
+  string doc = 1;
+  Erasure erasure = 2;
+  // Optional. Name of a sibling field in the same field list that
+  // identifies the person the data belongs to (the per-subject key for
+  // crypto-shredding, the row to delete for a projection).
+  string subject_field = 3;
+
+  enum Erasure {
+    ERASURE_UNSPECIFIED = 0;
+    ERASURE_CRYPTO_SHREDDING = 1; // value encrypted with a per-subject key; deleting the key erases it
+    ERASURE_EXTERNAL_REFERENCE = 2; // only a reference is stored; the value lives in an erasable store
+    ERASURE_PROJECTION_DELETE = 3; // read models only: the row is deleted or overwritten on erasure
+    ERASURE_RETENTION_EXPIRY = 4; // the value is dropped when the stream's retention period lapses
+  }
+}
+
+// Documents an entity's (typically a UI's) behavior under a foreseeable
+// failure mode -- a loading failure, a network disconnect, a stale or
+// partial response -- so the failure path is data on the model instead of
+// tribal knowledge buried in a component's comments. Purely descriptive:
+// unlike OrphanAnnotation or DerivedFieldAnnotation, no validator rule
+// keys off this message today.
+message FailureModeAnnotation {
+  // Required. What causes it, e.g. "network disconnect", "load timeout".
+  string trigger = 1;
+  // Required. What the surface actually does when it happens, e.g.
+  // "shows a banner and freezes the last good render".
+  string behavior = 2;
+  // Optional. How the user or system recovers, e.g. "retry button",
+  // "auto-reconnect with backoff".
+  string recovery = 3;
+}
+
+// Declares that a field's value domain is the same concept as every other
+// field carrying an identical tag, without requiring either field to adopt
+// a shared top-level Schema or Enumeration entity. A cheap way to record
+// intentional reuse the moment an author notices it -- e.g. two different
+// RPCs' request filters that both constrain the same conceptual enum --
+// without first doing the heavier refactor of extracting a named type.
+// Purely descriptive: like FailureModeAnnotation, no validator rule keys
+// off this message today.
+message DomainTagAnnotation {
+  // Free-form, author-chosen. Two fields carrying the same tag (compared
+  // as exact string equality) are declared the same domain concept.
+  // Namespace by convention to avoid collisions, e.g. "invoice-source" or
+  // "acme.billing.currency-code".
+  string tag = 1;
+}
