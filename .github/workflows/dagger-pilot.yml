@@ -33,48 +33,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Start setup timer
-        run: date +%s > "$RUNNER_TEMP/setup-start"
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: rust buf cargo-nextest github:taiki-e/cargo-llvm-cov
+      - name: Start setup timer
+        run: mise run github:workflows:dagger-pilot:start-timer
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rsworkspace -> target/llvm-cov-target
           prefix-key: pilot-llvm-cov
           save-if: "true"
       - name: Run instrumented workspace tests
-        run: |
-          date +%s > "$RUNNER_TEMP/coverage-start"
-          bash .config/mise/lib/pilot/baseline.sh 2>&1 | tee "$RUNNER_TEMP/pilot.log"
-          test -s rsworkspace/lcov.info
+        run: mise run github:workflows:dagger-pilot:baseline-coverage
       - name: Report timings and test results
         if: ${{ !cancelled() }}
-        run: python3 .config/mise/lib/pilot/summary.py baseline >> "$GITHUB_STEP_SUMMARY"
+        run: mise run github:workflows:dagger-pilot:baseline-report
 
   dagger:
     name: pilot / dagger
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      MISE_EXEC_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - name: Start setup timer
+        run: mise run github:workflows:dagger-pilot:start-timer
       - name: Install Dagger v1.0.0-beta.32
-        working-directory: ${{ runner.temp }}
-        run: |
-          date +%s > setup-start
-          curl -fsSL --retry 3 https://dl.dagger.io/dagger/releases/1.0.0-beta.32/dagger_v1.0.0-beta.32_linux_amd64.tar.gz -o dagger.tar.gz
-          echo 'ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021  dagger.tar.gz' | sha256sum -c -
-          tar -xzf dagger.tar.gz dagger
+        run: mise run github:workflows:dagger-pilot:dagger-install
       - name: Run instrumented workspace tests
         env:
           DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
-        run: |
-          date +%s > "$RUNNER_TEMP/coverage-start"
-          "$RUNNER_TEMP/dagger" api call --progress=plain -o rsworkspace/lcov.info coverage 2>&1 | tee "$RUNNER_TEMP/pilot.log"
-          test -s rsworkspace/lcov.info
+        run: mise run github:workflows:dagger-pilot:dagger-coverage
       - name: Report timings, test results and cache usage
         if: ${{ !cancelled() }}
-        run: python3 .config/mise/lib/pilot/summary.py dagger >> "$GITHUB_STEP_SUMMARY"
+        run: mise run github:workflows:dagger-pilot:dagger-report

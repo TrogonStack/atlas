@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Run the instrumented suite on the shared Dagger engine (reads DAGGER_ENGINE)"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT"
+date +%s >"$RUNNER_TEMP/coverage-start"
+"$RUNNER_TEMP/dagger" api call --progress=plain -o rsworkspace/lcov.info coverage 2>&1 |
+  tee "$RUNNER_TEMP/pilot.log"
+test -s rsworkspace/lcov.info
