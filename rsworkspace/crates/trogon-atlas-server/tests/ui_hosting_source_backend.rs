@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ACME_TOKEN, ROOT_TOKEN};
 use tonic::{transport::Channel, Code, Status};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 struct Fixture {
     client: Client,
     namespace: String,
@@ -44,7 +44,7 @@ fn fields(values: Vec<pb::SourceOwnedField>) -> pb::SourceFieldOwnership {
 impl Fixture {
     async fn new() -> Self {
         let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-        let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+        let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
         let mut client = serve_with_registry(service, make_registry()).await;
         let namespace = client
             .register_namespace(authed(

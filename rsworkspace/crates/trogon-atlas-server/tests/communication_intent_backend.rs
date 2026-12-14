@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_core::communication_intent::declarations;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -82,7 +82,7 @@ fn request<T>(body: T, branch: Option<&str>) -> Request<T> {
     }
     r
 }
-async fn save(s: &EventModelServiceImpl, e: pb::Entity, b: Option<&str>) -> pb::PutEntityResponse {
+async fn save(s: &AtlasServiceImpl, e: pb::Entity, b: Option<&str>) -> pb::PutEntityResponse {
     s.put_entity(request(
         pb::PutEntityRequest {
             entity: Some(e),
@@ -95,7 +95,7 @@ async fn save(s: &EventModelServiceImpl, e: pb::Entity, b: Option<&str>) -> pb::
     .into_inner()
 }
 async fn get(
-    s: &EventModelServiceImpl,
+    s: &AtlasServiceImpl,
     slug: &str,
     external: bool,
     b: Option<&str>,
@@ -115,8 +115,8 @@ async fn get(
     .unwrap()
     .into_inner()
 }
-async fn fixture() -> (EventModelServiceImpl, pb::ContractMemberRef) {
-    let s = EventModelServiceImpl::try_new(
+async fn fixture() -> (AtlasServiceImpl, pb::ContractMemberRef) {
+    let s = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -446,7 +446,7 @@ async fn communication_subject_hydrates_message_separately_and_never_substitutes
     assert_eq!(rejected.code(), Code::InvalidArgument);
 }
 async fn save_unavailable_subject(
-    s: &EventModelServiceImpl,
+    s: &AtlasServiceImpl,
     subject: pb::ResponsibilitySubject,
 ) -> tonic::Status {
     s.put_entity(Request::new(pb::PutEntityRequest {

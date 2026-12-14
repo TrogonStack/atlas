@@ -64,9 +64,8 @@ impl BundleFormat {
     }
 }
 const RULE_CATALOG_DOMAIN: &[u8] = b"trogonatlas.validation.rule-catalog.v1\0";
-const BUNDLE_MESSAGE: &str = "trogonatlas.api.eventmodel.v1alpha1.AttestedModelBundle";
-const RULE_CATALOG_MESSAGE: &str =
-    "trogonatlas.api.eventmodel.v1alpha1.ListValidationRulesResponse";
+const BUNDLE_MESSAGE: &str = "trogonatlas.api.v1alpha1.AttestedModelBundle";
+const RULE_CATALOG_MESSAGE: &str = "trogonatlas.api.v1alpha1.ListValidationRulesResponse";
 
 pub type IncompleteReason = pb::attested_completeness::Reason;
 pub type UnresolvedCause = pb::attested_unresolved::Cause;

@@ -6,7 +6,7 @@ use trogon_atlas_core::design_topology::{DEFAULT_TRAVERSAL_DEPTH, MAX_TRAVERSAL_
 
 use super::{
     decision_document_queries::{checked, exact, CatalogQuery, SubjectFamily},
-    entity_id, entity_kind, pb, EventModelServiceImpl, StoredEntity, Visibility,
+    entity_id, entity_kind, pb, AtlasServiceImpl, StoredEntity, Visibility,
 };
 
 type Selection = pb::topology_step_target::Selection;
@@ -142,7 +142,7 @@ fn transition_cycles(
     Ok(())
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     async fn topology_target_state(
         &self,
         query: &mut CatalogQuery,

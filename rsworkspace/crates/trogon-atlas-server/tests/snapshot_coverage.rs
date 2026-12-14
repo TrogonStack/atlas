@@ -13,13 +13,12 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const CAP: usize = 3;
@@ -43,18 +42,18 @@ tokens = ["{UNBOUND_TOKEN}"]
     TokenRegistry::from_file_contents(file).unwrap()
 }
 
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(CAP);
     let auth = BearerAuth::new(Arc::new(registry()));
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(svc)),
+            .service(AtlasServiceServer::new(svc)),
         auth,
     );
     tokio::spawn(async move {
@@ -64,7 +63,7 @@ async fn client() -> EventModelServiceClient<Channel> {
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -100,7 +99,7 @@ fn event(ns: &str, slug: &str) -> pb::Entity {
 }
 
 async fn put(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     token: &str,
     branch: Option<&str>,
     ns: &str,
@@ -119,7 +118,7 @@ async fn put(
 }
 
 async fn snapshot(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     token: &str,
     branch: Option<&str>,
 ) -> pb::GetSnapshotIdResponse {

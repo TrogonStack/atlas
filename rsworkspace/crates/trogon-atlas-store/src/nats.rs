@@ -118,24 +118,30 @@ const LIVE_TAIL_CHANNEL_CAPACITY: usize = 1024;
 /// entity.
 const SCHEMA_VERSION_KEY: &str = "_schema";
 
-/// Rejects startup by older binaries that could restore retired field layouts
-/// or expose artifact Ready rows without publication receipts. Already-running
-/// older processes must be stopped before the coordinated upgrade.
+/// Layout marker for a store written after the namespace split. Independent
+/// of the API schema label so a later contract rename cannot silently
+/// relabel stored rows.
 pub const STORE_SCHEMA_MARKER: &str =
+    "trogonatlas.model.v1alpha1+namespace-split+schema-fields+artifact-receipts-v1";
+
+/// Pre-split store marker written by binaries that already stored schema
+/// Anys and artifact publication receipts.
+pub const PRE_SPLIT_STORE_SCHEMA_MARKER: &str =
     "trogonatlas.eventmodel.v1alpha1+schema-fields+artifact-receipts-v1";
 
-/// Value of [`SCHEMA_VERSION_KEY`] written by binaries that still stored the
-/// retired `fields` lists.
-const LEGACY_FIELDS_MARKER: &str = trogon_atlas_proto::SCHEMA_VERSION;
+/// Frozen value of [`SCHEMA_VERSION_KEY`] written by binaries that still
+/// stored the retired `fields` lists. Decoupled from the API schema label.
+pub const LEGACY_FIELDS_MARKER: &str = "trogonatlas.eventmodel.v1alpha1";
 
 /// What [`NatsStore::connect_with`] is opening the store for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StoreOpenMode {
-    /// Serve the event model. Refuses a store that still holds rows in the
-    /// retired `fields` layout, whatever the writer role.
+    /// Serve the event model. Refuses any store whose marker is not the
+    /// current layout, whatever the writer role.
     #[default]
     Serve,
-    /// Run `migrate-legacy-fields`, which must open exactly that store.
+    /// Run `migrate-legacy-fields` on a store that already carries the
+    /// current layout marker. Pre-split markers are refused.
     MigrateLegacyFields,
 }
 
@@ -1892,9 +1898,6 @@ enum StoredLayout {
     Current,
     /// Absent marker on a bucket with no entity rows.
     Fresh,
-    /// Written by a binary that stored the retired `fields` lists, or absent
-    /// on a bucket that already holds entity rows.
-    LegacyFields,
     Foreign(String),
 }
 
@@ -1904,11 +1907,12 @@ async fn read_stored_layout(kv: &KvStore) -> StoreResult<StoredLayout> {
             let found = std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>");
             Ok(match found {
                 STORE_SCHEMA_MARKER => StoredLayout::Current,
-                LEGACY_FIELDS_MARKER => StoredLayout::LegacyFields,
                 other => StoredLayout::Foreign(other.to_string()),
             })
         }
-        _ if holds_entity_rows(kv).await? => Ok(StoredLayout::LegacyFields),
+        _ if holds_entity_rows(kv).await? => {
+            Ok(StoredLayout::Foreign("absent with stored rows".into()))
+        }
         _ => Ok(StoredLayout::Fresh),
     }
 }
@@ -1949,21 +1953,17 @@ async fn write_schema_marker(kv: &KvStore) -> StoreResult<()> {
 ///
 /// - Current marker: proceed.
 /// - Fresh bucket: stamp the current marker and proceed.
-/// - Legacy layout: scan every baseline row and branch delta. When none still
-///   carries a retired `fields` list, stamp the current marker and proceed;
-///   otherwise fail with [`StoreError::LegacyFieldsUnmigrated`], because the
-///   first write to such a row would drop its list for good.
-///   [`StoreOpenMode::MigrateLegacyFields`] skips the scan so the migration
-///   can open the store it is meant to fix.
-/// - Any other marker: fail with [`StoreError::SchemaMismatch`].
+/// - Any other marker, including pre-split and legacy-fields values: fail
+///   with [`StoreError::SchemaMismatch`] without rewriting the marker or
+///   the stored rows. A fresh isolated store is required.
 ///
 /// The marker key is written with `kv.put`, which goes to the KV backing
 /// stream and never to the entity change stream, so no downstream consumer
 /// observes it as a change event.
 async fn ensure_schema_version(
     kv: &KvStore,
-    branches_kv: &KvStore,
-    open_mode: StoreOpenMode,
+    _branches_kv: &KvStore,
+    _open_mode: StoreOpenMode,
 ) -> StoreResult<()> {
     match read_stored_layout(kv).await? {
         StoredLayout::Current => Ok(()),
@@ -1972,22 +1972,6 @@ async fn ensure_schema_version(
             expected: STORE_SCHEMA_MARKER.to_string(),
             found,
         }),
-        StoredLayout::LegacyFields => match open_mode {
-            StoreOpenMode::MigrateLegacyFields => Ok(()),
-            StoreOpenMode::Serve => {
-                let report = legacy_fields::migrate_legacy_rows(
-                    kv,
-                    branches_kv,
-                    MigrationMode::DryRun,
-                    ConflictResolution::Refuse,
-                )
-                .await?;
-                match report.remaining() {
-                    0 => write_schema_marker(kv).await,
-                    rows => Err(StoreError::LegacyFieldsUnmigrated { rows }),
-                }
-            }
-        },
     }
 }
 
@@ -2166,7 +2150,7 @@ async fn tail_changes_once(
     // On the first connect, `DeliverPolicy::New` is deliberate: subscribers
     // wanting historical records call `read_changes(...)` (paged) after
     // `subscribe()` and before entering the live loop -- see
-    // `EventModelServiceImpl::stream_changes`, which subscribes first,
+    // `AtlasServiceImpl::stream_changes`, which subscribes first,
     // drains the backlog one page at a time, then reads the broadcast.
     // Replaying the whole stream into the in-process broadcast on every
     // server start would re-emit unbounded history to N subscribers.

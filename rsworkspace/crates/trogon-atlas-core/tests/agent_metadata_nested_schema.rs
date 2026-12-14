@@ -13,7 +13,7 @@ fn event_with_field_annotation(annotation: prost_types::Any) -> pb::Entity {
     pb::Entity {
         kind: Some(pb::entity::Kind::Event(pb::Event {
             schema: Some(packed(
-                "trogonatlas.eventmodel.v1alpha1.Schema",
+                "trogonatlas.schema.v1alpha1.Schema",
                 &pb::Schema {
                     fields: vec![pb::FieldSpec {
                         name: "value".into(),

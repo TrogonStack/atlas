@@ -7,7 +7,7 @@ use std::{
 use async_trait::async_trait;
 use tokio::sync::broadcast;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{
     source::{SourceDocument, SourceDocumentKey, SourceDocumentPage},
     store::{
@@ -357,8 +357,7 @@ async fn retention_continues_past_a_persistent_registration_failure() {
         visits: visits.clone(),
         slow: false,
     };
-    let _service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let _service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     drain().await;
     assert_eq!(
         *visits.lock().unwrap(),
@@ -376,8 +375,7 @@ async fn retention_resumes_inside_a_page_after_timeout_and_reaches_the_next_page
         visits: visits.clone(),
         slow: true,
     };
-    let _service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let _service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     drain().await;
     for _ in 0..23 {
         tokio::time::advance(Duration::from_secs(5)).await;

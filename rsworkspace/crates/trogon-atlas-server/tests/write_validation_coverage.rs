@@ -2,15 +2,15 @@
 
 use std::sync::Arc;
 
-use pb::{event_model_service_server::EventModelService, validation_check_result::State};
+use pb::{atlas_service_server::AtlasService, validation_check_result::State};
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {

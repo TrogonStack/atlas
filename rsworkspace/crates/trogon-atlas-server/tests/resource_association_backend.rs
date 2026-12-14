@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_core::specification::content_digest;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::Store;
 
 const MESSAGE: &str = "11111111-1111-4111-8111-111111111111";
@@ -44,8 +44,8 @@ fn entity(kind: pb::entity::Kind) -> pb::Entity {
     }
 }
 
-async fn service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -54,7 +54,7 @@ async fn service() -> EventModelServiceImpl {
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::entity::Kind,
     branch: Option<&str>,
 ) -> pb::PutEntityResponse {
@@ -78,7 +78,7 @@ async fn put(
         .into_inner()
 }
 
-async fn put_expect(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> tonic::Status {
+async fn put_expect(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> tonic::Status {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity(kind)),
@@ -101,11 +101,11 @@ struct World {
     product: pb::Entity,
 }
 
-async fn world(service: &EventModelServiceImpl) -> World {
+async fn world(service: &AtlasServiceImpl) -> World {
     world_in(service, &unique("assoc")).await
 }
 
-async fn world_in(service: &EventModelServiceImpl, namespace: &str) -> World {
+async fn world_in(service: &AtlasServiceImpl, namespace: &str) -> World {
     let namespace = namespace.to_string();
     let event = eid(&namespace, "placed");
     let command = eid(&namespace, "place");
@@ -994,7 +994,7 @@ fn none_policy() -> pb::SourceFieldOwnership {
 }
 
 async fn source_snapshot(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     registration: &pb::SourceRegistration,
     key: &str,
 ) -> pb::SourceSnapshot {
@@ -1035,7 +1035,7 @@ fn source_key(registration: &str, key: &str) -> pb::SourceResourceKey {
 }
 
 async fn source_map(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     registration: &pb::SourceRegistration,
     key: &str,
     entity: &pb::Entity,
@@ -1069,7 +1069,7 @@ async fn source_map(
 }
 
 async fn source_preview(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     registration: &pb::SourceRegistration,
     snapshot: &pb::SourceSnapshot,
     key: &str,
@@ -1352,7 +1352,7 @@ tokens = ["assoc-limited"]
     )
     .unwrap();
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let direct = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+    let direct = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     let hidden_id = direct
@@ -1378,10 +1378,10 @@ tokens = ["assoc-limited"]
         .unwrap()
         .id;
     let loaded = world_in(&direct, &hidden_id).await;
-    let implementation = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let implementation = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
-    let grpc = pb::event_model_service_server::EventModelServiceServer::new(implementation);
+    let grpc = pb::atlas_service_server::AtlasServiceServer::new(implementation);
     let plane = trogon_atlas_server::mcp::data_plane(
         grpc,
         trogon_atlas_server::auth::BearerAuth::new(Arc::new(registry)),
@@ -1393,11 +1393,10 @@ tokens = ["assoc-limited"]
             .await
             .unwrap();
     });
-    let mut client = pb::event_model_service_client::EventModelServiceClient::connect(format!(
-        "http://{address}"
-    ))
-    .await
-    .unwrap();
+    let mut client =
+        pb::atlas_service_client::AtlasServiceClient::connect(format!("http://{address}"))
+            .await
+            .unwrap();
     fn admin<T>(request: Request<T>) -> Request<T> {
         let mut request = request;
         request
@@ -1630,12 +1629,12 @@ tokens = ["assoc-reader-b"]
     )
     .unwrap();
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let direct = EventModelServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default())
+    let direct = AtlasServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     let world = world(&direct).await;
-    let grpc = pb::event_model_service_server::EventModelServiceServer::new(
-        EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let grpc = pb::atlas_service_server::AtlasServiceServer::new(
+        AtlasServiceImpl::try_new(store, ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(0),
     );
@@ -1650,11 +1649,10 @@ tokens = ["assoc-reader-b"]
             .await
             .unwrap();
     });
-    let mut client = pb::event_model_service_client::EventModelServiceClient::connect(format!(
-        "http://{address}"
-    ))
-    .await
-    .unwrap();
+    let mut client =
+        pb::atlas_service_client::AtlasServiceClient::connect(format!("http://{address}"))
+            .await
+            .unwrap();
     let authed = |token: &'static str, body: pb::ListChannelMessagesRequest| {
         let mut request = Request::new(body);
         request

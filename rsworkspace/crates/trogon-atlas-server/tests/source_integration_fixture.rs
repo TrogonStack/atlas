@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use serde_json::json;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
     pb::Id {
@@ -38,7 +38,7 @@ fn bundle(registration: &str, version: &str) -> Vec<u8> {
     })).unwrap()
 }
 
-async fn get(service: &EventModelServiceImpl, namespace: &str) -> pb::GetEntityResponse {
+async fn get(service: &AtlasServiceImpl, namespace: &str) -> pb::GetEntityResponse {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::ReadModel as i32,
@@ -68,7 +68,7 @@ fn changed_title(entity: &pb::Entity, title: &str) -> pb::Entity {
 
 #[tokio::test]
 async fn source_reconciliation_preserves_native_anchors_local_fields_and_original_bytes() {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )

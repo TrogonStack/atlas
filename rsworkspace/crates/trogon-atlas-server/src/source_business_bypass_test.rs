@@ -10,9 +10,9 @@
 use std::sync::Arc;
 
 use tonic::{Code, Request};
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService, field_type};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService, field_type};
 
-use super::{source_integration::SourceBusinessBypass, EventModelServiceImpl};
+use super::{source_integration::SourceBusinessBypass, AtlasServiceImpl};
 use crate::metrics::ServerMetrics;
 
 fn id(slug: &str) -> pb::Id {
@@ -72,12 +72,12 @@ fn relationship(target: &str) -> pb::BusinessPropertyRelationship {
     }
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -90,7 +90,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity 
         .unwrap()
 }
 
-async fn get(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
+async fn get(service: &AtlasServiceImpl, slug: &str) -> pb::Entity {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Schema as i32,
@@ -104,7 +104,7 @@ async fn get(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
 }
 
 async fn bypass_batch(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     validate_only: bool,
 ) -> Result<pb::BatchMutateResponse, tonic::Status> {

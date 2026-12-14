@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     pb::Id {
@@ -30,10 +30,10 @@ fn make_event(ns: &str, slug: &str, version: u64) -> pb::Entity {
     }
 }
 
-async fn svc() -> EventModelServiceImpl {
+async fn svc() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]

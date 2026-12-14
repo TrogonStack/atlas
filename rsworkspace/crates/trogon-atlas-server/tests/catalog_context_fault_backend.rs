@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{key::entity_key, NatsStore, NatsStoreConfig, StoreMetrics};
 
 fn id(slug: &str) -> pb::Id {
@@ -59,7 +59,7 @@ async fn unreadable_catalog_owner_cannot_be_reported_as_complete_empty_discovery
     config.subject_root = format!("test.{suffix}");
     let bucket = config.bucket.clone();
     let store = Arc::new(NatsStore::connect_with(config).await.unwrap());
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -135,7 +135,7 @@ async fn unreadable_catalog_owner_cannot_be_reported_as_complete_empty_discovery
         .unwrap();
     let key = entity_key(pb::EntityKind::Document, &id("private-corrupt-owner"));
     kv.put(key.clone(), vec![0xff].into()).await.unwrap();
-    let fresh = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let fresh = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let failure = fresh
         .list_incoming_document_declarations(query())
         .await
@@ -149,7 +149,7 @@ async fn unreadable_catalog_owner_cannot_be_reported_as_complete_empty_discovery
     assert!(!failure.message().contains(&bucket));
 
     kv.put(key, stored.encode_to_vec().into()).await.unwrap();
-    let recovered = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let recovered = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let repaired = recovered
         .list_incoming_document_declarations(query())
         .await

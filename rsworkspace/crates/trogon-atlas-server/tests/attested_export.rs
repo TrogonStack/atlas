@@ -19,27 +19,25 @@ use trogon_atlas_core::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
-    attested_signing::SigningKeySource, metrics::ServerMetrics, service::EventModelServiceImpl,
+    attested_signing::SigningKeySource, metrics::ServerMetrics, service::AtlasServiceImpl,
 };
 
 async fn start_server(snapshot_cap: Option<usize>) -> String {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     if let Some(cap) = snapshot_cap {
         svc = svc.with_snapshot_cap(cap);
     }
     serve(svc).await
 }
 
-async fn serve(svc: EventModelServiceImpl) -> String {
+async fn serve(svc: AtlasServiceImpl) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -50,8 +48,8 @@ async fn serve(svc: EventModelServiceImpl) -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -134,11 +132,11 @@ fn put_req(entity: pb::Entity) -> pb::PutEntityRequest {
     }
 }
 
-async fn put(c: &mut EventModelServiceClient<Channel>, entity: pb::Entity) {
+async fn put(c: &mut AtlasServiceClient<Channel>, entity: pb::Entity) {
     c.put_entity(put_req(entity)).await.unwrap();
 }
 
-async fn put_many(c: &mut EventModelServiceClient<Channel>, entities: Vec<pb::Entity>) {
+async fn put_many(c: &mut AtlasServiceClient<Channel>, entities: Vec<pb::Entity>) {
     for chunk in entities.chunks(1_000) {
         c.batch_mutate(pb::BatchMutateRequest {
             ops: chunk
@@ -164,7 +162,7 @@ fn export_req(ns: &str, slug: &str) -> pb::ExportAttestedModelRequest {
 }
 
 async fn export(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     req: pb::ExportAttestedModelRequest,
 ) -> pb::AttestedModelBundle {
     c.export_attested_model(req)
@@ -175,7 +173,7 @@ async fn export(
         .unwrap()
 }
 
-async fn newest_changeset(c: &mut EventModelServiceClient<Channel>, namespace: &str) -> String {
+async fn newest_changeset(c: &mut AtlasServiceClient<Channel>, namespace: &str) -> String {
     c.list_changesets(pb::ListChangesetsRequest {
         page_token: String::new(),
         page_size: 100,
@@ -512,10 +510,8 @@ async fn a_model_changed_underneath_a_cached_snapshot_is_marked_not_mixed() {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
     let reader =
-        serve(EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap())
-            .await;
-    let writer =
-        serve(EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap()).await;
+        serve(AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap()).await;
+    let writer = serve(AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap()).await;
     let mut r = client(&reader).await;
     let mut w = client(&writer).await;
     let ns = "attested-underneath";
@@ -584,12 +580,11 @@ async fn a_replica_historical_export_is_marked_boundary_unverified() {
     }
     assert!(trogon_atlas_store::Store::is_writer(&writer_store));
     assert!(!trogon_atlas_store::Store::is_writer(&replica_store));
-    let writer = serve(
-        EventModelServiceImpl::try_new(Arc::new(writer_store), ServerMetrics::default()).unwrap(),
-    )
-    .await;
+    let writer =
+        serve(AtlasServiceImpl::try_new(Arc::new(writer_store), ServerMetrics::default()).unwrap())
+            .await;
     let replica = serve(
-        EventModelServiceImpl::try_new(Arc::new(replica_store), ServerMetrics::default()).unwrap(),
+        AtlasServiceImpl::try_new(Arc::new(replica_store), ServerMetrics::default()).unwrap(),
     )
     .await;
     let mut w = client(&writer).await;
@@ -818,7 +813,7 @@ fn signing_key_pem(seed: u8) -> String {
 
 async fn start_signing_server(source: SigningKeySource, snapshot_cap: Option<usize>) -> String {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_attested_signing_key(source);
     if let Some(cap) = snapshot_cap {

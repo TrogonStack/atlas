@@ -23,13 +23,12 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ACME_TOKEN: &str = "xt-acme-token";
@@ -57,13 +56,13 @@ parent = "beta"
     TokenRegistry::from_file_contents(file).expect("valid registry")
 }
 
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
 
     let auth = BearerAuth::new(Arc::new(make_registry()));
     let data_plane = InterceptedService::new(
@@ -79,7 +78,7 @@ async fn client() -> EventModelServiceClient<Channel> {
             .unwrap();
     });
 
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -188,7 +187,7 @@ fn eref(kind: pb::EntityKind, slug: &str) -> pb::EntityRef {
 
 /// Writes `acme`'s private graph and hands back a client. Every test starts
 /// here so the data `beta` is probing for genuinely exists.
-async fn world() -> EventModelServiceClient<Channel> {
+async fn world() -> AtlasServiceClient<Channel> {
     let mut c = client().await;
     c.put_entity(authed(put_req(event_entity("placed")), ACME_TOKEN))
         .await
@@ -242,10 +241,7 @@ fn assert_hidden<T>(
 async fn get_impact_answers_the_same_for_a_hidden_entity_and_a_missing_one() {
     let mut c = world().await;
 
-    async fn nodes_for(
-        c: &mut EventModelServiceClient<Channel>,
-        slug: &str,
-    ) -> Result<usize, Code> {
+    async fn nodes_for(c: &mut AtlasServiceClient<Channel>, slug: &str) -> Result<usize, Code> {
         c.get_impact(authed(
             pb::GetImpactRequest {
                 root: Some(eref(pb::EntityKind::Event, slug)),
@@ -397,7 +393,7 @@ async fn get_slice_projection_does_not_project_another_owners_slice() {
 
 /// The `did_you_mean` slugs a not-found slice projection names, if any.
 async fn suggestions_for(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     slug: &str,
     token: &str,
 ) -> Option<String> {

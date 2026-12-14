@@ -21,13 +21,12 @@ use tokio::net::TcpListener;
 use tonic::{metadata::MetadataValue, transport::Channel, Code};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 /// Writer bound to owner `acme`.
@@ -75,13 +74,13 @@ namespaces = ["fenced-*"]
 }
 
 /// One server per test, over its own isolated store.
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
 
     let auth = BearerAuth::new(Arc::new(make_registry()));
     let data_plane = tonic::service::interceptor::InterceptedService::new(
@@ -97,7 +96,7 @@ async fn client() -> EventModelServiceClient<Channel> {
             .unwrap();
     });
 
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -177,7 +176,7 @@ struct Observed {
     changesets: Vec<String>,
 }
 
-async fn observe(c: &mut EventModelServiceClient<Channel>) -> Observed {
+async fn observe(c: &mut AtlasServiceClient<Channel>) -> Observed {
     let mut namespaces: Vec<_> = c
         .list_namespaces(authed(pb::ListNamespacesRequest {}, UNBOUND_TOKEN))
         .await
@@ -235,7 +234,7 @@ async fn observe(c: &mut EventModelServiceClient<Channel>) -> Observed {
 /// write by a different principal claims it for that principal, and the
 /// principal that dry-ran is the one refused afterwards, exactly as if the
 /// dry run had never happened.
-async fn assert_ownership_untouched(c: &mut EventModelServiceClient<Channel>, ns: &str) {
+async fn assert_ownership_untouched(c: &mut AtlasServiceClient<Channel>, ns: &str) {
     c.put_entity(authed(put_req(event(ns, "real"), false), BETA_TOKEN))
         .await
         .expect("a later real write by another principal must claim the name");

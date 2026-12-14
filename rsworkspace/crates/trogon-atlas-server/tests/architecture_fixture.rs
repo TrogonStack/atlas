@@ -2,10 +2,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -29,7 +29,7 @@ fn entity(kind: pb::entity::Kind) -> pb::Entity {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity(kind)),
@@ -43,7 +43,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Ent
 }
 
 async fn outgoing(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
 ) -> Vec<pb::Reference> {
@@ -63,8 +63,7 @@ async fn outgoing(
 async fn connected_transport_storage_fixture_is_queryable_and_exports_exact_associations() {
     let nats = trogon_atlas_testsupport::shared().await;
     let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap();
+        AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap();
     let mut expected = HashMap::new();
     for slug in ["order-feed", "order-view"] {
         let stored = put(

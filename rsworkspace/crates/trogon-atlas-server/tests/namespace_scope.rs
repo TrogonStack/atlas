@@ -26,14 +26,13 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
     scope::BaselineProtection,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 /// Writes `orders` and anything under `shop-`, nothing else.
@@ -77,10 +76,10 @@ async fn start_server(protection: BaselineProtection) -> String {
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_baseline_protection(protection);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
 
     let auth = BearerAuth::new(Arc::new(make_registry()));
     let data_plane = InterceptedService::new(
@@ -99,12 +98,12 @@ async fn start_server(protection: BaselineProtection) -> String {
     format!("http://{addr}")
 }
 
-async fn client(protection: BaselineProtection) -> EventModelServiceClient<Channel> {
+async fn client(protection: BaselineProtection) -> AtlasServiceClient<Channel> {
     let endpoint = start_server(protection).await;
-    EventModelServiceClient::connect(endpoint).await.unwrap()
+    AtlasServiceClient::connect(endpoint).await.unwrap()
 }
 
-async fn open_client() -> EventModelServiceClient<Channel> {
+async fn open_client() -> AtlasServiceClient<Channel> {
     client(BaselineProtection::Off).await
 }
 

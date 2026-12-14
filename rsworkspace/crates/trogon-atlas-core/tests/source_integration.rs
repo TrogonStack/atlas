@@ -6,7 +6,7 @@ use trogon_atlas_proto::{
 };
 
 fn decode(value: &serde_json::Value) -> Result<Entity, transcode::TranscodeError> {
-    transcode::message_from_json_value("trogonatlas.eventmodel.v1alpha1.Entity", value)
+    transcode::message_from_json_value("trogonatlas.model.v1alpha1.Entity", value)
 }
 
 fn entity(title: &str, doc: &str) -> Entity {
@@ -281,9 +281,8 @@ fn oneof_body_is_an_indivisible_ownership_unit() {
 fn closed_ownership_enum_covers_every_native_writable_unit() {
     use prost_reflect::Kind;
     let wrapper = transcode::entity_descriptor().expect("entity descriptor");
-    let fields =
-        transcode::message_descriptor("trogonatlas.api.eventmodel.v1alpha1.SourceFieldOwnership")
-            .expect("ownership descriptor");
+    let fields = transcode::message_descriptor("trogonatlas.api.v1alpha1.SourceFieldOwnership")
+        .expect("ownership descriptor");
     assert!(fields.get_field_by_name("policy").is_none());
     for variant in wrapper
         .oneofs()
@@ -307,37 +306,37 @@ fn closed_ownership_enum_covers_every_native_writable_unit() {
         for name in names {
             let enum_name = format!("SOURCE_OWNED_FIELD_{}", name.to_ascii_uppercase());
             if (name == "ui_hostings"
-                && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Component")
+                && owner.full_name() == "trogonatlas.architecture.v1alpha1.Component")
                 || (name == "links"
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Channel")
+                    && owner.full_name() == "trogonatlas.architecture.v1alpha1.Channel")
                 || (name == "storage_claims"
                     && matches!(
                         owner.full_name(),
-                        "trogonatlas.eventmodel.v1alpha1.Component"
-                            | "trogonatlas.eventmodel.v1alpha1.ExternalSystem"
-                            | "trogonatlas.eventmodel.v1alpha1.DataProduct"
+                        "trogonatlas.architecture.v1alpha1.Component"
+                            | "trogonatlas.architecture.v1alpha1.ExternalSystem"
+                            | "trogonatlas.architecture.v1alpha1.DataProduct"
                     ))
                 || (matches!(name.as_str(), "scope" | "actors")
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.SystemGroup")
+                    && owner.full_name() == "trogonatlas.architecture.v1alpha1.SystemGroup")
                 || name == "message_claims"
                     && matches!(
                         owner.full_name(),
-                        "trogonatlas.eventmodel.v1alpha1.Component"
-                            | "trogonatlas.eventmodel.v1alpha1.ExternalSystem"
-                            | "trogonatlas.eventmodel.v1alpha1.Domain"
+                        "trogonatlas.architecture.v1alpha1.Component"
+                            | "trogonatlas.architecture.v1alpha1.ExternalSystem"
+                            | "trogonatlas.strategic.v1alpha1.Domain"
                     )
             {
                 assert!(SourceOwnedField::from_str_name(&enum_name).is_none());
                 continue;
             }
-            if (owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Decision"
+            if (owner.full_name() == "trogonatlas.decision.v1alpha1.Decision"
                 && matches!(
                     name.as_str(),
                     "authored_on" | "decided_on" | "decision_makers" | "amends"
                 ))
-                || (owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Document"
+                || (owner.full_name() == "trogonatlas.decision.v1alpha1.Document"
                     && matches!(name.as_str(), "filename" | "related_content"))
-                || (owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Schema"
+                || (owner.full_name() == "trogonatlas.schema.v1alpha1.Schema"
                     && matches!(
                         name.as_str(),
                         "aggregate_root" | "identifiers" | "property_relationships"
@@ -347,9 +346,9 @@ fn closed_ownership_enum_covers_every_native_writable_unit() {
                 continue;
             }
             if (name == "message_channels"
-                && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Specification")
+                && owner.full_name() == "trogonatlas.architecture.v1alpha1.Specification")
                 || (name == "resource_associations"
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.DataProduct")
+                    && owner.full_name() == "trogonatlas.architecture.v1alpha1.DataProduct")
                 || (matches!(
                     name.as_str(),
                     "owning_domain"
@@ -357,12 +356,12 @@ fn closed_ownership_enum_covers_every_native_writable_unit() {
                         | "properties"
                         | "alternate_labels"
                         | "broader_term"
-                ) && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Term")
+                ) && owner.full_name() == "trogonatlas.strategic.v1alpha1.Term")
                 || name == "communications"
                     && matches!(
                         owner.full_name(),
-                        "trogonatlas.eventmodel.v1alpha1.Component"
-                            | "trogonatlas.eventmodel.v1alpha1.ExternalSystem"
+                        "trogonatlas.architecture.v1alpha1.Component"
+                            | "trogonatlas.architecture.v1alpha1.ExternalSystem"
                     )
             {
                 assert!(SourceOwnedField::from_str_name(&enum_name).is_none());
@@ -377,19 +376,19 @@ fn closed_ownership_enum_covers_every_native_writable_unit() {
             let entity = Entity::decode(dynamic.encode_to_vec().as_slice()).expect("entity");
             let result = validate_ownership(&entity, &ownership(&[field]));
             if (matches!(name.as_str(), "members" | "relationships")
-                && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.SystemGroup")
+                && owner.full_name() == "trogonatlas.architecture.v1alpha1.SystemGroup")
                 || (name == "members"
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Domain")
+                    && owner.full_name() == "trogonatlas.strategic.v1alpha1.Domain")
                 || (name == "purpose"
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.Document")
+                    && owner.full_name() == "trogonatlas.decision.v1alpha1.Document")
                 || (name == "relationships"
                     && matches!(
                         owner.full_name(),
-                        "trogonatlas.eventmodel.v1alpha1.Component"
-                            | "trogonatlas.eventmodel.v1alpha1.ExternalSystem"
+                        "trogonatlas.architecture.v1alpha1.Component"
+                            | "trogonatlas.architecture.v1alpha1.ExternalSystem"
                     ))
                 || (matches!(name.as_str(), "steps" | "entry_steps")
-                    && owner.full_name() == "trogonatlas.eventmodel.v1alpha1.DesignGraph")
+                    && owner.full_name() == "trogonatlas.architecture.v1alpha1.DesignGraph")
             {
                 assert_eq!(result, Err(SourceError::UnsupportedUnit));
             } else {

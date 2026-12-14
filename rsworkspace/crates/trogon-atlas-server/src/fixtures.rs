@@ -9,7 +9,7 @@ use prost::Message as _;
 use prost_reflect::DynamicMessage;
 use trogon_atlas_proto as pb;
 
-const BATCH_MUTATE_REQUEST: &str = "trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest";
+const BATCH_MUTATE_REQUEST: &str = "trogonatlas.api.v1alpha1.BatchMutateRequest";
 
 pub fn decode_batch_mutate_fixture(path: &Path, bytes: &[u8]) -> Result<pb::BatchMutateRequest> {
     let is_text = matches!(

@@ -3,7 +3,7 @@
 //! These tests exercise the EXACT same service composition as main.rs:
 //!
 //!   `InterceptedService<BearerAuth>`
-//!     wraps `AuthzService<EventModelServiceServer<Impl>>`
+//!     wraps `AuthzService<AtlasServiceServer<Impl>>`
 //!
 //! A real in-process gRPC server is spawned on a random port so requests
 //! travel through the full tonic codec, interceptor, and tower middleware
@@ -19,13 +19,12 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 /// Attach a bearer token to a request.
@@ -74,7 +73,7 @@ parent = "acme-org"
 /// Spin up a real gRPC server using the same composition as main.rs and return
 /// its address. The composition is:
 ///
-///   `InterceptedService<AuthzService<EventModelServiceServer<Impl>>, BearerAuth>`
+///   `InterceptedService<AuthzService<AtlasServiceServer<Impl>>, BearerAuth>`
 ///
 /// This is intentionally written out explicitly here so a future change that
 /// inverts the nesting in main.rs will also need to update this test.
@@ -83,9 +82,8 @@ async fn start_auth_server() -> String {
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc_impl =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc_service = EventModelServiceServer::new(svc_impl);
+    let svc_impl = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc_service = AtlasServiceServer::new(svc_impl);
 
     let registry = Arc::new(make_registry());
     let auth = BearerAuth::new(registry.clone());
@@ -110,8 +108,8 @@ async fn start_auth_server() -> String {
     format!("http://{addr}")
 }
 
-async fn make_client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_owned())
+async fn make_client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_owned())
         .await
         .unwrap()
 }

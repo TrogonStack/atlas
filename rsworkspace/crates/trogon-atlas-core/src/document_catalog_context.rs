@@ -9,16 +9,13 @@ use trogon_atlas_proto::{self as pb, entity, Entity};
 
 use crate::decision_document::{self, CatalogError};
 
-pub const COLLECTION: &str = "trogonatlas.eventmodel.v1alpha1.DocumentCollectionAnnotation";
+pub const COLLECTION: &str = "trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation";
 const COLLECTION_SHORT: &str = "DocumentCollectionAnnotation";
 
 #[must_use]
 pub fn is_collection_annotation(type_url: &str) -> bool {
-    type_url.contains(COLLECTION)
-        || type_url
-            .rsplit('/')
-            .next()
-            .is_some_and(|name| name == COLLECTION_SHORT)
+    let name = type_url.rsplit('/').next().unwrap_or(type_url);
+    name == COLLECTION || name == COLLECTION_SHORT
 }
 pub const MAX_RELATED_CONTENT: usize = 128;
 pub const MAX_RETAINED_BYTES: usize = 262_144;

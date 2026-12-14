@@ -80,7 +80,7 @@ fn entity_doc_key(entity: &pb::Entity) -> Option<String> {
 
 /// Pre-warm `search_index` from `store` so the first `SearchEntities` RPC
 /// does not pay the full `list + replace_all` cost. Spawned by `main.rs`
-/// at server boot; the lazy path in `EventModelServiceImpl::ensure_search_index`
+/// at server boot; the lazy path in `AtlasServiceImpl::ensure_search_index`
 /// remains as a fallback if this fails.
 pub fn spawn_warmup(
     store: std::sync::Arc<dyn trogon_atlas_store::Store>,

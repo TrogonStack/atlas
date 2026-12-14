@@ -3,15 +3,15 @@
 use std::sync::Arc;
 
 use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_client::AtlasServiceClient,
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use tonic::{service::interceptor::InterceptedService, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{store::WriteContext, Store};
 
@@ -67,7 +67,7 @@ fn authenticated<T>(body: T) -> Request<T> {
 async fn foreign_resource_volume_does_not_block_bound_delete_or_expose_hidden_referrers() {
     let nats = trogon_atlas_testsupport::shared().await;
     let backend = Arc::new(nats.store().await);
-    let seed = EventModelServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
+    let seed = AtlasServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
     let mut namespaces = Vec::new();
     for (name, parent) in [("commerce", "acme"), ("foreign", "other")] {
         namespaces.push(
@@ -145,10 +145,10 @@ parent = "acme"
 "#,
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(backend, ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(backend, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
-    let grpc = EventModelServiceServer::new(service);
+    let grpc = AtlasServiceServer::new(service);
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new().layer(AuthzLayer).service(grpc),
         BearerAuth::new(Arc::new(
@@ -164,7 +164,7 @@ parent = "acme"
             .await
             .unwrap();
     });
-    let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+    let mut client = AtlasServiceClient::connect(format!("http://{address}"))
         .await
         .unwrap();
     client
@@ -286,7 +286,7 @@ async fn unrestricted_resource_volume_does_not_block_delete_modes_or_batches() {
     while let Some(result) = writes.join_next().await {
         result.unwrap();
     }
-    let service = EventModelServiceImpl::try_new(backend.clone(), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(backend.clone(), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(10000);
     for mode in [
@@ -335,7 +335,7 @@ async fn unrestricted_resource_volume_does_not_block_delete_modes_or_batches() {
                 )
                 .await
                 .unwrap();
-            let service = EventModelServiceImpl::try_new(backend.clone(), ServerMetrics::default())
+            let service = AtlasServiceImpl::try_new(backend.clone(), ServerMetrics::default())
                 .unwrap()
                 .with_snapshot_cap(10000);
             let response = service

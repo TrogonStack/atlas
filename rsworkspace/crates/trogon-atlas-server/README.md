@@ -1,8 +1,10 @@
 # trogon-atlas-server
 
-The gRPC server. Implements every RPC on the
-`EventModelService` defined in `trogon-atlas-proto`, backed by any
-`Store` implementation from `trogon-atlas-store` (or your own).
+The gRPC server. Implements every RPC on
+`trogonatlas.api.v1alpha1.AtlasService` defined in `trogon-atlas-proto`,
+backed by any `Store` implementation from `trogon-atlas-store` (or your
+own). Decision-log queries stay on
+`trogonatlas.api.adr.v1alpha1.DecisionLogService`.
 
 ## Binary
 
@@ -97,9 +99,9 @@ example, replace the identifiers with an existing command slice:
 
 ```sh
 mise exec -- grpcurl -plaintext \
-  -import-path proto -proto service.proto \
+  -import-path proto -proto trogonatlas/api/v1alpha1/service.proto \
   -d '{"scope":{"slice":{"kind":"ENTITY_KIND_COMMAND_SLICE","id":{"namespace":"shop","slug":"place-order","version":"1"}}}}' \
-  127.0.0.1:50069 trogonatlas.api.eventmodel.v1alpha1.EventModelService/InferDataFlow
+  127.0.0.1:50069 trogonatlas.api.v1alpha1.AtlasService/InferDataFlow
 ```
 
 Authenticated deployments also need their ordinary bearer metadata.
@@ -128,7 +130,7 @@ fail, the codes are comma-separated in attempt order. A fallback is not
 evidence that a semantic mapping was established.
 
 This integration covers `InferDataFlow`. `CheckInformationCompleteness`
-continues using its existing analyzer. Canonical `trogonatlas.eventmodel.v1alpha1.Schema`
+continues using its existing analyzer. Canonical `trogonatlas.schema.v1alpha1.Schema`
 payloads are supported; other schema
 payloads cannot produce a successful Jev result. Evaluation limits are
 48 unresolved fields, 24 candidate sources per field, 1,024 scoped fields,
@@ -428,7 +430,7 @@ crash window between a write committing and its changeset landing.
 
 ## Library modules
 
-- `service`: the tonic service impl. `EventModelServiceImpl` is the
+- `service`: the tonic service impl. `AtlasServiceImpl` is the
   type to instantiate.
 - `validation`: `validate_model` and `validate_scenarios`. Each rule
   is delimited by a `// ===== PASS: <name> =====` banner; the inline

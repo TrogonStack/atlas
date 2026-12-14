@@ -16,15 +16,15 @@ use tonic::{
 };
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_client::AtlasServiceClient,
+    atlas_service_server::{AtlasService, AtlasServiceServer},
     field_type,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, Principal, PrincipalKind, Role, TokenRegistry},
     metrics::ServerMetrics,
     scope::NamespaceScope,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{
     store::{
@@ -146,12 +146,12 @@ fn relationship(
     }
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -164,12 +164,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity 
         .unwrap()
 }
 
-async fn get(
-    service: &EventModelServiceImpl,
-    namespace: &str,
-    slug: &str,
-    version: u64,
-) -> pb::Entity {
+async fn get(service: &AtlasServiceImpl, namespace: &str, slug: &str, version: u64) -> pb::Entity {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Schema as i32,
@@ -1369,10 +1364,7 @@ fn observed_schema(entity: &pb::Entity, etag: &str) -> pb::SourceObservedOwner {
     }
 }
 
-async fn put_with_etag(
-    service: &EventModelServiceImpl,
-    entity: pb::Entity,
-) -> (pb::Entity, String) {
+async fn put_with_etag(service: &AtlasServiceImpl, entity: pb::Entity) -> (pb::Entity, String) {
     let response = service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -1789,12 +1781,11 @@ fn with_token<T>(body: T, token: &str) -> Request<T> {
     request
 }
 
-async fn authenticated_business_server() -> EventModelServiceClient<Channel> {
+async fn authenticated_business_server() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let registry = Arc::new(
         TokenRegistry::from_file_contents(
             toml::from_str(
@@ -1815,7 +1806,7 @@ tokens = ["business-writer-token"]
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(registry),
     );
     tokio::spawn(async move {
@@ -1825,7 +1816,7 @@ tokens = ["business-writer-token"]
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{address}"))
+    AtlasServiceClient::connect(format!("http://{address}"))
         .await
         .unwrap()
 }
@@ -3241,7 +3232,7 @@ async fn review_accept_prepared_owner_rejects_the_next_identifier_relationship_a
 const LARGE_VERSION: u64 = 9_007_199_254_740_993;
 const BUSINESS_WRITER: &str = "business-writer-token";
 
-type BusinessClient = EventModelServiceClient<Channel>;
+type BusinessClient = AtlasServiceClient<Channel>;
 
 #[derive(Clone)]
 struct StoredMoment {
@@ -4003,7 +3994,7 @@ async fn authenticated_order_fixture_keeps_business_declarations_explicit() {
 
 fn packed_annotation(type_name: &str, bytes: Vec<u8>) -> prost_types::Any {
     prost_types::Any {
-        type_url: format!("type.googleapis.com/trogonatlas.eventmodel.v1alpha1.{type_name}"),
+        type_url: format!("type.googleapis.com/trogonatlas.schema.v1alpha1.{type_name}"),
         value: bytes,
     }
 }
@@ -4045,7 +4036,7 @@ fn uuid_field(name: &str) -> pb::FieldSpec {
 }
 
 async fn expect_unchanged(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     namespace: &str,
     slug: &str,
     version: u64,
@@ -4066,7 +4057,7 @@ async fn expect_unchanged(
 }
 
 async fn expect_unpublished(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     namespace: &str,
     slug: &str,
     proposed: pb::Entity,
@@ -4939,7 +4930,7 @@ fn nested_path(depth: usize, leaf: &str) -> pb::PropertyPath {
 }
 
 async fn read_stored(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     entity_id: pb::Id,
 ) -> (pb::Entity, String) {
@@ -4955,7 +4946,7 @@ async fn read_stored(
 }
 
 async fn outgoing_of(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     namespace: &str,
     slug: &str,
 ) -> Vec<pb::Reference> {
@@ -5464,7 +5455,7 @@ impl OccurrenceId for pb::BusinessPropertyRelationship {
 }
 
 async fn rejected_put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     proposed: pb::Entity,
     if_match: &str,
     code: Code,
@@ -6282,7 +6273,7 @@ async fn remainder_store_and_decode_failures_publish_nothing() {
         let namespace = "bd-store-down";
         let (backend, armed) = BusinessReadFailure::new(namespace, failure).await;
         let service =
-            EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
+            AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
         put(&service, product_schema(namespace, 1)).await;
         let mut order = order_shell(namespace);
         if let Some(pb::entity::Kind::Schema(schema)) = &mut order.kind {
@@ -6677,7 +6668,7 @@ fn entity_selection(namespace: &str, slug: &str) -> pb::SourceSelection {
 }
 
 async fn source_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     registration_id: &str,
     mapping_id: &str,
 ) -> pb::SourceMapping {

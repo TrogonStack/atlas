@@ -211,6 +211,10 @@ fn packages_outside_the_owned_prefix_are_rejected() {
 fn reserved_packages_and_atlas_imports_are_rejected() {
     assert!(ProtoPackagePrefix::parse("google.type").is_err());
     assert!(ProtoPackagePrefix::parse("trogonatlas.eventmodel").is_err());
+    assert!(ProtoPackagePrefix::parse("trogonatlas.model").is_err());
+    assert!(ProtoPackagePrefix::parse("trogonatlas.schema").is_err());
+    assert!(ProtoPackagePrefix::parse("trogonatlas.api").is_err());
+    assert!(ProtoPackagePrefix::parse("trogonatlas.identity").is_err());
 
     let lib = library(
         "acme",

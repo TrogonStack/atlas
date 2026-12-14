@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -73,14 +73,14 @@ fn automation() -> pb::Entity {
     }))
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0)
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::PutEntityResponse {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::PutEntityResponse {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -92,7 +92,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::PutEnti
 }
 
 async fn get(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
 ) -> pb::GetEntityResponse {
@@ -106,7 +106,7 @@ async fn get(
         .into_inner()
 }
 
-async fn fixture(service: &EventModelServiceImpl) -> (pb::Entity, pb::Entity) {
+async fn fixture(service: &AtlasServiceImpl) -> (pb::Entity, pb::Entity) {
     put(service, read_model("order-feed")).await;
     put(
         service,
@@ -698,10 +698,9 @@ async fn branch_preview_and_land_preserve_resource_association_ids() {
 #[tokio::test(flavor = "multi_thread")]
 async fn nested_observation_owners_and_store_attachments_are_discoverable() {
     let nats = trogon_atlas_testsupport::shared().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap()
-            .with_snapshot_cap(0);
+    let service = AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+        .unwrap()
+        .with_snapshot_cap(0);
     let (_, channel) = fixture(&service).await;
     put(&service, channel).await;
     put(&service, store("feed-cache", "order-feed")).await;
@@ -759,10 +758,7 @@ async fn nested_observation_owners_and_store_attachments_are_discoverable() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn authorized_resource_writes_check_derived_endpoint_visibility() {
-    use pb::{
-        event_model_service_client::EventModelServiceClient,
-        event_model_service_server::EventModelServiceServer,
-    };
+    use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
     use tonic::service::interceptor::InterceptedService;
     use trogon_atlas_server::auth::{AuthzLayer, BearerAuth, TokenRegistry};
 
@@ -783,8 +779,7 @@ async fn authorized_resource_writes_check_derived_endpoint_visibility() {
     }
     let nats = trogon_atlas_testsupport::shared().await;
     let store_backend = Arc::new(nats.store().await);
-    let seed =
-        EventModelServiceImpl::try_new(store_backend.clone(), ServerMetrics::default()).unwrap();
+    let seed = AtlasServiceImpl::try_new(store_backend.clone(), ServerMetrics::default()).unwrap();
     let mut namespace_ids = Vec::new();
     for (name, parent) in [
         ("commerce", "acme"),
@@ -887,10 +882,10 @@ namespaces = ["{commerce}"]
     );
     let registry =
         toml::from_str::<trogon_atlas_server::auth::RegistryFile>(&registry_text).unwrap();
-    let svc = EventModelServiceImpl::try_new(store_backend, ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(store_backend, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new().layer(AuthzLayer).service(grpc),
         BearerAuth::new(Arc::new(
@@ -906,7 +901,7 @@ namespaces = ["{commerce}"]
             .await
             .unwrap();
     });
-    let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+    let mut client = AtlasServiceClient::connect(format!("http://{address}"))
         .await
         .unwrap();
     for (index, channel) in channels.into_iter().enumerate() {

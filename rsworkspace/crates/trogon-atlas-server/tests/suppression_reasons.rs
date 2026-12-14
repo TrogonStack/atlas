@@ -2,16 +2,16 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -62,7 +62,7 @@ fn put_op(entity: pb::Entity) -> pb::BatchMutateOp {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -72,7 +72,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
         .unwrap();
 }
 
-async fn batch_put(service: &EventModelServiceImpl, entities: Vec<pb::Entity>) {
+async fn batch_put(service: &AtlasServiceImpl, entities: Vec<pb::Entity>) {
     service
         .batch_mutate(Request::new(pb::BatchMutateRequest {
             ops: entities.into_iter().map(put_op).collect(),
@@ -99,7 +99,7 @@ fn orphan_doc(entity: &pb::Entity) -> String {
         .doc
 }
 
-async fn orphan_codes(service: &EventModelServiceImpl, model: pb::Id) -> Vec<String> {
+async fn orphan_codes(service: &AtlasServiceImpl, model: pb::Id) -> Vec<String> {
     service
         .validate_event_model(Request::new(pb::ValidateEventModelRequest {
             event_model: None,

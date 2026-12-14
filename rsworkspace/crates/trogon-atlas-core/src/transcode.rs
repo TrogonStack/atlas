@@ -13,7 +13,7 @@ use prost::Message;
 use prost_reflect::{DescriptorPool, DynamicMessage, MessageDescriptor};
 use trogon_atlas_proto::{Entity, FILE_DESCRIPTOR_SET};
 
-const ENTITY_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.Entity";
+const ENTITY_MESSAGE: &str = "trogonatlas.model.v1alpha1.Entity";
 
 #[derive(Debug, thiserror::Error)]
 pub enum TranscodeError {
@@ -217,7 +217,7 @@ pub fn message_descriptor(full_name: &str) -> Result<MessageDescriptor, Transcod
     TranscodePool::builtin()?.message_descriptor(full_name)
 }
 
-/// The `trogonatlas.eventmodel.v1alpha1.Entity` descriptor.
+/// The `trogonatlas.model.v1alpha1.Entity` descriptor.
 pub fn entity_descriptor() -> Result<MessageDescriptor, TranscodeError> {
     message_descriptor(ENTITY_MESSAGE)
 }
@@ -303,17 +303,17 @@ mod tests {
     #[test]
     fn round_trips_an_entity_through_json() {
         let entity: pb::Entity = message_from_json(
-            "trogonatlas.eventmodel.v1alpha1.Entity",
+            "trogonatlas.model.v1alpha1.Entity",
             r#"{"event": {"id": {"namespace": "ns", "slug": "a", "version": "1"}, "title": "A"}}"#,
         )
         .unwrap();
         let json = entity_to_json(&entity).unwrap();
         assert!(json.contains("\"title\": \"A\""), "{json}");
         let back: pb::Entity =
-            message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", &json).unwrap();
+            message_from_json("trogonatlas.model.v1alpha1.Entity", &json).unwrap();
         assert_eq!(entity, back);
         assert_eq!(
-            message_json_len("trogonatlas.eventmodel.v1alpha1.Entity", &entity).unwrap(),
+            message_json_len("trogonatlas.model.v1alpha1.Entity", &entity).unwrap(),
             json.len()
         );
     }
@@ -321,17 +321,15 @@ mod tests {
     #[test]
     fn unknown_fields_and_trailing_content_are_rejected() {
         let err = message_from_json::<pb::Entity>(
-            "trogonatlas.eventmodel.v1alpha1.Entity",
+            "trogonatlas.model.v1alpha1.Entity",
             r#"{"event": {"titel": "typo"}}"#,
         )
         .unwrap_err();
         assert!(err.to_string().contains("parsing JSON"), "{err}");
 
-        let err = message_from_json::<pb::Entity>(
-            "trogonatlas.eventmodel.v1alpha1.Entity",
-            r"{} trailing",
-        )
-        .unwrap_err();
+        let err =
+            message_from_json::<pb::Entity>("trogonatlas.model.v1alpha1.Entity", r"{} trailing")
+                .unwrap_err();
         assert!(err.to_string().contains("trailing"), "{err}");
     }
 
@@ -339,6 +337,42 @@ mod tests {
     fn unknown_message_name_is_an_error() {
         let err = message_descriptor("trogonatlas.eventmodel.v1alpha1.NoSuchThing").unwrap_err();
         assert!(err.to_string().contains("NoSuchThing"), "{err}");
+    }
+
+    #[test]
+    fn split_packages_resolve_moved_and_retained_types() {
+        for name in [
+            "trogonatlas.model.v1alpha1.Entity",
+            "trogonatlas.schema.v1alpha1.Schema",
+            "trogonatlas.eventmodel.v1alpha1.Event",
+            "trogonatlas.strategic.v1alpha1.Term",
+            "trogonatlas.architecture.v1alpha1.Channel",
+            "trogonatlas.responsibility.v1alpha1.Team",
+            "trogonatlas.decision.v1alpha1.Decision",
+        ] {
+            message_descriptor(name).unwrap_or_else(|err| panic!("{name}: {err}"));
+        }
+        let pool = pool().unwrap();
+        pool.get_enum_by_name("trogonatlas.identity.v1alpha1.EntityKind")
+            .expect("identity.EntityKind");
+        assert!(
+            pool.get_enum_by_name("trogonatlas.eventmodel.v1alpha1.EntityKind")
+                .is_none(),
+            "retired identity.EntityKind still resolves"
+        );
+        for retired in [
+            "trogonatlas.eventmodel.v1alpha1.Entity",
+            "trogonatlas.eventmodel.v1alpha1.Schema",
+            "trogonatlas.eventmodel.v1alpha1.Term",
+            "trogonatlas.eventmodel.v1alpha1.Channel",
+            "trogonatlas.eventmodel.v1alpha1.Team",
+            "trogonatlas.eventmodel.v1alpha1.Decision",
+        ] {
+            assert!(
+                message_descriptor(retired).is_err(),
+                "retired name still resolves: {retired}"
+            );
+        }
     }
 
     fn money_file() -> prost_types::FileDescriptorProto {

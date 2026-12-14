@@ -18,7 +18,7 @@ pub use metrics::StoreMetrics;
 pub use nats::{
     ConflictResolution, LegacyFieldsFinding, LegacyFieldsLocation, LegacyFieldsReport,
     LegacyFieldsShape, MigrationMode, NatsCredentials, NatsStore, NatsStoreConfig, StoreOpenMode,
-    STORE_SCHEMA_MARKER,
+    LEGACY_FIELDS_MARKER, PRE_SPLIT_STORE_SCHEMA_MARKER, STORE_SCHEMA_MARKER,
 };
 pub use protection::{
     EntityIdentity, ProtectionListing, ProtectionReason, ProtectionRecord, ProtectionRevision,

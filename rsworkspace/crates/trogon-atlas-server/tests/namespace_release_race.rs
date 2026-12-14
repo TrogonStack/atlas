@@ -18,13 +18,13 @@ use async_trait::async_trait;
 use tokio::sync::Notify;
 use tonic::{Code, Request, Status};
 use trogon_atlas_core::{NamespaceId, OwnerId};
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
 use trogon_atlas_server::{
     auth::{Principal, PrincipalKind, Role},
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
     scope::NamespaceScope,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, Store, StoreError};
 
@@ -125,7 +125,7 @@ fn put(namespace: &str, slug: &str) -> pb::PutEntityRequest {
 struct Race {
     store: Arc<dyn Store>,
     authorizer: Arc<PausingAuthorizer>,
-    service: Arc<EventModelServiceImpl>,
+    service: Arc<AtlasServiceImpl>,
     namespace: String,
     branch: String,
 }
@@ -134,7 +134,7 @@ struct Race {
 /// deleting the branch releases it while baseline holds nothing there.
 async fn race(prefix: &str) -> Race {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(PausingAuthorizer {
         registry: RegistryAuthorizer::new(service.directory(), store.clone()),
         armed: AtomicBool::new(false),
@@ -457,7 +457,7 @@ async fn a_write_that_waited_while_another_owner_adopted_its_namespace_is_refuse
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_that_waited_while_its_namespace_was_released_is_refused() {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(PausingAuthorizer {
         registry: RegistryAuthorizer::new(service.directory(), store.clone()),
         armed: AtomicBool::new(false),

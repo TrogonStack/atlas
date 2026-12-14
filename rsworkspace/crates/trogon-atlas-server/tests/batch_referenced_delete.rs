@@ -11,17 +11,16 @@ use tokio::net::TcpListener;
 use tonic::transport::Channel;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -29,7 +28,7 @@ async fn client() -> EventModelServiceClient<Channel> {
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -65,7 +64,7 @@ fn event_superseding(ns: &str, slug: &str, supersedes: &pb::Id) -> pb::Entity {
     }
 }
 
-async fn put(c: &mut EventModelServiceClient<Channel>, entity: pb::Entity) {
+async fn put(c: &mut AtlasServiceClient<Channel>, entity: pb::Entity) {
     c.put_entity(pb::PutEntityRequest {
         entity: Some(entity),
         create_only: false,

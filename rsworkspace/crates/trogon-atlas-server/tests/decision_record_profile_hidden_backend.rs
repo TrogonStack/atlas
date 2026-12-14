@@ -2,10 +2,7 @@
 
 use std::sync::Arc;
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use prost::Message;
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
@@ -13,13 +10,13 @@ use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "record-admin";
 const LIMITED: &str = "record-limited";
 const RECORD: &str = "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation";
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn request<T>(body: T, token: &str) -> Request<T> {
     let mut req = Request::new(body);
@@ -29,7 +26,7 @@ fn request<T>(body: T, token: &str) -> Request<T> {
 }
 
 async fn client() -> Client {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -55,7 +52,7 @@ tokens = ["{LIMITED}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

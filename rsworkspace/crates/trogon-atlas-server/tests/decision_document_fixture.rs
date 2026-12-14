@@ -2,11 +2,11 @@
 
 use std::{fmt::Write as _, sync::Arc};
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use sha2::{Digest, Sha256};
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -66,7 +66,7 @@ fn retained(content: &str) -> pb::RetainedDocumentText {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::PutEntityResponse {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::PutEntityResponse {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -80,7 +80,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Put
         .into_inner()
 }
 
-async fn native_subjects(service: &EventModelServiceImpl) -> Vec<pb::CatalogSubject> {
+async fn native_subjects(service: &AtlasServiceImpl) -> Vec<pb::CatalogSubject> {
     let receipt = put(
         service,
         pb::entity::Kind::ReadModel(pb::ReadModel {
@@ -216,7 +216,7 @@ async fn native_subjects(service: &EventModelServiceImpl) -> Vec<pb::CatalogSubj
 }
 
 async fn adopt(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     subjects: &[pb::CatalogSubject],
     documents: Vec<pb::SupportingDocument>,
 ) -> pb::Entity {
@@ -266,7 +266,7 @@ async fn adopt(
 
 #[tokio::test]
 async fn decisions_and_documents_preserve_connected_subjects_and_byte_pins() {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )

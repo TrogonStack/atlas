@@ -12,7 +12,7 @@ use trogon_atlas_proto::{entity, field_type, Entity, FieldSpec, FieldType, Schem
 
 use crate::transcode::{self, TranscodeError, TranscodePool};
 
-pub const SCHEMA_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.Schema";
+pub const SCHEMA_MESSAGE: &str = "trogonatlas.schema.v1alpha1.Schema";
 
 const TYPE_URL_PREFIX: &str = "type.googleapis.com/";
 const TIMESTAMP_MESSAGE: &str = "google.protobuf.Timestamp";
@@ -224,6 +224,17 @@ mod tests {
     #[test]
     fn missing_schema_yields_nothing() {
         assert_eq!(schema_fields(None), Vec::new());
+    }
+
+    #[test]
+    fn retired_schema_url_is_not_the_current_builtin() {
+        let retired = Any {
+            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema".into(),
+            value: pack_fields(vec![named("order_id")]).value,
+        };
+        assert!(!is_schema(&retired));
+        assert_eq!(schema_fields(Some(&retired)), Vec::new());
+        assert!(is_schema(&pack_fields(vec![named("order_id")])));
     }
 
     #[test]

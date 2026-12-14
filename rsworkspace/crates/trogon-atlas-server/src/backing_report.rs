@@ -1,9 +1,9 @@
 use tonic::Status;
 
-use super::{pb, readable_scope, snapshot_digest, EventModelServiceImpl, Lens, Visibility};
+use super::{pb, readable_scope, snapshot_digest, AtlasServiceImpl, Lens, Visibility};
 use crate::backing::{self, SubjectScope, ViewLimits, VisibleNamespaces};
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn backing_report(
         &self,
         req: pb::GetBackingReportRequest,

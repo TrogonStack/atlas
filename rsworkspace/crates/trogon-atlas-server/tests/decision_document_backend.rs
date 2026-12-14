@@ -2,23 +2,20 @@
 
 use std::sync::Arc;
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "catalog-admin";
 const READER: &str = "catalog-reader";
 const LIMITED: &str = "catalog-limited";
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
     let mut req = Request::new(body);
     req.metadata_mut()
@@ -40,12 +37,12 @@ async fn client_with_cap(cap: usize) -> Client {
     .await
 }
 async fn client_with_store(store: Arc<dyn trogon_atlas_store::Store>, cap: usize) -> Client {
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(cap);
     client_with_service(service).await
 }
-async fn client_with_service(service: EventModelServiceImpl) -> Client {
+async fn client_with_service(service: AtlasServiceImpl) -> Client {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let registry = TokenRegistry::from_file_contents(
@@ -69,7 +66,7 @@ tokens = ["{LIMITED}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {
@@ -360,7 +357,7 @@ async fn incoming_documents_preserve_unpaged_omission_and_explicit_page_continua
     let types = trogon_atlas_core::transcode::TranscodePool::builtin().unwrap();
     let explicit: pb::ListIncomingDocumentDeclarationsRequest = types
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListIncomingDocumentDeclarationsRequest",
+            "trogonatlas.api.v1alpha1.ListIncomingDocumentDeclarationsRequest",
             &serde_json::json!({"document":{"document":{"id":{
             "namespace":"catalog","slug":"incoming-target","version":"1"
         }}},"pageSize":0}),
@@ -3433,7 +3430,7 @@ async fn document_authorization_deadline_is_not_empty_discovery_or_a_model_error
 async fn assert_document_authorization_fault(code: Code, message: &str) {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(AmendmentFaultAuthorizer {
         inner: trogon_atlas_server::ownership::RegistryAuthorizer::new(
             service.directory(),
@@ -3591,7 +3588,7 @@ impl trogon_atlas_server::ownership::NamespaceAuthorizer for AmendmentFaultAutho
 async fn decision_transitive_authorization_faults_are_errors_and_never_leaves() {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(AmendmentFaultAuthorizer {
         inner: trogon_atlas_server::ownership::RegistryAuthorizer::new(service.directory(), store),
         target: std::sync::Mutex::new(None),

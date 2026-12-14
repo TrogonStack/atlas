@@ -702,9 +702,8 @@ mod tests {
 
     #[test]
     fn parses_canonical_grpc_path() {
-        let (svc, method) =
-            split_grpc_path("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity");
-        assert_eq!(svc, "trogonatlas.api.eventmodel.v1alpha1.EventModelService");
+        let (svc, method) = split_grpc_path("/trogonatlas.api.v1alpha1.AtlasService/PutEntity");
+        assert_eq!(svc, "trogonatlas.api.v1alpha1.AtlasService");
         assert_eq!(method, "PutEntity");
     }
 
@@ -730,7 +729,7 @@ mod tests {
         assert!(is_operational_path("/grpc.health.v1.Health/Watch"));
         assert!(!is_operational_path("/mcp"));
         assert!(!is_operational_path(
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity"
+            "/trogonatlas.api.v1alpha1.AtlasService/PutEntity"
         ));
     }
 

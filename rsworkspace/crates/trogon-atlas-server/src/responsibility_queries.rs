@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use tonic::Status;
 
 use super::{
-    entity_id, entity_kind, pb, store_err, EventModelServiceImpl, Lens, StoredEntity, Visibility,
+    entity_id, entity_kind, pb, store_err, AtlasServiceImpl, Lens, StoredEntity, Visibility,
 };
 use crate::{
     decision_document_resources::checked_occurrence_count as occurrences,
@@ -195,7 +195,7 @@ fn kind_filter(kind: Option<i32>) -> Result<Option<i32>, Status> {
     Ok(kind)
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn responsibility_closure_rows(
         &self,
         root: &pb::EntityRef,

@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_core::connections::{connection_occurrences, resolve_connection};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -49,12 +49,12 @@ fn put(entity: pb::Entity) -> pb::PutEntityRequest {
     }
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
-async fn save(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity {
+async fn save(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::Entity {
     service
         .put_entity(Request::new(put(entity)))
         .await
@@ -64,7 +64,7 @@ async fn save(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity
         .unwrap()
 }
 
-async fn get(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
+async fn get(service: &AtlasServiceImpl, slug: &str) -> pb::Entity {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Ui as i32,

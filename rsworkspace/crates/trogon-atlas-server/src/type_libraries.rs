@@ -1003,7 +1003,7 @@ impl AnnotationTypeLookup<'_> {
 }
 
 const ANY_MESSAGE: &str = "google.protobuf.Any";
-const ENTITY_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.Entity";
+const ENTITY_MESSAGE: &str = "trogonatlas.model.v1alpha1.Entity";
 
 struct AnnotationScan {
     annotations: Vec<UnknownAnnotation>,

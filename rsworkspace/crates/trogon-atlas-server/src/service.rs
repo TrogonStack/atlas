@@ -507,7 +507,7 @@ fn identity_from_request(kind: i32, namespace: &str, slug: &str) -> Result<Entit
         .ok_or_else(|| Status::invalid_argument("kind, namespace and slug are required"))
 }
 
-pub struct EventModelServiceImpl {
+pub struct AtlasServiceImpl {
     pub store: Arc<dyn Store>,
     artifacts: Option<Arc<crate::artifacts::ArtifactService>>,
     pub git_mirror: Option<Arc<GitMirror>>,
@@ -706,7 +706,7 @@ fn passes_lifecycle_filter(
     true
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub fn try_new(store: Arc<dyn Store>, metrics: ServerMetrics) -> anyhow::Result<Self> {
         Self::try_new_with_directory(store, Arc::new(NamespaceDirectory::new()), metrics)
     }
@@ -4178,7 +4178,7 @@ fn writer_status_to_pb(status: WriterStatus) -> pb::get_server_info_response::Wr
 }
 
 #[tonic::async_trait]
-impl pb::event_model_service_server::EventModelService for EventModelServiceImpl {
+impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
     async fn create_source_registration(
         &self,
         req: Request<pb::CreateSourceRegistrationRequest>,
@@ -7968,7 +7968,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "PutEntity",
                 branch.as_deref(),
-                "trogonatlas.api.eventmodel.v1alpha1.PutEntityRequest",
+                "trogonatlas.api.v1alpha1.PutEntityRequest",
                 &digest_req,
             )?)
         };
@@ -8451,7 +8451,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "DeleteEntity",
                 branch.as_deref(),
-                "trogonatlas.api.eventmodel.v1alpha1.DeleteEntityRequest",
+                "trogonatlas.api.v1alpha1.DeleteEntityRequest",
                 &digest_req,
             )?)
         };
@@ -8990,7 +8990,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "BatchMutate",
                 branch.as_deref(),
-                "trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest",
+                "trogonatlas.api.v1alpha1.BatchMutateRequest",
                 &digest_req,
             )?)
         };
@@ -10322,7 +10322,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "RevertChangeset",
                 branch.as_deref(),
-                "trogonatlas.api.eventmodel.v1alpha1.RevertChangesetRequest",
+                "trogonatlas.api.v1alpha1.RevertChangesetRequest",
                 &digest_req,
             )?)
         };
@@ -10544,7 +10544,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
             let _guard = stream_counter;
             let mut termination = crate::telemetry::StreamTerminationGuard::new(
                 metrics.clone(),
-                pb::event_model_service_server::SERVICE_NAME,
+                pb::atlas_service_server::SERVICE_NAME,
                 "StreamChanges",
             );
             let mut last_sent = after_seq;
@@ -12196,7 +12196,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "MergeBranch",
                 None,
-                "trogonatlas.api.eventmodel.v1alpha1.MergeBranchRequest",
+                "trogonatlas.api.v1alpha1.MergeBranchRequest",
                 &digest_req,
             )?)
         };
@@ -12568,7 +12568,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
                 &req.operation_id,
                 "ResolveBranchEntry",
                 Some(req.name.as_str()),
-                "trogonatlas.api.eventmodel.v1alpha1.ResolveBranchEntryRequest",
+                "trogonatlas.api.v1alpha1.ResolveBranchEntryRequest",
                 &digest_req,
             )?)
         };
@@ -12868,7 +12868,7 @@ impl pb::event_model_service_server::EventModelService for EventModelServiceImpl
     }
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     /// Refuse a resolution decided against an entry state that no longer
     /// holds. Callers hold the mutation lock, so the state compared here is
     /// the state the resolution would act on.
@@ -13499,7 +13499,7 @@ mod batch_mutate_failure_code_tests {
     use trogon_atlas_proto as pb;
     use trogon_atlas_store::{error::StoreError, store::MutationOp};
 
-    use super::EventModelServiceImpl;
+    use super::AtlasServiceImpl;
 
     fn entity(ns: &str, slug: &str) -> pb::Entity {
         pb::Entity {
@@ -13529,7 +13529,7 @@ mod batch_mutate_failure_code_tests {
             found: "2".into(),
         };
         assert_eq!(
-            EventModelServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
+            AtlasServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
             "STALE_PRECONDITION"
         );
     }
@@ -13543,7 +13543,7 @@ mod batch_mutate_failure_code_tests {
             force: false,
         }];
         assert_eq!(
-            EventModelServiceImpl::batch_mutate_failure_code(&mutations, 0, &StoreError::NotFound),
+            AtlasServiceImpl::batch_mutate_failure_code(&mutations, 0, &StoreError::NotFound),
             "ENTITY_NOT_FOUND"
         );
     }
@@ -13560,7 +13560,7 @@ mod batch_mutate_failure_code_tests {
             force: false,
         }];
         assert_eq!(
-            EventModelServiceImpl::batch_mutate_failure_code(&mutations, 0, &StoreError::NotFound),
+            AtlasServiceImpl::batch_mutate_failure_code(&mutations, 0, &StoreError::NotFound),
             "STALE_PRECONDITION"
         );
     }
@@ -13573,7 +13573,7 @@ mod batch_mutate_failure_code_tests {
         }];
         let source = StoreError::InvalidArgument("bad field".into());
         assert_eq!(
-            EventModelServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
+            AtlasServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
             "INVALID_OP"
         );
     }
@@ -13586,7 +13586,7 @@ mod batch_mutate_failure_code_tests {
         }];
         let source = StoreError::Backend("nats down".into());
         assert_eq!(
-            EventModelServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
+            AtlasServiceImpl::batch_mutate_failure_code(&mutations, 0, &source),
             "BATCH_OP_FAILED"
         );
     }

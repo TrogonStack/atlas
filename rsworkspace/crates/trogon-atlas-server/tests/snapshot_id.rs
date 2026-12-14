@@ -15,17 +15,16 @@ use tokio::net::TcpListener;
 use tonic::{metadata::MetadataValue, transport::Channel};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -36,8 +35,8 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -77,7 +76,7 @@ fn with_branch<T>(body: T, branch: &str) -> tonic::Request<T> {
     req
 }
 
-async fn snapshot(c: &mut EventModelServiceClient<Channel>, ns: &str) -> pb::GetSnapshotIdResponse {
+async fn snapshot(c: &mut AtlasServiceClient<Channel>, ns: &str) -> pb::GetSnapshotIdResponse {
     c.get_snapshot_id(pb::GetSnapshotIdRequest {
         namespaces: vec![ns.into()],
         include_entries: false,
@@ -204,7 +203,7 @@ async fn entries_locate_the_change() {
     c.put_entity(put_req(event(ns, "a", "A"))).await.unwrap();
     c.put_entity(put_req(event(ns, "b", "B"))).await.unwrap();
 
-    let detailed = |c: &mut EventModelServiceClient<Channel>| {
+    let detailed = |c: &mut AtlasServiceClient<Channel>| {
         let ns = ns.to_string();
         let mut c = c.clone();
         async move {

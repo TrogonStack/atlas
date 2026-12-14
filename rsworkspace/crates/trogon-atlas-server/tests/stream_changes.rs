@@ -5,8 +5,8 @@ use std::{sync::Arc, time::Duration};
 use tokio_stream::StreamExt;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     pb::Id {
@@ -31,13 +31,13 @@ fn make_event(ns: &str, slug: &str, version: u64) -> pb::Entity {
     }
 }
 
-async fn svc() -> Arc<EventModelServiceImpl> {
+async fn svc() -> Arc<AtlasServiceImpl> {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    Arc::new(EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap())
+    Arc::new(AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap())
 }
 
-async fn put_event(svc: &EventModelServiceImpl, ns: &str, slug: &str, version: u64) {
+async fn put_event(svc: &AtlasServiceImpl, ns: &str, slug: &str, version: u64) {
     svc.batch_mutate(Request::new(pb::BatchMutateRequest {
         operation_id: String::new(),
         ops: vec![pb::BatchMutateOp {

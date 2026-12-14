@@ -283,22 +283,22 @@ pub fn actor_ref(target: &pb::SystemActorTarget) -> Option<EntityRef> {
 
 pub(crate) fn occurrence_target(full_name: &str, encoded: &[u8]) -> Option<EntityRef> {
     match full_name {
-        "trogonatlas.eventmodel.v1alpha1.SystemGroupMembership" => {
+        "trogonatlas.architecture.v1alpha1.SystemGroupMembership" => {
             let value = pb::SystemGroupMembership::decode(encoded).ok()?;
             value.member.as_ref().and_then(group_member_ref)
         }
-        "trogonatlas.eventmodel.v1alpha1.DomainMembership" => {
+        "trogonatlas.architecture.v1alpha1.DomainMembership" => {
             let value = pb::DomainMembership::decode(encoded).ok()?;
             value.member.as_ref().and_then(domain_member_ref)
         }
-        "trogonatlas.eventmodel.v1alpha1.SystemGroupRelationship" => {
+        "trogonatlas.architecture.v1alpha1.SystemGroupRelationship" => {
             let value = pb::SystemGroupRelationship::decode(encoded).ok()?;
             value.target.as_ref().map(|target| EntityRef {
                 kind: EntityKind::SystemGroup as i32,
                 id: target.id.clone(),
             })
         }
-        "trogonatlas.eventmodel.v1alpha1.SystemActorLink" => {
+        "trogonatlas.architecture.v1alpha1.SystemActorLink" => {
             let value = pb::SystemActorLink::decode(encoded).ok()?;
             value.target.as_ref().and_then(actor_ref)
         }

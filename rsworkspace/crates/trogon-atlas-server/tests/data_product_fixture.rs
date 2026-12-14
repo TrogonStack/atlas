@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -56,7 +56,7 @@ fn connection(owner: &pb::Entity, occurrence: Option<pb::ConnectionId>) -> pb::C
         id: occurrence,
     }
 }
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     let description = format!("{kind:?}");
     service
         .put_entity(Request::new(pb::PutEntityRequest {
@@ -97,7 +97,7 @@ fn output(name: &str) -> pb::DataOutputPort {
 
 #[tokio::test]
 async fn connected_product_inspection_preserves_selected_access_and_independent_lineage() {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )

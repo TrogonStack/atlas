@@ -26,13 +26,12 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const BASELINE_PROTECTED_MESSAGE: &str =
@@ -43,10 +42,10 @@ async fn start_server(protect_baseline: bool) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_protect_baseline(protect_baseline);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -57,8 +56,8 @@ async fn start_server(protect_baseline: bool) -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -580,10 +579,10 @@ async fn start_auth_server(protect_baseline: bool) -> String {
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc_impl = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc_impl = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_protect_baseline(protect_baseline);
-    let grpc_service = EventModelServiceServer::new(svc_impl);
+    let grpc_service = AtlasServiceServer::new(svc_impl);
 
     let registry = Arc::new(make_registry());
     let auth = BearerAuth::new(registry.clone());
@@ -609,7 +608,7 @@ async fn start_auth_server(protect_baseline: bool) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn protected_baseline_writer_token_rejected_on_baseline_write() {
     let addr = start_auth_server(true).await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     let err = c
         .put_entity(with_token(
@@ -625,7 +624,7 @@ async fn protected_baseline_writer_token_rejected_on_baseline_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn protected_baseline_admin_token_allowed_on_baseline_write() {
     let addr = start_auth_server(true).await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     c.put_entity(with_token(
         put_req(event("pb-auth-admin", "a", 1, "A"), false),
@@ -638,7 +637,7 @@ async fn protected_baseline_admin_token_allowed_on_baseline_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn protected_baseline_reader_token_denied_on_baseline_write() {
     let addr = start_auth_server(true).await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     // Reader is denied by ordinary RBAC (Reader < Writer) before baseline
     // protection is even consulted, so this is PERMISSION_DENIED, not
@@ -656,7 +655,7 @@ async fn protected_baseline_reader_token_denied_on_baseline_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn protected_baseline_admin_token_allowed_on_retarget_references() {
     let addr = start_auth_server(true).await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     // retarget_references has no branch-scoped mode; it always requires
     // Admin under protection. dry_run so no existing "to" entity is needed.
@@ -699,10 +698,10 @@ async fn protected_baseline_anonymous_writer_still_rejected() {
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc_impl = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc_impl = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_protect_baseline(true);
-    let grpc_service = EventModelServiceServer::new(svc_impl);
+    let grpc_service = AtlasServiceServer::new(svc_impl);
 
     let registry = Arc::new(TokenRegistry::anonymous());
     let auth = BearerAuth::new(registry.clone());
@@ -720,7 +719,7 @@ async fn protected_baseline_anonymous_writer_still_rejected() {
             .unwrap();
     });
 
-    let mut c = EventModelServiceClient::connect(format!("http://{addr}"))
+    let mut c = AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap();
 

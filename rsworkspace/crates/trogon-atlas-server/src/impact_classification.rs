@@ -1326,7 +1326,7 @@ mod tests {
     #[test]
     fn schema_type_url_requires_decodable_schema_bytes() {
         let malformed = prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.api.eventmodel.v1alpha1.Schema".into(),
+            type_url: "type.googleapis.com/trogonatlas.api.v1alpha1.Schema".into(),
             value: vec![0xff],
         };
         assert!(!decodable_schema(&malformed));

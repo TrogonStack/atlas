@@ -128,221 +128,195 @@ impl Principal {
 #[allow(clippy::match_same_arms)]
 pub fn required_role(grpc_path: &str) -> Option<Role> {
     Some(match grpc_path {
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetArtifactStorageInfo"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetArtifact"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetArtifactDownload"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetArtifactContent" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BeginArtifactUpload"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UploadArtifactContent"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CompleteArtifactUpload" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CreateSourceRegistration" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UpdateSourceRegistration" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSourceRegistration" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceRegistrations" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteSourceRegistration" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/AcceptSourceSnapshot" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSourceSnapshot" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceSnapshots" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CreateSourceMapping" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UpdateSourceMapping" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSourceMapping" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceMappings" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteSourceMapping" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSourceOverlay" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PreviewSourceRun" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ApplySourceRun" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CancelSourceRun" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSourceRun" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceRuns" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RecoverSourceRun" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceRunResults" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSourceRunOperations" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetArtifactStorageInfo"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetArtifact"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetArtifactDownload"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetArtifactContent" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/BeginArtifactUpload"
+        | "/trogonatlas.api.v1alpha1.AtlasService/UploadArtifactContent"
+        | "/trogonatlas.api.v1alpha1.AtlasService/CompleteArtifactUpload" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/CreateSourceRegistration" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/UpdateSourceRegistration" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSourceRegistration" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceRegistrations" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteSourceRegistration" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/AcceptSourceSnapshot" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSourceSnapshot" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceSnapshots" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/CreateSourceMapping" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/UpdateSourceMapping" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSourceMapping" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceMappings" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteSourceMapping" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSourceOverlay" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/PreviewSourceRun" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/ApplySourceRun" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/CancelSourceRun" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSourceRun" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceRuns" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/RecoverSourceRun" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceRunResults" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListSourceRunOperations" => Role::Reader,
         // Bootstrap
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListNamespaces" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListNamespaces" => Role::Reader,
         // A principal learning its own identity is never more privileged
         // than the identity itself, so this is Reader regardless of what
         // role the caller actually holds.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/WhoAmI" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/WhoAmI" => Role::Reader,
         // A dry-run compile writes nothing, so checking a library before
         // writing it needs no more than reading the libraries it depends on.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CompileTypeLibrary" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ResolveType" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetTypeLibraryDescriptorSet" => {
-            Role::Reader
-        }
+        "/trogonatlas.api.v1alpha1.AtlasService/CompileTypeLibrary" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ResolveType" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetTypeLibraryDescriptorSet" => Role::Reader,
         // Claiming a name is a write, and one a tenant must be able to do
         // for itself. Moving a namespace between owners is not: it is the
         // only operation that crosses a tenancy boundary, so no principal
         // bound inside one may perform it.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RegisterNamespace" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/MoveNamespace" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteNamespace" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSnapshotId" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/RegisterNamespace" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/MoveNamespace" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteNamespace" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSnapshotId" => Role::Reader,
         // Protection outranks every writer, so only an admin sets or lifts
         // it; who protected what is readable by anyone who can read.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ProtectEntity"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UnprotectEntity" => Role::Admin,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityProtection"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityProtections" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetBackingReport" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ProtectEntity"
+        | "/trogonatlas.api.v1alpha1.AtlasService/UnprotectEntity" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetEntityProtection"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListEntityProtections" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetBackingReport" => Role::Reader,
 
         // Direct lookup
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntity" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InspectDataProduct"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InspectHumanInteraction"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChannelMessages"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectAssignments"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListAssigneeResponsibilities"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListTeamMembers"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListPersonTeams"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetTeamContacts"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListDecisionAmendments"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectDecisions"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectDocuments"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDecisionDetail"
+        "/trogonatlas.api.v1alpha1.AtlasService/GetEntity" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/InspectDataProduct"
+        | "/trogonatlas.api.v1alpha1.AtlasService/InspectHumanInteraction"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListChannelMessages"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListSubjectAssignments"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListAssigneeResponsibilities"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListTeamMembers"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListPersonTeams"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetTeamContacts"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListDecisionAmendments"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListSubjectDecisions"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListSubjectDocuments"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetDecisionDetail"
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionLogs"
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRecords"
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/GetDecisionRecord"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDocumentDetail"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListTermDomainDeclarations"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListGlossaryPointers"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetGlossaryDefinition"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckGlossaryCodeUsage"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListGlossaryEntries"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetGlossaryTerm"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InspectGlossarySources"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CompareGlossaries"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckGlossaryUsage"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InspectGlossaryRefresh"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListIncomingDecisionDeclarations"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListIncomingDocumentDeclarations"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDesignGraphDetail"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListSubjectDesignGraphs"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/TraverseDesignGraphTopology"
-        | "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListIncomingDesignGraphSubflows" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities" => Role::Reader,
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetDocumentDetail"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListTermDomainDeclarations"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListGlossaryPointers"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetGlossaryDefinition"
+        | "/trogonatlas.api.v1alpha1.AtlasService/CheckGlossaryCodeUsage"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListGlossaryEntries"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetGlossaryTerm"
+        | "/trogonatlas.api.v1alpha1.AtlasService/InspectGlossarySources"
+        | "/trogonatlas.api.v1alpha1.AtlasService/CompareGlossaries"
+        | "/trogonatlas.api.v1alpha1.AtlasService/CheckGlossaryUsage"
+        | "/trogonatlas.api.v1alpha1.AtlasService/InspectGlossaryRefresh"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListIncomingDecisionDeclarations"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListIncomingDocumentDeclarations"
+        | "/trogonatlas.api.v1alpha1.AtlasService/GetDesignGraphDetail"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListSubjectDesignGraphs"
+        | "/trogonatlas.api.v1alpha1.AtlasService/TraverseDesignGraphTopology"
+        | "/trogonatlas.api.v1alpha1.AtlasService/ListIncomingDesignGraphSubflows" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities" => Role::Reader,
 
         // Discovery
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntities" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/SearchEntities" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListEntities" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/SearchEntities" => Role::Reader,
 
         // Versioning
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListVersions" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetLatestVersion" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSupersessionChain" => {
-            Role::Reader
-        }
+        "/trogonatlas.api.v1alpha1.AtlasService/ListVersions" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetLatestVersion" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSupersessionChain" => Role::Reader,
 
         // Graph traversal
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetIncomingReferences" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetOutgoingReferences" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetImpact" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ClassifyImpact" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetIncomingReferences" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetOutgoingReferences" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetImpact" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ClassifyImpact" => Role::Reader,
 
         // Denormalized projections
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSliceProjection" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetStoryboardProjection" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEventModelProjection" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExtractSubgraph" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExportEventModelManifests" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExportAttestedModel" => {
-            Role::Reader
-        }
+        "/trogonatlas.api.v1alpha1.AtlasService/GetSliceProjection" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetStoryboardProjection" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetEventModelProjection" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ExtractSubgraph" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ExportEventModelManifests" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ExportAttestedModel" => Role::Reader,
 
         // Structural comparison
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DiffEntities" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/DiffEntities" => Role::Reader,
 
         // Mutation
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ReviewGlossaryTerm" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/PutEntity" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/ReviewGlossaryTerm" => Role::Writer,
         // DeleteEntity is a single-entity targeted delete and requires Writer
         // (not Admin), matching its scope. Only the bulk/destructive
         // DeleteByQuery path requires Admin. This keeps the common "delete one
         // stale entity" flow accessible to writers.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteEntity" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchMutate" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteEntity" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/BatchMutate" => Role::Writer,
 
         // Change feed
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChanges" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/StreamChanges" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListChanges" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/StreamChanges" => Role::Reader,
 
         // Changeset log. Reading history is a read: it exposes nothing a
         // Reader could not already see by listing entities, plus the author
         // that produced each write.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChangesets" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetChangeset" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityHistory" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListChangesets" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetChangeset" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetEntityHistory" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetReferenceHistory" => Role::Reader,
         // Revert writes an inverse batch through the ordinary write path, so
         // it is exactly as privileged as the writes it undoes: its targets
         // are a fixed list read off a recorded changeset, not a query the
         // caller composes, which is what makes DeleteByQuery Admin.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RevertChangeset" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/RevertChangeset" => Role::Writer,
 
         // Validation (read-only, no mutation)
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateEventModel" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListValidationRules" => {
-            Role::Reader
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ValidateEventModel" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListValidationRules" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ValidateProject" => Role::Reader,
 
         // Bulk destructive delete: Admin only
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteByQuery" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteByQuery" => Role::Admin,
 
         // Static catalog
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityKinds" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExploreVocabularies" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntitiesByDomain" => {
-            Role::Reader
-        }
+        "/trogonatlas.api.v1alpha1.AtlasService/ListEntityKinds" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ExploreVocabularies" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListEntitiesByDomain" => Role::Reader,
 
         // AI-driven analysis (spend LLM tokens): Writer
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InferDataFlow" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckInformationCompleteness" => {
-            Role::Writer
-        }
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings" => {
-            Role::Writer
-        }
+        "/trogonatlas.api.v1alpha1.AtlasService/InferDataFlow" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/CheckInformationCompleteness" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/DetectLatentTypeCouplings" => Role::Writer,
 
         // Bulk reference retargeting (rewrites referrers): Writer
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RetargetReferences" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/RetargetReferences" => Role::Writer,
 
         // Branching (Phase 1: Isolation): creating/deleting a branch is a
         // mutation of server state, so both require Writer. Listing branches
         // is a read: Readers observe the work agents do on branches, and a
         // Reader could already diff any branch it can name.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CreateBranch" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListBranches" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteBranch" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/CreateBranch" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/ListBranches" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteBranch" => Role::Writer,
 
         // Branching (Phase 2: Review and merge). Diffing is read-only
         // (Reader); merging, updating, and resolving conflicts mutate
         // branch and/or baseline state (Writer), matching the lifecycle
         // RPCs above.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DiffBranch" => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/MergeBranch" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UpdateBranch" => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ResolveBranchEntry" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/DiffBranch" => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/MergeBranch" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/UpdateBranch" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/ResolveBranchEntry" => Role::Writer,
 
         // Operation receipts are scoped to the caller's own claims, keyed
         // off the same principal every mutation above authenticates
         // against, so this classifies alongside them rather than with the
         // plain reads.
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetOperation" => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetOperation" => Role::Writer,
 
         _ => return None,
     })
@@ -1266,48 +1240,48 @@ namespaces = ["orders/*"]
     #[test]
     fn required_role_read_rpcs() {
         let read_rpcs = [
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListNamespaces",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/WhoAmI",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CompileTypeLibrary",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ResolveType",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetTypeLibraryDescriptorSet",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntity",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InspectDataProduct",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChannelMessages",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntities",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/SearchEntities",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListVersions",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetLatestVersion",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSupersessionChain",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetIncomingReferences",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetOutgoingReferences",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetImpact",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ClassifyImpact",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSliceProjection",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetStoryboardProjection",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEventModelProjection",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExtractSubgraph",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExportEventModelManifests",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExportAttestedModel",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DiffEntities",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChanges",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/StreamChanges",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListChangesets",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetChangeset",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityHistory",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetReferenceHistory",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateEventModel",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListValidationRules",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityKinds",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ExploreVocabularies",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntitiesByDomain",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListBranches",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DiffBranch",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntityProtection",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntityProtections",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListNamespaces",
+            "/trogonatlas.api.v1alpha1.AtlasService/WhoAmI",
+            "/trogonatlas.api.v1alpha1.AtlasService/CompileTypeLibrary",
+            "/trogonatlas.api.v1alpha1.AtlasService/ResolveType",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetTypeLibraryDescriptorSet",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetEntity",
+            "/trogonatlas.api.v1alpha1.AtlasService/InspectDataProduct",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListChannelMessages",
+            "/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListEntities",
+            "/trogonatlas.api.v1alpha1.AtlasService/SearchEntities",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListVersions",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetLatestVersion",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetSupersessionChain",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetIncomingReferences",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetOutgoingReferences",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetImpact",
+            "/trogonatlas.api.v1alpha1.AtlasService/ClassifyImpact",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetSliceProjection",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetStoryboardProjection",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetEventModelProjection",
+            "/trogonatlas.api.v1alpha1.AtlasService/ExtractSubgraph",
+            "/trogonatlas.api.v1alpha1.AtlasService/ExportEventModelManifests",
+            "/trogonatlas.api.v1alpha1.AtlasService/ExportAttestedModel",
+            "/trogonatlas.api.v1alpha1.AtlasService/DiffEntities",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListChanges",
+            "/trogonatlas.api.v1alpha1.AtlasService/StreamChanges",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListChangesets",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetChangeset",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetEntityHistory",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetReferenceHistory",
+            "/trogonatlas.api.v1alpha1.AtlasService/ValidateEventModel",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListValidationRules",
+            "/trogonatlas.api.v1alpha1.AtlasService/ValidateProject",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListEntityKinds",
+            "/trogonatlas.api.v1alpha1.AtlasService/ExploreVocabularies",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListEntitiesByDomain",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListBranches",
+            "/trogonatlas.api.v1alpha1.AtlasService/DiffBranch",
+            "/trogonatlas.api.v1alpha1.AtlasService/GetEntityProtection",
+            "/trogonatlas.api.v1alpha1.AtlasService/ListEntityProtections",
         ];
         for path in read_rpcs {
             assert_eq!(
@@ -1321,13 +1295,13 @@ namespaces = ["orders/*"]
     #[test]
     fn required_role_writer_rpcs() {
         let writer_rpcs = [
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteEntity",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchMutate",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/RevertChangeset",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/InferDataFlow",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/CheckInformationCompleteness",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DetectLatentTypeCouplings",
+            "/trogonatlas.api.v1alpha1.AtlasService/PutEntity",
+            "/trogonatlas.api.v1alpha1.AtlasService/DeleteEntity",
+            "/trogonatlas.api.v1alpha1.AtlasService/BatchMutate",
+            "/trogonatlas.api.v1alpha1.AtlasService/RevertChangeset",
+            "/trogonatlas.api.v1alpha1.AtlasService/InferDataFlow",
+            "/trogonatlas.api.v1alpha1.AtlasService/CheckInformationCompleteness",
+            "/trogonatlas.api.v1alpha1.AtlasService/DetectLatentTypeCouplings",
         ];
         for path in writer_rpcs {
             assert_eq!(
@@ -1341,14 +1315,14 @@ namespaces = ["orders/*"]
     #[test]
     fn required_role_admin_rpcs() {
         assert_eq!(
-            required_role("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteByQuery"),
+            required_role("/trogonatlas.api.v1alpha1.AtlasService/DeleteByQuery"),
             Some(Role::Admin)
         );
         for path in [
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ProtectEntity",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UnprotectEntity",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/MoveNamespace",
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteNamespace",
+            "/trogonatlas.api.v1alpha1.AtlasService/ProtectEntity",
+            "/trogonatlas.api.v1alpha1.AtlasService/UnprotectEntity",
+            "/trogonatlas.api.v1alpha1.AtlasService/MoveNamespace",
+            "/trogonatlas.api.v1alpha1.AtlasService/DeleteNamespace",
         ] {
             assert_eq!(required_role(path), Some(Role::Admin), "{path}");
         }
@@ -1357,7 +1331,7 @@ namespaces = ["orders/*"]
     #[test]
     fn required_role_unknown_path_returns_none() {
         assert_eq!(
-            required_role("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/NoSuchRPC"),
+            required_role("/trogonatlas.api.v1alpha1.AtlasService/NoSuchRPC"),
             None
         );
         assert_eq!(required_role("/other.Service/Method"), None);
@@ -1366,7 +1340,7 @@ namespaces = ["orders/*"]
 
     // ---- Descriptor coverage -------------------------------------------------
     //
-    // This test asserts that every RPC in the EventModelService has a
+    // This test asserts that every RPC in the AtlasService has a
     // required_role entry. It parses `trogon_atlas_proto::FILE_DESCRIPTOR_SET`
     // using `prost_reflect` to enumerate methods, then checks each one.
     //
@@ -1374,7 +1348,7 @@ namespaces = ["orders/*"]
     // practice), the test is skipped with a clear message rather than failing.
     //
     // The canonical list of RPCs lives in:
-    //   proto/trogonatlas/api/eventmodel/v1alpha1/service.proto
+    //   proto/trogonatlas/api/v1alpha1/service.proto
     // Keep required_role() in sync with that file whenever a new RPC is added.
     #[test]
     fn all_service_methods_are_mapped() {
@@ -1384,15 +1358,12 @@ namespaces = ["orders/*"]
             .expect("FILE_DESCRIPTOR_SET must be a valid FileDescriptorSet");
 
         let svc: ServiceDescriptor = pool
-            .get_service_by_name("trogonatlas.api.eventmodel.v1alpha1.EventModelService")
-            .expect("EventModelService must exist in the descriptor pool");
+            .get_service_by_name("trogonatlas.api.v1alpha1.AtlasService")
+            .expect("AtlasService must exist in the descriptor pool");
 
         let mut unmapped: Vec<String> = Vec::new();
         for method in svc.methods() {
-            let path = format!(
-                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/{}",
-                method.name()
-            );
+            let path = format!("/trogonatlas.api.v1alpha1.AtlasService/{}", method.name());
             if required_role(&path).is_none() {
                 unmapped.push(path);
             }
@@ -1431,9 +1402,7 @@ namespaces = ["orders/*"]
         }
         assert_eq!(methods, 3);
         assert_eq!(
-            required_role(
-                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetDecisionDetail"
-            ),
+            required_role("/trogonatlas.api.v1alpha1.AtlasService/GetDecisionDetail"),
             Some(Role::Reader)
         );
     }

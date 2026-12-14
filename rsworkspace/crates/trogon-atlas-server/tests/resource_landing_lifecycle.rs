@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -24,7 +24,7 @@ fn on_branch<T>(body: T) -> Request<T> {
     request
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -40,11 +40,10 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Ent
         .unwrap()
 }
 
-async fn fixture() -> (EventModelServiceImpl, pb::Entity) {
+async fn fixture() -> (AtlasServiceImpl, pb::Entity) {
     let nats = trogon_atlas_testsupport::shared().await;
     let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap();
+        AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap();
     put(
         &service,
         pb::entity::Kind::ReadModel(pb::ReadModel {
@@ -84,7 +83,7 @@ async fn fixture() -> (EventModelServiceImpl, pb::Entity) {
     (service, resource)
 }
 
-async fn delete_target(service: &EventModelServiceImpl, branch: bool) {
+async fn delete_target(service: &AtlasServiceImpl, branch: bool) {
     let body = pb::DeleteEntityRequest {
         kind: pb::EntityKind::ReadModel as i32,
         id: Some(id("ready")),
@@ -101,7 +100,7 @@ async fn delete_target(service: &EventModelServiceImpl, branch: bool) {
         .unwrap();
 }
 
-async fn land(service: &EventModelServiceImpl) {
+async fn land(service: &AtlasServiceImpl) {
     for dry_run in [true, false] {
         let merged = service
             .merge_branch(Request::new(pb::MergeBranchRequest {
@@ -124,7 +123,7 @@ async fn land(service: &EventModelServiceImpl) {
     }
 }
 
-async fn assert_unresolved(service: &EventModelServiceImpl, kind: pb::EntityKind) {
+async fn assert_unresolved(service: &AtlasServiceImpl, kind: pb::EntityKind) {
     let result = service
         .validate_project(Request::new(pb::ValidateProjectRequest {
             scope: Some(pb::validate_project_request::Scope::Namespace(

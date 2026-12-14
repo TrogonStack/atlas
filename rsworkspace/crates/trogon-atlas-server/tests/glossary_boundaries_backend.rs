@@ -4,17 +4,17 @@ use std::sync::Arc;
 
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 #[path = "support/observed_glossary_store.rs"]
 mod observed_glossary_store;
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 const ADMIN: &str = "glossary-boundary-admin";
 const READER: &str = "glossary-boundary-reader";
 const LIMITED: &str = "glossary-boundary-limited";
@@ -72,12 +72,12 @@ tokens = ["{LIMITED}"]
     )
     .unwrap();
     let service =
-        EventModelServiceImpl::try_new_with_directory(store, directory, ServerMetrics::default())
+        AtlasServiceImpl::try_new_with_directory(store, directory, ServerMetrics::default())
             .unwrap();
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(pb::event_model_service_server::EventModelServiceServer::new(service)),
+            .service(pb::atlas_service_server::AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

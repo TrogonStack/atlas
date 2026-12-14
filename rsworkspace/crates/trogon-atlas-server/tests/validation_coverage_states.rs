@@ -3,17 +3,17 @@
 use std::sync::Arc;
 
 use pb::{
-    event_model_service_server::EventModelService, validate_project_request::Scope,
+    atlas_service_server::AtlasService, validate_project_request::Scope,
     validation_check_result::State, validation_issue::Severity,
 };
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -54,7 +54,7 @@ fn event_model(namespace: &str, slug: &str, members: Vec<pb::EntityRef>) -> pb::
     }
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -65,7 +65,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
 }
 
 async fn validate_model_by_id(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     model: pb::Id,
 ) -> pb::ValidateEventModelResponse {
     service

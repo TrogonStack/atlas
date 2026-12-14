@@ -10388,9 +10388,8 @@ mod information_completeness_tests {
             name: name.into(),
             r#type: Some(pb::FieldType { kind: Some(kind) }),
             metadata: vec![prost_types::Any {
-                type_url:
-                    "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
-                        .into(),
+                type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"
+                    .into(),
                 value: annotation.encode_to_vec(),
             }],
             ..Default::default()
@@ -10609,7 +10608,7 @@ mod information_completeness_tests {
                 }),
                 metadata: vec![prost_types::Any {
                     type_url:
-                        "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
+                        "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"
                             .into(),
                     value: pb::DerivedFieldAnnotation {
                         doc: (*doc).into(),
@@ -10851,7 +10850,7 @@ mod personal_data_tests {
         subject_field: &str,
     ) -> prost_types::Any {
         prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation"
+            type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation"
                 .into(),
             value: pb::PersonalDataAnnotation {
                 doc: doc.into(),
@@ -10990,9 +10989,8 @@ mod personal_data_tests {
                 kind: Some(string_kind()),
             }),
             metadata: vec![prost_types::Any {
-                type_url:
-                    "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation"
-                        .into(),
+                type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation"
+                    .into(),
                 value: vec![0xFF, 0xFF, 0xFF],
             }],
             ..Default::default()
@@ -11267,7 +11265,7 @@ mod pii_flow_unmarked_tests {
         erasure: pb::personal_data_annotation::Erasure,
     ) -> prost_types::Any {
         prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation"
+            type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation"
                 .into(),
             value: pb::PersonalDataAnnotation {
                 doc: doc.into(),
@@ -17665,14 +17663,14 @@ mod term_property_tests {
         use std::sync::Arc;
 
         use tonic::Request;
-        use trogon_atlas_proto::event_model_service_server::EventModelService;
+        use trogon_atlas_proto::atlas_service_server::AtlasService;
         use trogon_atlas_store::WriteContext;
 
-        use crate::{metrics::ServerMetrics, service::EventModelServiceImpl};
+        use crate::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
         let nats = trogon_atlas_testsupport::shared().await;
         let service =
-            EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+            AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
                 .unwrap();
         let mut model = model();
         model.members.clear();
@@ -17714,10 +17712,9 @@ mod term_property_tests {
             .issues
             .iter()
             .any(|i| i.code == "DANGLING_REF" && i.subject_field == "properties[0].schema"));
-        let limited =
-            EventModelServiceImpl::try_new(service.store.clone(), ServerMetrics::default())
-                .unwrap()
-                .with_snapshot_cap(1);
+        let limited = AtlasServiceImpl::try_new(service.store.clone(), ServerMetrics::default())
+            .unwrap()
+            .with_snapshot_cap(1);
         let partial = limited
             .validate_event_model(Request::new(req))
             .await

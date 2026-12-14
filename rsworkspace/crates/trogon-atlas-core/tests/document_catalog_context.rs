@@ -4,8 +4,8 @@ use prost::Message;
 use trogon_atlas_core::{
     decision_document::validate_values,
     document_catalog_context::{
-        self, bytes_content_digest, validate_logical_filename, validate_retained_content,
-        validate_retained_media_type, COLLECTION,
+        self, bytes_content_digest, is_collection_annotation, validate_logical_filename,
+        validate_retained_content, validate_retained_media_type, COLLECTION,
     },
     source_integration::{self, SourceError},
 };
@@ -214,12 +214,25 @@ fn collection_annotation_detects_full_type_url_and_short_suffix() {
     if let Some(entity::Kind::Document(doc)) = &mut entity.kind {
         doc.metadata = vec![prost_types::Any {
             type_url:
-                "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DocumentCollectionAnnotation"
+                "type.googleapis.com/trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation"
                     .into(),
             value: annotation.encode_to_vec(),
         }];
     }
     assert!(document_catalog_context::document_has_native_extensions(&entity).unwrap());
+}
+
+#[test]
+fn retired_collection_annotation_url_is_not_the_current_builtin() {
+    assert!(is_collection_annotation(
+        "type.googleapis.com/trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation"
+    ));
+    assert!(!is_collection_annotation(
+        "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DocumentCollectionAnnotation"
+    ));
+    assert!(!is_collection_annotation(
+        "type.googleapis.com/acme.trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation"
+    ));
 }
 
 #[test]

@@ -4,10 +4,10 @@ use sha2::{Digest, Sha256};
 use tonic::Status;
 use trogon_atlas_core::{message_claims, resource_associations};
 
-use super::{entity_id, entity_kind, pb, EventModelServiceImpl, Visibility};
+use super::{entity_id, entity_kind, pb, AtlasServiceImpl, Visibility};
 use crate::validation::architecture_resources::ArchitectureContext;
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn query_channel_messages(
         &self,
         principal: Option<&crate::auth::Principal>,

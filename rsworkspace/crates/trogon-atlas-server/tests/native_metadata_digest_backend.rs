@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{metadata::MetadataValue, Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const NOTE: &str = "type.googleapis.com/catalog.notes.Note";
 
@@ -75,8 +75,8 @@ fn on_branch<T>(body: T, branch: Option<&str>) -> Request<T> {
     request
 }
 
-async fn service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -84,7 +84,7 @@ async fn service() -> EventModelServiceImpl {
     .with_snapshot_cap(0)
 }
 
-async fn branch(service: &EventModelServiceImpl, name: &str) {
+async fn branch(service: &AtlasServiceImpl, name: &str) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: name.into(),
@@ -219,7 +219,7 @@ fn batch_of(entities: Vec<pb::Entity>, operation_id: &str) -> pb::BatchMutateReq
 }
 
 async fn component_exists(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     namespace: &str,
     slug: &str,
     branch_name: Option<&str>,

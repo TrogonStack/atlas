@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const NS: &str = "scenario-validation";
 
@@ -139,10 +139,10 @@ fn make_ui(slug: &str) -> pb::Entity {
     }
 }
 
-async fn seed_basics() -> EventModelServiceImpl {
+async fn seed_basics() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let basics = vec![
         make_event("order.placed"),
         make_event("order.paid"),
@@ -184,7 +184,7 @@ fn command_slice_with_scenarios(scenarios: Vec<pb::CommandScenario>) -> pb::Enti
     }
 }
 
-async fn put_slice(svc: &EventModelServiceImpl, slice: pb::Entity) -> Result<(), tonic::Status> {
+async fn put_slice(svc: &AtlasServiceImpl, slice: pb::Entity) -> Result<(), tonic::Status> {
     svc.put_entity(Request::new(pb::PutEntityRequest {
         operation_id: String::new(),
         entity: Some(slice),
@@ -580,7 +580,7 @@ fn illegal_transition_scenario() -> pb::CommandScenario {
     }
 }
 
-async fn seed_order_lane(svc: &EventModelServiceImpl) {
+async fn seed_order_lane(svc: &AtlasServiceImpl) {
     for e in [
         make_event_on_lane("reserved", "order-lane"),
         make_event_on_lane("claimed", "order-lane"),

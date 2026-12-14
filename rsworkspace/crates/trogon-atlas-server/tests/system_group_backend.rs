@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -154,18 +154,18 @@ fn request<T>(body: T, branch: Option<&str>) -> Request<T> {
     }
     request
 }
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     snapshot_service().await.with_snapshot_cap(0)
 }
-async fn snapshot_service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn snapshot_service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap()
 }
 async fn save(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     branch: Option<&str>,
 ) -> pb::PutEntityResponse {
@@ -182,7 +182,7 @@ async fn save(
         .into_inner()
 }
 async fn get(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
     branch: Option<&str>,
@@ -199,11 +199,11 @@ async fn get(
         .unwrap()
         .into_inner()
 }
-async fn get_group(service: &EventModelServiceImpl, slug: &str) -> pb::GetEntityResponse {
+async fn get_group(service: &AtlasServiceImpl, slug: &str) -> pb::GetEntityResponse {
     get(service, pb::EntityKind::SystemGroup, slug, None).await
 }
 async fn incoming(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
 ) -> Vec<pb::Reference> {
@@ -233,7 +233,7 @@ fn member_ids(entity: &pb::Entity) -> Vec<Option<pb::ConnectionId>> {
         _ => panic!("owner"),
     }
 }
-async fn fixture() -> EventModelServiceImpl {
+async fn fixture() -> AtlasServiceImpl {
     let service = service().await;
     for entity in [
         component("worker"),
@@ -275,11 +275,7 @@ async fn fixture() -> EventModelServiceImpl {
     .await;
     service
 }
-async fn put_error(
-    service: &EventModelServiceImpl,
-    entity: pb::Entity,
-    etag: &str,
-) -> tonic::Status {
+async fn put_error(service: &AtlasServiceImpl, entity: pb::Entity, etag: &str) -> tonic::Status {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -763,7 +759,7 @@ async fn cycles_are_allowed_and_reported_as_bounded_advisories() {
     assert!(findings[0].message.contains("groups/beta@1"));
 }
 
-async fn force_delete(service: &EventModelServiceImpl, kind: pb::EntityKind, slug: &str) {
+async fn force_delete(service: &AtlasServiceImpl, kind: pb::EntityKind, slug: &str) {
     service
         .delete_entity(Request::new(pb::DeleteEntityRequest {
             kind: kind as i32,
@@ -776,7 +772,7 @@ async fn force_delete(service: &EventModelServiceImpl, kind: pb::EntityKind, slu
 }
 
 async fn put_with(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     etag: &str,
 ) -> Result<pb::PutEntityResponse, tonic::Status> {
@@ -991,7 +987,7 @@ async fn retained_dangling_curation_never_blocks_unrelated_writes_but_new_or_edi
 
 const RESTORE_BRANCH: &str = "restore-work";
 
-async fn open_branch(service: &EventModelServiceImpl) {
+async fn open_branch(service: &AtlasServiceImpl) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: RESTORE_BRANCH.into(),
@@ -1021,7 +1017,7 @@ fn uid(owner: &pb::Entity) -> &str {
 }
 
 async fn merge(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     dry_run: bool,
     auto_merge: bool,
 ) -> pb::MergeBranchResponse {
@@ -1037,7 +1033,7 @@ async fn merge(
         .into_inner()
 }
 
-async fn diff(service: &EventModelServiceImpl) -> Vec<pb::BranchDiffEntry> {
+async fn diff(service: &AtlasServiceImpl) -> Vec<pb::BranchDiffEntry> {
     service
         .diff_branch(Request::new(pb::DiffBranchRequest {
             name: RESTORE_BRANCH.into(),
@@ -1049,7 +1045,7 @@ async fn diff(service: &EventModelServiceImpl) -> Vec<pb::BranchDiffEntry> {
 }
 
 async fn resolve_entry(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     owner: &pb::ConnectionRef,
     resolution: pb::resolve_branch_entry_request::Resolution,
 ) {
@@ -1064,7 +1060,7 @@ async fn resolve_entry(
         .unwrap();
 }
 
-async fn group_on_branch(service: &EventModelServiceImpl, slug: &str) -> pb::GetEntityResponse {
+async fn group_on_branch(service: &AtlasServiceImpl, slug: &str) -> pb::GetEntityResponse {
     get(
         service,
         pb::EntityKind::SystemGroup,
@@ -1399,7 +1395,7 @@ fn connection_subject(selector: pb::ConnectionRef) -> pb::ResponsibilitySubject 
 }
 
 async fn assignee_responsibilities(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     slug: &str,
 ) -> Result<pb::ListAssigneeResponsibilitiesResponse, tonic::Status> {
     service
@@ -1416,7 +1412,7 @@ async fn assignee_responsibilities(
 }
 
 async fn subject_assignments(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     subject: &pb::ResponsibilitySubject,
     kind: Option<pb::ResponsibilityKind>,
 ) -> Result<pb::ListSubjectAssignmentsResponse, tonic::Status> {
@@ -1429,9 +1425,9 @@ async fn subject_assignments(
         .map(tonic::Response::into_inner)
 }
 
-async fn seeded_service() -> (EventModelServiceImpl, Arc<trogon_atlas_store::NatsStore>) {
+async fn seeded_service() -> (AtlasServiceImpl, Arc<trogon_atlas_store::NatsStore>) {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     (service, store)
@@ -1650,7 +1646,7 @@ async fn shared_row_budget_is_exact_and_non_resource_entities_do_not_spend_it() 
 }
 
 async fn branch_refusals(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     branch: &str,
     stored: &pb::GetEntityResponse,
 ) -> Vec<(&'static str, Option<tonic::Status>)> {

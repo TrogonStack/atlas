@@ -14,7 +14,7 @@ use trogon_atlas_store::StoreError;
 /// `ErrorInfo.domain` for every status this server attaches error details to.
 /// Lets a client tell "this server's STALE_PRECONDITION" apart from a reason
 /// string coined by an unrelated gRPC service behind the same proxy.
-pub const ERROR_DOMAIN: &str = "trogonatlas.api.eventmodel.v1alpha1";
+pub const ERROR_DOMAIN: &str = "trogonatlas.api.v1alpha1";
 
 /// Attach an `ErrorInfo` (domain `ERROR_DOMAIN`, the given stable `reason`,
 /// and `metadata`) to a status, so a client can classify the failure without

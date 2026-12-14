@@ -13,14 +13,14 @@ use async_trait::async_trait;
 use tonic::Request;
 use trogon_atlas_core::OwnerId;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
     auth::{Principal, PrincipalKind, Role},
     jev::{JevAnalyzer, JevConfig},
     llm::LlmClient,
     llm_analysis::LlmAnalyzer,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use wiremock::{
     matchers::{header, method, path},
@@ -52,10 +52,7 @@ impl LlmClient for FallbackClient {
     }
 }
 
-async fn service(
-    server: &MockServer,
-    fallback: Option<Arc<FallbackClient>>,
-) -> EventModelServiceImpl {
+async fn service(server: &MockServer, fallback: Option<Arc<FallbackClient>>) -> AtlasServiceImpl {
     let mut config = JevConfig::new("test-gateway-key".into());
     config.base_url = server.uri();
     config.timeout = Duration::from_secs(5);
@@ -65,9 +62,9 @@ async fn service(
 async fn service_with_config(
     config: JevConfig,
     fallback: Option<Arc<FallbackClient>>,
-) -> EventModelServiceImpl {
+) -> AtlasServiceImpl {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_jev_analyzer(Arc::new(JevAnalyzer::new(config).unwrap()));
     if let Some(client) = fallback {
@@ -117,7 +114,7 @@ fn on_branch<T>(body: T, branch: Option<&str>) -> Request<T> {
     req
 }
 
-async fn put(svc: &EventModelServiceImpl, entity: pb::Entity, branch: Option<&str>) {
+async fn put(svc: &AtlasServiceImpl, entity: pb::Entity, branch: Option<&str>) {
     svc.put_entity(on_branch(
         pb::PutEntityRequest {
             entity: Some(entity),
@@ -129,7 +126,7 @@ async fn put(svc: &EventModelServiceImpl, entity: pb::Entity, branch: Option<&st
     .unwrap();
 }
 
-async fn seed_flow(svc: &EventModelServiceImpl, namespace: &str, source_field: &str) {
+async fn seed_flow(svc: &AtlasServiceImpl, namespace: &str, source_field: &str) {
     put(svc, command(namespace, source_field), None).await;
     put(
         svc,
@@ -184,7 +181,7 @@ fn infer_request(namespace: &str) -> pb::InferDataFlowRequest {
 }
 
 async fn infer(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     namespace: &str,
     branch: Option<&str>,
 ) -> pb::InferDataFlowResponse {

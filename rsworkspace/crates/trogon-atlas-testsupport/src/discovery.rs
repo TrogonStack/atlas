@@ -13,16 +13,11 @@ use std::{
 use tonic::codegen::{http, Body, BoxFuture, Service, StdError};
 use trogon_atlas_proto as pb;
 
-const GET_SERVER_INFO_PATH: &str =
-    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo";
-const BATCH_GET_ENTITIES_PATH: &str =
-    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities";
-const LIST_ENTITIES_PATH: &str =
-    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListEntities";
-const GET_SNAPSHOT_ID_PATH: &str =
-    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetSnapshotId";
-const VALIDATE_PROJECT_PATH: &str =
-    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/ValidateProject";
+const GET_SERVER_INFO_PATH: &str = "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo";
+const BATCH_GET_ENTITIES_PATH: &str = "/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities";
+const LIST_ENTITIES_PATH: &str = "/trogonatlas.api.v1alpha1.AtlasService/ListEntities";
+const GET_SNAPSHOT_ID_PATH: &str = "/trogonatlas.api.v1alpha1.AtlasService/GetSnapshotId";
+const VALIDATE_PROJECT_PATH: &str = "/trogonatlas.api.v1alpha1.AtlasService/ValidateProject";
 
 #[derive(Clone)]
 struct DiscoveryOnlyService {
@@ -40,7 +35,7 @@ struct Scripts {
 }
 
 impl tonic::server::NamedService for DiscoveryOnlyService {
-    const NAME: &'static str = "trogonatlas.api.eventmodel.v1alpha1.EventModelService";
+    const NAME: &'static str = "trogonatlas.api.v1alpha1.AtlasService";
 }
 
 impl<B> Service<http::Request<B>> for DiscoveryOnlyService

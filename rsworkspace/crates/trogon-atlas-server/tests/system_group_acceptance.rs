@@ -10,15 +10,15 @@ use support::two_tenants::{
 };
 use tonic::{transport::Channel, Code, Status};
 use trogon_atlas_core::{NamespaceId, OwnerId};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, Store};
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn entity(kind: pb::entity::Kind) -> pb::Entity {
     pb::Entity {
@@ -115,7 +115,7 @@ fn members(value: &pb::Entity) -> &[pb::SystemGroupMembership] {
 
 async fn serve() -> Client {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     serve_with_registry(service, make_registry()).await
 }
 
@@ -464,7 +464,7 @@ impl NamespaceAuthorizer for FlakyAuthorizer {
 #[tokio::test(flavor = "multi_thread")]
 async fn authorization_outages_propagate_instead_of_reading_as_unresolved_targets() {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(FlakyAuthorizer {
         inner: RegistryAuthorizer::new(service.directory(), store),
         failing: std::sync::Mutex::new(None),
