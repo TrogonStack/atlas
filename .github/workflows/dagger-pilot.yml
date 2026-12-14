@@ -48,8 +48,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ${{ matrix.suite == 'coverage' && 'rsworkspace -> target/llvm-cov-target' || 'rsworkspace -> target' }}
-          prefix-key: pilot-${{ matrix.suite }}
+          prefix-key: pilot-v2-${{ matrix.suite }}
           # Keep workspace crates too, matching the engine's persistent target volume.
+          # v2: exact hits skip saving, so dependency-only v1 entries would never gain them.
           cache-workspace-crates: "true"
           save-if: "true"
       - name: Run the workspace suite
