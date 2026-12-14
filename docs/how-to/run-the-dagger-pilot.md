@@ -25,14 +25,18 @@ engine with `dagger version`. With no engine override the CLI starts the
 matching engine through Docker.
 
 ```sh
-dagger api call test
-dagger api call -o rsworkspace/lcov.info coverage
+dagger -W .config api call test
+dagger -W .config api call -o rsworkspace/lcov.info coverage
 ```
 
-`dagger call test` is the compatibility spelling. The module uses Dagger's
-native Dang SDK to bind services and cache volumes without compiling or
-committing a generated SDK client. It takes the Rust and tool versions from
-`mise.toml`. Each invocation runs the tests again, even for unchanged source.
+The workspace config and lockfile live in `.config/`, so every command
+needs `-W .config`; Dagger does not look in subdirectories. Run from the
+repository root so `-o` paths resolve there. `dagger -W .config call test`
+is the compatibility spelling. The module uses Dagger's native Dang SDK to
+bind services and cache volumes without compiling or committing a
+generated SDK client. It takes the Rust and tool versions from
+`mise.toml`. Each invocation runs the tests again, even for unchanged
+source.
 
 ## Use the persistent engine
 
@@ -42,7 +46,7 @@ Both jobs skip fork pull requests.
 
 ```sh
 DAGGER_ENGINE=tcp://dagger-engine.dagger-engine.svc.cluster.local:1234 \
-  dagger api call --progress=plain -o rsworkspace/lcov.info coverage
+  dagger -W .config api call --progress=plain -o rsworkspace/lcov.info coverage
 ```
 
 The test container connects to NATS and SpiceDB through

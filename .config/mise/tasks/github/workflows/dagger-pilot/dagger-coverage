@@ -4,6 +4,6 @@ set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT"
 date +%s >"$RUNNER_TEMP/coverage-start"
-"$RUNNER_TEMP/dagger" api call --progress=plain -o rsworkspace/lcov.info coverage 2>&1 |
+"$RUNNER_TEMP/dagger" -W .config api call --progress=plain -o rsworkspace/lcov.info coverage 2>&1 |
   tee "$RUNNER_TEMP/pilot.log"
 test -s rsworkspace/lcov.info
