@@ -71,6 +71,8 @@ jobs:
       - name: Run instrumented workspace tests
         env:
           DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
+          # The runner pool resolves only allowlisted hosts; skip Dagger Cloud telemetry.
+          DO_NOT_TRACK: "1"
         run: mise run github:workflows:dagger-pilot:dagger-coverage
       - name: Report timings, test results and cache usage
         if: ${{ !cancelled() }}
