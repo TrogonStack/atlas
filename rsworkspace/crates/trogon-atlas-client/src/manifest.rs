@@ -812,7 +812,7 @@ spec:
         let types = TranscodePool::builtin().unwrap();
         let exported =
             crate::export::render_board(std::slice::from_ref(&ui.entity), &[], &types).unwrap();
-        assert!(exported.skipped.is_empty());
+        assert_eq!(exported.skipped, [] as [pb::SkippedEntity; 0]);
         let original: Value = serde_norway::from_str(source).unwrap();
         let rendered: Value = serde_norway::from_str(&exported.manifests).unwrap();
         assert_eq!(rendered["spec"]["metadata"], original["spec"]["metadata"]);
