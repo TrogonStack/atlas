@@ -107,7 +107,10 @@ cannot leak into the report. Both arms retain dependencies and workspace
 crates between runs. The dagger arm keeps them in the engine's persistent
 target volume. The baseline arm sets `cache-workspace-crates` on
 `Swatinem/rust-cache`, whose default drops workspace crates before saving,
-and `cache-on-failure`, so a failed test does not discard the build.
+and `cache-on-failure`, so a failed test does not discard the build. Both
+arms build without debuginfo. With line tables, the baseline cache
+measured 14.6 GB compressed, over the 10 GB limit for one GitHub Actions
+cache entry, so it failed to save and every baseline run started cold.
 
 Group fresh-cache runs separately from incremental runs after a Rust edit.
 Use fresh isolated caches for cold samples. Never clear a shared engine.

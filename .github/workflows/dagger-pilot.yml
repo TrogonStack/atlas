@@ -30,8 +30,9 @@ jobs:
     env:
       PILOT_SUITE: ${{ matrix.suite }}
       CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      # Without debuginfo the baseline cache can fit GitHub's 10 GB entry limit.
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_TEST_DEBUG: none
       MISE_TASK_RUN_AUTO_INSTALL: "false"
       MISE_EXEC_AUTO_INSTALL: "false"
     steps:
@@ -48,9 +49,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ${{ matrix.suite == 'coverage' && 'rsworkspace -> target/llvm-cov-target' || 'rsworkspace -> target' }}
-          prefix-key: pilot-v2-${{ matrix.suite }}
+          prefix-key: pilot-v3-${{ matrix.suite }}
           # Keep workspace crates too, matching the engine's persistent target volume.
-          # v2: exact hits skip saving, so dependency-only v1 entries would never gain them.
+          # Bump the version when the cached build changes, since exact hits skip saving.
           cache-workspace-crates: "true"
           save-if: "true"
           # A known-flaky test fails most runs; save anyway, as the engine volume does.
