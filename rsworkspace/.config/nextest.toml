@@ -20,3 +20,8 @@ test-group = "artifact-download"
 [[profile.default.overrides]]
 filter = 'binary(design_topology_acceptance) & (test(=subject_maximum_counts_toward_the_local_identity_ceiling_and_overflows_by_one) | test(=traversal_work_budget_charges_each_distinct_owner_once_and_exhausts_on_the_tenth))'
 threads-required = "num-test-threads"
+
+# The pilot shares services across processes. Stop a hung test after ten
+# minutes so it fails on its own instead of exhausting the job timeout.
+[profile.pilot]
+slow-timeout = { period = "60s", terminate-after = 10 }

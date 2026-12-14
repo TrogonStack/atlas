@@ -95,9 +95,11 @@ Each dagger job runs the suite twice. The first run passes the nonce
 cache volumes. That is the measured execution. The rerun step repeats the
 call with the same nonce and records its duration and cached and executed
 counts separately. It shows the cost of an identical-input rerun served
-from the exec cache, not a comparable test run. Compare the test inventory
-digests to check that the same tests had the same outcomes. Treat an
-incomplete inventory as inconclusive.
+from the exec cache, not a comparable test run. Both arms run nextest with
+the `pilot` profile, which stops a hung test after ten minutes and reports
+it as timed out. Compare the test inventory digests to check that the same
+tests had the same outcomes. Treat an incomplete inventory as
+inconclusive.
 
 The coverage task clears only old profiles and keeps the workspace
 artifacts. Cargo rebuilds a changed crate on its own, and stale profiles
