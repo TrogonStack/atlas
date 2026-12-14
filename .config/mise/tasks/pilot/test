@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run the pilot workspace suite without coverage"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/rsworkspace"
+exec cargo nextest run --workspace --no-fail-fast

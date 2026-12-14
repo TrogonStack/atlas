@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Run the pilot suite once with instrumentation and write LCOV"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/rsworkspace"
+export NEXTEST_STATUS_LEVEL=all NEXTEST_FINAL_STATUS_LEVEL=none CARGO_TERM_COLOR=never
+exec cargo llvm-cov nextest --workspace --no-fail-fast --lcov --output-path lcov.info
