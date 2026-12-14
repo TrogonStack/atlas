@@ -6,3 +6,17 @@ max-threads = 1
 [[profile.default.overrides]]
 filter = 'binary(spicedb_authorizer) | (binary(two_tenants) & test(_under_spicedb))'
 test-group = "spicedb"
+
+# Preserve the memory bound enforced by SERIAL inside this binary.
+[test-groups.artifact-download]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary(artifact_download_budget)'
+test-group = "artifact-download"
+
+# These cases take HEAVY under libtest. Give each the runner while it
+# builds the 1,024-subject fixture and maintains the writer lease.
+[[profile.default.overrides]]
+filter = 'binary(design_topology_acceptance) & (test(=subject_maximum_counts_toward_the_local_identity_ceiling_and_overflows_by_one) | test(=traversal_work_budget_charges_each_distinct_owner_once_and_exhausts_on_the_tenth))'
+threads-required = "num-test-threads"
