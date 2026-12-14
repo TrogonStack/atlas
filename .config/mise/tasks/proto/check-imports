@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Fail when Atlas proto packages import outside the NS23 table, cycle, or go missing"
+#MISE description="Check Atlas protobuf package dependencies and reject cycles"
 set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT"
@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from collections import defaultdict
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 ROOT = Path(sys.argv[1])
@@ -51,159 +51,71 @@ ALLOWED = {
     "api.adr": {"type", "identity", "adr", "decision", "model", "api"},
 }
 
-PACKAGE_TO_KEY = {
-    "trogonatlas.type.v1alpha1": "type",
-    "trogonatlas.identity.v1alpha1": "identity",
-    "trogonatlas.annotation.v1alpha1": "annotation",
-    "trogonatlas.adr.v1alpha1": "adr",
-    "trogonatlas.schema.v1alpha1": "schema",
-    "trogonatlas.architecture.v1alpha1": "architecture",
-    "trogonatlas.responsibility.v1alpha1": "responsibility",
-    "trogonatlas.decision.v1alpha1": "decision",
-    "trogonatlas.eventmodel.v1alpha1": "eventmodel",
-    "trogonatlas.strategic.v1alpha1": "strategic",
-    "trogonatlas.model.v1alpha1": "model",
-    "trogonatlas.catalog.v1alpha1": "catalog",
-    "trogonatlas.api.v1alpha1": "api",
-    "trogonatlas.api.adr.v1alpha1": "api.adr",
-}
+PACKAGE_TO_KEY = {f"trogonatlas.{key}.v1alpha1": key for key in ALLOWED}
 
 
-def package_key(package: str) -> str | None:
-    if not package.startswith("trogonatlas."):
-        return None
-    return PACKAGE_TO_KEY.get(package)
-
-
-def check_image(image: dict, *, require_complete: bool) -> list[str]:
-    errors: list[str] = []
-    files = image.get("file") or []
-    if not files:
-        return ["empty match: Buf image contains no files"]
-
-    by_name = {file.get("name"): file for file in files if file.get("name")}
-    seen: dict[str, int] = defaultdict(int)
-    graph: dict[str, set[str]] = defaultdict(set)
-
+def check_image(image: dict) -> list[str]:
+    files = image.get("file", [])
+    packages = {f["name"]: f.get("package", "") for f in files}
+    errors = []
+    graph = {}
     for file in files:
-        package = file.get("package") or ""
-        if not package.startswith("trogonatlas."):
+        name = file["name"]
+        package = packages[name]
+        if not (package.startswith("trogonatlas.") or name.startswith("trogonatlas/")):
             continue
-        key = package_key(package)
-        name = file.get("name") or "<unnamed>"
+        key = PACKAGE_TO_KEY.get(package)
         if key is None:
             errors.append(f"unknown Atlas package {package} in {name}")
             continue
-        seen[key] += 1
-        graph[key]
-        for dep in file.get("dependency") or []:
-            dep_file = by_name.get(dep)
-            if dep.startswith("trogonatlas/"):
-                if dep_file is None:
-                    errors.append(f"{name} depends on missing Atlas file {dep}")
-                    continue
-                dep_package = dep_file.get("package") or ""
-                dep_key = package_key(dep_package)
-                if dep_key is None:
-                    errors.append(
-                        f"{name} depends on unknown Atlas package {dep_package} via {dep}"
-                    )
-                    continue
-                if dep_key == key:
-                    continue
-                if dep_key not in ALLOWED[key]:
-                    errors.append(f"forbidden edge: {key} -> {dep_key} ({name} imports {dep})")
-                else:
-                    graph[key].add(dep_key)
-            elif dep_file is not None:
-                dep_package = dep_file.get("package") or ""
-                if dep_package.startswith("trogonatlas."):
-                    dep_key = package_key(dep_package)
-                    if dep_key is None:
-                        errors.append(
-                            f"{name} depends on unknown Atlas package {dep_package} via {dep}"
-                        )
+        dependencies = graph.setdefault(key, set())
+        for dep in file.get("dependency", []):
+            if dep not in packages:
+                errors.append(f"{name} depends on missing file {dep}")
+                continue
+            target = PACKAGE_TO_KEY.get(packages[dep])
+            if target is None or target == key:
+                continue
+            dependencies.add(target)
+            if target not in ALLOWED[key]:
+                errors.append(f"forbidden edge: {key} -> {target} ({name} imports {dep})")
 
-    if require_complete:
-        missing = [key for key in ALLOWED if seen[key] == 0]
-        if missing:
-            errors.append("missing Atlas packages: " + ", ".join(missing))
-        if sum(seen.values()) == 0:
-            errors.append("empty match: found no Atlas proto files to check")
-
-    visiting: set[str] = set()
-    visited: set[str] = set()
-
-    def dfs(node: str, stack: list[str]) -> None:
-        if node in visiting:
-            cycle = stack[stack.index(node) :] + [node]
-            errors.append("cycle: " + " -> ".join(cycle))
-            return
-        if node in visited:
-            return
-        visiting.add(node)
-        for nxt in sorted(graph[node]):
-            dfs(nxt, stack + [nxt])
-        visiting.remove(node)
-        visited.add(node)
-
-    for node in sorted(graph):
-        dfs(node, [node])
+    if not graph:
+        errors.append("empty match: found no Atlas proto files to check")
+    missing = ALLOWED.keys() - graph.keys()
+    if missing:
+        errors.append("missing Atlas packages: " + ", ".join(sorted(missing)))
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        errors.append("cycle: " + " -> ".join(exc.args[1]))
     return errors
 
 
-def dummy_file(key: str, deps: list[str] | None = None) -> dict:
-    package = next(pkg for pkg, value in PACKAGE_TO_KEY.items() if value == key)
-    path = {
-        "api.adr": "trogonatlas/api/adr/v1alpha1/decision_log.proto",
-        "api": "trogonatlas/api/v1alpha1/service.proto",
-    }.get(key, f"trogonatlas/{key}/v1alpha1/stub.proto")
-    return {
-        "name": path,
-        "package": package,
-        "dependency": deps or [],
-    }
+def self_test() -> None:
+    def fixture(**edges: list[str]) -> dict:
+        return {"file": [
+            {"name": f"{key}.proto", "package": package,
+             "dependency": [f"{dep}.proto" for dep in edges.get(key, [])]}
+            for package, key in PACKAGE_TO_KEY.items()
+        ]}
+
+    def expect(image: dict, reason: str) -> None:
+        errors = check_image(image)
+        if not any(reason in error for error in errors):
+            raise SystemExit(f"expected {reason!r} in import check errors: {errors}")
+
+    expect({"file": []}, "empty match")
+    expect({"file": fixture()["file"][1:]}, "missing Atlas packages: type")
+    expect({"file": [{"name": "extra.proto", "package": "trogonatlas.extra.v1"}]},
+           "unknown Atlas package")
+    expect(fixture(api=["absent"]), "missing file")
+    expect(fixture(eventmodel=["architecture"]), "forbidden edge: eventmodel -> architecture")
+    expect(fixture(api=["api.adr"]), "forbidden edge: api -> api.adr")
+    expect(fixture(identity=["type"], type=["identity"]), "cycle:")
 
 
-def complete_image(extra: dict[str, list[str]] | None = None) -> dict:
-    extra = extra or {}
-    files = []
-    for key in ALLOWED:
-        files.append(dummy_file(key, extra.get(key, [])))
-    return {"file": files}
-
-
-def expect_failure(label: str, image: dict, needle: str, *, require_complete: bool) -> None:
-    errors = check_image(image, require_complete=require_complete)
-    if not errors:
-        raise SystemExit(f"self-test {label} unexpectedly passed")
-    joined = "\n".join(errors)
-    if needle not in joined:
-        raise SystemExit(f"self-test {label} failed without {needle!r}:\n{joined}")
-
-
-expect_failure("empty match", {"file": []}, "empty match", require_complete=True)
-expect_failure(
-    "eventmodel-to-architecture",
-    complete_image(
-        {
-            "eventmodel": ["trogonatlas/architecture/v1alpha1/stub.proto"],
-        }
-    ),
-    "forbidden edge: eventmodel -> architecture",
-    require_complete=True,
-)
-expect_failure(
-    "base-to-ADR",
-    complete_image(
-        {
-            "api": ["trogonatlas/api/adr/v1alpha1/decision_log.proto"],
-        }
-    ),
-    "forbidden edge: api -> api.adr",
-    require_complete=True,
-)
-
+self_test()
 image = json.loads(
     subprocess.check_output(
         ["buf", "build", "proto", "--exclude-source-info", "-o", "-#format=json"],
@@ -211,7 +123,7 @@ image = json.loads(
         text=True,
     )
 )
-errors = check_image(image, require_complete=True)
+errors = check_image(image)
 if errors:
     print("ERROR: Atlas proto import table failed:", file=sys.stderr)
     for error in errors:
@@ -223,5 +135,5 @@ checked = sum(
     for file in image.get("file") or []
     if (file.get("package") or "").startswith("trogonatlas.")
 )
-print(f"Checked {checked} Atlas protos against the NS23 import table.")
+print(f"Checked {checked} Atlas protos across {len(ALLOWED)} packages.")
 PY

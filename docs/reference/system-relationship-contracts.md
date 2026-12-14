@@ -111,7 +111,7 @@ branch and authorization context in addition to IDs.
 Extend the closed responsibility and CatalogSubject connection inventories to
 allow **only** `relationships[]` on Component and ExternalSystem. Reuse existing
 ConnectionRef arms in [ResponsibilitySubject](../../proto/trogonatlas/responsibility/v1alpha1/responsibility.proto)
-and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/identity.proto).
+and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/selectors.proto).
 There is no new selector union arm. Current
 [responsibility admission](../../rsworkspace/crates/trogon-atlas-core/src/responsibility.rs)
 excludes these owner kinds; implementation must extend validation, resolution,

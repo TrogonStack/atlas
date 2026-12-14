@@ -342,7 +342,7 @@ this feature does not retroactively restrict its membership admission.
 
 Extend the closed ConnectionRef inventories of
 [ResponsibilitySubject](../../proto/trogonatlas/responsibility/v1alpha1/responsibility.proto)
-and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/identity.proto)
+and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/selectors.proto)
 to admit SystemGroup and Domain owners for exactly these roles:
 `SystemGroup.members[]`, `.relationships[]`, `.actors[]` and `Domain.members[]`.
 Reuse the existing arms. Entity subjects for SystemGroup are admitted through
