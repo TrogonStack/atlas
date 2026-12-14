@@ -96,17 +96,18 @@ cache volumes. That is the measured execution. The rerun step repeats the
 call with the same nonce and records its duration and cached and executed
 counts separately. It shows the cost of an identical-input rerun served
 from the exec cache, not a comparable test run. Both arms run nextest with
-the `pilot` profile, which stops a hung test after ten minutes and reports
-it as timed out. Compare the test inventory digests to check that the same
-tests had the same outcomes. Treat an incomplete inventory as
-inconclusive.
+the `pilot` profile, which runs four tests at a time and stops a hung test
+after ten minutes, reporting it as timed out. Compare the test inventory
+digests to check that the same tests had the same outcomes. Treat an
+incomplete inventory as inconclusive.
 
 The coverage task clears only old profiles and keeps the workspace
 artifacts. Cargo rebuilds a changed crate on its own, and stale profiles
 cannot leak into the report. Both arms retain dependencies and workspace
 crates between runs. The dagger arm keeps them in the engine's persistent
 target volume. The baseline arm sets `cache-workspace-crates` on
-`Swatinem/rust-cache`, whose default drops workspace crates before saving.
+`Swatinem/rust-cache`, whose default drops workspace crates before saving,
+and `cache-on-failure`, so a failed test does not discard the build.
 
 Group fresh-cache runs separately from incremental runs after a Rust edit.
 Use fresh isolated caches for cold samples. Never clear a shared engine.

@@ -53,6 +53,8 @@ jobs:
           # v2: exact hits skip saving, so dependency-only v1 entries would never gain them.
           cache-workspace-crates: "true"
           save-if: "true"
+          # A known-flaky test fails most runs; save anyway, as the engine volume does.
+          cache-on-failure: "true"
       - name: Run the workspace suite
         run: mise run github:workflows:dagger-pilot:baseline-run
       - name: Report timings and test results

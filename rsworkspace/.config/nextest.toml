@@ -25,3 +25,6 @@ threads-required = "num-test-threads"
 # minutes so it fails on its own instead of exhausting the job timeout.
 [profile.pilot]
 slow-timeout = { period = "60s", terminate-after = 10 }
+# Containers inside the Dagger engine cannot see its CPU limit and would
+# start one test per host core. Match the baseline runner's four cores.
+test-threads = 4
