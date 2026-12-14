@@ -1,4 +1,4 @@
-//! NS04: method-to-role parity after renaming EventModelService to AtlasService.
+//! Verify the access policy and RPC shapes across the Atlas service rename.
 
 use prost_reflect::DescriptorPool;
 use trogon_atlas_server::auth::{required_role, Role};
@@ -7,9 +7,8 @@ const ATLAS_SERVICE: &str = "trogonatlas.api.v1alpha1.AtlasService";
 const DECISION_LOG_SERVICE: &str = "trogonatlas.api.adr.v1alpha1.DecisionLogService";
 const RETIRED_SERVICE: &str = "trogonatlas.api.eventmodel.v1alpha1.EventModelService";
 
-/// Roles captured from HEAD 1ee26142 before the service rename.
-/// Method names stay stable; only the service prefix changes.
-const HEAD_ROLES: &[(&str, Role)] = &[
+/// Required roles by method before the service rename.
+const EXPECTED_ROLES: &[(&str, Role)] = &[
     ("GetArtifactStorageInfo", Role::Reader),
     ("GetArtifact", Role::Reader),
     ("GetArtifactDownload", Role::Reader),
@@ -146,8 +145,8 @@ fn path(service: &str, method: &str) -> String {
 }
 
 #[test]
-fn renamed_service_keeps_head_roles_and_rejects_the_retired_prefix() {
-    for &(method, role) in HEAD_ROLES {
+fn renamed_service_keeps_method_roles_and_rejects_the_retired_prefix() {
+    for &(method, role) in EXPECTED_ROLES {
         let service = if matches!(
             method,
             "ListDecisionLogs" | "ListDecisionRecords" | "GetDecisionRecord"
@@ -198,14 +197,14 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
             method.input().full_name(),
             method.output().full_name(),
         );
-        let expected = HEAD_ROLES
+        let expected = EXPECTED_ROLES
             .iter()
             .find(|(name, _)| *name == method.name())
             .map(|(_, role)| *role);
         assert_eq!(required_role(&current), expected, "{current}");
     }
 
-    let mut head_atlas: Vec<_> = HEAD_ROLES
+    let mut expected_atlas: Vec<_> = EXPECTED_ROLES
         .iter()
         .filter(|(method, _)| {
             !matches!(
@@ -216,9 +215,9 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
         .map(|(method, _)| (*method).to_owned())
         .collect();
     descriptor_methods.sort();
-    head_atlas.sort();
+    expected_atlas.sort();
     assert_eq!(
-        descriptor_methods, head_atlas,
+        descriptor_methods, expected_atlas,
         "AtlasService method set drifted"
     );
 

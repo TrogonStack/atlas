@@ -1325,11 +1325,10 @@ mod tests {
 
     #[test]
     fn schema_type_url_requires_decodable_schema_bytes() {
-        let malformed = prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.api.v1alpha1.Schema".into(),
-            value: vec![0xff],
-        };
-        assert!(!decodable_schema(&malformed));
+        let mut payload = schema::pack_schema(&pb::Schema::default());
+        assert!(decodable_schema(&payload));
+        payload.value = vec![0xff];
+        assert!(!decodable_schema(&payload));
     }
 
     fn enumeration(metadata: Vec<prost_types::Any>) -> pb::Entity {
