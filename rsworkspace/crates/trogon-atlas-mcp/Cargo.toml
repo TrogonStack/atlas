@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
-description = "MCP tools over Streamable HTTP mapping each EventModelService RPC to an MCP tool."
+description = "MCP tools over Streamable HTTP mapping each AtlasService RPC to an MCP tool."
 
 [dependencies]
 trogon-atlas-client = { workspace = true }
@@ -35,7 +35,8 @@ trogon-atlas-testsupport = { workspace = true }
 tokio = { workspace = true, features = ["io-util"] }
 tokio-stream = { workspace = true, features = ["net"] }
 tonic = { workspace = true }
-tower = "0.5"
+tonic-prost = { workspace = true }
+tower = { version = "0.5", features = ["util"] }
 toml = "1.1"
 http = "1"
 rmcp = { workspace = true, features = ["server", "client", "transport-streamable-http-client-reqwest"] }

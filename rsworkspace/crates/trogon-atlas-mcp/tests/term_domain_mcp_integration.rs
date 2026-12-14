@@ -4,15 +4,15 @@ mod support;
 use std::sync::Arc;
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -55,12 +55,12 @@ fn call_tool_result_text(result: &rmcp::model::CallToolResult) -> serde_json::Va
     serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {namespace: vocabulary, name: sales}
 spec: {title: Sales}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: {namespace: vocabulary, name: order}
 spec:
@@ -120,10 +120,9 @@ async fn native_tool(
 async fn mcp_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_max() {
     use trogon_atlas_proto as pb;
     let (client, running, endpoint) = start_mcp_client().await;
-    let mut authoritative =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint)
-            .await
-            .unwrap();
+    let mut authoritative = pb::atlas_service_client::AtlasServiceClient::connect(endpoint)
+        .await
+        .unwrap();
     native_tool(
         &client,
         "apply_manifests",

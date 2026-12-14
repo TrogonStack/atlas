@@ -59,7 +59,7 @@ pub const MAX_SEARCH_QUERY_BYTES: usize = 2048;
 
 /// ServerHandler instructions. Keep in sync with `get_info`.
 pub const SERVER_INSTRUCTIONS: &str =
-    "trogon-atlas MCP: tools for the trogonatlas.api.eventmodel.v1alpha1 gRPC service. \
+    "trogon-atlas MCP: tools for the trogonatlas.api.v1alpha1 gRPC service. \
              Read tools return a binpb_base64 envelope; the *_json companions return and accept \
              proto3 JSON instead, so no protobuf tooling is required. The tools listed are already \
              filtered to what your role and tool profile can call; call who_am_i to confirm the \
@@ -2084,11 +2084,9 @@ impl McpServer {
                 None,
             ));
         }
-        let library: pb::TypeLibrary = message_from_json(
-            "trogonatlas.eventmodel.v1alpha1.TypeLibrary",
-            &p.library_json,
-        )
-        .map_err(|e| rmcp::ErrorData::invalid_params(e.to_string(), None))?;
+        let library: pb::TypeLibrary =
+            message_from_json("trogonatlas.schema.v1alpha1.TypeLibrary", &p.library_json)
+                .map_err(|e| rmcp::ErrorData::invalid_params(e.to_string(), None))?;
         let mut client = self.client();
         let resp = client
             .compile_type_library(pb::CompileTypeLibraryRequest {
@@ -2148,7 +2146,7 @@ impl McpServer {
             .map_err(tool_err("get_snapshot_id"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSnapshotIdResponse",
+            "trogonatlas.api.v1alpha1.GetSnapshotIdResponse",
             &resp,
             p.json,
         ))
@@ -2177,7 +2175,7 @@ impl McpServer {
             .map_err(tool_err("get_backing_report"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.GetBackingReportResponse",
+            "trogonatlas.api.v1alpha1.GetBackingReportResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -4505,7 +4503,7 @@ impl McpServer {
             .map_err(tool_err("get_incoming_references"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.GetReferencesResponse",
+            "trogonatlas.api.v1alpha1.GetReferencesResponse",
             &resp,
             p.json,
         ))
@@ -4540,7 +4538,7 @@ impl McpServer {
             .map_err(tool_err("get_outgoing_references"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.GetReferencesResponse",
+            "trogonatlas.api.v1alpha1.GetReferencesResponse",
             &resp,
             p.json,
         ))
@@ -4718,7 +4716,7 @@ impl McpServer {
             .map_err(tool_err("get_storyboard_projection"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.GetStoryboardProjectionResponse",
+            "trogonatlas.api.v1alpha1.GetStoryboardProjectionResponse",
             &resp,
             p.json,
         ))
@@ -4948,7 +4946,7 @@ impl McpServer {
         let mut client = self.client();
         let entity: pb::Entity = tenant_types_for(&mut client, &json_type_scope(&entity_json))
             .await?
-            .message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", &entity_json)
+            .message_from_json("trogonatlas.model.v1alpha1.Entity", &entity_json)
             .map_err(|e| rmcp::ErrorData::invalid_params(e.to_string(), None))?;
         let operation_id = resolve_operation_id(p.operation_id, p.validate_only)?;
         let req = pb::PutEntityRequest {
@@ -5004,10 +5002,7 @@ impl McpServer {
         let req: pb::BatchMutateRequest =
             tenant_types_for(&mut client, &json_type_scope(&request_json))
                 .await?
-                .message_from_json(
-                    "trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest",
-                    &request_json,
-                )
+                .message_from_json("trogonatlas.api.v1alpha1.BatchMutateRequest", &request_json)
                 .map_err(|e| rmcp::ErrorData::invalid_params(e.to_string(), None))?;
         self.ensure_can_mutate(&mut client, req.validate_only)
             .await?;
@@ -5443,7 +5438,7 @@ impl McpServer {
             .map_err(tool_err("validate_event_model"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.ValidateEventModelResponse",
+            "trogonatlas.api.v1alpha1.ValidateEventModelResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -5469,7 +5464,7 @@ impl McpServer {
             .map_err(tool_err("list_validation_rules"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.ListValidationRulesResponse",
+            "trogonatlas.api.v1alpha1.ListValidationRulesResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -5555,7 +5550,7 @@ impl McpServer {
             .map_err(tool_err("validate_project"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.ValidateProjectResponse",
+            "trogonatlas.api.v1alpha1.ValidateProjectResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -5607,7 +5602,7 @@ impl McpServer {
             .map_err(tool_err("delete_by_query"))?
             .into_inner();
         Ok(self.scoped_response(
-            "trogonatlas.api.eventmodel.v1alpha1.DeleteByQueryResponse",
+            "trogonatlas.api.v1alpha1.DeleteByQueryResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -5721,7 +5716,7 @@ impl McpServer {
             .map_err(tool_err("list_entity_kinds"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.ListEntityKindsResponse",
+            "trogonatlas.api.v1alpha1.ListEntityKindsResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -5771,7 +5766,7 @@ impl McpServer {
             .map_err(tool_err("list_entities_by_domain"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.ListEntitiesByDomainResponse",
+            "trogonatlas.api.v1alpha1.ListEntitiesByDomainResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -6389,7 +6384,7 @@ impl McpServer {
             .map_err(tool_err("diff_branch"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.DiffBranchResponse",
+            "trogonatlas.api.v1alpha1.DiffBranchResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -6428,7 +6423,7 @@ impl McpServer {
                 with_coverage(
                     with_issues(
                         ok_response(
-                            "trogonatlas.api.eventmodel.v1alpha1.MergeBranchResponse",
+                            "trogonatlas.api.v1alpha1.MergeBranchResponse",
                             &resp,
                             p.json.unwrap_or(false),
                         ),
@@ -6463,7 +6458,7 @@ impl McpServer {
             .map_err(tool_err("update_branch"))?
             .into_inner();
         Ok(ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.UpdateBranchResponse",
+            "trogonatlas.api.v1alpha1.UpdateBranchResponse",
             &resp,
             p.json.unwrap_or(false),
         ))
@@ -6799,9 +6794,9 @@ mod tests {
                 ..Default::default()
             })),
         };
-        let json = message_to_json("trogonatlas.eventmodel.v1alpha1.Entity", &entity).unwrap();
+        let json = message_to_json("trogonatlas.model.v1alpha1.Entity", &entity).unwrap();
         let back: pb::Entity =
-            message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", &json).unwrap();
+            message_from_json("trogonatlas.model.v1alpha1.Entity", &json).unwrap();
         assert_eq!(back, entity);
     }
 
@@ -6809,7 +6804,7 @@ mod tests {
     fn entity_json_accepts_handwritten_payload() {
         let json = r#"{"event": {"id": {"namespace": "shop", "slug": "order-placed", "version": 1}, "title": "Order placed"}}"#;
         let entity: pb::Entity =
-            message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", json).unwrap();
+            message_from_json("trogonatlas.model.v1alpha1.Entity", json).unwrap();
         match entity.kind {
             Some(pb::entity::Kind::Event(e)) => assert_eq!(e.title, "Order placed"),
             other => panic!("expected event, got {other:?}"),
@@ -6819,7 +6814,7 @@ mod tests {
     #[test]
     fn entity_json_rejects_unknown_shape() {
         let err: Result<pb::Entity> =
-            message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", r#"{"bogus": 1}"#);
+            message_from_json("trogonatlas.model.v1alpha1.Entity", r#"{"bogus": 1}"#);
         assert!(err.is_err());
     }
 
@@ -7025,11 +7020,8 @@ mod tests {
             issues: vec![issue_with_evidence()],
             ..Default::default()
         };
-        let json = message_to_json(
-            "trogonatlas.api.eventmodel.v1alpha1.ValidateEventModelResponse",
-            &resp,
-        )
-        .unwrap();
+        let json =
+            message_to_json("trogonatlas.api.v1alpha1.ValidateEventModelResponse", &resp).unwrap();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         let evidence = &value["issues"][0]["evidence"][0];
         assert_eq!(evidence["role"], "ROLE_STALE_PIN", "{value}");
@@ -7113,7 +7105,7 @@ mod tests {
     #[test]
     fn with_issues_adds_the_array_and_keeps_the_rest_of_the_body() {
         let base = ok_response(
-            "trogonatlas.api.eventmodel.v1alpha1.MergeBranchResponse",
+            "trogonatlas.api.v1alpha1.MergeBranchResponse",
             &pb::MergeBranchResponse::default(),
             false,
         );
@@ -7151,8 +7143,8 @@ mod tests {
         // proto rename misses one of these strings, the matching tool
         // handler would return garbage at runtime; this test catches it.
         for name in [
-            "trogonatlas.eventmodel.v1alpha1.Entity",
-            "trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest",
+            "trogonatlas.model.v1alpha1.Entity",
+            "trogonatlas.api.v1alpha1.BatchMutateRequest",
         ] {
             assert!(
                 trogon_atlas_core::transcode::message_descriptor(name).is_ok(),
@@ -7261,10 +7253,10 @@ mod tests {
 
     use trogon_atlas_server::auth::{required_role, Role};
 
-    const EVENT_MODEL_SERVICE: &str = "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/";
+    const ATLAS_SERVICE: &str = "/trogonatlas.api.v1alpha1.AtlasService/";
     const DECISION_LOG_SERVICE: &str = "/trogonatlas.api.adr.v1alpha1.DecisionLogService/";
     /// Every service a tool's RPC may belong to. RPC names are unique across them.
-    const TOOL_RPC_SERVICES: &[&str] = &[EVENT_MODEL_SERVICE, DECISION_LOG_SERVICE];
+    const TOOL_RPC_SERVICES: &[&str] = &[ATLAS_SERVICE, DECISION_LOG_SERVICE];
 
     impl From<Role> for ToolRole {
         fn from(role: Role) -> Self {

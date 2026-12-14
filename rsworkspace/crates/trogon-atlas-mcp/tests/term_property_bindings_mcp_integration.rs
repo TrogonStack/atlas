@@ -14,12 +14,12 @@ use rmcp::{
 };
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -36,17 +36,14 @@ async fn serve() -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap();
     let (drain, _) = tokio::sync::watch::channel(0i64);
     let app = mcp_router(
-        data_plane(
-            EventModelServiceServer::new(service),
-            BearerAuth::new(registry),
-        ),
+        data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry)),
         RpcMetricsLayer::new(ServerMetrics::default()),
         InflightLayer::new(Arc::new(AtomicI64::new(0)), Arc::new(drain)),
         Some(Duration::from_secs(30)),
