@@ -357,6 +357,52 @@ async fn fresh_store_is_stamped_without_migration() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_unchanged_by_field_repair() {
+    let store = isolated_store().await;
+    let before = raw(&store, SCHEMA_VERSION_KEY).await;
+    store
+        .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
+        .await
+        .unwrap();
+    assert_eq!(raw(&store, SCHEMA_VERSION_KEY).await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_never_created_by_a_migration_preview() {
+    let config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    store.kv.delete(SCHEMA_VERSION_KEY).await.unwrap();
+    schema_mismatch(
+        reopen(
+            &config,
+            WriterRole::Reader,
+            StoreOpenMode::MigrateLegacyFields,
+        )
+        .await,
+    );
+    let marker = store.kv.entry(SCHEMA_VERSION_KEY).await.unwrap();
+    assert!(marker.is_none_or(|entry| entry.operation != Operation::Put));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_never_inferred_from_an_empty_baseline_with_branch_data() {
+    let config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    let key = branch_delta_key("feature", EntityKind::Event, &id("placed"));
+    let mut delta = Vec::new();
+    let legacy = legacy_event_bytes(&event("placed", None), &[named("order_id")]);
+    prost::encoding::bytes::encode(3, &legacy, &mut delta);
+    let revision = store.branches_kv.put(&key, delta.into()).await.unwrap();
+    store.kv.delete(SCHEMA_VERSION_KEY).await.unwrap();
+
+    schema_mismatch(reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await);
+    let marker = store.kv.entry(SCHEMA_VERSION_KEY).await.unwrap();
+    assert!(marker.is_none_or(|entry| entry.operation != Operation::Put));
+    let row = store.branches_kv.entry(&key).await.unwrap().unwrap();
+    assert_eq!(row.revision, revision);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn legacy_store_with_retired_rows_is_refused_for_every_role() {
     let config = isolated_config().await;
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
