@@ -5,6 +5,9 @@
     clippy::too_many_lines
 )]
 
+#[path = "support/large_catalog.rs"]
+mod large_catalog;
+
 use std::{collections::BTreeSet, sync::Arc};
 
 use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
@@ -2273,7 +2276,7 @@ async fn step_transition_and_local_identity_maxima_are_accepted_then_overflow_by
 #[tokio::test(flavor = "multi_thread")]
 async fn subject_maximum_counts_toward_the_local_identity_ceiling_and_overflows_by_one() {
     let _serial = HEAVY.lock().await;
-    let mut scope = scope("subject-maxima").await;
+    let mut scope = scope_over(Arc::new(large_catalog::store().await), "subject-maxima").await;
     let subjects = many_message_subjects(&mut scope, 1024).await;
     let extra = {
         let a = anchors(&mut scope).await;
@@ -2346,7 +2349,7 @@ fn fan(scope: &Scope, root: &str, children: &[&str]) -> pb::Entity {
 #[tokio::test(flavor = "multi_thread")]
 async fn traversal_work_budget_charges_each_distinct_owner_once_and_exhausts_on_the_tenth() {
     let _serial = HEAVY.lock().await;
-    let mut scope = scope("work-budget").await;
+    let mut scope = scope_over(Arc::new(large_catalog::store().await), "work-budget").await;
     let subjects = many_message_subjects(&mut scope, 1024).await;
     let names: Vec<String> = (0..10).map(|i| format!("heavy-{i}")).collect();
     for name in &names {

@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/large_catalog.rs"]
+mod large_catalog;
 #[path = "support/observed_claim_store.rs"]
 mod observed_claim_store;
 mod support;
@@ -52,7 +54,12 @@ fn owner(namespace: &str, kind: pb::EntityKind, message: pb::ContractMemberRef) 
     }
 }
 async fn fixture_with_store() -> (Client, String, Arc<trogon_atlas_store::NatsStore>) {
-    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    fixture_over(trogon_atlas_testsupport::shared().await.store().await).await
+}
+async fn fixture_over(
+    store: trogon_atlas_store::NatsStore,
+) -> (Client, String, Arc<trogon_atlas_store::NatsStore>) {
+    let store = Arc::new(store);
     let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
@@ -1143,7 +1150,7 @@ async fn exact_claim_subject_output_boundary_keeps_equal_siblings_separate() {
 #[tokio::test(flavor = "multi_thread")]
 async fn independent_domain_claim_rows_obey_exact_shared_discovery_row_boundary() {
     use trogon_atlas_store::{store::MutationOp, Store, WriteContext};
-    let (mut client, namespace, store) = fixture_with_store().await;
+    let (mut client, namespace, store) = fixture_over(large_catalog::store().await).await;
     let (spec, message, _) = targets(&mut client, &namespace).await;
     for start in (0..4998).step_by(128) {
         let ops: Vec<_> = (start..(start + 128).min(4998))
@@ -3712,7 +3719,7 @@ async fn native_field_path_depth32_is_validated_against_real_inline_schema() {
 async fn native_owner_public_count_and_prepared_byte_limits_leave_complete_state_unchanged() {
     use prost::Message;
     use trogon_atlas_core::message_claims as claims;
-    let (mut client, namespace) = fixture().await;
+    let (mut client, namespace, _store) = fixture_over(large_catalog::store().await).await;
     let (_, message, channel) = targets(&mut client, &namespace).await;
     let peer = put(
         &mut client,
