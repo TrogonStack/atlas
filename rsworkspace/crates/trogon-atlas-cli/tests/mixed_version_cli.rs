@@ -259,95 +259,22 @@ async fn apply_refuses_retired_schema_label_before_sending_a_mutation() {
         stderr.contains("trogonatlas.eventmodel.v1alpha1") || stderr.contains("schema"),
         "refusal must name the schema mismatch: {stderr}"
     );
-    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+    assert!(!server.calls().is_empty(), "discovery did not run");
+    assert!(server.calls_other_than_discovery().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn apply_refuses_missing_discovery_without_writes() {
-    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let recorded = calls.clone();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    let server = tokio::spawn(async move {
-        tonic::transport::Server::builder()
-            .layer(tower::layer::layer_fn(move |inner| {
-                let recorded = recorded.clone();
-                tower::util::MapRequest::new(
-                    inner,
-                    move |req: tonic::codegen::http::Request<tonic::body::Body>| {
-                        recorded.lock().unwrap().push(req.uri().path().to_string());
-                        req
-                    },
-                )
-            }))
-            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
-            .await
-            .unwrap();
-    });
-    let out = trogon_atlas(&endpoint, &["apply"]).await;
-    assert!(
-        !out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let seen = calls.lock().unwrap().clone();
-    assert!(
-        seen.iter().all(|path| path.ends_with("/GetServerInfo")),
-        "missing discovery must not send a mutation: {seen:?}"
-    );
-    server.abort();
-}
-
-async fn call_get_server_info(
-    endpoint: &str,
-    path: &'static str,
-) -> Result<pb::GetServerInfoResponse, tonic::Status> {
-    let channel = tonic::transport::Endpoint::from_shared(endpoint.to_string())
-        .unwrap()
-        .connect()
-        .await
-        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
-    let mut grpc = tonic::client::Grpc::new(channel);
-    grpc.ready()
-        .await
-        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
-    grpc.unary(
-        tonic::Request::new(pb::GetServerInfoRequest {}),
-        tonic::codegen::http::uri::PathAndQuery::from_static(path),
-        tonic_prost::ProstCodec::default(),
-    )
-    .await
-    .map(tonic::Response::into_inner)
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn removed_eventmodel_service_path_fails_before_a_mutation() {
-    let server = DiscoveryOnlyServer::start(current_server_info())
+    let server = DiscoveryOnlyServer::start_without_discovery()
         .await
         .unwrap();
-    let removed = call_get_server_info(
-        &server.endpoint,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo",
-    )
-    .await;
-    assert!(removed.is_err(), "removed RPC path must fail: {removed:?}");
-    assert!(
-        server
-            .calls()
-            .iter()
-            .all(|path| path
-                == "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo"),
-        "{:?}",
-        server.calls()
-    );
-    let probed = server.calls();
     let out = trogon_atlas(&server.endpoint, &["apply"]).await;
-    let after = server.calls();
+    assert!(!out.status.success(), "apply should fail without discovery");
+    let seen = server.calls();
+    assert!(!seen.is_empty(), "the client must attempt discovery");
     assert!(
-        after[probed.len()..].iter().all(
-            |path| !path.starts_with("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/")
-        ),
-        "current apply must not revive the removed route: {after:?} {}",
-        String::from_utf8_lossy(&out.stderr)
+        seen.iter()
+            .all(|path| path == "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo"),
+        "unexpected RPCs during discovery refusal: {seen:?}"
     );
 }

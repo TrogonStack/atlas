@@ -55,3 +55,35 @@ spec: { title: Thing happened }
         vec!["event:trogon-atlas-smoke/thing.happened@1 unchanged"]
     );
 }
+
+#[tokio::test]
+async fn discovery_is_available_only_on_the_atlas_service() {
+    use trogon_atlas_proto as pb;
+
+    let endpoint = start_server().await;
+    let mut client = client::connect(&endpoint, None, 30).await.unwrap();
+    let info = client
+        .get_server_info(pb::GetServerInfoRequest {})
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(info.schema_version, pb::SCHEMA_VERSION);
+
+    let channel = tonic::transport::Endpoint::from_shared(endpoint)
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+    let mut grpc = tonic::client::Grpc::new(channel);
+    grpc.ready().await.unwrap();
+    let removed: Result<tonic::Response<pb::GetServerInfoResponse>, _> = grpc
+        .unary(
+            tonic::Request::new(pb::GetServerInfoRequest {}),
+            tonic::codegen::http::uri::PathAndQuery::from_static(
+                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo",
+            ),
+            tonic_prost::ProstCodec::default(),
+        )
+        .await;
+    assert_eq!(removed.unwrap_err().code(), tonic::Code::Unimplemented);
+}

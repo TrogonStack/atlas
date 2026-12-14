@@ -4939,7 +4939,6 @@ dependencies = [
  "tokio-stream",
  "toml",
  "tonic",
- "tonic-prost",
  "tower",
  "tracing",
  "trogon-atlas-client",

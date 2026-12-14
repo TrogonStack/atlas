@@ -156,24 +156,10 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     let stderr = String::from_utf8_lossy(&refused.stderr);
     assert!(!refused.status.success());
     let historical_calls = calls.lock().unwrap().clone();
-    assert!(
-        historical_calls
-            .iter()
-            .all(|path| path == HISTORICAL_DISCOVERY
-                || path.starts_with("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/")),
-        "frozen client must keep its original route: {historical_calls:?}"
-    );
-    assert!(
-        !historical_calls
-            .iter()
-            .any(|path| path.contains("BatchMutate")),
-        "frozen client must not mutate: {historical_calls:?}"
-    );
-    assert!(
-        !historical_calls
-            .iter()
-            .any(|path| path == CURRENT_DISCOVERY),
-        "frozen client must not be rewritten onto the current route: {historical_calls:?}"
+    assert_eq!(
+        historical_calls,
+        [HISTORICAL_DISCOVERY],
+        "the frozen client must stop at its original discovery route: {stderr}"
     );
     let after = store
         .get(pb::EntityKind::Specification, &id, None)

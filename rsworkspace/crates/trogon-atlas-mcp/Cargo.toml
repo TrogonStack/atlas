@@ -35,8 +35,7 @@ trogon-atlas-testsupport = { workspace = true }
 tokio = { workspace = true, features = ["io-util"] }
 tokio-stream = { workspace = true, features = ["net"] }
 tonic = { workspace = true }
-tonic-prost = { workspace = true }
-tower = { version = "0.5", features = ["util"] }
+tower = "0.5"
 toml = "1.1"
 http = "1"
 rmcp = { workspace = true, features = ["server", "client", "transport-streamable-http-client-reqwest"] }

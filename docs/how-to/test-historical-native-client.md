@@ -30,7 +30,8 @@ trap 'git switch "$prepared_branch"' EXIT
   git grep -n ensure_can_mutate -- rsworkspace/crates/trogon-atlas-client
   (cd rsworkspace && mise exec -- cargo build -p trogon-atlas-cli)
   export ATLAS_HISTORICAL_CLI="$ATLAS_ACCEPTANCE_SCRATCH/client18"
-  cp rsworkspace/target/debug/trogon-atlas "$ATLAS_HISTORICAL_CLI"
+  target=$(cd rsworkspace && mise exec -- cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
+  cp "$target/debug/trogon-atlas" "$ATLAS_HISTORICAL_CLI"
   export ATLAS_HISTORICAL_SHA256=$(shasum -a 256 "$ATLAS_HISTORICAL_CLI" | cut -d ' ' -f 1)
   printf 'historical binary sha256: %s\n' "$ATLAS_HISTORICAL_SHA256"
   git switch "$prepared_branch"
@@ -63,15 +64,13 @@ The current CLI and server speak `trogonatlas.api.v1alpha1.AtlasService` and
 `apiVersion: atlas.trogonstack.com/v1alpha1`. The frozen revision 18 client
 still sends its original route
 `/trogonatlas.api.eventmodel.v1alpha1.EventModelService/` and its original
-manifest `apiVersion`. The test writes those as separate inputs. It does not
-revive the removed route on the current server, and it does not assert a
-revision-20 handshake message: the removed path may fail before discovery
-returns a version.
+manifest `apiVersion`. The test keeps separate input files for the two clients.
+The current server rejects the removed RPC path before it can return
+a revision.
 
-- The frozen client apply fails. The recorded HTTP RPC paths stay on the
-  original EventModelService route, and no mutation RPC such as `BatchMutate`
-  reaches the stack. The recorder forwards requests unchanged and does not
-  replace auth.
+- The frozen client apply fails. The recorder sees exactly one request to
+  the original `GetServerInfo` path and no mutation RPCs. It forwards
+  requests unchanged through the normal authentication layer.
 - Full stored entity equality includes UID, member and binding IDs, native field
   presence and ordering. The stored etag and global change sequence also stay equal.
 - The current CLI applies the current-format proposed manifest successfully.

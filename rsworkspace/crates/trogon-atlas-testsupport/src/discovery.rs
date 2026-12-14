@@ -26,13 +26,13 @@ const VALIDATE_PROJECT_PATH: &str =
 
 #[derive(Clone)]
 struct DiscoveryOnlyService {
-    info: pb::GetServerInfoResponse,
     scripted: Scripts,
     calls: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Default)]
 struct Scripts {
+    info: Option<pb::GetServerInfoResponse>,
     entities: Option<pb::BatchGetEntitiesResponse>,
     snapshot: Option<pb::GetSnapshotIdResponse>,
     list_entities: Option<pb::ListEntitiesResponse>,
@@ -73,7 +73,9 @@ where
             }};
         }
         match (path.as_str(), &self.scripted) {
-            (GET_SERVER_INFO_PATH, _) => unary!(pb::GetServerInfoRequest, self.info),
+            (GET_SERVER_INFO_PATH, Scripts { info: Some(r), .. }) => {
+                unary!(pb::GetServerInfoRequest, r)
+            }
             (
                 BATCH_GET_ENTITIES_PATH,
                 Scripts {
@@ -150,7 +152,16 @@ impl DiscoveryOnlyServer {
     /// Bind an ephemeral port and serve `info` from `GetServerInfo`. Every
     /// other RPC answers UNIMPLEMENTED and is recorded.
     pub async fn start(info: pb::GetServerInfoResponse) -> Result<Self, String> {
-        Self::start_scripted(info, Scripts::default()).await
+        Self::start_scripted(Scripts {
+            info: Some(info),
+            ..Scripts::default()
+        })
+        .await
+    }
+
+    /// Record every RPC and return UNIMPLEMENTED, including for discovery.
+    pub async fn start_without_discovery() -> Result<Self, String> {
+        Self::start_scripted(Scripts::default()).await
     }
 
     /// Like [`Self::start`], but also answer `BatchGetEntities` with
@@ -159,13 +170,11 @@ impl DiscoveryOnlyServer {
         info: pb::GetServerInfoResponse,
         entities: pb::BatchGetEntitiesResponse,
     ) -> Result<Self, String> {
-        Self::start_scripted(
-            info,
-            Scripts {
-                entities: Some(entities),
-                ..Scripts::default()
-            },
-        )
+        Self::start_scripted(Scripts {
+            info: Some(info),
+            entities: Some(entities),
+            ..Scripts::default()
+        })
         .await
     }
 
@@ -178,14 +187,12 @@ impl DiscoveryOnlyServer {
         entities: pb::BatchGetEntitiesResponse,
         list: pb::ListEntitiesResponse,
     ) -> Result<Self, String> {
-        Self::start_scripted(
-            info,
-            Scripts {
-                entities: Some(entities),
-                list_entities: Some(list),
-                ..Scripts::default()
-            },
-        )
+        Self::start_scripted(Scripts {
+            info: Some(info),
+            entities: Some(entities),
+            list_entities: Some(list),
+            ..Scripts::default()
+        })
         .await
     }
 
@@ -197,14 +204,12 @@ impl DiscoveryOnlyServer {
         entities: pb::BatchGetEntitiesResponse,
         snapshot: pb::GetSnapshotIdResponse,
     ) -> Result<Self, String> {
-        Self::start_scripted(
-            info,
-            Scripts {
-                entities: Some(entities),
-                snapshot: Some(snapshot),
-                ..Scripts::default()
-            },
-        )
+        Self::start_scripted(Scripts {
+            info: Some(info),
+            entities: Some(entities),
+            snapshot: Some(snapshot),
+            ..Scripts::default()
+        })
         .await
     }
 
@@ -215,20 +220,15 @@ impl DiscoveryOnlyServer {
         info: pb::GetServerInfoResponse,
         response: pb::ValidateProjectResponse,
     ) -> Result<Self, String> {
-        Self::start_scripted(
-            info,
-            Scripts {
-                validate_project: Some(response),
-                ..Scripts::default()
-            },
-        )
+        Self::start_scripted(Scripts {
+            info: Some(info),
+            validate_project: Some(response),
+            ..Scripts::default()
+        })
         .await
     }
 
-    async fn start_scripted(
-        info: pb::GetServerInfoResponse,
-        scripted: Scripts,
-    ) -> Result<Self, String> {
+    async fn start_scripted(scripted: Scripts) -> Result<Self, String> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| format!("bind: {e}"))?;
@@ -237,7 +237,6 @@ impl DiscoveryOnlyServer {
             .map_err(|e| format!("local_addr: {e}"))?;
         let calls = Arc::new(Mutex::new(Vec::new()));
         let service = DiscoveryOnlyService {
-            info,
             scripted,
             calls: Arc::clone(&calls),
         };
