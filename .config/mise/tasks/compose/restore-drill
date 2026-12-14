@@ -29,10 +29,12 @@ NATS_BOX_IMAGE="natsio/nats-box:0.18.1"
 ZED_IMAGE="authzed/zed:v1.2.1"
 EXPECTED_STREAMS="TROGON_ATLAS_CHANGES
 KV_trogon-atlas-batches
+KV_trogon-atlas-batches-sources
 KV_trogon-atlas-branches
 KV_trogon-atlas-changesets
 KV_trogon-atlas-entities
 KV_trogon-atlas-namespaces
+KV_trogon-atlas-namespaces-protections
 KV_trogon-atlas-operations
 KV_trogon-atlas-revisions
 KV_trogon-atlas-writer-lease"
