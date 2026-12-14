@@ -57,7 +57,7 @@ describe('BUG: scenario example payloads must surface non-Struct Any values', ()
     expect(sc?.when[0]?.data).toEqual({ total: 42 });
   });
 
-  it('keeps generated-message Any payloads (fields beside @type)', () => {
+  it.each(['orders.v1.Place', 'tenant.google.protobuf.Struct'])('keeps generated-message fields for %s', (name) => {
     const wire: WireEntityEnvelope[] = [
       {
         commandSlice: {
@@ -70,7 +70,7 @@ describe('BUG: scenario example payloads must surface non-Struct Any values', ()
               when: {
                 command: { id: { namespace: 'o', slug: 'place', version: '1' } },
                 payload: {
-                  '@type': 'type.googleapis.com/orders.v1.Place',
+                  '@type': `type.googleapis.com/${name}`,
                   total: 42,
                   currency: 'USD',
                 },

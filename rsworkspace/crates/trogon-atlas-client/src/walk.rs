@@ -59,8 +59,8 @@ pub const SPECIFICATION_KIND: &str = "Specification";
 /// `ValidationIssue.rule_category` every walk finding carries.
 pub const RULE_CATEGORY: &str = "walk";
 
-const STRUCT_TYPE_SUFFIX: &str = "google.protobuf.Struct";
-const DERIVED_TYPE_SUFFIX: &str = "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation";
+const STRUCT_MESSAGE: &str = "google.protobuf.Struct";
+const DERIVED_MESSAGE: &str = "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation";
 
 // ---------------------------------------------------------------------------
 // Rules
@@ -627,17 +627,18 @@ fn ref_key(r: &Value) -> Option<Key> {
     id_key(r.get("id")?)
 }
 
+fn any_message_name(value: &Value) -> Option<&str> {
+    value.get("@type")?.as_str()?.rsplit('/').next()
+}
+
 /// The example payload of an `*Example`: a `google.protobuf.Struct` packed
 /// in an `Any`, whose keys mirror the type's FieldSpec names.
 fn payload_of(example: &Value) -> Option<Map<String, Value>> {
-    let payload = example.get("payload")?.as_object()?;
-    let is_struct = payload
-        .get("@type")
-        .and_then(Value::as_str)
-        .is_some_and(|t| t.ends_with(STRUCT_TYPE_SUFFIX));
-    if !is_struct {
+    let payload = example.get("payload")?;
+    if any_message_name(payload) != Some(STRUCT_MESSAGE) {
         return None;
     }
+    let payload = payload.as_object()?;
     if let Some(Value::Object(map)) = payload.get("value") {
         return Some(map.clone());
     }
@@ -658,8 +659,7 @@ fn field_specs(list: &[Value]) -> Vec<Field> {
         .filter_map(|f| {
             let name = f.get("name")?.as_str()?.to_string();
             let derived = arr(f, "metadata").iter().find_map(|m| {
-                let t = m.get("@type")?.as_str()?;
-                if !t.ends_with(DERIVED_TYPE_SUFFIX) || str_at(m, "doc").trim().is_empty() {
+                if any_message_name(m)? != DERIVED_MESSAGE || str_at(m, "doc").trim().is_empty() {
                     return None;
                 }
                 Some(
@@ -683,10 +683,7 @@ fn field_specs(list: &[Value]) -> Vec<Field> {
 /// library message the walker cannot see into.
 fn schema_fields(spec: &Value) -> Option<Vec<Field>> {
     let schema = spec.get("schema")?;
-    let is_schema = schema
-        .get("@type")
-        .and_then(Value::as_str)
-        .is_some_and(|t| t.ends_with(trogon_atlas_core::schema::SCHEMA_MESSAGE));
+    let is_schema = any_message_name(schema)? == trogon_atlas_core::schema::SCHEMA_MESSAGE;
     is_schema.then(|| field_specs(arr(schema, "fields")))
 }
 
@@ -2500,6 +2497,34 @@ mod tests {
     fn map(v: Value) -> Map<String, Value> {
         let Value::Object(m) = v else { unreachable!() };
         m
+    }
+
+    #[test]
+    fn walk_distinguishes_builtin_any_types_from_tenant_suffixes() {
+        for (prefix, builtin) in [
+            ("", true),
+            ("example.com/types/", true),
+            ("example.com/types/tenant.", false),
+        ] {
+            let schema = json!({"schema": {
+                "@type": format!("{prefix}trogonatlas.schema.v1alpha1.Schema"),
+                "fields": []
+            }});
+            assert_eq!(schema_fields(&schema).is_some(), builtin, "{prefix}");
+            let example = json!({"payload": {
+                "@type": format!("{prefix}google.protobuf.Struct"), "value": {}
+            }});
+            assert_eq!(payload_of(&example).is_some(), builtin, "{prefix}");
+            let field = json!({"name": "id", "metadata": [{
+                "@type": format!("{prefix}trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"),
+                "doc": "assigned on receipt"
+            }]});
+            assert_eq!(
+                field_specs(&[field])[0].derived.is_some(),
+                builtin,
+                "{prefix}"
+            );
+        }
     }
 
     #[test]

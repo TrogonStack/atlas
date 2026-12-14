@@ -21,10 +21,10 @@ use crate::{type_libraries::CompilerOutage, validation};
 /// unevaluable.
 pub const DEFAULT_BUDGET: usize = 64;
 
-const TYPE_URL_SUFFIX: &str = "trogonatlas.eventmodel.v1alpha1.InvariantAnnotation";
+const INVARIANT_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.InvariantAnnotation";
 
 fn is_invariant_annotation(any: &prost_types::Any) -> bool {
-    any.type_url.ends_with(TYPE_URL_SUFFIX)
+    trogon_atlas_core::schema::type_name(any) == INVARIANT_MESSAGE
 }
 
 /// True when `entity` declares at least one invariant, well formed or not.
@@ -653,9 +653,20 @@ mod tests {
 
     fn any(annotation: &pb::InvariantAnnotation) -> prost_types::Any {
         prost_types::Any {
-            type_url: format!("type.googleapis.com/{TYPE_URL_SUFFIX}"),
+            type_url: format!("type.googleapis.com/{INVARIANT_MESSAGE}"),
             value: annotation.encode_to_vec(),
         }
+    }
+
+    #[test]
+    fn invariant_annotations_require_the_exact_protobuf_name() {
+        let mut metadata = any(&annotation("safe", &["INVALID"]));
+        metadata.type_url =
+            "example.com/types/trogonatlas.eventmodel.v1alpha1.InvariantAnnotation".into();
+        assert!(is_invariant_annotation(&metadata));
+        metadata.type_url =
+            "example.com/types/tenant.trogonatlas.eventmodel.v1alpha1.InvariantAnnotation".into();
+        assert!(!is_invariant_annotation(&metadata));
     }
 
     fn model(members: &[pb::EntityRef], annotations: &[pb::InvariantAnnotation]) -> StoredEntity {
