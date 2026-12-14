@@ -231,7 +231,7 @@ pub fn describe(
             || r.catalog_subject.is_some()
             || r.document_selection.is_some()
             || r.connection_id.is_some())
-        .then(|| types.message_json_value("trogonatlas.api.eventmodel.v1alpha1.Reference", r))
+        .then(|| types.message_json_value("trogonatlas.api.v1alpha1.Reference", r))
         .transpose()
         .context("encode exact reference provenance")?;
         Ok(RefLine {

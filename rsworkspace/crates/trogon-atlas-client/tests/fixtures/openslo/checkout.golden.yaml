@@ -4,7 +4,7 @@ metadata:
   name: reliability-checkout-latency
   displayName: Checkout latency
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"commandHandling":{"commandSlice":{"id":{"namespace":"reliability","slug":"place-order","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"commandHandling":{"commandSlice":{"id":{"namespace":"reliability","slug":"place-order","version":"1"}}}}'
 spec:
   thresholdMetric:
     metricSource:
@@ -18,7 +18,7 @@ metadata:
   name: reliability-checkout-success-ratio
   displayName: Checkout success ratio
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"projection":{"readModelSlice":{"id":{"namespace":"reliability","slug":"order-status","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"projection":{"readModelSlice":{"id":{"namespace":"reliability","slug":"order-status","version":"1"}}}}'
 spec:
   ratioMetric:
     counter: true
@@ -39,7 +39,7 @@ metadata:
   name: reliability-checkout-completion
   displayName: Checkout completion
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"reaction":{"automationSlice":{"id":{"namespace":"reliability","slug":"notify-warehouse","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"reaction":{"automationSlice":{"id":{"namespace":"reliability","slug":"notify-warehouse","version":"1"}}}}'
 spec:
   ratioMetric:
     counter: true
@@ -60,7 +60,7 @@ metadata:
   name: reliability-checkout-latency-display
   displayName: Checkout latency (display)
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"display":{"uiSlice":{"id":{"namespace":"reliability","slug":"checkout-screen","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"display":{"uiSlice":{"id":{"namespace":"reliability","slug":"checkout-screen","version":"1"}}}}'
 spec:
   thresholdMetric:
     metricSource:
@@ -74,7 +74,7 @@ metadata:
   name: reliability-checkout-payment-integration
   displayName: Checkout payment integration
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"integration":{"processor":{"id":{"namespace":"reliability","slug":"charge-card","version":"1"}},"system":{"id":{"namespace":"reliability","slug":"payment-gateway","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"integration":{"processor":{"id":{"namespace":"reliability","slug":"charge-card","version":"1"}},"system":{"id":{"namespace":"reliability","slug":"payment-gateway","version":"1"}}}}'
 spec:
   ratioMetric:
     counter: true
@@ -95,7 +95,7 @@ metadata:
   name: reliability-checkout-failure-ratio
   displayName: Checkout failure ratio
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"projection":{"readModelSlice":{"id":{"namespace":"reliability","slug":"order-status","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"projection":{"readModelSlice":{"id":{"namespace":"reliability","slug":"order-status","version":"1"}}}}'
 spec:
   ratioMetric:
     counter: true
@@ -116,7 +116,7 @@ metadata:
   name: reliability-checkout-journey-completion
   displayName: Checkout journey completion
   annotations:
-    trogonatlas.eventmodel.v1alpha1/connection: '{"journey":{"correlateOn":["order_id"],"end":{"id":{"namespace":"reliability","slug":"order-fulfilled","version":"1"}},"start":{"id":{"namespace":"reliability","slug":"order-placed","version":"1"}},"storyboard":{"id":{"namespace":"reliability","slug":"place-order-journey","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/connection: '{"journey":{"correlateOn":["order_id"],"end":{"id":{"namespace":"reliability","slug":"order-fulfilled","version":"1"}},"start":{"id":{"namespace":"reliability","slug":"order-placed","version":"1"}},"storyboard":{"id":{"namespace":"reliability","slug":"place-order-journey","version":"1"}}}}'
 spec:
   ratioMetric:
     counter: true
@@ -145,7 +145,7 @@ metadata:
   name: reliability-checkout-latency-slo
   displayName: Checkout latency SLO
   annotations:
-    trogonatlas.eventmodel.v1alpha1/commitment: '{"internal":{}}'
+    trogonatlas.architecture.v1alpha1/commitment: '{"internal":{}}'
 spec:
   service: reliability-checkout
   indicatorRef: reliability-checkout-latency
@@ -167,7 +167,7 @@ metadata:
   name: reliability-checkout-success-slo
   displayName: Checkout success SLO
   annotations:
-    trogonatlas.eventmodel.v1alpha1/commitment: '{"external":{"agreement":"msa-2024","consequence":"10% service credit","persona":{"id":{"namespace":"reliability","slug":"vp-eng","version":"1"}}}}'
+    trogonatlas.architecture.v1alpha1/commitment: '{"external":{"agreement":"msa-2024","consequence":"10% service credit","persona":{"id":{"namespace":"reliability","slug":"vp-eng","version":"1"}}}}'
 spec:
   service: reliability-checkout
   indicatorRef: reliability-checkout-success-ratio
@@ -190,7 +190,7 @@ metadata:
   name: reliability-checkout-burn-policy
   displayName: Checkout burn policy
   annotations:
-    trogonatlas.eventmodel.v1alpha1/runbook: https://runbooks.internal/checkout-burn
+    trogonatlas.architecture.v1alpha1/runbook: https://runbooks.internal/checkout-burn
 spec:
   description: Pages on fast burn, tickets on slow burn.
   alertWhenNoData: true

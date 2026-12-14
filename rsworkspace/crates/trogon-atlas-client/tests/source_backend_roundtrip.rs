@@ -8,16 +8,16 @@ use trogon_atlas_client::{client, source_integration as source};
 use trogon_atlas_core::source_bundle::{validate_bundle, SuppliedFile};
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn server() -> String {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -39,7 +39,7 @@ async fn server() -> String {
         "reader": {"role":"reader", "tokens":["source-reader"], "parent":"source-owner"},
         "hidden": {"role":"reader", "tokens":["source-hidden"], "parent":"other-owner"}
     }})).unwrap()).unwrap();
-    let grpc = EventModelServiceServer::new(service)
+    let grpc = AtlasServiceServer::new(service)
         .max_decoding_message_size(source::MAX_SOURCE_MESSAGE_BYTES)
         .max_encoding_message_size(source::MAX_SOURCE_MESSAGE_BYTES);
     let secured = tonic::service::interceptor::InterceptedService::new(
@@ -199,7 +199,7 @@ async fn authenticated_source_client_roundtrips_native_commit_fidelity_and_bytes
     .await
     .unwrap();
     assert_eq!(mapping["mapping"]["source"]["key"], "receipt");
-    let payload = source::native_payload(&mut writer, key, format!("apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {{title: Updated, doc: Source document must not take local ownership}}\n").as_bytes()).await.unwrap();
+    let payload = source::native_payload(&mut writer, key, format!("apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {{title: Updated, doc: Source document must not take local ownership}}\n").as_bytes()).await.unwrap();
     let preview = source::preview_source_run(
         &mut writer,
         pb::PreviewSourceRunRequest {
@@ -332,7 +332,7 @@ async fn source_native_payload_sanitizes_only_local_manifest_conversion_failures
         "{'/private/PRIVATE_SOURCE_PATH': hidden}",
     ] {
         let yaml = format!(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {spec}\n"
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {spec}\n"
         );
         let error = source::native_payload(&mut writer, key.clone(), yaml.as_bytes())
             .await
@@ -409,7 +409,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
     };
     let manifest = |cents: &str, labels: &str| {
         format!(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
         )
     };
     let initial = source::native_payload(
@@ -558,7 +558,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
         .unwrap();
     let typed_operations: pb::ListSourceRunOperationsResponse = types
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceRunOperationsResponse",
+            "trogonatlas.api.v1alpha1.ListSourceRunOperationsResponse",
             &operations,
         )
         .unwrap();
@@ -601,7 +601,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
         .unwrap();
     let typed_mapping: pb::GetSourceMappingResponse = types
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceMappingResponse",
+            "trogonatlas.api.v1alpha1.GetSourceMappingResponse",
             &mapping,
         )
         .unwrap();

@@ -59,17 +59,26 @@ The native binding contains ordered `Blue`, `green` environments and explicitly
 present `isDefault: false`. It exports returned member identities before proposing
 a title edit, so the proposal has valid caller intent.
 
-- The exact historical error identifies client 18, required revision 20, and the
-  instruction to upgrade this client. This exercises historical `ensure_can_mutate`
-  through the CLI's public apply command.
-- The recorded HTTP RPC paths equal only `GetServerInfo`. No mutation RPC reaches
-  the stack. The recorder forwards requests unchanged and does not replace auth.
+The current CLI and server speak `trogonatlas.api.v1alpha1.AtlasService` and
+`apiVersion: atlas.trogonstack.com/v1alpha1`. The frozen revision 18 client
+still sends its original route
+`/trogonatlas.api.eventmodel.v1alpha1.EventModelService/` and its original
+manifest `apiVersion`. The test writes those as separate inputs. It does not
+revive the removed route on the current server, and it does not assert a
+revision-20 handshake message: the removed path may fail before discovery
+returns a version.
+
+- The frozen client apply fails. The recorded HTTP RPC paths stay on the
+  original EventModelService route, and no mutation RPC such as `BatchMutate`
+  reaches the stack. The recorder forwards requests unchanged and does not
+  replace auth.
 - Full stored entity equality includes UID, member and binding IDs, native field
   presence and ordering. The stored etag and global change sequence also stay equal.
-- The current CLI applies the identical proposed manifest successfully. Stored title
-  changes to `After`, etag changes, and the sequence advances. Member/binding fields,
-  environments, explicit default presence, and UID remain intact. The recorded
-  paths include `BatchMutate`.
+- The current CLI applies the current-format proposed manifest successfully.
+  Stored title changes to `After`, etag changes, and the sequence advances.
+  Member/binding fields, environments, explicit default presence, and UID remain
+  intact. The recorded current paths stay on `AtlasService` and include
+  `BatchMutate`.
 
 This covers native schema variants on baseline apply. It does not establish Product
 association, branch, deployed-server, packaged-release, or other historical-client

@@ -9,7 +9,7 @@ use trogon_atlas_proto as pb;
 
 use crate::{client::Client, failure::invalid_input, tenant_types};
 
-const ENTITY: &str = "trogonatlas.eventmodel.v1alpha1.Entity";
+const ENTITY: &str = "trogonatlas.model.v1alpha1.Entity";
 
 pub struct SourcePreviewDocument {
     request: pb::PreviewSourceRunRequest,
@@ -18,8 +18,7 @@ pub struct SourcePreviewDocument {
 
 pub fn prepare_preview_request(json: &Value) -> Result<SourcePreviewDocument> {
     let pool = TranscodePool::builtin()?;
-    let descriptor =
-        pool.message_descriptor("trogonatlas.api.eventmodel.v1alpha1.PreviewSourceRunRequest")?;
+    let descriptor = pool.message_descriptor("trogonatlas.api.v1alpha1.PreviewSourceRunRequest")?;
     if !crate::source_request::validate_deferred(&pool, &descriptor, json) {
         return Err(invalid_input("invalid source request"));
     }

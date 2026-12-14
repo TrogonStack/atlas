@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn canonicalize_rejects_unknown_kind_like_parse_does() {
         let err = canonicalize(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Widget\nmetadata: {namespace: a, name: b}\n",
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Widget\nmetadata: {namespace: a, name: b}\n",
             "t",
         )
         .unwrap_err();
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn canonicalize_is_idempotent_and_sorts_keys() {
         let text = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { name: order.placed, namespace: shop }
 spec: { title: Order placed }
@@ -212,12 +212,12 @@ spec: { title: Order placed }
     #[test]
     fn canonicalize_keeps_multi_document_order() {
         let text = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: shop, name: a }
 spec: { title: A }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: shop, name: b }
 spec: { title: B }

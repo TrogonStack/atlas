@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: progress-placed-rms
@@ -11,7 +11,7 @@ spec:
   - order.placed
   title: 'Progress: order.placed'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: progress-taxed-rms
@@ -24,7 +24,7 @@ spec:
   - tax.calculated
   title: 'Progress: tax.calculated'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: progress-payment-rms
@@ -39,7 +39,7 @@ spec:
   sourceMode: PROJECTION_SOURCE_MODE_ONE_OF
   title: 'Progress: payment outcome'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: progress-shipped-rms
@@ -52,7 +52,7 @@ spec:
   - order.shipped
   title: 'Progress: order.shipped'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: progress-cancelled-rms

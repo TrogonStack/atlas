@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: tax-calculator
@@ -54,7 +54,7 @@ spec:
         version: '1'
   title: Tax step
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: payment-capturer
@@ -122,7 +122,7 @@ spec:
         version: '1'
   title: Payment step
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: shipper
@@ -202,7 +202,7 @@ spec:
         version: '1'
   title: Shipping step
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: order-canceller

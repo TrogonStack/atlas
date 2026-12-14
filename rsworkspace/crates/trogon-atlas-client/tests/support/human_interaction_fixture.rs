@@ -128,7 +128,7 @@ pub async fn selections(
     let pool = TranscodePool::builtin().unwrap();
     let encode = |request: &pb::InspectHumanInteractionRequest| {
         pool.message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.InspectHumanInteractionRequest",
+            "trogonatlas.api.v1alpha1.InspectHumanInteractionRequest",
             request,
         )
         .unwrap()

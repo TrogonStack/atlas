@@ -24,7 +24,7 @@ pub async fn explore(
 pub fn response_json(response: &pb::ExploreVocabulariesResponse) -> Result<serde_json::Value> {
     trogon_atlas_core::transcode::TranscodePool::builtin()?
         .message_json_value_with_defaults(
-            "trogonatlas.api.eventmodel.v1alpha1.ExploreVocabulariesResponse",
+            "trogonatlas.api.v1alpha1.ExploreVocabulariesResponse",
             response,
         )
         .context("encode vocabulary explorer response")

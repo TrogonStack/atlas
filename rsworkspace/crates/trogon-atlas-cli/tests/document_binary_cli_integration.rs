@@ -4,12 +4,12 @@ use std::{process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn server() -> (String, String) {
@@ -22,7 +22,7 @@ async fn server() -> (String, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -30,7 +30,7 @@ async fn server() -> (String, String) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let secured = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024),
         BearerAuth::new(registry),
@@ -84,12 +84,12 @@ fn cli(endpoint: &str, token: &str, name: &str, request: &Value) -> Value {
     serde_json::from_slice::<Value>(&output.stdout).unwrap()["data"].clone()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: NAMESPACE, name: receipt}
 spec: {title: Receipt}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: text}
 spec:
@@ -101,7 +101,7 @@ spec:
     digest: {sha256: 3321675705932e37c55c0ba4b0870788177e3f5670b9d7ea7a3206e287dd5ead}
   anchors: [{fragment: {value: example}, label: {value: Example}}]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: general}
 spec:
@@ -110,7 +110,7 @@ spec:
   purpose: DOCUMENT_PURPOSE_GENERAL
   link: {value: https://example.invalid/inert}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: binary, version: 9007199254740993}
 spec:
@@ -118,7 +118,7 @@ spec:
   title: {value: Inert attachment}
   filename: {value: sample.bin}
   metadata:
-    - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DocumentCollectionAnnotation
+    - '@type': type.googleapis.com/trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation
       category: {value: Downloads}
   relatedContent:
     - document: {document: text}

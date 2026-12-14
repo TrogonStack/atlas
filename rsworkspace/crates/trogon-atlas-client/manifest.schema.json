@@ -34,11 +34,11 @@
       "minLength": 1,
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.AddressParameter": {
+    "trogonatlas.architecture.v1alpha1.AddressParameter": {
       "additionalProperties": false,
       "properties": {
         "allowedValues": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StringValues"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StringValues"
         },
         "default": {
           "type": "string"
@@ -53,33 +53,33 @@
           "type": "array"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ParameterName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ParameterName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertCondition": {
+    "trogonatlas.architecture.v1alpha1.AlertCondition": {
       "additionalProperties": false,
       "properties": {
         "burnRate": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertCondition.BurnRate"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertCondition.BurnRate"
         },
         "displayName": {
           "type": "string"
         },
         "severity": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Severity"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Severity"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertCondition.BurnRate": {
+    "trogonatlas.architecture.v1alpha1.AlertCondition.BurnRate": {
       "additionalProperties": false,
       "properties": {
         "alertAfter": true,
         "lookbackWindow": true,
         "op": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Comparison"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Comparison"
         },
         "threshold": {
           "type": "number"
@@ -87,7 +87,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertNotificationTarget": {
+    "trogonatlas.architecture.v1alpha1.AlertNotificationTarget": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -119,7 +119,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertNotificationTargetRef": {
+    "trogonatlas.identity.v1alpha1.AlertNotificationTargetRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -135,7 +135,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertPolicy": {
+    "trogonatlas.architecture.v1alpha1.AlertPolicy": {
       "additionalProperties": false,
       "properties": {
         "alertWhenBreaching": {
@@ -149,7 +149,7 @@
         },
         "conditions": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertCondition"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertCondition"
           },
           "type": "array"
         },
@@ -172,7 +172,7 @@
         },
         "notificationTargets": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertNotificationTargetRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.AlertNotificationTargetRef"
           },
           "type": "array"
         },
@@ -188,7 +188,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.AlertPolicyRef": {
+    "trogonatlas.identity.v1alpha1.AlertPolicyRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -204,14 +204,14 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Ambiguity": {
+    "trogonatlas.strategic.v1alpha1.Ambiguity": {
       "additionalProperties": false,
       "properties": {
         "doc": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Ambiguity.Kind"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Ambiguity.Kind"
         },
         "metadata": {
           "items": {
@@ -228,21 +228,21 @@
           "type": "array"
         },
         "ruling": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Ambiguity.Ruling"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Ambiguity.Ruling"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "terms": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TermRef"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Ambiguity.Kind": {
+    "trogonatlas.strategic.v1alpha1.Ambiguity.Kind": {
       "enum": [
         "KIND_HOMONYM",
         "KIND_SYNONYM",
@@ -250,7 +250,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Ambiguity.Ruling": {
+    "trogonatlas.strategic.v1alpha1.Ambiguity.Ruling": {
       "enum": [
         "RULING_DELIBERATE",
         "RULING_MERGE",
@@ -259,7 +259,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.AnchorFragment": {
+    "trogonatlas.decision.v1alpha1.AnchorFragment": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -268,11 +268,11 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ApiUsage": {
+    "trogonatlas.architecture.v1alpha1.ApiUsage": {
       "additionalProperties": false,
       "properties": {
         "caller": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProviderTarget"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProviderTarget"
         },
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -284,12 +284,12 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "operationId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ArchitecturalEndpoint": {
+    "trogonatlas.architecture.v1alpha1.ArchitecturalEndpoint": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -303,33 +303,33 @@
       ],
       "properties": {
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ArchitecturalRelationship": {
+    "trogonatlas.architecture.v1alpha1.ArchitecturalRelationship": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "target": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ArchitecturalEndpoint"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ArchitecturalEndpoint"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ArtifactPath": {
+    "trogonatlas.architecture.v1alpha1.ArtifactPath": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -454,7 +454,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.BoundedContext": {
+    "trogonatlas.strategic.v1alpha1.BoundedContext": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -476,13 +476,13 @@
         },
         "realizes": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SubdomainRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SubdomainRef"
           },
           "type": "array"
         },
         "relationships": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BoundedContext.ContextRelationship"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.BoundedContext.ContextRelationship"
           },
           "type": "array"
         },
@@ -495,7 +495,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.BoundedContext.ContextRelationship": {
+    "trogonatlas.strategic.v1alpha1.BoundedContext.ContextRelationship": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -507,7 +507,7 @@
               "type": "string"
             },
             "intent": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BoundedContext.ContextRelationship.Intent"
+              "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.BoundedContext.ContextRelationship.Intent"
             },
             "metadata": {
               "items": {
@@ -524,14 +524,14 @@
               "type": "array"
             },
             "upstream": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BoundedContextRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.BoundedContextRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.BoundedContext.ContextRelationship.Intent": {
+    "trogonatlas.strategic.v1alpha1.BoundedContext.ContextRelationship.Intent": {
       "enum": [
         "INTENT_CONFORMIST",
         "INTENT_CUSTOMER_SUPPLIER",
@@ -541,7 +541,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.BoundedContextRef": {
+    "trogonatlas.identity.v1alpha1.BoundedContextRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -557,7 +557,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.BudgetingMethod": {
+    "trogonatlas.architecture.v1alpha1.BudgetingMethod": {
       "enum": [
         "BUDGETING_METHOD_OCCURRENCES",
         "BUDGETING_METHOD_RATIO_TIMESLICES",
@@ -566,25 +566,25 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.BusinessIdentifier": {
+    "trogonatlas.schema.v1alpha1.BusinessIdentifier": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "property": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertyPath"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.PropertyPath"
         },
         "role": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BusinessIdentifierRole"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.BusinessIdentifierRole"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.BusinessIdentifierRole": {
+    "trogonatlas.schema.v1alpha1.BusinessIdentifierRole": {
       "enum": [
         "BUSINESS_IDENTIFIER_ROLE_ALTERNATE",
         "BUSINESS_IDENTIFIER_ROLE_PRIMARY",
@@ -592,7 +592,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.BusinessPropertyRelationship": {
+    "trogonatlas.schema.v1alpha1.BusinessPropertyRelationship": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -604,26 +604,26 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             },
             "label": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
             },
             "source": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertyPath"
+              "$ref": "#/$defs/trogonatlas.schema.v1alpha1.PropertyPath"
             },
             "targetEntity": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             },
             "targetProperty": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertyPath"
+              "$ref": "#/$defs/trogonatlas.schema.v1alpha1.PropertyPath"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.CalendarPeriod": {
+    "trogonatlas.architecture.v1alpha1.CalendarPeriod": {
       "enum": [
         "CALENDAR_PERIOD_MONTH",
         "CALENDAR_PERIOD_QUARTER",
@@ -633,7 +633,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.CatalogSubject": {
+    "trogonatlas.identity.v1alpha1.CatalogSubject": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -687,21 +687,21 @@
       ],
       "properties": {
         "connection": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "entity": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "member": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         },
         "port": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.CatalogText": {
+    "trogonatlas.identity.v1alpha1.CatalogText": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -710,7 +710,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.CatalogTitle": {
+    "trogonatlas.identity.v1alpha1.CatalogTitle": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -719,7 +719,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Channel": {
+    "trogonatlas.architecture.v1alpha1.Channel": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -733,29 +733,29 @@
       ],
       "properties": {
         "address": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelAddress"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelAddress"
         },
         "bindings": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelBinding"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelBinding"
           },
           "type": "array"
         },
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "deliveryGuarantee": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Channel.DeliveryGuarantee"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Channel.DeliveryGuarantee"
         },
         "doc": {
           "type": "string"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
         },
         "links": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelLink"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelLink"
           },
           "type": "array"
         },
@@ -775,7 +775,7 @@
         },
         "protocols": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProtocolName"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProtocolName"
           },
           "type": "array"
         },
@@ -788,7 +788,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Channel.DeliveryGuarantee": {
+    "trogonatlas.architecture.v1alpha1.Channel.DeliveryGuarantee": {
       "enum": [
         "DELIVERY_GUARANTEE_AT_LEAST_ONCE",
         "DELIVERY_GUARANTEE_AT_MOST_ONCE",
@@ -797,27 +797,27 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelAccess": {
+    "trogonatlas.architecture.v1alpha1.ChannelAccess": {
       "additionalProperties": false,
       "properties": {
         "binding": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "channel": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
         },
         "observation": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelAddress": {
+    "trogonatlas.architecture.v1alpha1.ChannelAddress": {
       "additionalProperties": false,
       "properties": {
         "parameters": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AddressParameter"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AddressParameter"
           },
           "type": "array"
         },
@@ -827,7 +827,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelBinding": {
+    "trogonatlas.architecture.v1alpha1.ChannelBinding": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
@@ -837,7 +837,7 @@
           "type": "string"
         },
         "observation": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "parameterValues": {
           "additionalProperties": {
@@ -848,7 +848,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelLink": {
+    "trogonatlas.architecture.v1alpha1.ChannelLink": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -860,10 +860,10 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             },
             "kind": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelLinkKind"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelLinkKind"
             },
             "parameterValues": {
               "additionalProperties": {
@@ -872,14 +872,14 @@
               "type": "object"
             },
             "target": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelLinkKind": {
+    "trogonatlas.architecture.v1alpha1.ChannelLinkKind": {
       "enum": [
         "CHANNEL_LINK_KIND_COMPOSES",
         "CHANNEL_LINK_KIND_ROUTES_TO",
@@ -887,7 +887,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelOperationBinding": {
+    "trogonatlas.architecture.v1alpha1.ChannelOperationBinding": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -896,7 +896,7 @@
           "additionalProperties": false,
           "properties": {
             "channel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -906,7 +906,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ChannelRef": {
+    "trogonatlas.identity.v1alpha1.ChannelRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -922,19 +922,19 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ChatContact": {
+    "trogonatlas.responsibility.v1alpha1.ChatContact": {
       "additionalProperties": false,
       "properties": {
         "handle": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OpaqueDirectoryKey"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.OpaqueDirectoryKey"
         },
         "service": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DirectoryProvider"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.DirectoryProvider"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ClaimDeliveryMode": {
+    "trogonatlas.architecture.v1alpha1.ClaimDeliveryMode": {
       "enum": [
         "CLAIM_DELIVERY_MODE_PULL",
         "CLAIM_DELIVERY_MODE_PUSH",
@@ -943,11 +943,11 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ClaimFieldSelection": {
+    "trogonatlas.architecture.v1alpha1.ClaimFieldSelection": {
       "additionalProperties": false,
       "properties": {
         "binding": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "claimId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -956,18 +956,18 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "selectors": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimFieldSelector"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimFieldSelector"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ClaimFieldSelector": {
+    "trogonatlas.architecture.v1alpha1.ClaimFieldSelector": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -981,15 +981,15 @@
       ],
       "properties": {
         "opaque": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OpaqueTypeSelector"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.OpaqueTypeSelector"
         },
         "path": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldPath"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.FieldPath"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ClaimRoute": {
+    "trogonatlas.architecture.v1alpha1.ClaimRoute": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -998,7 +998,7 @@
           "additionalProperties": false,
           "properties": {
             "channel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
             },
             "claimId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -1007,10 +1007,10 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "deliveryMode": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimDeliveryMode"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimDeliveryMode"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             },
             "parameterValues": {
               "additionalProperties": {
@@ -1023,23 +1023,23 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ClaimTrigger": {
+    "trogonatlas.architecture.v1alpha1.ClaimTrigger": {
       "additionalProperties": false,
       "properties": {
         "claimId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "condition": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "message": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         }
       },
       "type": "object"
@@ -1079,7 +1079,7 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "swimlane": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SwimlaneRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SwimlaneRef"
         },
         "title": {
           "type": "string"
@@ -1096,7 +1096,7 @@
           "additionalProperties": false,
           "properties": {
             "command": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CommandRef"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -1132,7 +1132,7 @@
           "additionalProperties": false,
           "properties": {
             "command": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CommandRef"
             },
             "payload": {
               "properties": {
@@ -1150,7 +1150,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.CommandRef": {
+    "trogonatlas.identity.v1alpha1.CommandRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1295,7 +1295,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Commitment": {
+    "trogonatlas.architecture.v1alpha1.Commitment": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -1309,15 +1309,15 @@
       ],
       "properties": {
         "external": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Commitment.External"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Commitment.External"
         },
         "internal": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Commitment.Internal"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Commitment.Internal"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Commitment.External": {
+    "trogonatlas.architecture.v1alpha1.Commitment.External": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1342,49 +1342,49 @@
               "type": "string"
             },
             "persona": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonaRef"
             },
             "system": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Commitment.Internal": {
+    "trogonatlas.architecture.v1alpha1.Commitment.Internal": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.CommunicationDeclaration": {
+    "trogonatlas.architecture.v1alpha1.CommunicationDeclaration": {
       "additionalProperties": false,
       "properties": {
         "condition": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "direction": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommunicationDirection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.CommunicationDirection"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "message": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         },
         "peer": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ArchitecturalEndpoint"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ArchitecturalEndpoint"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.CommunicationDirection": {
+    "trogonatlas.architecture.v1alpha1.CommunicationDirection": {
       "enum": [
         "COMMUNICATION_DIRECTION_RECEIVE",
         "COMMUNICATION_DIRECTION_SEND",
@@ -1392,7 +1392,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Comparison": {
+    "trogonatlas.architecture.v1alpha1.Comparison": {
       "enum": [
         "COMPARISON_GT",
         "COMPARISON_GTE",
@@ -1402,12 +1402,12 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Component": {
+    "trogonatlas.architecture.v1alpha1.Component": {
       "additionalProperties": false,
       "properties": {
         "communications": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommunicationDeclaration"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.CommunicationDeclaration"
           },
           "type": "array"
         },
@@ -1416,12 +1416,12 @@
         },
         "members": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
           },
           "type": "array"
         },
         "messageClaims": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageClaims"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageClaims"
         },
         "metadata": {
           "items": {
@@ -1439,13 +1439,13 @@
         },
         "relationships": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ArchitecturalRelationship"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ArchitecturalRelationship"
           },
           "type": "array"
         },
         "storageClaims": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StorageAccessClaim"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StorageAccessClaim"
           },
           "type": "array"
         },
@@ -1463,14 +1463,14 @@
         },
         "uiHostings": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UiHosting"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.UiHosting"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ComponentRef": {
+    "trogonatlas.identity.v1alpha1.ComponentRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1486,7 +1486,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection": {
+    "trogonatlas.architecture.v1alpha1.Connection": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -1612,27 +1612,27 @@
       ],
       "properties": {
         "commandHandling": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.CommandHandling"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.CommandHandling"
         },
         "display": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.Display"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.Display"
         },
         "integration": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.Integration"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.Integration"
         },
         "journey": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.Journey"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.Journey"
         },
         "projection": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.Projection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.Projection"
         },
         "reaction": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection.Reaction"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection.Reaction"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.CommandHandling": {
+    "trogonatlas.architecture.v1alpha1.Connection.CommandHandling": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1641,11 +1641,11 @@
           "additionalProperties": false,
           "properties": {
             "commandSlice": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
             },
             "events": {
               "items": {
-                "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+                "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
               },
               "type": "array"
             }
@@ -1654,7 +1654,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.Display": {
+    "trogonatlas.architecture.v1alpha1.Connection.Display": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1663,14 +1663,14 @@
           "additionalProperties": false,
           "properties": {
             "uiSlice": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.Integration": {
+    "trogonatlas.architecture.v1alpha1.Connection.Integration": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1679,17 +1679,17 @@
           "additionalProperties": false,
           "properties": {
             "processor": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProcessorRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ProcessorRef"
             },
             "system": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.Journey": {
+    "trogonatlas.architecture.v1alpha1.Connection.Journey": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1714,23 +1714,23 @@
               "type": "array"
             },
             "end": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "eventModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventModelRef"
             },
             "start": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "storyboard": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StoryboardRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.StoryboardRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.Projection": {
+    "trogonatlas.architecture.v1alpha1.Connection.Projection": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1739,11 +1739,11 @@
           "additionalProperties": false,
           "properties": {
             "readModelSlice": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
             },
             "sourceEvents": {
               "items": {
-                "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+                "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
               },
               "type": "array"
             }
@@ -1752,7 +1752,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Connection.Reaction": {
+    "trogonatlas.architecture.v1alpha1.Connection.Reaction": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1761,21 +1761,21 @@
           "additionalProperties": false,
           "properties": {
             "automationSlice": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ConnectionRef": {
+    "trogonatlas.identity.v1alpha1.ConnectionRef": {
       "additionalProperties": false,
       "properties": {
         "id": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "owner": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "ownerUid": {
           "type": "string"
@@ -1783,7 +1783,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContactPoint": {
+    "trogonatlas.responsibility.v1alpha1.ContactPoint": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -1813,21 +1813,21 @@
       ],
       "properties": {
         "chat": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChatContact"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ChatContact"
         },
         "email": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EmailAddress"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.EmailAddress"
         },
         "label": {
           "type": "string"
         },
         "web": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContactUrl"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ContactUrl"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContactUrl": {
+    "trogonatlas.responsibility.v1alpha1.ContactUrl": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -1836,7 +1836,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContentDigest": {
+    "trogonatlas.identity.v1alpha1.ContentDigest": {
       "additionalProperties": false,
       "properties": {
         "sha256": {
@@ -1845,40 +1845,40 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractArtifact": {
+    "trogonatlas.architecture.v1alpha1.ContractArtifact": {
       "additionalProperties": false,
       "properties": {
         "content": {
           "type": "string"
         },
         "digest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "doc": {
           "type": "string"
         },
         "format": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractFormat"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractFormat"
         },
         "formatVersion": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FormatVersion"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.FormatVersion"
         },
         "mediaType": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MediaType"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.MediaType"
         },
         "memberId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MemberName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MemberName"
         },
         "path": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ArtifactPath"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ArtifactPath"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractDependency": {
+    "trogonatlas.architecture.v1alpha1.ContractDependency": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -1903,17 +1903,17 @@
               "type": "string"
             },
             "specification": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SpecificationRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SpecificationRef"
             },
             "typeLibrary": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractFormat": {
+    "trogonatlas.architecture.v1alpha1.ContractFormat": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -1927,7 +1927,7 @@
       ],
       "properties": {
         "known": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractFormat.Known"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractFormat.Known"
         },
         "other": {
           "type": "string"
@@ -1935,7 +1935,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractFormat.Known": {
+    "trogonatlas.architecture.v1alpha1.ContractFormat.Known": {
       "enum": [
         "KNOWN_ASYNCAPI",
         "KNOWN_AVRO",
@@ -1947,7 +1947,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractMemberId": {
+    "trogonatlas.identity.v1alpha1.ContractMemberId": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -1956,7 +1956,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractMemberKind": {
+    "trogonatlas.identity.v1alpha1.ContractMemberKind": {
       "enum": [
         "CONTRACT_MEMBER_KIND_ARTIFACT",
         "CONTRACT_MEMBER_KIND_MESSAGE",
@@ -1966,160 +1966,160 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractMemberRef": {
+    "trogonatlas.identity.v1alpha1.ContractMemberRef": {
       "additionalProperties": false,
       "properties": {
         "expectedDigest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberKind"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberKind"
         },
         "memberId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "ownerUid": {
           "type": "string"
         },
         "specification": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SpecificationRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SpecificationRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractMessage": {
+    "trogonatlas.architecture.v1alpha1.ContractMessage": {
       "additionalProperties": false,
       "properties": {
         "doc": {
           "type": "string"
         },
         "mapping": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageReadModelMapping"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageReadModelMapping"
         },
         "memberId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MemberName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MemberName"
         },
         "schemas": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaBinding"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SchemaBinding"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractOperation": {
+    "trogonatlas.architecture.v1alpha1.ContractOperation": {
       "additionalProperties": false,
       "properties": {
         "binding": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OperationBinding"
         },
         "doc": {
           "type": "string"
         },
         "memberId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "messages": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OperationMessage"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OperationMessage"
           },
           "type": "array"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MemberName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MemberName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractSchema": {
+    "trogonatlas.architecture.v1alpha1.ContractSchema": {
       "additionalProperties": false,
       "properties": {
         "definition": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaDefinition"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SchemaDefinition"
         },
         "doc": {
           "type": "string"
         },
         "memberId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MemberName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MemberName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ContractTypeRef": {
+    "trogonatlas.identity.v1alpha1.ContractTypeRef": {
       "additionalProperties": false,
       "properties": {
         "expectedArtifactId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "expectedDigest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "expectedSelector": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OpaqueTypeSelector"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.OpaqueTypeSelector"
         },
         "schema": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataInputPort": {
+    "trogonatlas.architecture.v1alpha1.DataInputPort": {
       "additionalProperties": false,
       "properties": {
         "data": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.InputDataSelection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.InputDataSelection"
         },
         "doc": {
           "type": "string"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PortName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.PortName"
         },
         "portId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortId"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataOutputPort": {
+    "trogonatlas.architecture.v1alpha1.DataOutputPort": {
       "additionalProperties": false,
       "properties": {
         "access": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OutputAccess"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OutputAccess"
           },
           "type": "array"
         },
         "contract": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OutputContract"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OutputContract"
         },
         "data": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OutputDataSelection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OutputDataSelection"
         },
         "derivedFrom": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DeclaredLineage"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DeclaredLineage"
         },
         "doc": {
           "type": "string"
         },
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PortName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.PortName"
         },
         "portId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortId"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataPortDirection": {
+    "trogonatlas.identity.v1alpha1.DataPortDirection": {
       "enum": [
         "DATA_PORT_DIRECTION_INPUT",
         "DATA_PORT_DIRECTION_OUTPUT",
@@ -2127,7 +2127,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataPortId": {
+    "trogonatlas.identity.v1alpha1.DataPortId": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -2136,7 +2136,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataPortRef": {
+    "trogonatlas.identity.v1alpha1.DataPortRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2145,23 +2145,23 @@
           "additionalProperties": false,
           "properties": {
             "direction": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortDirection"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortDirection"
             },
             "ownerUid": {
               "type": "string"
             },
             "portId": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortId"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortId"
             },
             "product": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataProductRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataProductRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DataProduct": {
+    "trogonatlas.architecture.v1alpha1.DataProduct": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -2169,7 +2169,7 @@
         },
         "inputs": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataInputPort"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataInputPort"
           },
           "type": "array"
         },
@@ -2189,7 +2189,7 @@
         },
         "outputs": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataOutputPort"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataOutputPort"
           },
           "type": "array"
         },
@@ -2198,13 +2198,13 @@
         },
         "resourceAssociations": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProductResourceAssociation"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProductResourceAssociation"
           },
           "type": "array"
         },
         "storageClaims": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StorageAccessClaim"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StorageAccessClaim"
           },
           "type": "array"
         },
@@ -2217,7 +2217,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataProductRef": {
+    "trogonatlas.identity.v1alpha1.DataProductRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2233,15 +2233,15 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DataStore": {
+    "trogonatlas.architecture.v1alpha1.DataStore": {
       "additionalProperties": false,
       "properties": {
         "accessMode": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStore.AccessMode"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataStore.AccessMode"
         },
         "attachments": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelAttachment"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ReadModelAttachment"
           },
           "type": "array"
         },
@@ -2249,7 +2249,7 @@
           "type": "boolean"
         },
         "classification": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStore.Classification"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataStore.Classification"
         },
         "doc": {
           "type": "string"
@@ -2272,19 +2272,19 @@
           "type": "string"
         },
         "residency": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ResidencyPolicy"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ResidencyPolicy"
         },
         "retention": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RetentionPolicy"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.RetentionPolicy"
         },
         "storeClass": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StoreClass"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StoreClass"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "technology": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TechnologyName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TechnologyName"
         },
         "title": {
           "type": "string"
@@ -2292,7 +2292,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataStore.AccessMode": {
+    "trogonatlas.architecture.v1alpha1.DataStore.AccessMode": {
       "enum": [
         "ACCESS_MODE_APPEND_ONLY",
         "ACCESS_MODE_READ",
@@ -2302,7 +2302,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataStore.Classification": {
+    "trogonatlas.architecture.v1alpha1.DataStore.Classification": {
       "enum": [
         "CLASSIFICATION_CONFIDENTIAL",
         "CLASSIFICATION_INTERNAL",
@@ -2312,7 +2312,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DataStoreRef": {
+    "trogonatlas.identity.v1alpha1.DataStoreRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2328,12 +2328,12 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Decision": {
+    "trogonatlas.decision.v1alpha1.Decision": {
       "additionalProperties": false,
       "properties": {
         "amends": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionAmendment"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionAmendment"
           },
           "type": "array"
         },
@@ -2342,19 +2342,19 @@
         },
         "consequences": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionConsequence"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionConsequence"
           },
           "type": "array"
         },
         "context": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "decidedOn": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.CalendarDate"
         },
         "decisionMakers": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionMaker"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionMaker"
           },
           "type": "array"
         },
@@ -2363,7 +2363,7 @@
         },
         "documents": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SupportingDocument"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.SupportingDocument"
           },
           "type": "array"
         },
@@ -2383,31 +2383,31 @@
         },
         "options": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionOption"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionOption"
           },
           "type": "array"
         },
         "rationale": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "relatedDecisions": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RelatedDecision"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.RelatedDecision"
           },
           "type": "array"
         },
         "replacedBy": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionReplacement"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionReplacement"
         },
         "selectedOption": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
         },
         "status": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionStatus"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionStatus"
         },
         "subjects": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SubjectAssociation"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SubjectAssociation"
           },
           "type": "array"
         },
@@ -2415,12 +2415,12 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionAmendment": {
+    "trogonatlas.decision.v1alpha1.DecisionAmendment": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2432,29 +2432,29 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "decision": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DecisionRef"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionConsequence": {
+    "trogonatlas.decision.v1alpha1.DecisionConsequence": {
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionConsequence.Kind"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DecisionConsequence.Kind"
         },
         "text": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionConsequence.Kind": {
+    "trogonatlas.decision.v1alpha1.DecisionConsequence.Kind": {
       "enum": [
         "KIND_BENEFIT",
         "KIND_COST",
@@ -2464,7 +2464,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionMaker": {
+    "trogonatlas.decision.v1alpha1.DecisionMaker": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -2481,33 +2481,33 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "person": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonRef"
         },
         "team": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TeamRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TeamRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionOption": {
+    "trogonatlas.decision.v1alpha1.DecisionOption": {
       "additionalProperties": false,
       "properties": {
         "description": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "optionId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionRef": {
+    "trogonatlas.identity.v1alpha1.DecisionRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2523,7 +2523,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionReplacement": {
+    "trogonatlas.decision.v1alpha1.DecisionReplacement": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2535,14 +2535,14 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "decision": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DecisionRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DecisionStatus": {
+    "trogonatlas.decision.v1alpha1.DecisionStatus": {
       "enum": [
         "DECISION_STATUS_ACCEPTED",
         "DECISION_STATUS_DEPRECATED",
@@ -2554,7 +2554,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DeclaredLineage": {
+    "trogonatlas.architecture.v1alpha1.DeclaredLineage": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -2562,14 +2562,14 @@
         },
         "inputs": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LineageInput"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.LineageInput"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DesignGraph": {
+    "trogonatlas.architecture.v1alpha1.DesignGraph": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -2577,12 +2577,12 @@
         },
         "entrySteps": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
           },
           "type": "array"
         },
         "layoutDocument": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DocumentRef"
         },
         "metadata": {
           "items": {
@@ -2599,17 +2599,17 @@
           "type": "array"
         },
         "profile": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DesignGraphProfile"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DesignGraphProfile"
         },
         "steps": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyStep"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyStep"
           },
           "type": "array"
         },
         "subjects": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SubjectAssociation"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SubjectAssociation"
           },
           "type": "array"
         },
@@ -2617,12 +2617,12 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DesignGraphProfile": {
+    "trogonatlas.architecture.v1alpha1.DesignGraphProfile": {
       "enum": [
         "DESIGN_GRAPH_PROFILE_DIAGRAM",
         "DESIGN_GRAPH_PROFILE_FLOW",
@@ -2630,7 +2630,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DesignGraphRef": {
+    "trogonatlas.identity.v1alpha1.DesignGraphRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2646,7 +2646,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DirectoryDisplayName": {
+    "trogonatlas.responsibility.v1alpha1.DirectoryDisplayName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -2655,7 +2655,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DirectoryProvider": {
+    "trogonatlas.responsibility.v1alpha1.DirectoryProvider": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -2664,7 +2664,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DirectoryRoleText": {
+    "trogonatlas.responsibility.v1alpha1.DirectoryRoleText": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -2673,7 +2673,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Document": {
+    "trogonatlas.decision.v1alpha1.Document": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -2704,7 +2704,7 @@
       "properties": {
         "anchors": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentAnchor"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentAnchor"
           },
           "type": "array"
         },
@@ -2712,10 +2712,10 @@
           "type": "string"
         },
         "filename": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LogicalFilename"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.LogicalFilename"
         },
         "link": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalDocumentLink"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.ExternalDocumentLink"
         },
         "metadata": {
           "items": {
@@ -2733,28 +2733,28 @@
         },
         "navigation": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentNavigation"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentNavigation"
           },
           "type": "array"
         },
         "purpose": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentPurpose"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentPurpose"
         },
         "relatedContent": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RelatedContent"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.RelatedContent"
           },
           "type": "array"
         },
         "retained": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RetainedDocumentText"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.RetainedDocumentText"
         },
         "retainedContent": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RetainedContent"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.RetainedContent"
         },
         "subjects": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SubjectAssociation"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SubjectAssociation"
           },
           "type": "array"
         },
@@ -2762,27 +2762,27 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentAnchor": {
+    "trogonatlas.decision.v1alpha1.DocumentAnchor": {
       "additionalProperties": false,
       "properties": {
         "anchorId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
         },
         "fragment": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AnchorFragment"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.AnchorFragment"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentAnchorRef": {
+    "trogonatlas.identity.v1alpha1.DocumentAnchorRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2791,13 +2791,13 @@
           "additionalProperties": false,
           "properties": {
             "anchorId": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
             },
             "document": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DocumentRef"
             },
             "expectedDigest": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
             },
             "ownerUid": {
               "type": "string"
@@ -2807,22 +2807,22 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentNavigation": {
+    "trogonatlas.decision.v1alpha1.DocumentNavigation": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "document": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentSelection"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentSelection"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentPurpose": {
+    "trogonatlas.decision.v1alpha1.DocumentPurpose": {
       "enum": [
         "DOCUMENT_PURPOSE_ATTACHMENT",
         "DOCUMENT_PURPOSE_CHANGELOG",
@@ -2833,7 +2833,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentRef": {
+    "trogonatlas.identity.v1alpha1.DocumentRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -2849,7 +2849,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.DocumentSelection": {
+    "trogonatlas.decision.v1alpha1.DocumentSelection": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -2863,15 +2863,15 @@
       ],
       "properties": {
         "anchor": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentAnchorRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DocumentAnchorRef"
         },
         "document": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DocumentRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Domain": {
+    "trogonatlas.strategic.v1alpha1.Domain": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -2879,12 +2879,12 @@
         },
         "members": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainMembership"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DomainMembership"
           },
           "type": "array"
         },
         "messageClaims": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageClaims"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageClaims"
         },
         "metadata": {
           "items": {
@@ -2901,7 +2901,7 @@
           "type": "array"
         },
         "project": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProjectRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ProjectRef"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
@@ -2912,7 +2912,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DomainMember": {
+    "trogonatlas.architecture.v1alpha1.DomainMember": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -3086,45 +3086,45 @@
       ],
       "properties": {
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "dataProduct": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataProductRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataProductRef"
         },
         "designGraph": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DesignGraphRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DesignGraphRef"
         },
         "domain": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DomainRef"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
         },
         "schema": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
         },
         "systemGroup": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SystemGroupRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DomainMembership": {
+    "trogonatlas.architecture.v1alpha1.DomainMembership": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "member": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainMember"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DomainMember"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.DomainRef": {
+    "trogonatlas.identity.v1alpha1.DomainRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -3140,7 +3140,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.EmailAddress": {
+    "trogonatlas.responsibility.v1alpha1.EmailAddress": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -3161,7 +3161,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.EntityKind": {
+    "trogonatlas.identity.v1alpha1.EntityKind": {
       "enum": [
         "AlertNotificationTarget",
         "AlertPolicy",
@@ -3303,19 +3303,19 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.EntityRef": {
+    "trogonatlas.identity.v1alpha1.EntityRef": {
       "additionalProperties": false,
       "properties": {
         "id": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityKind"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityKind"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Enumeration": {
+    "trogonatlas.schema.v1alpha1.Enumeration": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -3350,7 +3350,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.EnumerationRef": {
+    "trogonatlas.identity.v1alpha1.EnumerationRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -3366,7 +3366,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.EnvironmentName": {
+    "trogonatlas.architecture.v1alpha1.EnvironmentName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -3410,7 +3410,7 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "swimlane": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SwimlaneRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SwimlaneRef"
         },
         "title": {
           "type": "string"
@@ -3433,7 +3433,7 @@
               "type": "string"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "metadata": {
               "items": {
@@ -3463,7 +3463,7 @@
           "additionalProperties": false,
           "properties": {
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "payload": {
               "properties": {
@@ -3489,7 +3489,7 @@
         },
         "members": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
           },
           "type": "array"
         },
@@ -3516,7 +3516,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.EventModelRef": {
+    "trogonatlas.identity.v1alpha1.EventModelRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -3532,7 +3532,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.EventRef": {
+    "trogonatlas.identity.v1alpha1.EventRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -3548,19 +3548,19 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ExternalDirectoryPointer": {
+    "trogonatlas.responsibility.v1alpha1.ExternalDirectoryPointer": {
       "additionalProperties": false,
       "properties": {
         "key": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OpaqueDirectoryKey"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.OpaqueDirectoryKey"
         },
         "provider": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DirectoryProvider"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.DirectoryProvider"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ExternalDocumentLink": {
+    "trogonatlas.decision.v1alpha1.ExternalDocumentLink": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -3569,12 +3569,12 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ExternalSystem": {
+    "trogonatlas.architecture.v1alpha1.ExternalSystem": {
       "additionalProperties": false,
       "properties": {
         "communications": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommunicationDeclaration"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.CommunicationDeclaration"
           },
           "type": "array"
         },
@@ -3582,7 +3582,7 @@
           "type": "string"
         },
         "messageClaims": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageClaims"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageClaims"
         },
         "metadata": {
           "items": {
@@ -3600,13 +3600,13 @@
         },
         "relationships": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ArchitecturalRelationship"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ArchitecturalRelationship"
           },
           "type": "array"
         },
         "storageClaims": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StorageAccessClaim"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StorageAccessClaim"
           },
           "type": "array"
         },
@@ -3625,7 +3625,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ExternalSystemRef": {
+    "trogonatlas.identity.v1alpha1.ExternalSystemRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -3641,7 +3641,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldPath": {
+    "trogonatlas.architecture.v1alpha1.FieldPath": {
       "additionalProperties": false,
       "properties": {
         "segments": {
@@ -3653,7 +3653,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldSpec": {
+    "trogonatlas.schema.v1alpha1.FieldSpec": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -3683,12 +3683,12 @@
           "type": "boolean"
         },
         "type": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType": {
+    "trogonatlas.schema.v1alpha1.FieldType": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -4054,49 +4054,49 @@
       ],
       "properties": {
         "bool": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.BoolType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.BoolType"
         },
         "bytes": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.BytesType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.BytesType"
         },
         "enumeration": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.EnumType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.EnumType"
         },
         "float": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.FloatType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.FloatType"
         },
         "int": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.IntType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.IntType"
         },
         "object": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.ObjectType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.ObjectType"
         },
         "ref": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.RefType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.RefType"
         },
         "string": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.StringType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.StringType"
         },
         "timestamp": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.TimestampType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.TimestampType"
         },
         "uuid": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldType.UuidType"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldType.UuidType"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.BoolType": {
+    "trogonatlas.schema.v1alpha1.FieldType.BoolType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.BytesType": {
+    "trogonatlas.schema.v1alpha1.FieldType.BytesType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.EnumType": {
+    "trogonatlas.schema.v1alpha1.FieldType.EnumType": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4105,7 +4105,7 @@
           "additionalProperties": false,
           "properties": {
             "ref": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EnumerationRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EnumerationRef"
             },
             "values": {
               "items": {
@@ -4118,48 +4118,48 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.FloatType": {
+    "trogonatlas.schema.v1alpha1.FieldType.FloatType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.IntType": {
+    "trogonatlas.schema.v1alpha1.FieldType.IntType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.ObjectType": {
+    "trogonatlas.schema.v1alpha1.FieldType.ObjectType": {
       "additionalProperties": false,
       "properties": {
         "fields": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldSpec"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldSpec"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.RefType": {
+    "trogonatlas.schema.v1alpha1.FieldType.RefType": {
       "additionalProperties": false,
       "properties": {
         "ref": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeRef"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.StringType": {
+    "trogonatlas.schema.v1alpha1.FieldType.StringType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.TimestampType": {
+    "trogonatlas.schema.v1alpha1.FieldType.TimestampType": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FieldType.UuidType": {
+    "trogonatlas.schema.v1alpha1.FieldType.UuidType": {
       "additionalProperties": false,
       "properties": {
         "version": {
@@ -4169,7 +4169,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.FormatVersion": {
+    "trogonatlas.architecture.v1alpha1.FormatVersion": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4178,7 +4178,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryEntry": {
+    "trogonatlas.strategic.v1alpha1.GlossaryEntry": {
       "additionalProperties": false,
       "properties": {
         "audience": {
@@ -4186,7 +4186,7 @@
         },
         "evidence": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryEvidence"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryEvidence"
           },
           "type": "array"
         },
@@ -4197,18 +4197,18 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.CalendarDate"
         },
         "policy": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryUsagePolicy"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryUsagePolicy"
         },
         "review": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryReview"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryReview"
         },
         "usagePeriod": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryUsagePeriod"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryUsagePeriod"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryEvidence": {
+    "trogonatlas.strategic.v1alpha1.GlossaryEvidence": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4217,10 +4217,10 @@
           "additionalProperties": false,
           "properties": {
             "contentDigest": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
             },
             "document": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DocumentRef"
             },
             "locator": {
               "type": "string"
@@ -4236,17 +4236,17 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryReview": {
+    "trogonatlas.strategic.v1alpha1.GlossaryReview": {
       "additionalProperties": false,
       "properties": {
         "actor": {
           "type": "string"
         },
         "contentDigest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "disposition": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryReviewDisposition"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryReviewDisposition"
         },
         "ownerUid": {
           "type": "string"
@@ -4260,7 +4260,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryReviewDisposition": {
+    "trogonatlas.strategic.v1alpha1.GlossaryReviewDisposition": {
       "enum": [
         "GLOSSARY_REVIEW_DISPOSITION_ACCEPTED",
         "GLOSSARY_REVIEW_DISPOSITION_NEEDS_CHANGES",
@@ -4269,7 +4269,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryUsage": {
+    "trogonatlas.strategic.v1alpha1.GlossaryUsage": {
       "enum": [
         "GLOSSARY_USAGE_ALLOWED",
         "GLOSSARY_USAGE_DEPRECATED",
@@ -4278,7 +4278,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryUsagePeriod": {
+    "trogonatlas.strategic.v1alpha1.GlossaryUsagePeriod": {
       "additionalProperties": false,
       "properties": {
         "validFrom": {
@@ -4290,7 +4290,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.GlossaryUsagePolicy": {
+    "trogonatlas.strategic.v1alpha1.GlossaryUsagePolicy": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4305,32 +4305,32 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.CalendarDate"
             },
             "preferredTerm": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TermRef"
             },
             "rationale": {
               "type": "string"
             },
             "usage": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryUsage"
+              "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryUsage"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.GraphqlOperationBinding": {
+    "trogonatlas.architecture.v1alpha1.GraphqlOperationBinding": {
       "additionalProperties": false,
       "properties": {
         "field": {
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GraphqlOperationBinding.Kind"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.GraphqlOperationBinding.Kind"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.GraphqlOperationBinding.Kind": {
+    "trogonatlas.architecture.v1alpha1.GraphqlOperationBinding.Kind": {
       "enum": [
         "KIND_MUTATION",
         "KIND_QUERY",
@@ -4339,7 +4339,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.HttpOperationBinding": {
+    "trogonatlas.architecture.v1alpha1.HttpOperationBinding": {
       "additionalProperties": false,
       "properties": {
         "method": {
@@ -4358,7 +4358,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.InputDataSelection": {
+    "trogonatlas.architecture.v1alpha1.InputDataSelection": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4380,27 +4380,27 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.LatencyThreshold": {
+    "trogonatlas.architecture.v1alpha1.LatencyThreshold": {
       "additionalProperties": false,
       "properties": {
         "op": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Comparison"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Comparison"
         },
         "value": true
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.LineageInput": {
+    "trogonatlas.architecture.v1alpha1.LineageInput": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
@@ -4410,24 +4410,24 @@
           "type": "string"
         },
         "inputPortId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortId"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.LocalArtifactSelection": {
+    "trogonatlas.architecture.v1alpha1.LocalArtifactSelection": {
       "additionalProperties": false,
       "properties": {
         "artifactId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "expectedDigest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.LocalValueId": {
+    "trogonatlas.identity.v1alpha1.LocalValueId": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4436,7 +4436,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.LogicalFilename": {
+    "trogonatlas.decision.v1alpha1.LogicalFilename": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4445,7 +4445,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.MediaType": {
+    "trogonatlas.identity.v1alpha1.MediaType": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4454,7 +4454,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.MemberName": {
+    "trogonatlas.architecture.v1alpha1.MemberName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4463,7 +4463,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.MessageChannelDeclaration": {
+    "trogonatlas.architecture.v1alpha1.MessageChannelDeclaration": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4472,19 +4472,19 @@
           "additionalProperties": false,
           "properties": {
             "channel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "deliveryMode": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimDeliveryMode"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimDeliveryMode"
             },
             "doc": {
               "type": "string"
             },
             "memberId": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
             },
             "parameterValues": {
               "additionalProperties": {
@@ -4497,58 +4497,58 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.MessageClaim": {
+    "trogonatlas.architecture.v1alpha1.MessageClaim": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "direction": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommunicationDirection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.CommunicationDirection"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "group": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "message": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.MessageClaims": {
+    "trogonatlas.architecture.v1alpha1.MessageClaims": {
       "additionalProperties": false,
       "properties": {
         "claims": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageClaim"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageClaim"
           },
           "type": "array"
         },
         "fieldSelections": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimFieldSelection"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimFieldSelection"
           },
           "type": "array"
         },
         "routes": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimRoute"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimRoute"
           },
           "type": "array"
         },
         "triggers": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ClaimTrigger"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ClaimTrigger"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.MessageReadModelMapping": {
+    "trogonatlas.architecture.v1alpha1.MessageReadModelMapping": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4560,7 +4560,7 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
@@ -4576,7 +4576,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OpaqueDirectoryKey": {
+    "trogonatlas.responsibility.v1alpha1.OpaqueDirectoryKey": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4585,7 +4585,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OpaqueTypeSelector": {
+    "trogonatlas.identity.v1alpha1.OpaqueTypeSelector": {
       "additionalProperties": false,
       "properties": {
         "syntax": {
@@ -4597,22 +4597,22 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OperationAccess": {
+    "trogonatlas.architecture.v1alpha1.OperationAccess": {
       "additionalProperties": false,
       "properties": {
         "operation": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         },
         "providerExposure": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "response": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OperationBinding": {
+    "trogonatlas.architecture.v1alpha1.OperationBinding": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -4698,24 +4698,24 @@
       ],
       "properties": {
         "channel": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelOperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelOperationBinding"
         },
         "graphql": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GraphqlOperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.GraphqlOperationBinding"
         },
         "http": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.HttpOperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.HttpOperationBinding"
         },
         "other": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OtherOperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OtherOperationBinding"
         },
         "rpc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RpcOperationBinding"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.RpcOperationBinding"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OperationMessage": {
+    "trogonatlas.architecture.v1alpha1.OperationMessage": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
@@ -4725,15 +4725,15 @@
           "type": "string"
         },
         "messageId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "role": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OperationMessage.Role"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OperationMessage.Role"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OperationMessage.Role": {
+    "trogonatlas.architecture.v1alpha1.OperationMessage.Role": {
       "enum": [
         "ROLE_NOTIFICATION",
         "ROLE_REQUEST",
@@ -4742,19 +4742,19 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.OtherOperationBinding": {
+    "trogonatlas.architecture.v1alpha1.OtherOperationBinding": {
       "additionalProperties": false,
       "properties": {
         "description": {
           "type": "string"
         },
         "protocol": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProtocolName"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProtocolName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OutputAccess": {
+    "trogonatlas.architecture.v1alpha1.OutputAccess": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -4784,7 +4784,7 @@
       ],
       "properties": {
         "channel": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelAccess"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ChannelAccess"
         },
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
@@ -4793,15 +4793,15 @@
           "type": "string"
         },
         "operation": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OperationAccess"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.OperationAccess"
         },
         "store": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StoreAccess"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StoreAccess"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.OutputContract": {
+    "trogonatlas.architecture.v1alpha1.OutputContract": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4839,20 +4839,20 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "contractType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractTypeRef"
             },
             "libraryType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryTypeRef"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.OutputDataSelection": {
+    "trogonatlas.architecture.v1alpha1.OutputDataSelection": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -4864,14 +4864,14 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ParameterName": {
+    "trogonatlas.architecture.v1alpha1.ParameterName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -4880,17 +4880,17 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Person": {
+    "trogonatlas.responsibility.v1alpha1.Person": {
       "additionalProperties": false,
       "properties": {
         "contacts": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContactPoint"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ContactPoint"
           },
           "type": "array"
         },
         "directoryPointer": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalDirectoryPointer"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ExternalDirectoryPointer"
         },
         "doc": {
           "type": "string"
@@ -4911,23 +4911,23 @@
         },
         "responsibilities": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Responsibility"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Responsibility"
           },
           "type": "array"
         },
         "role": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DirectoryRoleText"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.DirectoryRoleText"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DirectoryDisplayName"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.DirectoryDisplayName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.PersonRef": {
+    "trogonatlas.identity.v1alpha1.PersonRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5004,14 +5004,14 @@
               "type": "array"
             },
             "persona": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonaRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.PersonaRef": {
+    "trogonatlas.identity.v1alpha1.PersonaRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5027,7 +5027,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.PolicyText": {
+    "trogonatlas.architecture.v1alpha1.PolicyText": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -5036,7 +5036,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.PortName": {
+    "trogonatlas.architecture.v1alpha1.PortName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -5045,7 +5045,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.PositiveDuration": {
+    "trogonatlas.architecture.v1alpha1.PositiveDuration": {
       "additionalProperties": false,
       "properties": {
         "seconds": {
@@ -5068,7 +5068,7 @@
       "properties": {
         "calls": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
           },
           "type": "array"
         },
@@ -5130,14 +5130,14 @@
               "type": "array"
             },
             "processor": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProcessorRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ProcessorRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ProcessorRef": {
+    "trogonatlas.identity.v1alpha1.ProcessorRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5153,7 +5153,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ProductResourceAssociation": {
+    "trogonatlas.architecture.v1alpha1.ProductResourceAssociation": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5332,44 +5332,44 @@
           ],
           "properties": {
             "channel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ChannelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ChannelRef"
             },
             "command": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CommandRef"
             },
             "component": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "contract": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProductResourceContract"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProductResourceContract"
             },
             "dataStore": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStoreRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataStoreRef"
             },
             "direction": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortDirection"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortDirection"
             },
             "doc": {
               "type": "string"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "externalSystem": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
             },
             "message": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ProductResourceContract": {
+    "trogonatlas.architecture.v1alpha1.ProductResourceContract": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5404,20 +5404,20 @@
           ],
           "properties": {
             "contractType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractTypeRef"
             },
             "libraryType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryTypeRef"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.Project": {
+    "trogonatlas.strategic.v1alpha1.Project": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -5449,7 +5449,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ProjectRef": {
+    "trogonatlas.identity.v1alpha1.ProjectRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5481,19 +5481,19 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.PropertyPath": {
+    "trogonatlas.schema.v1alpha1.PropertyPath": {
       "additionalProperties": false,
       "properties": {
         "segments": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertySegment"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.PropertySegment"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.PropertySegment": {
+    "trogonatlas.schema.v1alpha1.PropertySegment": {
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -5505,7 +5505,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ProtoSourceFile": {
+    "trogonatlas.schema.v1alpha1.ProtoSourceFile": {
       "additionalProperties": false,
       "properties": {
         "content": {
@@ -5517,7 +5517,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ProtocolName": {
+    "trogonatlas.architecture.v1alpha1.ProtocolName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -5526,7 +5526,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ProviderExposure": {
+    "trogonatlas.architecture.v1alpha1.ProviderExposure": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
@@ -5536,15 +5536,15 @@
           "type": "string"
         },
         "operationId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
         },
         "provider": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProviderTarget"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProviderTarget"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ProviderTarget": {
+    "trogonatlas.architecture.v1alpha1.ProviderTarget": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5563,17 +5563,17 @@
           ],
           "properties": {
             "component": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
             },
             "externalSystem": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.QualifiedProtoName": {
+    "trogonatlas.identity.v1alpha1.QualifiedProtoName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -5624,7 +5624,7 @@
         },
         "sourceEvents": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
           },
           "type": "array"
         },
@@ -5649,14 +5649,14 @@
               "type": "string"
             },
             "system": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ReadModelAttachment": {
+    "trogonatlas.architecture.v1alpha1.ReadModelAttachment": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5671,7 +5671,7 @@
               "type": "string"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
@@ -5707,7 +5707,7 @@
               "type": "array"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
@@ -5734,14 +5734,14 @@
               "type": "object"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ReadModelRef": {
+    "trogonatlas.identity.v1alpha1.ReadModelRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5854,7 +5854,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RegionCode": {
+    "trogonatlas.architecture.v1alpha1.RegionCode": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -5863,12 +5863,12 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RegionCodes": {
+    "trogonatlas.architecture.v1alpha1.RegionCodes": {
       "additionalProperties": false,
       "properties": {
         "values": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RegionCode"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.RegionCode"
           },
           "type": "array"
         }
@@ -5887,25 +5887,25 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RelatedContent": {
+    "trogonatlas.decision.v1alpha1.RelatedContent": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "document": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentSelection"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentSelection"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "role": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RelatedContentRole"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.RelatedContentRole"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RelatedContentRole": {
+    "trogonatlas.decision.v1alpha1.RelatedContentRole": {
       "enum": [
         "RELATED_CONTENT_ROLE_ATTACHMENT",
         "RELATED_CONTENT_ROLE_CHANGELOG",
@@ -5915,7 +5915,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.RelatedDecision": {
+    "trogonatlas.decision.v1alpha1.RelatedDecision": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -5927,29 +5927,29 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "decision": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DecisionRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DecisionRef"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ResidencyPolicy": {
+    "trogonatlas.architecture.v1alpha1.ResidencyPolicy": {
       "additionalProperties": false,
       "properties": {
         "policy": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PolicyText"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.PolicyText"
         },
         "regions": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.RegionCodes"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.RegionCodes"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Responsibility": {
+    "trogonatlas.responsibility.v1alpha1.Responsibility": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
@@ -5959,15 +5959,15 @@
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ResponsibilityKind"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ResponsibilityKind"
         },
         "subject": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ResponsibilitySubject"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ResponsibilitySubject"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ResponsibilityKind": {
+    "trogonatlas.responsibility.v1alpha1.ResponsibilityKind": {
       "enum": [
         "RESPONSIBILITY_KIND_CONTACT",
         "RESPONSIBILITY_KIND_MAINTAINER",
@@ -5977,7 +5977,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.ResponsibilitySubject": {
+    "trogonatlas.identity.v1alpha1.ResponsibilitySubject": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -6031,21 +6031,21 @@
       ],
       "properties": {
         "connection": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "entity": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "member": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberRef"
         },
         "port": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RetainedContent": {
+    "trogonatlas.decision.v1alpha1.RetainedContent": {
       "additionalProperties": false,
       "properties": {
         "content": {
@@ -6053,42 +6053,42 @@
           "type": "string"
         },
         "digest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "mediaType": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MediaType"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.MediaType"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RetainedDocumentText": {
+    "trogonatlas.decision.v1alpha1.RetainedDocumentText": {
       "additionalProperties": false,
       "properties": {
         "content": {
           "type": "string"
         },
         "digest": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
         },
         "mediaType": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MediaType"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.MediaType"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RetentionPolicy": {
+    "trogonatlas.architecture.v1alpha1.RetentionPolicy": {
       "additionalProperties": false,
       "properties": {
         "duration": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PositiveDuration"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.PositiveDuration"
         },
         "policy": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PolicyText"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.PolicyText"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.RpcOperationBinding": {
+    "trogonatlas.architecture.v1alpha1.RpcOperationBinding": {
       "additionalProperties": false,
       "properties": {
         "method": {
@@ -6100,7 +6100,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Schema": {
+    "trogonatlas.schema.v1alpha1.Schema": {
       "additionalProperties": false,
       "properties": {
         "aggregateRoot": {
@@ -6111,13 +6111,13 @@
         },
         "fields": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldSpec"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldSpec"
           },
           "type": "array"
         },
         "identifiers": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BusinessIdentifier"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.BusinessIdentifier"
           },
           "type": "array"
         },
@@ -6137,7 +6137,7 @@
         },
         "propertyRelationships": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BusinessPropertyRelationship"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.BusinessPropertyRelationship"
           },
           "type": "array"
         },
@@ -6150,7 +6150,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SchemaBinding": {
+    "trogonatlas.architecture.v1alpha1.SchemaBinding": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6212,14 +6212,14 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "contractType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractTypeRef"
             },
             "doc": {
               "type": "string"
             },
             "environments": {
               "items": {
-                "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EnvironmentName"
+                "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.EnvironmentName"
               },
               "type": "array"
             },
@@ -6227,23 +6227,23 @@
               "type": "boolean"
             },
             "libraryType": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryTypeRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryTypeRef"
             },
             "localSchema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMemberId"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContractMemberId"
             },
             "role": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaBinding.Role"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SchemaBinding.Role"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SchemaBinding.Role": {
+    "trogonatlas.architecture.v1alpha1.SchemaBinding.Role": {
       "enum": [
         "ROLE_HEADERS",
         "ROLE_PAYLOAD",
@@ -6251,7 +6251,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.SchemaDefinition": {
+    "trogonatlas.architecture.v1alpha1.SchemaDefinition": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6270,23 +6270,23 @@
           ],
           "properties": {
             "artifact": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalArtifactSelection"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.LocalArtifactSelection"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             },
             "selector": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.OpaqueTypeSelector"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.OpaqueTypeSelector"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SchemaRef": {
+    "trogonatlas.identity.v1alpha1.SchemaRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6346,7 +6346,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ScreenRef": {
+    "trogonatlas.identity.v1alpha1.ScreenRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6362,7 +6362,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ScreenSlotRef": {
+    "trogonatlas.identity.v1alpha1.ScreenSlotRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6371,7 +6371,7 @@
           "additionalProperties": false,
           "properties": {
             "screen": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ScreenRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ScreenRef"
             },
             "slot": {
               "type": "string"
@@ -6381,7 +6381,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelIndicator": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -6411,16 +6411,16 @@
       ],
       "properties": {
         "completion": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.Completion"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.Completion"
         },
         "connection": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Connection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Connection"
         },
         "doc": {
           "type": "string"
         },
         "latency": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.Latency"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.Latency"
         },
         "metadata": {
           "items": {
@@ -6437,10 +6437,10 @@
           "type": "array"
         },
         "outcomeRatio": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.OutcomeRatio"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.OutcomeRatio"
         },
         "signal": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Signal"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Signal"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
@@ -6451,19 +6451,19 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.Completion": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.Completion": {
       "additionalProperties": false,
       "properties": {
         "within": true
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.Latency": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.Latency": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator.OutcomeRatio": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelIndicator.OutcomeRatio": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6473,13 +6473,13 @@
           "properties": {
             "bad": {
               "items": {
-                "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+                "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
               },
               "type": "array"
             },
             "good": {
               "items": {
-                "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+                "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
               },
               "type": "array"
             }
@@ -6488,7 +6488,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicatorRef": {
+    "trogonatlas.identity.v1alpha1.ServiceLevelIndicatorRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6504,26 +6504,26 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelObjective": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelObjective": {
       "additionalProperties": false,
       "properties": {
         "alertPolicies": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertPolicyRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.AlertPolicyRef"
           },
           "type": "array"
         },
         "budgetingMethod": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BudgetingMethod"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.BudgetingMethod"
         },
         "commitment": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Commitment"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Commitment"
         },
         "doc": {
           "type": "string"
         },
         "indicator": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicatorRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ServiceLevelIndicatorRef"
         },
         "metadata": {
           "items": {
@@ -6541,18 +6541,18 @@
         },
         "objectives": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelObjective.Objective"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelObjective.Objective"
           },
           "type": "array"
         },
         "service": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "timeWindow": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TimeWindow"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TimeWindow"
         },
         "title": {
           "type": "string"
@@ -6560,26 +6560,26 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.ServiceLevelObjective.Objective": {
+    "trogonatlas.architecture.v1alpha1.ServiceLevelObjective.Objective": {
       "additionalProperties": false,
       "properties": {
         "displayName": {
           "type": "string"
         },
         "target": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Target"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Target"
         },
         "threshold": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LatencyThreshold"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.LatencyThreshold"
         },
         "timeSliceTarget": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Target"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Target"
         },
         "timeSliceWindow": true
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Severity": {
+    "trogonatlas.architecture.v1alpha1.Severity": {
       "enum": [
         "SEVERITY_INFO",
         "SEVERITY_PAGE",
@@ -6588,7 +6588,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Signal": {
+    "trogonatlas.architecture.v1alpha1.Signal": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -6602,24 +6602,24 @@
       ],
       "properties": {
         "eventTimestamps": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Signal.EventTimestamps"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Signal.EventTimestamps"
         },
         "telemetry": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Signal.Telemetry"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Signal.Telemetry"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Signal.EventTimestamps": {
+    "trogonatlas.architecture.v1alpha1.Signal.EventTimestamps": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Signal.Telemetry": {
+    "trogonatlas.architecture.v1alpha1.Signal.Telemetry": {
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TelemetryKind"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TelemetryKind"
         },
         "name": {
           "type": "string"
@@ -6627,7 +6627,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SliceRef": {
+    "trogonatlas.identity.v1alpha1.SliceRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6658,18 +6658,18 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Specification": {
+    "trogonatlas.architecture.v1alpha1.Specification": {
       "additionalProperties": false,
       "properties": {
         "artifacts": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractArtifact"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractArtifact"
           },
           "type": "array"
         },
         "dependencies": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractDependency"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractDependency"
           },
           "type": "array"
         },
@@ -6678,19 +6678,19 @@
         },
         "exposures": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProviderExposure"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ProviderExposure"
           },
           "type": "array"
         },
         "messageChannels": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.MessageChannelDeclaration"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.MessageChannelDeclaration"
           },
           "type": "array"
         },
         "messages": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractMessage"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractMessage"
           },
           "type": "array"
         },
@@ -6710,13 +6710,13 @@
         },
         "operations": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractOperation"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractOperation"
           },
           "type": "array"
         },
         "schemas": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContractSchema"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ContractSchema"
           },
           "type": "array"
         },
@@ -6728,14 +6728,14 @@
         },
         "usages": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ApiUsage"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ApiUsage"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SpecificationRef": {
+    "trogonatlas.identity.v1alpha1.SpecificationRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6751,7 +6751,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.StorageAccessClaim": {
+    "trogonatlas.architecture.v1alpha1.StorageAccessClaim": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6760,29 +6760,29 @@
           "additionalProperties": false,
           "properties": {
             "attachment": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
             },
             "connectionId": {
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "direction": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StorageDirection"
+              "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StorageDirection"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             },
             "portId": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataPortId"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataPortId"
             },
             "store": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStoreRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataStoreRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.StorageDirection": {
+    "trogonatlas.architecture.v1alpha1.StorageDirection": {
       "enum": [
         "STORAGE_DIRECTION_READ",
         "STORAGE_DIRECTION_UNSPECIFIED",
@@ -6790,19 +6790,19 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.StoreAccess": {
+    "trogonatlas.architecture.v1alpha1.StoreAccess": {
       "additionalProperties": false,
       "properties": {
         "attachment": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ConnectionRef"
         },
         "store": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStoreRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataStoreRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.StoreClass": {
+    "trogonatlas.architecture.v1alpha1.StoreClass": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -6816,7 +6816,7 @@
       ],
       "properties": {
         "known": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.StoreClass.Known"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.StoreClass.Known"
         },
         "other": {
           "type": "string"
@@ -6824,7 +6824,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.StoreClass.Known": {
+    "trogonatlas.architecture.v1alpha1.StoreClass.Known": {
       "enum": [
         "KNOWN_CACHE",
         "KNOWN_DATABASE",
@@ -6864,7 +6864,7 @@
         },
         "slices": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
           },
           "type": "array"
         },
@@ -6944,7 +6944,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.StoryboardRef": {
+    "trogonatlas.identity.v1alpha1.StoryboardRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -6995,7 +6995,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.StringValues": {
+    "trogonatlas.architecture.v1alpha1.StringValues": {
       "additionalProperties": false,
       "properties": {
         "values": {
@@ -7007,17 +7007,17 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Subdomain": {
+    "trogonatlas.strategic.v1alpha1.Subdomain": {
       "additionalProperties": false,
       "properties": {
         "classification": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Subdomain.Classification"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Subdomain.Classification"
         },
         "doc": {
           "type": "string"
         },
         "domain": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DomainRef"
         },
         "metadata": {
           "items": {
@@ -7042,7 +7042,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Subdomain.Classification": {
+    "trogonatlas.strategic.v1alpha1.Subdomain.Classification": {
       "enum": [
         "CLASSIFICATION_CORE",
         "CLASSIFICATION_GENERIC",
@@ -7051,7 +7051,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.SubdomainRef": {
+    "trogonatlas.identity.v1alpha1.SubdomainRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7067,32 +7067,32 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SubjectAssociation": {
+    "trogonatlas.identity.v1alpha1.SubjectAssociation": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "subject": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogSubject"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogSubject"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SupportingDocument": {
+    "trogonatlas.decision.v1alpha1.SupportingDocument": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "document": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DocumentSelection"
+          "$ref": "#/$defs/trogonatlas.decision.v1alpha1.DocumentSelection"
         }
       },
       "type": "object"
@@ -7126,7 +7126,7 @@
         },
         "state": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.FieldSpec"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.FieldSpec"
           },
           "type": "array"
         },
@@ -7157,7 +7157,7 @@
           "additionalProperties": false,
           "properties": {
             "after": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "next": {
               "items": {
@@ -7185,7 +7185,7 @@
               "type": "string"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "metadata": {
               "items": {
@@ -7206,7 +7206,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SwimlaneRef": {
+    "trogonatlas.identity.v1alpha1.SwimlaneRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7222,7 +7222,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemActorDirection": {
+    "trogonatlas.architecture.v1alpha1.SystemActorDirection": {
       "enum": [
         "SYSTEM_ACTOR_DIRECTION_INBOUND",
         "SYSTEM_ACTOR_DIRECTION_OUTBOUND",
@@ -7230,28 +7230,28 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemActorLink": {
+    "trogonatlas.architecture.v1alpha1.SystemActorLink": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "direction": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemActorDirection"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemActorDirection"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "target": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemActorTarget"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemActorTarget"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemActorTarget": {
+    "trogonatlas.architecture.v1alpha1.SystemActorTarget": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -7305,26 +7305,26 @@
       ],
       "properties": {
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
         },
         "persona": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonaRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonaRef"
         },
         "systemGroup": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SystemGroupRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroup": {
+    "trogonatlas.architecture.v1alpha1.SystemGroup": {
       "additionalProperties": false,
       "properties": {
         "actors": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemActorLink"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemActorLink"
           },
           "type": "array"
         },
@@ -7333,7 +7333,7 @@
         },
         "members": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupMembership"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroupMembership"
           },
           "type": "array"
         },
@@ -7353,12 +7353,12 @@
         },
         "relationships": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRelationship"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroupRelationship"
           },
           "type": "array"
         },
         "scope": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupScope"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroupScope"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
@@ -7369,7 +7369,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroupMember": {
+    "trogonatlas.architecture.v1alpha1.SystemGroupMember": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -7495,42 +7495,42 @@
       ],
       "properties": {
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ComponentRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ComponentRef"
         },
         "dataStore": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStoreRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DataStoreRef"
         },
         "designGraph": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DesignGraphRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DesignGraphRef"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystemRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ExternalSystemRef"
         },
         "schema": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
         },
         "systemGroup": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SystemGroupRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroupMembership": {
+    "trogonatlas.architecture.v1alpha1.SystemGroupMembership": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "member": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupMember"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroupMember"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroupRef": {
+    "trogonatlas.identity.v1alpha1.SystemGroupRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7546,7 +7546,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroupRelationship": {
+    "trogonatlas.architecture.v1alpha1.SystemGroupRelationship": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7558,20 +7558,20 @@
               "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
             },
             "doc": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
             },
             "label": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
             },
             "target": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SystemGroupRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.SystemGroupScope": {
+    "trogonatlas.architecture.v1alpha1.SystemGroupScope": {
       "enum": [
         "SYSTEM_GROUP_SCOPE_EXTERNAL",
         "SYSTEM_GROUP_SCOPE_INTERNAL",
@@ -7579,7 +7579,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Target": {
+    "trogonatlas.architecture.v1alpha1.Target": {
       "additionalProperties": false,
       "properties": {
         "ratio": {
@@ -7588,12 +7588,12 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Team": {
+    "trogonatlas.responsibility.v1alpha1.Team": {
       "additionalProperties": false,
       "properties": {
         "contacts": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContactPoint"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.ContactPoint"
           },
           "type": "array"
         },
@@ -7602,7 +7602,7 @@
         },
         "members": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TeamMember"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.TeamMember"
           },
           "type": "array"
         },
@@ -7625,7 +7625,7 @@
         },
         "responsibilities": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Responsibility"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Responsibility"
           },
           "type": "array"
         },
@@ -7633,12 +7633,12 @@
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DirectoryDisplayName"
+          "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.DirectoryDisplayName"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TeamMember": {
+    "trogonatlas.responsibility.v1alpha1.TeamMember": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7653,14 +7653,14 @@
               "type": "string"
             },
             "person": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TeamRef": {
+    "trogonatlas.identity.v1alpha1.TeamRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7676,7 +7676,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TechnologyName": {
+    "trogonatlas.architecture.v1alpha1.TechnologyName": {
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -7685,7 +7685,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TelemetryKind": {
+    "trogonatlas.architecture.v1alpha1.TelemetryKind": {
       "enum": [
         "TELEMETRY_KIND_METRIC",
         "TELEMETRY_KIND_SPAN",
@@ -7693,7 +7693,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Term": {
+    "trogonatlas.strategic.v1alpha1.Term": {
       "additionalProperties": false,
       "properties": {
         "alternateLabels": {
@@ -7703,19 +7703,19 @@
           "type": "array"
         },
         "broaderTerm": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TermRef"
         },
         "doc": {
           "type": "string"
         },
         "embodiedBy": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
           },
           "type": "array"
         },
         "glossary": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.GlossaryEntry"
+          "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.GlossaryEntry"
         },
         "metadata": {
           "items": {
@@ -7732,11 +7732,11 @@
           "type": "array"
         },
         "owningDomain": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DomainRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DomainRef"
         },
         "properties": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TermPropertyBinding"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.TermPropertyBinding"
           },
           "type": "array"
         },
@@ -7752,7 +7752,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding": {
+    "trogonatlas.strategic.v1alpha1.TermPropertyBinding": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7843,35 +7843,35 @@
           ],
           "properties": {
             "command": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CommandRef"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "fieldShape": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ContentDigest"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ContentDigest"
             },
             "ownerUid": {
               "type": "string"
             },
             "path": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PropertyPath"
+              "$ref": "#/$defs/trogonatlas.schema.v1alpha1.PropertyPath"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             },
             "swimlane": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SwimlaneRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SwimlaneRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TermRef": {
+    "trogonatlas.identity.v1alpha1.TermRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -7887,7 +7887,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TimeWindow": {
+    "trogonatlas.architecture.v1alpha1.TimeWindow": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -7901,19 +7901,19 @@
       ],
       "properties": {
         "calendar": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TimeWindow.Calendar"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TimeWindow.Calendar"
         },
         "rolling": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TimeWindow.Rolling"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TimeWindow.Rolling"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TimeWindow.Calendar": {
+    "trogonatlas.architecture.v1alpha1.TimeWindow.Calendar": {
       "additionalProperties": false,
       "properties": {
         "period": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CalendarPeriod"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.CalendarPeriod"
         },
         "startTime": {
           "type": "string"
@@ -7924,26 +7924,26 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TimeWindow.Rolling": {
+    "trogonatlas.architecture.v1alpha1.TimeWindow.Rolling": {
       "additionalProperties": false,
       "properties": {
         "duration": true
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyActor": {
+    "trogonatlas.architecture.v1alpha1.TopologyActor": {
       "additionalProperties": false,
       "properties": {
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "summary": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyCustomStep": {
+    "trogonatlas.architecture.v1alpha1.TopologyCustomStep": {
       "additionalProperties": false,
       "properties": {
         "icon": {
@@ -7956,10 +7956,10 @@
           "type": "object"
         },
         "summary": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "url": {
           "type": "string"
@@ -7967,14 +7967,14 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyExternalSystem": {
+    "trogonatlas.architecture.v1alpha1.TopologyExternalSystem": {
       "additionalProperties": false,
       "properties": {
         "name": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "summary": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "url": {
           "type": "string"
@@ -7982,31 +7982,31 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyStep": {
+    "trogonatlas.architecture.v1alpha1.TopologyStep": {
       "additionalProperties": false,
       "properties": {
         "stepId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
         },
         "summary": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "target": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyStepTarget"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyStepTarget"
         },
         "title": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "transitions": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyTransition"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyTransition"
           },
           "type": "array"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyStepTarget": {
+    "trogonatlas.architecture.v1alpha1.TopologyStepTarget": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -8372,49 +8372,49 @@
       ],
       "properties": {
         "actor": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyActor"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyActor"
         },
         "catalogMessage": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogSubject"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogSubject"
         },
         "channel": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "component": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "custom": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyCustomStep"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyCustomStep"
         },
         "dataProduct": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "dataStore": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         },
         "externalSystem": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TopologyExternalSystem"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TopologyExternalSystem"
         },
         "subflow": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DesignGraphRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.DesignGraphRef"
         },
         "systemGroup": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroupRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SystemGroupRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TopologyTransition": {
+    "trogonatlas.architecture.v1alpha1.TopologyTransition": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "targetStepId": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.LocalValueId"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.LocalValueId"
         }
       },
       "type": "object"
@@ -8463,14 +8463,14 @@
               "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelStepExec"
             },
             "slice": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SliceRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SliceRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TrackStatus": {
+    "trogonatlas.architecture.v1alpha1.TrackStatus": {
       "enum": [
         "TRACK_STATUS_BLOCKED",
         "TRACK_STATUS_DONE",
@@ -8481,7 +8481,7 @@
       ],
       "type": "string"
     },
-    "trogonatlas.eventmodel.v1alpha1.Tracker": {
+    "trogonatlas.architecture.v1alpha1.Tracker": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -8489,7 +8489,7 @@
         },
         "items": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Tracker.Item"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Tracker.Item"
           },
           "type": "array"
         },
@@ -8516,7 +8516,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.Tracker.Item": {
+    "trogonatlas.architecture.v1alpha1.Tracker.Item": {
       "additionalProperties": false,
       "properties": {
         "doc": {
@@ -8537,20 +8537,20 @@
           "type": "array"
         },
         "status": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TrackStatus"
+          "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.TrackStatus"
         },
         "subject": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityRef"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibrary": {
+    "trogonatlas.schema.v1alpha1.TypeLibrary": {
       "additionalProperties": false,
       "properties": {
         "dependencies": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryRef"
+            "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryRef"
           },
           "type": "array"
         },
@@ -8559,7 +8559,7 @@
         },
         "files": {
           "items": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProtoSourceFile"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.ProtoSourceFile"
           },
           "type": "array"
         },
@@ -8578,7 +8578,7 @@
           "type": "array"
         },
         "provenance": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibraryProvenance"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
@@ -8589,7 +8589,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance": {
+    "trogonatlas.schema.v1alpha1.TypeLibraryProvenance": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -8619,18 +8619,18 @@
       ],
       "properties": {
         "bufModule": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.BufModuleSnapshot"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibraryProvenance.BufModuleSnapshot"
         },
         "git": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.GitSnapshot"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibraryProvenance.GitSnapshot"
         },
         "inline": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.InlineSource"
+          "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibraryProvenance.InlineSource"
         }
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.BufModuleSnapshot": {
+    "trogonatlas.schema.v1alpha1.TypeLibraryProvenance.BufModuleSnapshot": {
       "additionalProperties": false,
       "properties": {
         "commit": {
@@ -8648,7 +8648,7 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.GitSnapshot": {
+    "trogonatlas.schema.v1alpha1.TypeLibraryProvenance.GitSnapshot": {
       "additionalProperties": false,
       "properties": {
         "commit": {
@@ -8666,12 +8666,12 @@
       },
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryProvenance.InlineSource": {
+    "trogonatlas.schema.v1alpha1.TypeLibraryProvenance.InlineSource": {
       "additionalProperties": false,
       "properties": {},
       "type": "object"
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryRef": {
+    "trogonatlas.identity.v1alpha1.TypeLibraryRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -8687,7 +8687,7 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeLibraryTypeRef": {
+    "trogonatlas.identity.v1alpha1.TypeLibraryTypeRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -8696,17 +8696,17 @@
           "additionalProperties": false,
           "properties": {
             "library": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibraryRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.TypeLibraryRef"
             },
             "message": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.QualifiedProtoName"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.QualifiedProtoName"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.TypeRef": {
+    "trogonatlas.schema.v1alpha1.TypeRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -8941,28 +8941,28 @@
           ],
           "properties": {
             "command": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CommandRef"
             },
             "event": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EventRef"
             },
             "persona": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.PersonaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.PersonaRef"
             },
             "processor": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ProcessorRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ProcessorRef"
             },
             "readModel": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ReadModelRef"
             },
             "schema": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SchemaRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SchemaRef"
             },
             "swimlane": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SwimlaneRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.SwimlaneRef"
             },
             "ui": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UIRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.UIRef"
             }
           },
           "type": "object"
@@ -8993,7 +8993,7 @@
           "type": "array"
         },
         "slot": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ScreenSlotRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.ScreenSlotRef"
         },
         "supersedes": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.Id"
@@ -9039,7 +9039,7 @@
               "type": "array"
             },
             "to": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UIRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.UIRef"
             }
           },
           "type": "object"
@@ -9075,14 +9075,14 @@
               "type": "array"
             },
             "ui": {
-              "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UIRef"
+              "$ref": "#/$defs/trogonatlas.identity.v1alpha1.UIRef"
             }
           },
           "type": "object"
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.UIRef": {
+    "trogonatlas.identity.v1alpha1.UIRef": {
       "oneOf": [
         {
           "$ref": "#/$defs/_ShorthandRef"
@@ -9098,20 +9098,20 @@
         }
       ]
     },
-    "trogonatlas.eventmodel.v1alpha1.UiHosting": {
+    "trogonatlas.architecture.v1alpha1.UiHosting": {
       "additionalProperties": false,
       "properties": {
         "connectionId": {
           "$ref": "#/$defs/trogonatlas.type.v1alpha1.ConnectionId"
         },
         "doc": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogText"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogText"
         },
         "label": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CatalogTitle"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.CatalogTitle"
         },
         "ui": {
-          "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UIRef"
+          "$ref": "#/$defs/trogonatlas.identity.v1alpha1.UIRef"
         }
       },
       "type": "object"
@@ -9513,7 +9513,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Component"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Component"
           }
         }
       }
@@ -9537,7 +9537,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ExternalSystem"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ExternalSystem"
           }
         }
       }
@@ -9560,7 +9560,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Tracker"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Tracker"
           }
         }
       }
@@ -9584,7 +9584,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.BoundedContext"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.BoundedContext"
           }
         }
       }
@@ -9607,7 +9607,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Domain"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Domain"
           }
         }
       }
@@ -9630,7 +9630,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Subdomain"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Subdomain"
           }
         }
       }
@@ -9653,7 +9653,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Schema"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.Schema"
           }
         }
       }
@@ -9676,7 +9676,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Project"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Project"
           }
         }
       }
@@ -9722,7 +9722,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Term"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Term"
           }
         }
       }
@@ -9745,7 +9745,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Ambiguity"
+            "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Ambiguity"
           }
         }
       }
@@ -9793,7 +9793,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelIndicator"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelIndicator"
           }
         }
       }
@@ -9817,7 +9817,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ServiceLevelObjective"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelObjective"
           }
         }
       }
@@ -9841,7 +9841,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertPolicy"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertPolicy"
           }
         }
       }
@@ -9865,7 +9865,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AlertNotificationTarget"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertNotificationTarget"
           }
         }
       }
@@ -9889,7 +9889,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.TypeLibrary"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibrary"
           }
         }
       }
@@ -9912,7 +9912,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Channel"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Channel"
           }
         }
       }
@@ -9936,7 +9936,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataStore"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataStore"
           }
         }
       }
@@ -9959,7 +9959,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Specification"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Specification"
           }
         }
       }
@@ -9983,7 +9983,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DataProduct"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataProduct"
           }
         }
       }
@@ -10006,7 +10006,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Team"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Team"
           }
         }
       }
@@ -10029,7 +10029,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Person"
+            "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Person"
           }
         }
       }
@@ -10052,7 +10052,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Decision"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.Decision"
           }
         }
       }
@@ -10075,7 +10075,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Document"
+            "$ref": "#/$defs/trogonatlas.decision.v1alpha1.Document"
           }
         }
       }
@@ -10099,7 +10099,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.DesignGraph"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DesignGraph"
           }
         }
       }
@@ -10123,7 +10123,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.SystemGroup"
+            "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroup"
           }
         }
       }
@@ -10146,7 +10146,7 @@
       "then": {
         "properties": {
           "spec": {
-            "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Enumeration"
+            "$ref": "#/$defs/trogonatlas.schema.v1alpha1.Enumeration"
           }
         }
       }
@@ -10155,10 +10155,10 @@
   "description": "CRD-style YAML document accepted by `trogon-atlas apply` / trogon-atlas-client manifest loading.",
   "properties": {
     "apiVersion": {
-      "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+      "const": "atlas.trogonstack.com/v1alpha1"
     },
     "kind": {
-      "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EntityKind"
+      "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityKind"
     },
     "metadata": {
       "$ref": "#/$defs/_Metadata"

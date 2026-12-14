@@ -21,7 +21,7 @@ use crate::{
     compat::{self, Capability},
 };
 
-const TYPE_LIBRARY_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.TypeLibrary";
+const TYPE_LIBRARY_MESSAGE: &str = "trogonatlas.schema.v1alpha1.TypeLibrary";
 
 /// The namespaces whose live type libraries a payload may name, and the
 /// libraries written alongside it.
@@ -251,5 +251,28 @@ mod tests {
             .map(|l| l.id.as_ref().unwrap().version)
             .collect();
         assert_eq!(kept, vec![2]);
+    }
+
+    #[test]
+    fn builtin_type_library_resolves_from_the_schema_package() {
+        let pool = TranscodePool::builtin().unwrap();
+        pool.message_descriptor(TYPE_LIBRARY_MESSAGE).unwrap();
+        assert!(pool
+            .message_descriptor("trogonatlas.eventmodel.v1alpha1.TypeLibrary")
+            .is_err());
+        assert!(pool
+            .message_descriptor("trogonatlas.model.v1alpha1.Entity")
+            .is_ok());
+        assert!(pool
+            .message_descriptor("trogonatlas.eventmodel.v1alpha1.Entity")
+            .is_err());
+        assert!(pool
+            .descriptor_pool()
+            .get_enum_by_name("trogonatlas.identity.v1alpha1.EntityKind")
+            .is_some());
+        assert!(pool
+            .descriptor_pool()
+            .get_enum_by_name("trogonatlas.eventmodel.v1alpha1.EntityKind")
+            .is_none());
     }
 }

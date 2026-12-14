@@ -23,13 +23,13 @@ use trogon_atlas_client::{
     artifacts::{self, sha256_hex},
     client::{connect, connect_with_options, ConnectOptions},
 };
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     artifacts::{storage::NatsBlobStorage, ArtifactService},
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -96,7 +96,7 @@ impl Fixture {
             trogon_atlas_store::Store::artifact_publication_authority(store.as_ref()).unwrap(),
         )
         .unwrap();
-        let service = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+        let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
             .unwrap()
             .with_artifacts(Arc::new(artifacts));
         let registry = TokenRegistry::from_file_contents(
@@ -110,7 +110,7 @@ impl Fixture {
         )
         .unwrap();
         let secured = data_plane(
-            EventModelServiceServer::new(service)
+            AtlasServiceServer::new(service)
                 .max_decoding_message_size(36 * 1024 * 1024)
                 .max_encoding_message_size(36 * 1024 * 1024),
             BearerAuth::new(registry),

@@ -173,13 +173,13 @@ async fn supported_server_lets_the_mutation_through() {
         .await;
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/PutEntity".to_string()]
     );
 
     service.cancel().await.unwrap();
 }
 
-const EVENT_MANIFEST: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const EVENT_MANIFEST: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: mcp-compat, name: thing }
 spec: { title: Thing }
@@ -225,7 +225,7 @@ async fn diff_manifests_still_reads_a_server_that_predates_state_preconditions()
     assert!(diff.contains("Earlier title"), "{diff}");
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities".to_string()]
     );
 
     service.cancel().await.unwrap();
@@ -238,7 +238,7 @@ async fn json_tools_skip_tenant_types_on_a_server_that_has_none() {
         .unwrap();
     let (client, service) = start_mcp(&server.endpoint, None).await;
 
-    let builtin_schema = r#"{"event": {"id": {"namespace": "mcp-compat", "slug": "thing", "version": 1}, "schema": {"@type": "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema", "fields": [{"name": "order_id"}]}}}"#;
+    let builtin_schema = r#"{"event": {"id": {"namespace": "mcp-compat", "slug": "thing", "version": 1}, "schema": {"@type": "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema", "fields": [{"name": "order_id"}]}}}"#;
     let _ = client
         .call_tool(tool(
             "put_entity_json",
@@ -247,9 +247,135 @@ async fn json_tools_skip_tenant_types_on_a_server_that_has_none() {
         .await;
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity".to_string()],
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/PutEntity".to_string()],
         "built-in types still transcode, and the server is never asked for tenant types"
     );
 
+    service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_entity_json_refuses_retired_schema_label_without_writes() {
+    let mut info = current_server_info();
+    info.schema_version = "trogonatlas.eventmodel.v1alpha1".into();
+    let server = DiscoveryOnlyServer::start(info).await.unwrap();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+    let err = client
+        .call_tool(tool(
+            "put_entity_json",
+            serde_json::json!({ "entity_json": EVENT_JSON }),
+        ))
+        .await
+        .unwrap_err();
+    let message = refusal_message(err);
+    assert!(
+        message.contains("trogonatlas.eventmodel.v1alpha1") || message.contains("schema"),
+        "refusal must name the schema mismatch: {message}"
+    );
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+    service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_entity_json_refuses_missing_discovery_without_writes() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let recorded = calls.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        tonic::transport::Server::builder()
+            .layer(tower::layer::layer_fn(move |inner| {
+                let recorded = recorded.clone();
+                tower::util::MapRequest::new(
+                    inner,
+                    move |req: tonic::codegen::http::Request<tonic::body::Body>| {
+                        recorded.lock().unwrap().push(req.uri().path().to_string());
+                        req
+                    },
+                )
+            }))
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
+            .await
+            .unwrap();
+    });
+    let (client, service) = start_mcp(&endpoint, None).await;
+    let err = client
+        .call_tool(tool(
+            "put_entity_json",
+            serde_json::json!({ "entity_json": EVENT_JSON }),
+        ))
+        .await;
+    assert!(
+        err.is_err()
+            || err
+                .as_ref()
+                .is_ok_and(|result| result.is_error.unwrap_or(false))
+    );
+    let seen = calls.lock().unwrap().clone();
+    assert!(
+        seen.iter().all(|path| path.ends_with("/GetServerInfo")),
+        "missing discovery must not send a mutation: {seen:?}"
+    );
+    service.cancel().await.unwrap();
+    server.abort();
+}
+
+async fn call_get_server_info(
+    endpoint: &str,
+    path: &'static str,
+) -> Result<pb::GetServerInfoResponse, tonic::Status> {
+    let channel = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+        .unwrap()
+        .connect()
+        .await
+        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
+    let mut grpc = tonic::client::Grpc::new(channel);
+    grpc.ready()
+        .await
+        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
+    grpc.unary(
+        tonic::Request::new(pb::GetServerInfoRequest {}),
+        tonic::codegen::http::uri::PathAndQuery::from_static(path),
+        tonic_prost::ProstCodec::default(),
+    )
+    .await
+    .map(tonic::Response::into_inner)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removed_eventmodel_service_path_fails_before_a_mutation() {
+    let server = DiscoveryOnlyServer::start(current_server_info())
+        .await
+        .unwrap();
+    let removed = call_get_server_info(
+        &server.endpoint,
+        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo",
+    )
+    .await;
+    assert!(removed.is_err(), "removed RPC path must fail: {removed:?}");
+    assert!(
+        server
+            .calls()
+            .iter()
+            .all(|path| path
+                == "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo"),
+        "{:?}",
+        server.calls()
+    );
+    let probed = server.calls();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+    let _ = client
+        .call_tool(tool(
+            "put_entity_json",
+            serde_json::json!({ "entity_json": EVENT_JSON }),
+        ))
+        .await;
+    let after = server.calls();
+    assert!(
+        after[probed.len()..].iter().all(
+            |path| !path.starts_with("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/")
+        ),
+        "current mutation must not revive the removed route: {after:?}"
+    );
     service.cancel().await.unwrap();
 }

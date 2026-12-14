@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.placed
@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: The shopper placed the order.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -18,7 +18,7 @@ spec:
       version: '1'
   title: Order placed
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: tax.calculated
@@ -26,7 +26,7 @@ metadata:
 spec:
   doc: Tax for the order was calculated.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -38,7 +38,7 @@ spec:
       version: '1'
   title: Tax calculated
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: payment.captured
@@ -46,7 +46,7 @@ metadata:
 spec:
   doc: The payment for the order was captured.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -58,7 +58,7 @@ spec:
       version: '1'
   title: Payment captured
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: payment.failed
@@ -66,7 +66,7 @@ metadata:
 spec:
   doc: The payment for the order was declined.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -78,7 +78,7 @@ spec:
       version: '1'
   title: Payment failed
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.shipped
@@ -86,7 +86,7 @@ metadata:
 spec:
   doc: The order was handed to the carrier.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -98,7 +98,7 @@ spec:
       version: '1'
   title: Order shipped
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.cancelled
@@ -106,7 +106,7 @@ metadata:
 spec:
   doc: The order was cancelled after a failed step.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:

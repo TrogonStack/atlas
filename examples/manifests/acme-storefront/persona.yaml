@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata:
   name: shopper
@@ -8,7 +8,7 @@ spec:
   role: customer
   title: Shopper
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata:
   name: support-agent

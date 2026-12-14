@@ -12,13 +12,17 @@ use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::Store;
 
 const SOURCE: &str = "416a6c7e02034390c53e96f459439e7e1f913dfe";
 const TOKEN: &str = "historical-acceptance-admin";
-const DISCOVERY: &str = "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo";
+const HISTORICAL_DISCOVERY: &str =
+    "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo";
+const CURRENT_DISCOVERY: &str = "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo";
+const CURRENT_API_VERSION: &str = "atlas.trogonstack.com/v1alpha1";
+const HISTORICAL_API_VERSION: &str = "eventmodel.atlas.trogonstack.com/v1alpha1";
 
 async fn apply(
     binary: &std::path::Path,
@@ -49,12 +53,8 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
         write!(&mut actual, "{byte:02x}").unwrap();
     }
     assert_eq!(actual, expected, "artifact hash mismatch");
-    assert_eq!(
-        (pb::CONTRACT_REVISION, pb::MIN_CLIENT_CONTRACT_REVISION),
-        (20, 20)
-    );
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let registry = TokenRegistry::from_file_contents(
         toml::from_str(&format!(
             "[principals.admin]\nrole = 'admin'\ntokens = ['{TOKEN}']\n"
@@ -65,7 +65,7 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(pb::event_model_service_server::EventModelServiceServer::new(service)),
+            .service(pb::atlas_service_server::AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     let calls = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -90,11 +90,14 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
             .unwrap();
     });
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("native.yaml");
-    let manifest = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Schema\nmetadata: {namespace: acceptance, name: payload}\nspec: {title: Payload}\n---\napiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: acceptance, name: contract}\nspec:\n  title: Before\n  messages:\n    - name: {value: Message}\n      schemas:\n        - role: ROLE_PAYLOAD\n          schema: payload\n          environments: [{value: Blue}, {value: green}]\n          isDefault: false\n";
-    std::fs::write(&path, manifest).unwrap();
+    let current_path = dir.path().join("current.yaml");
+    let historical_path = dir.path().join("historical.yaml");
+    let current_manifest = format!(
+        "apiVersion: {CURRENT_API_VERSION}\nkind: Schema\nmetadata: {{namespace: acceptance, name: payload}}\nspec: {{title: Payload}}\n---\napiVersion: {CURRENT_API_VERSION}\nkind: Specification\nmetadata: {{namespace: acceptance, name: contract}}\nspec:\n  title: Before\n  messages:\n    - name: {{value: Message}}\n      schemas:\n        - role: ROLE_PAYLOAD\n          schema: payload\n          environments: [{{value: Blue}}, {{value: green}}]\n          isDefault: false\n"
+    );
+    std::fs::write(&current_path, &current_manifest).unwrap();
     let current = std::path::Path::new(env!("CARGO_BIN_EXE_trogon-atlas"));
-    let seeded = apply(current, &endpoint, &path).await;
+    let seeded = apply(current, &endpoint, &current_path).await;
     assert!(
         seeded.status.success(),
         "{}",
@@ -140,13 +143,38 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     );
     let native = String::from_utf8(exported.stdout).unwrap();
     assert!(native.contains("Before"));
-    std::fs::write(&path, native.replace("Before", "After")).unwrap();
+    assert!(native.contains(CURRENT_API_VERSION));
+    let proposed = native.replace("Before", "After");
+    std::fs::write(&current_path, &proposed).unwrap();
+    std::fs::write(
+        &historical_path,
+        proposed.replace(CURRENT_API_VERSION, HISTORICAL_API_VERSION),
+    )
+    .unwrap();
     calls.lock().unwrap().clear();
-    let refused = apply(&binary, &endpoint, &path).await;
+    let refused = apply(&binary, &endpoint, &historical_path).await;
     let stderr = String::from_utf8_lossy(&refused.stderr);
     assert!(!refused.status.success());
-    assert!(stderr.contains("client contract revision 18 is older than revision 20 the server requires; upgrade this client before mutating"), "{stderr}");
-    assert_eq!(*calls.lock().unwrap(), [DISCOVERY]);
+    let historical_calls = calls.lock().unwrap().clone();
+    assert!(
+        historical_calls
+            .iter()
+            .all(|path| path == HISTORICAL_DISCOVERY
+                || path.starts_with("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/")),
+        "frozen client must keep its original route: {historical_calls:?}"
+    );
+    assert!(
+        !historical_calls
+            .iter()
+            .any(|path| path.contains("BatchMutate")),
+        "frozen client must not mutate: {historical_calls:?}"
+    );
+    assert!(
+        !historical_calls
+            .iter()
+            .any(|path| path == CURRENT_DISCOVERY),
+        "frozen client must not be rewritten onto the current route: {historical_calls:?}"
+    );
     let after = store
         .get(pb::EntityKind::Specification, &id, None)
         .await
@@ -154,9 +182,9 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     assert_eq!(after.entity, before.entity);
     assert_eq!(after.etag, before.etag);
     assert_eq!(store.current_change_seq().await.unwrap(), seq);
-    eprintln!("historical source={SOURCE} sha256={expected}; refusal={stderr}; RPCs={:?}; unchanged entity/UID/etag/variants and sequence={seq}", calls.lock().unwrap());
+    eprintln!("historical source={SOURCE} sha256={expected}; refusal={stderr}; RPCs={historical_calls:?}; unchanged entity/UID/etag/variants and sequence={seq}");
     calls.lock().unwrap().clear();
-    let accepted = apply(current, &endpoint, &path).await;
+    let accepted = apply(current, &endpoint, &current_path).await;
     assert!(
         accepted.status.success(),
         "{}",
@@ -181,14 +209,23 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     );
     assert_ne!(changed.etag, before.etag);
     assert!(store.current_change_seq().await.unwrap() > seq);
-    assert!(calls
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|path| path.ends_with("/BatchMutate")));
-    eprintln!(
-        "current20 control persisted title and preserved variants/UID; RPCs={:?}",
-        calls.lock().unwrap()
+    let current_calls = calls.lock().unwrap().clone();
+    assert!(
+        current_calls.iter().any(|path| path == CURRENT_DISCOVERY),
+        "{current_calls:?}"
     );
+    assert!(
+        current_calls
+            .iter()
+            .any(|path| path.ends_with("/BatchMutate")),
+        "{current_calls:?}"
+    );
+    assert!(
+        current_calls
+            .iter()
+            .all(|path| path.starts_with("/trogonatlas.api.v1alpha1.AtlasService/")),
+        "{current_calls:?}"
+    );
+    eprintln!("current control persisted title and preserved variants/UID; RPCs={current_calls:?}");
     server.abort();
 }

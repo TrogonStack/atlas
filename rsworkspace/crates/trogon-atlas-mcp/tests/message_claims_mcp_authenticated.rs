@@ -18,13 +18,13 @@ use tokio::net::TcpListener;
 use tonic::Request;
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -48,7 +48,7 @@ async fn server() -> (String, tokio::task::JoinHandle<()>, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -64,7 +64,7 @@ async fn server() -> (String, tokio::task::JoinHandle<()>, String) {
         .namespace
         .unwrap()
         .id;
-    let service = EventModelServiceServer::new(service)
+    let service = AtlasServiceServer::new(service)
         .max_decoding_message_size(36 * 1024 * 1024)
         .max_encoding_message_size(36 * 1024 * 1024);
     let (drain, _) = tokio::sync::watch::channel(0i64);
@@ -410,7 +410,7 @@ async fn authenticated_message_claims_mcp_exposes_leaf_provenance_and_protects_t
     let upload = trogon_atlas_core::transcode::TranscodePool::builtin()
         .unwrap()
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.AcceptSourceSnapshotRequest",
+            "trogonatlas.api.v1alpha1.AcceptSourceSnapshotRequest",
             &upload,
         )
         .unwrap();

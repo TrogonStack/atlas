@@ -3,8 +3,8 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const VERSION: u64 = 9_007_199_254_740_993;
 
@@ -12,11 +12,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -145,10 +144,9 @@ async fn cli_schema_authoring_preserves_presence_versions_and_reapply_identity()
         "{described}"
     );
 
-    let mut native =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut native = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let before = native
         .get_entity(pb::GetEntityRequest {
             kind: pb::EntityKind::Schema as i32,
@@ -234,7 +232,7 @@ async fn authenticated_server() -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -242,7 +240,7 @@ async fn authenticated_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let secured = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024),
         BearerAuth::new(registry),

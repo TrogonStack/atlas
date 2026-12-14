@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: pending-deletions-upsert-rms
@@ -20,7 +20,7 @@ spec:
         version: '1'
   title: 'Queue: pending deletions'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: pending-deletions-delete-rms
@@ -42,7 +42,7 @@ spec:
         version: '1'
   title: 'Queue: deletion completed'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: analytics-deletion-queue-upsert-rms
@@ -64,7 +64,7 @@ spec:
         version: '1'
   title: 'Queue: analytics deletion'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: analytics-deletion-queue-delete-rms
@@ -86,7 +86,7 @@ spec:
         version: '1'
   title: 'Queue: analytics deletion forgotten'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: crm-deletion-queue-upsert-rms
@@ -108,7 +108,7 @@ spec:
         version: '1'
   title: 'Queue: CRM deletion'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: crm-deletion-queue-delete-rms

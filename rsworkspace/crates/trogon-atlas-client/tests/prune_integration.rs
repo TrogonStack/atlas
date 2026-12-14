@@ -14,15 +14,15 @@ use trogon_atlas_client::{
 };
 use trogon_atlas_core::transcode::TranscodePool;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -33,7 +33,7 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-const HEADER: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1";
+const HEADER: &str = "apiVersion: atlas.trogonstack.com/v1alpha1";
 
 /// A manifest for a `kind` whose spec is just its title.
 fn titled(kind: &str, ns: &str, slug: &str) -> String {

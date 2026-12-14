@@ -501,6 +501,31 @@ mod tests {
         let event = generate_for_kind(pb::EntityKind::Event).expect("kind schema");
         let defs = event["$defs"].as_object().expect("$defs");
         assert!(defs.contains_key("trogonatlas.eventmodel.v1alpha1.Event"));
+        assert!(!defs.contains_key("trogonatlas.eventmodel.v1alpha1.Schema"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.schema.v1alpha1.Schema"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.identity.v1alpha1.EntityKind"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.architecture.v1alpha1.Channel"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.strategic.v1alpha1.Term"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.responsibility.v1alpha1.Team"));
+        assert!(full["$defs"]
+            .as_object()
+            .expect("$defs")
+            .contains_key("trogonatlas.decision.v1alpha1.Decision"));
         assert!(defs.len() < full["$defs"].as_object().expect("$defs").len());
         for (name, def) in defs {
             assert_eq!(def, &full["$defs"][name], "{name} drifted from generate()");
@@ -562,6 +587,13 @@ mod tests {
     fn root_spec_schema_has_no_id_property() {
         let schema = generate().expect("schema generation");
         let event = &schema["$defs"]["trogonatlas.eventmodel.v1alpha1.Event"];
+        assert!(schema["$defs"]
+            .get("trogonatlas.eventmodel.v1alpha1.Entity")
+            .is_none());
+        assert_eq!(
+            schema["properties"]["apiVersion"]["const"],
+            crate::manifest::API_VERSION
+        );
         assert!(event["properties"].get("id").is_none());
     }
 

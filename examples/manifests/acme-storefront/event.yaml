@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: cart.item-added
@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: A shopper added a product to their cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: cart_id
       type:
@@ -24,7 +24,7 @@ spec:
       version: '1'
   title: Item added to cart
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.placed
@@ -32,7 +32,7 @@ metadata:
 spec:
   doc: A shopper placed an order from their cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -56,7 +56,7 @@ spec:
       version: '1'
   title: Order placed
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.paid
@@ -64,7 +64,7 @@ metadata:
 spec:
   doc: Acme Payments captured the order's payment.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:

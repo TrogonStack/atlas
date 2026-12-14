@@ -17,7 +17,7 @@ pub async fn get_design_graph_detail(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetDesignGraphDetailResponse",
+            "trogonatlas.api.v1alpha1.GetDesignGraphDetailResponse",
             &response,
         )
         .context("encode GetDesignGraphDetail response")
@@ -34,7 +34,7 @@ pub async fn list_subject_design_graphs(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSubjectDesignGraphsResponse",
+            "trogonatlas.api.v1alpha1.ListSubjectDesignGraphsResponse",
             &response,
         )
         .context("encode ListSubjectDesignGraphs response")
@@ -51,7 +51,7 @@ pub async fn traverse_design_graph_topology(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.TraverseDesignGraphTopologyResponse",
+            "trogonatlas.api.v1alpha1.TraverseDesignGraphTopologyResponse",
             &response,
         )
         .context("encode TraverseDesignGraphTopology response")
@@ -68,7 +68,7 @@ pub async fn list_incoming_design_graph_subflows(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListIncomingDesignGraphSubflowsResponse",
+            "trogonatlas.api.v1alpha1.ListIncomingDesignGraphSubflowsResponse",
             &response,
         )
         .context("encode ListIncomingDesignGraphSubflows response")

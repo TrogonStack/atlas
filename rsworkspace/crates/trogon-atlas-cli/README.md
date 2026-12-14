@@ -99,7 +99,7 @@ regardless of format; see `docs/reference/trogon-atlas-exit-codes.md`.
 ## Manifest format
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice            # any entity kind; short forms accepted (read-model, readModel, read_model)
 metadata:
   namespace: shop
@@ -204,8 +204,8 @@ renders a namespace's `ServiceLevelIndicator`, `ServiceLevelObjective`,
 they reference, as a vendor-neutral [OpenSLO v1](https://github.com/OpenSLO/OpenSLO)
 multi-document YAML stream (see `../trogon-atlas-client/src/openslo.rs`).
 `Connection` and `Commitment` have no OpenSLO field, so they travel whole,
-as JSON, under `metadata.annotations["trogonatlas.eventmodel.v1alpha1/connection"]` and
-`["trogonatlas.eventmodel.v1alpha1/commitment"]` (the proto package this crate owns, not a
+as JSON, under `metadata.annotations["trogonatlas.architecture.v1alpha1/connection"]` and
+`["trogonatlas.architecture.v1alpha1/commitment"]` (the proto package this crate owns, not a
 domain the project does not own).
 
 A `LatencyThreshold.value` renders in fractional seconds (OpenSLO's unit
@@ -313,7 +313,7 @@ Point yaml-language-server at it, either per-file:
 
 ```yaml
 # yaml-language-server: $schema=../trogon-atlas-client/manifest.schema.json
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 ```
 

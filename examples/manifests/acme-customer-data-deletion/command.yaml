@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: request-customer-data-deletion
@@ -6,10 +6,10 @@ metadata:
 spec:
   doc: The account owner requests deletion of their personal data.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder issuing the request (the command is transient and not stored, but is annotated for downstream audit tooling).
         erasure: ERASURE_CRYPTO_SHREDDING
       name: customer_id
@@ -22,7 +22,7 @@ spec:
       version: '1'
   title: Request customer data deletion
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: start-analytics-deletion
@@ -30,17 +30,17 @@ metadata:
 spec:
   doc: Worker-issued. Starts deleting the customer's profile at Acme Analytics.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder issuing the request (the command is transient and not stored, but is annotated for downstream audit tooling).
         erasure: ERASURE_CRYPTO_SHREDDING
       name: customer_id
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the worker starts the vendor call
         kind: KIND_TIMESTAMP
       name: started_at
@@ -53,7 +53,7 @@ spec:
       version: '1'
   title: Start analytics deletion
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: start-crm-deletion
@@ -61,17 +61,17 @@ metadata:
 spec:
   doc: Worker-issued. Starts deleting the customer's record at Acme CRM.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder issuing the request (the command is transient and not stored, but is annotated for downstream audit tooling).
         erasure: ERASURE_CRYPTO_SHREDDING
       name: customer_id
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the worker starts the vendor call
         kind: KIND_TIMESTAMP
       name: started_at
@@ -84,7 +84,7 @@ spec:
       version: '1'
   title: Start CRM deletion
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: complete-customer-data-deletion
@@ -92,17 +92,17 @@ metadata:
 spec:
   doc: Worker-issued. Records that every downstream vendor confirmed deletion.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder issuing the request (the command is transient and not stored, but is annotated for downstream audit tooling).
         erasure: ERASURE_CRYPTO_SHREDDING
       name: customer_id
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the worker records completion
         kind: KIND_TIMESTAMP
       name: completed_at

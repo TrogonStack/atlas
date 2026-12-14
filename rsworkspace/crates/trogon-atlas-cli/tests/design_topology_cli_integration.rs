@@ -4,12 +4,12 @@ use std::{process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "topology-cli-admin";
@@ -21,11 +21,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -47,7 +46,7 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-const CALLEE: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const CALLEE: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: callee}
 spec:
@@ -71,7 +70,7 @@ fn flow(ids: Option<(&str, &str)>) -> String {
         format!("  entrySteps: [{{value: {start}}}]\n")
     });
     format!(
-        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+        r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: topology-surfaces, name: flow}}
 spec:
@@ -181,17 +180,14 @@ async fn authenticated_server() -> (String, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let secured = data_plane(
-        EventModelServiceServer::new(service),
-        BearerAuth::new(registry),
-    );
+    let secured = data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry));
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(secured)
@@ -277,12 +273,12 @@ fn authenticated_flow(ns: &str, title: &str, ids: Option<(&str, &str, &str)>) ->
         format!("  entrySteps: [{{value: {start}}}]\n")
     });
     format!(
-        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+        r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: callee}}
 spec:
@@ -290,7 +286,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{{title: {{value: Work}}}}]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: flow}}
 spec:

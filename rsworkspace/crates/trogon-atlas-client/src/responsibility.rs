@@ -5,7 +5,7 @@ use trogon_atlas_proto as pb;
 
 use crate::{client::Client, failure::invalid_input};
 
-const PACKAGE: &str = "trogonatlas.api.eventmodel.v1alpha1";
+const PACKAGE: &str = "trogonatlas.api.v1alpha1";
 
 pub fn parse_request<T: prost::Message + Default>(name: &str, json: &Value) -> Result<T> {
     TranscodePool::builtin()?
@@ -24,7 +24,7 @@ pub async fn list_subject_assignments(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSubjectAssignmentsResponse",
+            "trogonatlas.api.v1alpha1.ListSubjectAssignmentsResponse",
             &response,
         )
         .context("encode ListSubjectAssignments response")
@@ -41,7 +41,7 @@ pub async fn list_assignee_responsibilities(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListAssigneeResponsibilitiesResponse",
+            "trogonatlas.api.v1alpha1.ListAssigneeResponsibilitiesResponse",
             &response,
         )
         .context("encode ListAssigneeResponsibilities response")
@@ -58,7 +58,7 @@ pub async fn list_team_members(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListTeamMembersResponse",
+            "trogonatlas.api.v1alpha1.ListTeamMembersResponse",
             &response,
         )
         .context("encode ListTeamMembers response")
@@ -75,7 +75,7 @@ pub async fn list_person_teams(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListPersonTeamsResponse",
+            "trogonatlas.api.v1alpha1.ListPersonTeamsResponse",
             &response,
         )
         .context("encode ListPersonTeams response")
@@ -92,7 +92,7 @@ pub async fn get_team_contacts(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetTeamContactsResponse",
+            "trogonatlas.api.v1alpha1.GetTeamContactsResponse",
             &response,
         )
         .context("encode GetTeamContacts response")

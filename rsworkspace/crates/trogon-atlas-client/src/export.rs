@@ -632,7 +632,7 @@ mod tests {
     fn exports_refs_in_short_form() {
         let spec = exported_spec(
             r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: acme-storefront, name: add-item-to-cart-slice }
 spec:

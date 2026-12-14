@@ -9,12 +9,12 @@ use std::{path::Path, process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::NatsStore;
 
@@ -32,13 +32,10 @@ async fn serve(store: Arc<NatsStore>) -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let secured = data_plane(
-        EventModelServiceServer::new(service),
-        BearerAuth::new(registry),
-    );
+    let secured = data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry));
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(secured)

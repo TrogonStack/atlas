@@ -7,8 +7,8 @@ use tokio::net::TcpListener;
 use trogon_atlas_client::manifest;
 use trogon_atlas_core::{channel_links, storage_claims};
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const NS: &str = "cli-association";
 
@@ -16,11 +16,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -63,13 +62,12 @@ async fn native(
     kind: pb::EntityKind,
     slug: &str,
 ) -> (
-    pb::event_model_service_client::EventModelServiceClient<tonic::transport::Channel>,
+    pb::atlas_service_client::AtlasServiceClient<tonic::transport::Channel>,
     pb::Entity,
 ) {
-    let mut client =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.to_string())
-            .await
-            .unwrap();
+    let mut client = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.to_string())
+        .await
+        .unwrap();
     let entity = client
         .get_entity(pb::GetEntityRequest {
             kind: kind as i32,
@@ -281,10 +279,9 @@ fn document_at(kind: &str, name: &str, version: u64, spec: Value) -> Value {
 }
 
 async fn native_at(endpoint: &str, kind: pb::EntityKind, slug: &str, version: u64) -> pb::Entity {
-    let mut client =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.to_string())
-            .await
-            .unwrap();
+    let mut client = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.to_string())
+        .await
+        .unwrap();
     client
         .get_entity(pb::GetEntityRequest {
             kind: kind as i32,

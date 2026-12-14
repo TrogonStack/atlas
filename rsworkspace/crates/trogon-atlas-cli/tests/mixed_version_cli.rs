@@ -9,7 +9,7 @@ use std::process::Output;
 use trogon_atlas_proto as pb;
 use trogon_atlas_testsupport::discovery::{pre_revision_server_info, DiscoveryOnlyServer};
 
-const MANIFEST: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-compat, name: thing.happened }
 spec: { title: Thing happened }
@@ -126,9 +126,7 @@ async fn legacy_glossary_servers_can_serve_only_unfiltered_lists() {
         .await;
         assert_eq!(
             server.calls_other_than_discovery(),
-            vec![format!(
-                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/{rpc}"
-            )]
+            vec![format!("/trogonatlas.api.v1alpha1.AtlasService/{rpc}")]
         );
     }
 }
@@ -245,6 +243,111 @@ async fn diff_still_reads_a_server_that_predates_state_preconditions() {
     );
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities".to_string()]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apply_refuses_retired_schema_label_before_sending_a_mutation() {
+    let mut info = current_server_info();
+    info.schema_version = "trogonatlas.eventmodel.v1alpha1".into();
+    let server = DiscoveryOnlyServer::start(info).await.unwrap();
+    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "apply must fail: {stderr}");
+    assert!(
+        stderr.contains("trogonatlas.eventmodel.v1alpha1") || stderr.contains("schema"),
+        "refusal must name the schema mismatch: {stderr}"
+    );
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apply_refuses_missing_discovery_without_writes() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let recorded = calls.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        tonic::transport::Server::builder()
+            .layer(tower::layer::layer_fn(move |inner| {
+                let recorded = recorded.clone();
+                tower::util::MapRequest::new(
+                    inner,
+                    move |req: tonic::codegen::http::Request<tonic::body::Body>| {
+                        recorded.lock().unwrap().push(req.uri().path().to_string());
+                        req
+                    },
+                )
+            }))
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
+            .await
+            .unwrap();
+    });
+    let out = trogon_atlas(&endpoint, &["apply"]).await;
+    assert!(
+        !out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let seen = calls.lock().unwrap().clone();
+    assert!(
+        seen.iter().all(|path| path.ends_with("/GetServerInfo")),
+        "missing discovery must not send a mutation: {seen:?}"
+    );
+    server.abort();
+}
+
+async fn call_get_server_info(
+    endpoint: &str,
+    path: &'static str,
+) -> Result<pb::GetServerInfoResponse, tonic::Status> {
+    let channel = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+        .unwrap()
+        .connect()
+        .await
+        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
+    let mut grpc = tonic::client::Grpc::new(channel);
+    grpc.ready()
+        .await
+        .map_err(|err| tonic::Status::unavailable(err.to_string()))?;
+    grpc.unary(
+        tonic::Request::new(pb::GetServerInfoRequest {}),
+        tonic::codegen::http::uri::PathAndQuery::from_static(path),
+        tonic_prost::ProstCodec::default(),
+    )
+    .await
+    .map(tonic::Response::into_inner)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removed_eventmodel_service_path_fails_before_a_mutation() {
+    let server = DiscoveryOnlyServer::start(current_server_info())
+        .await
+        .unwrap();
+    let removed = call_get_server_info(
+        &server.endpoint,
+        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo",
+    )
+    .await;
+    assert!(removed.is_err(), "removed RPC path must fail: {removed:?}");
+    assert!(
+        server
+            .calls()
+            .iter()
+            .all(|path| path
+                == "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo"),
+        "{:?}",
+        server.calls()
+    );
+    let probed = server.calls();
+    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+    let after = server.calls();
+    assert!(
+        after[probed.len()..].iter().all(
+            |path| !path.starts_with("/trogonatlas.api.eventmodel.v1alpha1.EventModelService/")
+        ),
+        "current apply must not revive the removed route: {after:?} {}",
+        String::from_utf8_lossy(&out.stderr)
     );
 }

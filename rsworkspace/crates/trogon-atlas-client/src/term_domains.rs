@@ -17,7 +17,7 @@ pub async fn list_term_domain_declarations(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListTermDomainDeclarationsResponse",
+            "trogonatlas.api.v1alpha1.ListTermDomainDeclarationsResponse",
             &response,
         )
         .context("encode ListTermDomainDeclarations response")

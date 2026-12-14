@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: place-order-slice
@@ -48,7 +48,7 @@ spec:
         slug: checkout-page
         version: '1'
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: calculate-tax-slice
@@ -86,7 +86,7 @@ spec:
           version: '1'
   title: Calculate tax
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: capture-payment-slice
@@ -145,7 +145,7 @@ spec:
           version: '1'
   title: Capture payment
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: ship-order-slice
@@ -183,7 +183,7 @@ spec:
           version: '1'
   title: Ship order
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: cancel-order-slice

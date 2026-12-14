@@ -60,7 +60,7 @@ pub const SPECIFICATION_KIND: &str = "Specification";
 pub const RULE_CATEGORY: &str = "walk";
 
 const STRUCT_TYPE_SUFFIX: &str = "google.protobuf.Struct";
-const DERIVED_TYPE_SUFFIX: &str = "trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation";
+const DERIVED_TYPE_SUFFIX: &str = "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation";
 
 // ---------------------------------------------------------------------------
 // Rules
@@ -2548,7 +2548,7 @@ mod tests {
     #[test]
     fn extra_namespaces_add_to_the_cases_own() {
         let cases = parse_cases(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: local, name: c}\nspec: {}\n",
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: local, name: c}\nspec: {}\n",
             "inline",
         )
         .unwrap_or_default();

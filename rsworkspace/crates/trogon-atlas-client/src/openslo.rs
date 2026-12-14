@@ -10,7 +10,7 @@
 //   which is a change counter, not identity), slugified to an RFC1123 DNS
 //   label and truncated to 63 characters. See `dns_name`.
 // - `Connection` and `Commitment` have no OpenSLO field, so they travel
-//   whole, as JSON, in `metadata.annotations` under the `trogonatlas.eventmodel.v1alpha1/`
+//   whole, as JSON, in `metadata.annotations` under the `trogonatlas.architecture.v1alpha1/`
 //   prefix (this crate's own proto package, never the spec-reserved
 //   `openslo.com/`, and never an unowned `eventmodel.io/`-style domain).
 //   Same for `AlertPolicy.runbook`, as a plain string.
@@ -70,9 +70,9 @@ use crate::{
 };
 
 const API_VERSION: &str = "openslo/v1";
-// `trogonatlas.eventmodel.v1alpha1` is this crate's own proto package, a domain we actually
+// `trogonatlas.architecture.v1alpha1` is the reliability proto package, a domain we actually
 // own the meaning of; `eventmodel.io` would invent a domain we do not own.
-const ANNOTATION_PREFIX: &str = "trogonatlas.eventmodel.v1alpha1";
+const ANNOTATION_PREFIX: &str = "trogonatlas.architecture.v1alpha1";
 
 /// The result of converting a namespace's entities to OpenSLO: the
 /// rendered multi-document YAML plus the kinds that have no OpenSLO
@@ -701,7 +701,7 @@ fn connection_annotations(connection: Option<&pb::Connection>) -> Result<Option<
         return Ok(None);
     };
     let json =
-        transcode::message_json_value("trogonatlas.eventmodel.v1alpha1.Connection", connection)
+        transcode::message_json_value("trogonatlas.architecture.v1alpha1.Connection", connection)
             .context("serializing Connection for metadata.annotations")?;
     let mut m = Mapping::new();
     m.insert(
@@ -716,7 +716,7 @@ fn commitment_annotations(commitment: Option<&pb::Commitment>) -> Result<Option<
         return Ok(None);
     };
     let json =
-        transcode::message_json_value("trogonatlas.eventmodel.v1alpha1.Commitment", commitment)
+        transcode::message_json_value("trogonatlas.architecture.v1alpha1.Commitment", commitment)
             .context("serializing Commitment for metadata.annotations")?;
     let mut m = Mapping::new();
     m.insert(

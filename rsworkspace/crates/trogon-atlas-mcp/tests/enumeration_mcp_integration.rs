@@ -7,8 +7,8 @@ use std::sync::Arc;
 use rmcp::ServiceExt;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 
@@ -16,11 +16,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -59,14 +58,14 @@ fn body(result: &rmcp::model::CallToolResult) -> Value {
 }
 
 const MANIFESTS: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Enumeration
 metadata: { namespace: mcp-enums, name: order-status }
 spec:
   title: Order status
   values: [open, closed]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: mcp-enums, name: order }
 spec:
@@ -75,7 +74,7 @@ spec:
     - name: status
       type: { enumeration: { ref: order-status } }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: mcp-enums, name: checkout }
 spec:
@@ -173,7 +172,7 @@ async fn mcp_validate_reports_a_missing_enumeration() {
         &client,
         "apply_manifests",
         json!({"manifests_yaml": r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: mcp-enums-missing, name: order }
 spec:
@@ -182,7 +181,7 @@ spec:
     - name: status
       type: { enumeration: { ref: ghost } }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: mcp-enums-missing, name: checkout }
 spec:
