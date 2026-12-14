@@ -626,7 +626,13 @@ describe('studio CI lockfile contract', () => {
   });
 });
 
-describe('studio production Dockerfile lockfile contract', () => {
+describe('studio production Dockerfile contract', () => {
+  it('runs as the Node image user without allocating Alpine system IDs', () => {
+    const dockerfile = fs.readFileSync(studioDockerfile, 'utf8');
+    expect(dockerfile).toMatch(/^USER 1000:1000$/m);
+    expect(dockerfile).not.toMatch(/\b(?:addgroup|adduser)\b/);
+  });
+
   it('stages pnpm-lock.yaml from the bind mount and installs with --frozen-lockfile before copying sources', () => {
     const dockerfile = fs.readFileSync(studioDockerfile, 'utf8');
     expect(
