@@ -260,7 +260,7 @@ async fn apply_refuses_retired_schema_label_before_sending_a_mutation() {
         "refusal must name the schema mismatch: {stderr}"
     );
     assert!(!server.calls().is_empty(), "discovery did not run");
-    assert!(server.calls_other_than_discovery().is_empty());
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]

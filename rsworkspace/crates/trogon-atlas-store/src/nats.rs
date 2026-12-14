@@ -129,7 +129,7 @@ pub const STORE_SCHEMA_MARKER: &str =
 pub const PRE_SPLIT_STORE_SCHEMA_MARKER: &str =
     "trogonatlas.eventmodel.v1alpha1+schema-fields+artifact-receipts-v1";
 
-/// Frozen value of [`SCHEMA_VERSION_KEY`] written by binaries that still
+/// Frozen value of the `_schema` key written by binaries that still
 /// stored the retired `fields` lists. Decoupled from the API schema label.
 pub const LEGACY_FIELDS_MARKER: &str = "trogonatlas.eventmodel.v1alpha1";
 

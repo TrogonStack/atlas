@@ -273,7 +273,7 @@ async fn put_entity_json_refuses_retired_schema_label_without_writes() {
         "refusal must name the schema mismatch: {message}"
     );
     assert!(!server.calls().is_empty(), "discovery did not run");
-    assert!(server.calls_other_than_discovery().is_empty());
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
     service.cancel().await.unwrap();
 }
 

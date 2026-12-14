@@ -1,5 +1,10 @@
 //! Verify the access policy and RPC shapes across the Atlas service rename.
 
+#![expect(
+    clippy::expect_used,
+    reason = "missing services or methods fail the contract"
+)]
+
 use prost_reflect::DescriptorPool;
 use trogon_atlas_server::auth::{required_role, Role};
 
@@ -144,6 +149,36 @@ fn path(service: &str, method: &str) -> String {
     format!("/{service}/{method}")
 }
 
+fn assert_atlas_rpc_shape(method: &prost_reflect::MethodDescriptor) {
+    let name = method.name();
+    // Shared request and response types are part of the original API contract.
+    let (request, response) = match name {
+        "ListGlossaryPointers" => ("ListGlossaryEntries", name),
+        "GetGlossaryDefinition" => ("GetGlossaryTerm", name),
+        "CheckGlossaryCodeUsage" => ("CheckGlossaryUsage", "CheckGlossaryUsage"),
+        "ReviewGlossaryTerm" => (name, "GetGlossaryTerm"),
+        "GetIncomingReferences" | "GetOutgoingReferences" => ("GetReferences", "GetReferences"),
+        _ => (name, name),
+    };
+    let output = if name == "StreamChanges" {
+        "trogonatlas.catalog.v1alpha1.ChangeEvent".to_owned()
+    } else {
+        format!("trogonatlas.api.v1alpha1.{response}Response")
+    };
+    assert_eq!(
+        method.input().full_name(),
+        format!("trogonatlas.api.v1alpha1.{request}Request"),
+        "{name}"
+    );
+    assert_eq!(method.output().full_name(), output, "{name}");
+    assert!(!method.is_client_streaming(), "{name}");
+    assert_eq!(
+        method.is_server_streaming(),
+        name == "StreamChanges",
+        "{name}"
+    );
+}
+
 #[test]
 fn renamed_service_keeps_method_roles_and_rejects_the_retired_prefix() {
     for &(method, role) in EXPECTED_ROLES {
@@ -190,6 +225,7 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
     let mut descriptor_methods = Vec::new();
     for method in atlas.methods() {
         descriptor_methods.push(method.name().to_owned());
+        assert_atlas_rpc_shape(&method);
         let current = path(ATLAS_SERVICE, method.name());
         assert!(
             required_role(&current).is_some(),
@@ -221,21 +257,6 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
         "AtlasService method set drifted"
     );
 
-    let stream = atlas
-        .methods()
-        .find(|method| method.name() == "StreamChanges")
-        .expect("StreamChanges");
-    assert!(stream.is_server_streaming());
-    assert!(!stream.is_client_streaming());
-    assert_eq!(
-        stream.input().full_name(),
-        "trogonatlas.api.v1alpha1.StreamChangesRequest"
-    );
-    assert_eq!(
-        stream.output().full_name(),
-        "trogonatlas.catalog.v1alpha1.ChangeEvent"
-    );
-
     let logs = pool
         .get_service_by_name(DECISION_LOG_SERVICE)
         .expect("DecisionLogService");
@@ -244,8 +265,11 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
         log_methods.push(method.name().to_owned());
         let current = path(DECISION_LOG_SERVICE, method.name());
         assert_eq!(required_role(&current), Some(Role::Reader), "{current}");
-        assert!(!method.input().full_name().is_empty());
-        assert!(!method.output().full_name().is_empty());
+        let base = format!("trogonatlas.api.adr.v1alpha1.{}", method.name());
+        assert_eq!(method.input().full_name(), format!("{base}Request"));
+        assert_eq!(method.output().full_name(), format!("{base}Response"));
+        assert!(!method.is_client_streaming());
+        assert!(!method.is_server_streaming());
     }
     log_methods.sort();
     assert_eq!(
