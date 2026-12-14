@@ -8,10 +8,7 @@ mod protection_registry;
 
 use std::{
     process::Command,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex, Once,
-    },
+    sync::{Mutex, Once},
 };
 
 pub use protection_registry::ProtectionRegistry;
@@ -302,21 +299,14 @@ pub async fn shared_spicedb() -> &'static TestSpiceDb {
         .await
 }
 
-static COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn unique_suffix() -> String {
     unique_suffix_for_test()
 }
 
-/// External services span independent nextest processes, each with its own counter.
+/// Return a name suffix unique across independent nextest processes, which
+/// can share any externally configured service.
 pub fn unique_suffix_for_test() -> String {
-    if external_url("TROGON_ATLAS_TEST_NATS_URL").is_some()
-        || external_url("TROGON_ATLAS_TEST_SPICEDB_URL").is_some()
-    {
-        return uuid::Uuid::now_v7().simple().to_string();
-    }
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("{n}")
+    uuid::Uuid::now_v7().simple().to_string()
 }
 
 #[cfg(test)]
