@@ -65,6 +65,14 @@ afterAll(async () => {
   await server.stop();
 });
 
+it('advertises the Atlas API contract through discovery', async () => {
+  expect(await call('getServerInfo')).toMatchObject({
+    schemaVersion: 'trogonatlas.api.v1alpha1',
+    contractRevision: 35,
+    minClientContractRevision: 35,
+  });
+});
+
 describe('fake-grpc ListEntities namespace filter', () => {
   it('returns no entities when namespaces does not match the fixture', async () => {
     const res = await call('listEntities', {
