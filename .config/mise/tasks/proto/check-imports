@@ -1,20 +1,17 @@
-#!/usr/bin/env bash
-#MISE description="Check Atlas protobuf imports, service boundaries and package cycles"
-set -euo pipefail
+#!/usr/bin/env python3
+# MISE description="Check Atlas protobuf imports, service boundaries and package cycles"
 
-cd "$MISE_PROJECT_ROOT"
-
-python3 - "$MISE_PROJECT_ROOT" <<'PY'
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from collections import defaultdict, deque
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-ROOT = Path(sys.argv[1])
+ROOT = Path(os.environ["MISE_PROJECT_ROOT"])
 
 ALLOWED = {
     "type": set(),
@@ -70,8 +67,12 @@ def is_product_api(package: str) -> bool:
     return root.startswith("trogon") and root != "trogon" and area.startswith("api.")
 
 
-def service_paths(files: list[dict], packages: dict[str, str]) -> dict[str, tuple[str, ...]]:
-    service_packages = {package for package in packages.values() if is_product_api(package)}
+def service_paths(
+    files: list[dict], packages: dict[str, str]
+) -> dict[str, tuple[str, ...]]:
+    service_packages = {
+        package for package in packages.values() if is_product_api(package)
+    }
     importers = defaultdict(list)
     for file in files:
         name = file["name"]
@@ -82,7 +83,9 @@ def service_paths(files: list[dict], packages: dict[str, str]) -> dict[str, tupl
 
     # Start at every file in each service package, including message-only siblings.
     paths: dict[str, tuple[str, ...]] = {
-        name: (name,) for name, package in packages.items() if package in service_packages
+        name: (name,)
+        for name, package in packages.items()
+        if package in service_packages
     }
     pending = deque(paths)
     while pending:
@@ -106,7 +109,9 @@ def check_image(image: dict) -> list[str]:
         for dep in file.get("dependency", []):
             if dep not in packages:
                 errors.append(f"{name} depends on missing file {dep}")
-        if file.get("bufExtension", {}).get("isImport") is False and not package.startswith("trogonatlas."):
+        if file.get("bufExtension", {}).get(
+            "isImport"
+        ) is False and not package.startswith("trogonatlas."):
             errors.append(f"package outside the Atlas root: {package} in {name}")
         if not (package.startswith("trogonatlas.") or name.startswith("trogonatlas/")):
             continue
@@ -115,11 +120,14 @@ def check_image(image: dict) -> list[str]:
             errors.append(f"unknown Atlas package {package} in {name}")
             continue
         if file.get("service") and not is_product_api(package):
-            errors.append(f"{name} declares a service outside trogonatlas.api.* ({package})")
+            errors.append(
+                f"{name} declares a service outside trogonatlas.api.* ({package})"
+            )
         path = paths.get(name)
         if path and len(path) > 1:
             errors.append(
-                f"domain depends on service package {packages[path[-1]]}: " + " -> ".join(path)
+                f"domain depends on service package {packages[path[-1]]}: "
+                + " -> ".join(path)
             )
         dependencies = graph.setdefault(key, set())
         for dep in file.get("dependency", []):
@@ -128,7 +136,9 @@ def check_image(image: dict) -> list[str]:
                 continue
             dependencies.add(target)
             if target not in ALLOWED[key]:
-                errors.append(f"forbidden edge: {key} -> {target} ({name} imports {dep})")
+                errors.append(
+                    f"forbidden edge: {key} -> {target} ({name} imports {dep})"
+                )
 
     if not graph:
         errors.append("empty match: found no Atlas proto files to check")
@@ -144,11 +154,16 @@ def check_image(image: dict) -> list[str]:
 
 def self_test() -> None:
     def fixture(**edges: list[str]) -> dict:
-        return {"file": [
-            {"name": f"{key}.proto", "package": package,
-             "dependency": [f"{dep}.proto" for dep in edges.get(key, [])]}
-            for package, key in PACKAGE_TO_KEY.items()
-        ]}
+        return {
+            "file": [
+                {
+                    "name": f"{key}.proto",
+                    "package": package,
+                    "dependency": [f"{dep}.proto" for dep in edges.get(key, [])],
+                }
+                for package, key in PACKAGE_TO_KEY.items()
+            ]
+        }
 
     def expect(image: dict, reason: str) -> None:
         errors = check_image(image)
@@ -156,53 +171,99 @@ def self_test() -> None:
             raise SystemExit(f"expected {reason!r} in import check errors: {errors}")
 
     expect({"file": []}, "empty match")
-    expect({"file": [f for f in fixture()["file"] if f["name"] != "type.proto"]},
-           "missing Atlas packages: type")
-    expect({"file": [{"name": "extra.proto", "package": "trogonatlas.extra.v1"}]},
-           "unknown Atlas package")
+    expect(
+        {"file": [f for f in fixture()["file"] if f["name"] != "type.proto"]},
+        "missing Atlas packages: type",
+    )
+    expect(
+        {"file": [{"name": "extra.proto", "package": "trogonatlas.extra.v1"}]},
+        "unknown Atlas package",
+    )
     expect(fixture(api=["absent"]), "missing file")
-    expect(fixture(eventmodel=["architecture"]), "forbidden edge: eventmodel -> architecture")
+    expect(
+        fixture(eventmodel=["architecture"]),
+        "forbidden edge: eventmodel -> architecture",
+    )
     expect(fixture(api=["api.adr"]), "forbidden edge: api -> api.adr")
     expect(fixture(**{"api.adr": ["api"]}), "forbidden edge: api.adr -> api")
     expect(fixture(identity=["type"], type=["identity"]), "cycle:")
 
     sibling = fixture(identity=["type"])
-    sibling["file"].append({
-        "name": "legacy.proto", "package": "trogonatlas.type.v1alpha1",
-        "service": [{"name": "LegacyService"}],
-    })
+    sibling["file"].append(
+        {
+            "name": "legacy.proto",
+            "package": "trogonatlas.type.v1alpha1",
+            "service": [{"name": "LegacyService"}],
+        }
+    )
     expect(sibling, "identity.proto -> type.proto")
     expect(sibling, "service outside trogonatlas.api.")
 
     indirect = fixture(type=["shared"])
-    indirect["file"].append({
-        "name": "shared.proto", "package": "trogon.shared.v1", "dependency": ["record.proto"],
-    })
+    indirect["file"].append(
+        {
+            "name": "shared.proto",
+            "package": "trogon.shared.v1",
+            "dependency": ["record.proto"],
+        }
+    )
     expect(indirect, "shared.proto depends on missing file record.proto")
     record = {"name": "record.proto", "package": "trogonbookclub.api.loans.v1"}
     indirect["file"].append(record)
     expect(indirect, "type.proto -> shared.proto -> record.proto")
     record["package"] = "legacy.v1"
-    indirect["file"].append({
-        "name": "service.proto", "package": "legacy.v1", "service": [{"name": "LoanService"}],
-    })
+    indirect["file"].append(
+        {
+            "name": "service.proto",
+            "package": "legacy.v1",
+            "service": [{"name": "LoanService"}],
+        }
+    )
     expect(indirect, "type.proto -> shared.proto -> record.proto")
 
-    valid = fixture(identity=["google", "shared"], api=["identity"], **{"api.adr": ["catalog"]})
-    valid["file"].extend([
-        {"name": "google.proto", "package": "google.api", "bufExtension": {"isImport": True}},
-        {"name": "shared.proto", "package": "trogon.api.v1alpha1", "bufExtension": {"isImport": True}},
-        {"name": "service.proto", "package": "trogonatlas.api.v1alpha1",
-         "service": [{"name": "AtlasService"}]},
-    ])
+    valid = fixture(
+        identity=["google", "shared"], api=["identity"], **{"api.adr": ["catalog"]}
+    )
+    valid["file"].extend(
+        [
+            {
+                "name": "google.proto",
+                "package": "google.api",
+                "bufExtension": {"isImport": True},
+            },
+            {
+                "name": "shared.proto",
+                "package": "trogon.api.v1alpha1",
+                "bufExtension": {"isImport": True},
+            },
+            {
+                "name": "service.proto",
+                "package": "trogonatlas.api.v1alpha1",
+                "service": [{"name": "AtlasService"}],
+            },
+        ]
+    )
     if errors := check_image(valid):
         raise SystemExit(f"unexpected import check errors: {errors}")
-    expect({"file": [{"name": "trogon/api/v1alpha1/shared.proto", "package": "trogon.api.v1alpha1",
-                      "bufExtension": {"isImport": False}}]}, "package outside the Atlas root")
-    valid["file"].append({
-        "name": "extra.proto", "package": "trogon.api.v1alpha1",
-        "service": [{"name": "SharedService"}],
-    })
+    expect(
+        {
+            "file": [
+                {
+                    "name": "trogon/api/v1alpha1/shared.proto",
+                    "package": "trogon.api.v1alpha1",
+                    "bufExtension": {"isImport": False},
+                }
+            ]
+        },
+        "package outside the Atlas root",
+    )
+    valid["file"].append(
+        {
+            "name": "extra.proto",
+            "package": "trogon.api.v1alpha1",
+            "service": [{"name": "SharedService"}],
+        }
+    )
     expect(valid, "identity.proto -> shared.proto")
 
 
@@ -227,4 +288,3 @@ checked = sum(
     if (file.get("package") or "").startswith("trogonatlas.")
 )
 print(f"Checked {checked} Atlas protos across {len(ALLOWED)} packages.")
-PY
