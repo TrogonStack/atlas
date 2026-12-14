@@ -28,6 +28,21 @@ function encode(name, payload) {
 }
 
 describe('decodeAnnotations', () => {
+  it('decodes a scenario payload whose Struct descriptor is only used through Any', () => {
+    const typeUrl = 'type.googleapis.com/google.protobuf.Struct';
+    const value = encode('google.protobuf.Struct', {
+      fields: {
+        status: { stringValue: 'approved' },
+        scores: { listValue: { values: [{ numberValue: 0 }, { nullValue: 0 }] } },
+      },
+    });
+    const example = decodeAnnotations({ payload: { typeUrl, value } });
+    expect(example.payload).toEqual({
+      '@type': typeUrl,
+      value: { status: 'approved', scores: [0, null] },
+    });
+  });
+
   it('preserves packed native metadata, optional presence, ordered identities and uint64 versions', () => {
     const generic = 'trogonatlas.annotation.v1alpha1';
     const payloads = [

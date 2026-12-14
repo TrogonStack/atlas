@@ -480,6 +480,10 @@ mod tests {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::expect_used,
+    reason = "missing descriptors must fail the contract tests"
+)]
 mod namespace_contract {
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -620,9 +624,12 @@ mod namespace_contract {
     }
 
     #[test]
-    fn any_only_annotations_and_identity_selectors_exist_once() {
+    fn any_payloads_and_identity_selectors_exist_once() {
         let index = index();
         for name in [
+            "google.protobuf.Struct",
+            "google.protobuf.Value",
+            "google.protobuf.ListValue",
             "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation",
             "trogonatlas.schema.v1alpha1.PersonalDataAnnotation",
             "trogonatlas.schema.v1alpha1.FailureModeAnnotation",

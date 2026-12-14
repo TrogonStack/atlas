@@ -7,7 +7,6 @@
 # Only add a line through the procedure in
 # docs/how-to/ship-a-breaking-proto-change.md, and delete it once
 # the baseline contains the change and the check reports it as stale.
-FILE_NO_DELETE null: Previously present file "google/protobuf/struct.proto" was deleted.
 FILE_NO_DELETE null: Previously present file "trogonatlas/api/eventmodel/v1alpha1/analysis.proto" was deleted.
 FILE_NO_DELETE null: Previously present file "trogonatlas/api/eventmodel/v1alpha1/artifacts.proto" was deleted.
 FILE_NO_DELETE null: Previously present file "trogonatlas/api/eventmodel/v1alpha1/backing.proto" was deleted.
