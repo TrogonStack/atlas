@@ -2078,7 +2078,8 @@ async fn hidden_and_missing_endpoints_share_one_state_and_one_diagnostic_across_
 #[tokio::test(flavor = "multi_thread")]
 async fn store_decode_faults_and_outages_are_operational_failures_not_empty_or_unavailable_targets()
 {
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_TOPOLOGY_URL").await;
     let config = trogon_atlas_store::NatsStoreConfig::new(
         &nats.url,
         trogon_atlas_store::StoreMetrics::default(),

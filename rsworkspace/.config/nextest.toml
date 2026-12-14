@@ -1,0 +1,8 @@
+# SpiceDB's in-memory store needs the same serialization across nextest
+# processes that the test binaries enforce with their in-process mutexes.
+[test-groups.spicedb]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary(spicedb_authorizer) | (binary(two_tenants) & test(_under_spicedb))'
+test-group = "spicedb"

@@ -5074,6 +5074,7 @@ dependencies = [
  "tonic-prost",
  "trogon-atlas-proto",
  "trogon-atlas-store",
+ "uuid",
 ]
 
 [[package]]

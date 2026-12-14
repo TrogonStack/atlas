@@ -1144,25 +1144,30 @@ mod tests {
             core::IntoContainerPort, runners::AsyncRunner as _, GenericImage, ImageExt as _,
         };
 
-        let container = GenericImage::new(
-            "rustfs/rustfs@sha256",
-            "ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2",
-        )
-        .with_exposed_port(9000.tcp())
-        .with_env_var("RUSTFS_ACCESS_KEY", "artifact-fixture-access")
-        .with_env_var("RUSTFS_SECRET_KEY", "artifact-fixture-signing-key")
-        .with_env_var("RUSTFS_CONSOLE_ENABLE", "false")
-        .with_cmd(["/data"])
-        .start()
-        .await
-        .expect("start local S3-compatible artifact fixture");
-        let port = container.get_host_port_ipv4(9000).await.unwrap();
-        let storage = S3BlobStorage::with_builder(
-            fixture_config(Some(format!("http://127.0.0.1:{port}"))),
-            fixture_builder(),
-            None,
-        )
-        .unwrap();
+        let (_container, endpoint) = if let Some(external) =
+            trogon_atlas_testsupport::external_url("TROGON_ATLAS_TEST_RUSTFS_URL")
+        {
+            (None, external)
+        } else {
+            let container = GenericImage::new(
+                "rustfs/rustfs@sha256",
+                "ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2",
+            )
+            .with_exposed_port(9000.tcp())
+            .with_env_var("RUSTFS_ACCESS_KEY", "artifact-fixture-access")
+            .with_env_var("RUSTFS_SECRET_KEY", "artifact-fixture-signing-key")
+            .with_env_var("RUSTFS_CONSOLE_ENABLE", "false")
+            .with_cmd(["/data"])
+            .start()
+            .await
+            .expect("start local S3-compatible artifact fixture");
+            let port = container.get_host_port_ipv4(9000).await.unwrap();
+            let endpoint = format!("http://127.0.0.1:{port}");
+            (Some(container), endpoint)
+        };
+        let storage =
+            S3BlobStorage::with_builder(fixture_config(Some(endpoint)), fixture_builder(), None)
+                .unwrap();
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(3))
             .redirect(reqwest::redirect::Policy::none())
