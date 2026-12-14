@@ -34,6 +34,12 @@ def token(principal):
     ]
 
 
+def require_decoded_any(obj):
+    if "@error" in obj and "@type" in obj:
+        raise ValueError(f"grpcurl could not decode {obj['@type']}")
+    return obj
+
+
 def call(method, principal, body=None):
     cmd = [
         "grpcurl",
@@ -56,7 +62,9 @@ def call(method, principal, body=None):
     )
     if done.returncode != 0:
         raise RpcError(method, done.stdout + done.stderr)
-    return json.loads(done.stdout) if done.stdout.strip() else {}
+    if not done.stdout.strip():
+        return {}
+    return json.loads(done.stdout, object_hook=require_decoded_any)
 
 
 def paged(
