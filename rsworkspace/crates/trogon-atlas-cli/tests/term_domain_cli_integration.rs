@@ -3,18 +3,17 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -36,12 +35,12 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {namespace: vocabulary, name: sales}
 spec: {title: Sales}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: {namespace: vocabulary, name: order}
 spec:
@@ -84,10 +83,9 @@ fn complete_model_manifest() -> String {
 async fn cli_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_max() {
     use trogon_atlas_proto as pb;
     let endpoint = start_server().await;
-    let mut authoritative =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut authoritative = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("input.yaml");
     std::fs::write(&path, complete_model_manifest()).unwrap();

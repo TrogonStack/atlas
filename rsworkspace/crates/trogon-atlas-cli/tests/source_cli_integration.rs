@@ -4,12 +4,12 @@ use std::{process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn server() -> (String, String) {
@@ -22,7 +22,7 @@ async fn server() -> (String, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -30,7 +30,7 @@ async fn server() -> (String, String) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let secured = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024),
         BearerAuth::new(registry),
@@ -356,7 +356,7 @@ async fn connected_source_cli_tenant_any_request_and_reports() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("PRIVATE_HOST_PATH.json");
     let event = &raw_request["nativePayloads"][0]["entity"]["event"];
-    std::fs::write(&path, json!({"apiVersion":"eventmodel.atlas.trogonstack.com/v1alpha1","kind":"Event","metadata":{"namespace":event["id"]["namespace"],"name":"priced"},"spec":{"title":event["title"],"doc":event["doc"],"schema":event["schema"]}}).to_string()).unwrap();
+    std::fs::write(&path, json!({"apiVersion":"atlas.trogonstack.com/v1alpha1","kind":"Event","metadata":{"namespace":event["id"]["namespace"],"name":"priced"},"spec":{"title":event["title"],"doc":event["doc"],"schema":event["schema"]}}).to_string()).unwrap();
     let mut native_request = raw_request;
     native_request["nativePayloads"] = json!([]);
     native_request["runId"] = json!("surface-tenant-file-run");

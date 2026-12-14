@@ -5,21 +5,20 @@ use std::{path::Path, process::Command, sync::Arc};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto::{
+    atlas_service_server::AtlasServiceServer,
     decision_log::decision_log_service_server::DecisionLogServiceServer,
-    event_model_service_server::EventModelServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service = Arc::new(
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
-    );
+    let service =
+        Arc::new(AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap());
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::from_arc(service.clone()))
+            .add_service(AtlasServiceServer::from_arc(service.clone()))
             .add_service(DecisionLogServiceServer::from_arc(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
@@ -51,27 +50,27 @@ fn fixtures() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../trogon-atlas-client/tests/fixtures/adr")
 }
 
-const PREREQUISITES: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const PREREQUISITES: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: platform, name: receipt}
 spec: {title: Receipt}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: platform, name: ada}
 spec: {title: {value: Ada}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: platform, name: platform-team}
 spec: {title: {value: Platform team}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: platform, name: grace}
 spec: {title: {value: Grace}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: platform, name: everyone}
 spec: {title: {value: Everyone}}

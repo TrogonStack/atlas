@@ -3,18 +3,17 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -49,12 +48,12 @@ async fn group_cli_authoring_export_reapply_and_exact_subject_queries() {
     let path = dir.path().join("groups.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+        r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: cli-groups, name: worker}
 spec: {title: Worker}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: cli-groups, name: platform}
 spec:
@@ -85,10 +84,9 @@ spec:
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
 
-    let mut native =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut native = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let request = pb::GetEntityRequest {
         kind: pb::EntityKind::SystemGroup as i32,
         id: Some(pb::Id {
@@ -172,7 +170,7 @@ async fn group_cli_refuses_self_membership_and_unresolved_targets_without_writin
         std::fs::write(
             &path,
             format!(
-                "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{namespace: cli-refused, name: loop}}\nspec:\n  title: Loop\n  members:\n    - member: {{{member}}}\n"
+                "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{namespace: cli-refused, name: loop}}\nspec:\n  title: Loop\n  members:\n    - member: {{{member}}}\n"
             ),
         )
         .unwrap();
@@ -198,12 +196,12 @@ async fn cli_integrated_topology_group_targets_keep_large_exact_versions() {
     let path = dir.path().join("integrated.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+        r"apiVersion: atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: cli-composed, name: platform, version: '18446744073709551615'}
 spec: {title: Platform, scope: SYSTEM_GROUP_SCOPE_INTERNAL}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: cli-composed, name: graph, version: '9007199254740993'}
 spec:

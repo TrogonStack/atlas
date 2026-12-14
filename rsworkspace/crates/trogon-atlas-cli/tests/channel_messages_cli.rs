@@ -6,12 +6,12 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_client::client::{connect, connect_with_options, ConnectOptions};
 use trogon_atlas_core::transcode::TranscodePool;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "channel-cli-admin";
@@ -35,7 +35,7 @@ async fn server() -> (String, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -43,7 +43,7 @@ async fn server() -> (String, String) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let secured = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024),
         BearerAuth::new(registry),
@@ -348,7 +348,7 @@ async fn seed(endpoint: &str, namespace: &str) -> (String, Vec<Value>) {
     let expected = TranscodePool::builtin()
         .unwrap()
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListChannelMessagesResponse",
+            "trogonatlas.api.v1alpha1.ListChannelMessagesResponse",
             &pb::ListChannelMessagesResponse {
                 records: expected,
                 ..Default::default()
@@ -560,7 +560,7 @@ fn channel_message_json_keeps_forward_compatible_authorities() {
     let json = TranscodePool::builtin()
         .unwrap()
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListChannelMessagesResponse",
+            "trogonatlas.api.v1alpha1.ListChannelMessagesResponse",
             &response,
         )
         .unwrap();
