@@ -341,7 +341,12 @@ export async function startFakeGrpcServer() {
     getDecisionRecord: (_call, callback) => callback({ code: grpc.status.NOT_FOUND, details: 'decision record not found' }),
   });
   server.addService(pkg.AtlasService.service, {
-    getServerInfo: (_call, callback) => callback(null, { schemaVersion: 'v1', serverVersion: 'e2e-fixture' }),
+    getServerInfo: (_call, callback) => callback(null, {
+      schemaVersion: 'trogonatlas.api.v1alpha1',
+      serverVersion: 'e2e-fixture',
+      contractRevision: 35,
+      minClientContractRevision: 35,
+    }),
     listEntities,
     getEntity,
     listEntitiesByDomain,
