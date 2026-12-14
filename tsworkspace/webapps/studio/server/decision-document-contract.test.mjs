@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { validateCatalogRequest } from './decision-document-request.mjs';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const servicePath = path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto');
+const servicePath = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
 const root = new protobuf.Root();
 root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
 root.loadSync(servicePath);
@@ -19,17 +19,17 @@ const subjects = [
   { port: { product: ref, ownerUid: 'product-incarnation', direction: 'DATA_PORT_DIRECTION_OUTPUT', portId: { value: 'port-b' } } },
 ];
 const selections = [{ document: ref }, { anchor: { document: ref, ownerUid: 'doc-incarnation', anchorId: { value: 'anchor-b' } } }, { anchor: { document: ref, ownerUid: 'doc-incarnation', anchorId: { value: 'anchor-b' }, expectedDigest: { sha256: 'b'.repeat(64) } } }];
-function type(rpc) { return root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`); }
+function type(rpc) { return root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`); }
 function roundTrip(rpc, input) {
   validateCatalogRequest(type(rpc), input);
-  const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+  const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
   const method = Object.values(service).find(item => item.path.endsWith(`/${rpc}`));
-  const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+  const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
   return codec.deserialize(method.requestSerialize(input));
 }
 describe('catalog actual serializer boundary', () => {
   it('preserves explicit page receipts through the actual response codec', () => {
-    const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+    const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
     const method = Object.values(service).find(item => item.path.endsWith('/ListIncomingDocumentDeclarations'));
     const response = { scope: { revision: 'catalog-page-checked-v2:opaque', visited: [{ owner: { kind: 'ENTITY_KIND_DOCUMENT', id }, uid: 'owner-incarnation', etag: 'revision' }], pageReceipt: { checkedOwnerCount: '5000', totalDeclarations: '4097', startOffset: '500', endOffset: '1000' } } };
     expect(method.responseDeserialize(method.responseSerialize(response))).toEqual(response);

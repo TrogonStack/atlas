@@ -347,7 +347,7 @@ describe('Inspector', () => {
           id: mkId('orders', 'placed'),
           title: 'Order placed',
           schema: {
-            '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+            '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
             fields: [{ name: 'orderId', type: { primitive: 'STRING' }, doc: 'the order id' }],
           },
         },
@@ -436,7 +436,7 @@ describe('Inspector', () => {
           title: 'Order placed',
           metadata: [
             {
-              '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.FailureModeAnnotation',
+              '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.FailureModeAnnotation',
               trigger: 'network disconnect',
               behavior: 'shows a banner and freezes the last good render',
               recovery: 'auto-reconnect with backoff',
@@ -801,7 +801,7 @@ describe('Inspector: validation findings', () => {
           title: 'Router agent',
           metadata: [
             {
-              '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation',
+              '@type': 'type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation',
               model: { provider: { value: 'Example' }, version: { value: '1.0.0' } },
               tools: [{ name: { value: 'search' }, type: { value: 'builtin' } }],
             },

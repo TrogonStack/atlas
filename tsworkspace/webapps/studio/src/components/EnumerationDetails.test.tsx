@@ -19,7 +19,7 @@ function fixture() {
         id: id('placed'),
         title: 'Order placed',
         schema: {
-          '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+          '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
           fields: [
             {
               name: 'status',

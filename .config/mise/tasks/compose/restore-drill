@@ -255,7 +255,7 @@ trogon_atlas_as acme-agent apply -f "$manifests/acme" "$manifests/acme-storefron
 log "registering a minted namespace and seeding a second tenant as globex-agent"
 drill call RegisterNamespace globex-agent '{"name":"ledger"}' >/dev/null
 cat >"$work/edits/globex.yaml" <<'EOF'
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata:
   name: buyer

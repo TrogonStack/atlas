@@ -5,15 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { validateSourceRequest } from './source-request.mjs';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const servicePath = path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto');
+const servicePath = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
 const root = new protobuf.Root();
 root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
 root.loadSync(servicePath);
 const definitions = protoLoader.loadSync(servicePath, { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
 function roundTrip(rpc, input) {
-  validateSourceRequest(root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`), input);
-  const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find(item => item.path.endsWith(`/${rpc}`));
-  return definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`].deserialize(method.requestSerialize(input));
+  validateSourceRequest(root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`), input);
+  const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find(item => item.path.endsWith(`/${rpc}`));
+  return definitions[`trogonatlas.api.v1alpha1.${rpc}Request`].deserialize(method.requestSerialize(input));
 }
 
 describe('source gateway actual serializer boundary', () => {
@@ -49,7 +49,7 @@ describe('source gateway actual serializer boundary', () => {
     }
   });
   it('preserves ordered repeated pointers in actual response serialization', () => {
-    const codec = definitions['trogonatlas.api.eventmodel.v1alpha1.GetSourceOverlayResponse'];
+    const codec = definitions['trogonatlas.api.v1alpha1.GetSourceOverlayResponse'];
     const entries = ['b', 'a'].map(occurrenceKey => ({ source: { registrationId: 'r', category: 'm', key: 'x' }, occurrenceKey, pointer: { kind: 'opaque', raw: '<script>same</script>' }, position: '9007199254740993', status: 'SOURCE_OVERLAY_STATUS_DEFERRED' }));
     const input = { overlay: { snapshotId: 's', revision: 'rev', branch: 'review', entries, incomplete: true }, nextPageToken: 'more' };
     expect(codec.deserialize(codec.serialize(input))).toEqual(input);

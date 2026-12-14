@@ -62,7 +62,7 @@ In passthrough mode `/api/changes/stream` asks the server to vouch for the calle
 |----------|---------|-------------|
 | `PORT` | `8787` | TCP port to listen on. Must be a positive integer; falls back to default if invalid. |
 | `HOST` | `127.0.0.1` | Bind address |
-| `PROTO_PATH` | `../../../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto` | Path to the proto entry file |
+| `PROTO_PATH` | `../../../../proto/trogonatlas/api/v1alpha1/service.proto` | Path to the proto entry file |
 | `TROGON_ATLAS_GRPC` | `http://127.0.0.1:50069` | gRPC endpoint of the trogon-atlas server |
 | `TROGON_ATLAS_AUTH_TOKEN` | _(empty)_ | Bearer token for the gRPC service. Use a `reader` principal's key. |
 | `TROGON_ATLAS_AUTH_PASSTHROUGH` | `false` | Forward each caller's own bearer token upstream instead of this bridge's. See [Authentication](#authentication). |

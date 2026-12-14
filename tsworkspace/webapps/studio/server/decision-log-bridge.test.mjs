@@ -23,7 +23,7 @@ vi.mock('@grpc/grpc-js', async (importOriginal) => {
     loadPackageDefinition: () => ({
       trogonatlas: {
         api: {
-          eventmodel: { v1alpha1: { EventModelService: function () { return eventModel; } } },
+          v1alpha1: { AtlasService: function () { return eventModel; } },
           adr: {
             v1alpha1: {
               DecisionLogService: function (_target, _credentials, options) {

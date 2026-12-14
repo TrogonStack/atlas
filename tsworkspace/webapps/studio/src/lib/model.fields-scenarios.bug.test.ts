@@ -5,14 +5,14 @@ import type { WireEntityEnvelope } from './api';
 import { buildModel } from './model';
 
 describe('BUG: schema-only entities must surface fields for the Inspector', () => {
-  it('reads FieldSpec list from a decoded trogonatlas.eventmodel.v1alpha1.Schema Any', () => {
+  it('reads FieldSpec list from a decoded trogonatlas.schema.v1alpha1.Schema Any', () => {
     const wire: WireEntityEnvelope[] = [
       {
         event: {
           id: { namespace: 'orders', slug: 'placed', version: '1' },
           title: 'Order placed',
           schema: {
-            '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+            '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
             title: 'OrderPlaced',
             fields: [
               { name: 'orderId', type: { uuid: { version: 7 } }, doc: 'stable id' },

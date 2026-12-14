@@ -13,15 +13,22 @@ import {
   ORDER_MODEL_ID,
   startFakeGrpcServer,
 } from './fake-grpc-server.mjs';
+import { resolveProtoLayout } from '../../server/proto-paths.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROTO_PATH = path.resolve(__dirname, '../../../../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto');
-const PROTO_INCLUDES = [path.resolve(__dirname, '../../../../../proto')];
+const PROTO_LAYOUT = resolveProtoLayout(
+  path.resolve(__dirname, '../../../../../proto/trogonatlas/api/v1alpha1/service.proto'),
+);
+const PROTO_PATH = PROTO_LAYOUT.servicePath;
+const PROTO_INCLUDES = PROTO_LAYOUT.includeDirs;
+const DECISION_LOG_PROTO_PATH = PROTO_LAYOUT.decisionLogPath;
 
 /** @type {{ url: string; stop: () => Promise<void> }} */
 let server;
 /** @type {any} */
 let client;
+/** @type {any} */
+let decisionLogClient;
 
 function call(method, request = {}) {
   return new Promise((resolve, reject) => {
@@ -34,7 +41,7 @@ function call(method, request = {}) {
 
 beforeAll(async () => {
   server = await startFakeGrpcServer();
-  const definition = protoLoader.loadSync(PROTO_PATH, {
+  const definition = protoLoader.loadSync([PROTO_PATH, DECISION_LOG_PROTO_PATH], {
     keepCase: false,
     longs: String,
     enums: String,
@@ -42,9 +49,14 @@ beforeAll(async () => {
     oneofs: false,
     includeDirs: PROTO_INCLUDES,
   });
-  const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas.api.eventmodel.v1alpha1;
-  client = new pkg.EventModelService(
-    server.url.replace(/^https?:\/\//, ''),
+  const loaded = /** @type {any} */ (grpc.loadPackageDefinition(definition));
+  const target = server.url.replace(/^https?:\/\//, '');
+  client = new loaded.trogonatlas.api.v1alpha1.AtlasService(
+    target,
+    grpc.credentials.createInsecure(),
+  );
+  decisionLogClient = new loaded.trogonatlas.api.adr.v1alpha1.DecisionLogService(
+    target,
     grpc.credentials.createInsecure(),
   );
 });
@@ -116,6 +128,18 @@ describe('fake-grpc happy-path smoke RPCs', () => {
       ['shop', 'shop', 2],
       ['legacy', '', 1],
     ]);
+  });
+});
+
+describe('fake-grpc DecisionLogService', () => {
+  it('ListDecisionLogs is served on the ADR package from the same proto root', async () => {
+    const res = await new Promise((resolve, reject) => {
+      decisionLogClient.listDecisionLogs({}, new grpc.Metadata(), { deadline: new Date(Date.now() + 5_000) }, (err, body) => {
+        if (err) reject(err);
+        else resolve(body);
+      });
+    });
+    expect(res.logs ?? []).toEqual([]);
   });
 });
 

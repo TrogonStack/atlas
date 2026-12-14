@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 const NAMESPACE = 'adr';
 const LOG = 'platform';
 const OPTION_ID = '0198c0de-0000-7000-8000-000000000001';
-const API_VERSION = 'eventmodel.atlas.trogonstack.com/v1alpha1';
+const API_VERSION = 'atlas.trogonstack.com/v1alpha1';
 const SOURCE_TEXT = [
   '# Source heading',
   '',

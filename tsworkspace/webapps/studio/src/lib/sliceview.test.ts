@@ -179,7 +179,7 @@ describe('sliceNeighborhood', () => {
           id: id('place-order', '2'),
           title: 'Place order v2',
           schema: {
-            '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+            '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
             fields: [
               { name: 'order_id', type: { uuid: {} } },
               { name: 'cart_id', type: { uuid: {} } },
@@ -385,7 +385,7 @@ describe('fieldFlow on a derived field', () => {
       .get('command:acme-storefront/capture-payment@1')
       ?.fields.find((f) => f.name === 'amount');
     if (!amount) throw new Error('missing amount field');
-    amount.metadata = [{ '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation', doc }];
+    amount.metadata = [{ '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation', doc }];
     return model;
   };
 

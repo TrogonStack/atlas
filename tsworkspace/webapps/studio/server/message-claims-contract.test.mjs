@@ -6,10 +6,10 @@ import { displaySelector, incomingMessageClaims, messageClaimLeaves, resolveMess
 import { responsibilitySubjects } from '../src/lib/responsibility.ts';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), {
+const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), {
   keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot],
 });
-const entityCodec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+const entityCodec = definitions['trogonatlas.model.v1alpha1.Entity'];
 const id = (slug) => ({ namespace: 'catalog', slug, version: '18446744073709551615' });
 const message = { specification: { id: id('events') }, ownerUid: 'spec-incarnation', kind: 'CONTRACT_MEMBER_KIND_MESSAGE', memberId: { value: 'message-member' } };
 const claims = () => ({
@@ -65,7 +65,7 @@ describe('message claims actual protobuf codec feeding the Studio projection', (
 });
 
 it('round trips every Channel inverse authority and exact occurrence without collapsing pins', () => {
-  const codec = definitions['trogonatlas.api.eventmodel.v1alpha1.ListChannelMessagesResponse'];
+  const codec = definitions['trogonatlas.api.v1alpha1.ListChannelMessagesResponse'];
   const base = { owner: { kind: 'ENTITY_KIND_SPECIFICATION', id: id('events') }, ownerUid: 'spec-incarnation', message, channel: { id: id('orders') }, state: 'CATALOG_RESOLUTION_STATE_RESOLVED' };
   const body = {
     records: [

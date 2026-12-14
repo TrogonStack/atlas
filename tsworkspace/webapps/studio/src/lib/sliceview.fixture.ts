@@ -7,7 +7,7 @@ import { buildModel, type Model, type SliceView } from './model';
 export const NS = 'acme-storefront';
 export const id = (slug: string, version = '1') => ({ namespace: NS, slug, version });
 const schema = (...fields: [string, string][]) => ({
-  '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+  '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
   fields: fields.map(([name, type]) => ({ name, type: { [type]: {} } })),
 });
 

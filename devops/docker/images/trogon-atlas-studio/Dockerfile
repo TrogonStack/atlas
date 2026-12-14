@@ -43,13 +43,11 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/shared ./shared
-# Canonical protos come from a bind mount of the repository's proto/ tree so
-# the image never embeds a stale copy. event_model.proto transitively imports
-# the sibling files, so the whole schema set ships together.
+# Copy the entire proto tree, including metadata loaded separately for Any.
 RUN --mount=type=bind,source=proto,target=/mnt/proto \
     mkdir -p /app/proto && cp -r /mnt/proto/. /app/proto/
 USER 100:101
-ENV PROTO_PATH=/app/proto/trogonatlas/api/eventmodel/v1alpha1/service.proto \
+ENV PROTO_PATH=/app/proto/trogonatlas/api/v1alpha1/service.proto \
     HOST=0.0.0.0 \
     PORT=80
 EXPOSE 80

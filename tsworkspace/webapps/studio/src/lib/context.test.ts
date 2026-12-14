@@ -95,7 +95,7 @@ describe('entityContext: fields section', () => {
           id: id('shop', 'ev'),
           title: 'Ev',
           schema: {
-            '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+            '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
             fields: [{ name: 'orderId', type: { uuid: { version: 4 } } }],
           },
         },

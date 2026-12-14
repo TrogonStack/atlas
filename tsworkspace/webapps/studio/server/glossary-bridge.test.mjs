@@ -13,7 +13,7 @@ vi.mock('@grpc/grpc-js', async (importOriginal) => {
   }
   const mocked = {
     ...actual,
-    loadPackageDefinition: () => ({ trogonatlas: { api: { eventmodel: { v1alpha1: { EventModelService: function () { return client; } } } } } }),
+    loadPackageDefinition: () => ({ trogonatlas: { api: { v1alpha1: { AtlasService: function () { return client; } } } } }),
   };
   return { ...mocked, default: mocked };
 });

@@ -22,26 +22,18 @@ import { validateSourceRequest } from "./source-request.mjs";
 import { DECISION_LOG_QUERIES, validateDecisionLogRequest } from "./decision-log-request.mjs";
 import { validateResponsibilityRequest } from "./responsibility-request.mjs";
 import { isChangesetId, isSafeBranchName, isSafeNamespace } from "../shared/safe-namespace.mjs";
+import { defaultServiceProtoPath, resolveProtoLayout } from "./proto-paths.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The studio reads the canonical proto tree directly. We load `service.proto`
-// (not `event_model.proto`) because it imports the entry plus every
-// part-file the service needs; loading the entry alone would not pull
-// in the service definitions, since the entry deliberately does not
-// import service.proto (that would be a circular import: service.proto
-// already imports event_model.proto for the Entity union).
-const PROTO_PATH =
-  process.env.PROTO_PATH ??
-  path.resolve(__dirname, "../../../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto");
-// Proto imports are rooted four segments above service.proto, wherever the
-// server is deployed.
-const PROTO_INCLUDES = [path.resolve(path.dirname(PROTO_PATH), "../../../..")];
+// because it imports the Entity union plus every part-file the service needs;
+// loading a payload file alone would not pull in the service definitions.
+const PROTO_PATH = process.env.PROTO_PATH ?? defaultServiceProtoPath(__dirname);
+const PROTO_LAYOUT = resolveProtoLayout(PROTO_PATH);
+const PROTO_INCLUDES = PROTO_LAYOUT.includeDirs;
 // A second service in its own package, so it is loaded next to service.proto
 // rather than imported by it.
-const DECISION_LOG_PROTO_PATH = path.resolve(
-  PROTO_INCLUDES[0],
-  "trogonatlas/api/adr/v1alpha1/decision_log.proto",
-);
+const DECISION_LOG_PROTO_PATH = PROTO_LAYOUT.decisionLogPath;
 
 const GRPC_ENDPOINT = process.env.TROGON_ATLAS_GRPC ?? "http://127.0.0.1:50069";
 const AUTH_TOKEN = process.env.TROGON_ATLAS_AUTH_TOKEN ?? "";
@@ -237,8 +229,8 @@ try {
   });
   process.exit(1);
 }
-/** @type {{ EventModelService: new (target: string, credentials: grpc.ChannelCredentials, options?: grpc.ChannelOptions) => Record<string, Function> }} */
-const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas.api.eventmodel.v1alpha1;
+/** @type {{ AtlasService: new (target: string, credentials: grpc.ChannelCredentials, options?: grpc.ChannelOptions) => Record<string, Function> }} */
+const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas.api.v1alpha1;
 const useTls = GRPC_ENDPOINT.startsWith("https://");
 const target = GRPC_ENDPOINT.replace(/^https?:\/\//, "");
 const credentials = useTls
@@ -248,7 +240,7 @@ const clientOptions = {
   "grpc.max_receive_message_length": 36 * 1024 * 1024,
   "grpc.max_send_message_length": 36 * 1024 * 1024,
 };
-const client = new pkg.EventModelService(target, credentials, clientOptions);
+const client = new pkg.AtlasService(target, credentials, clientOptions);
 
 // `DecisionLogService` lives in its own package, so it needs its own stub. It
 // is built on first use and shares the first stub's channel, so it reaches the
@@ -532,12 +524,7 @@ protoBundleRoot.resolvePath = (/** @type {string} */ _origin, /** @type {string}
 /** @type {protobuf.Root} */
 let protoRoot;
 try {
-  protoRoot = await protoBundleRoot.load([
-    PROTO_PATH,
-    path.resolve(PROTO_INCLUDES[0], "trogonatlas/annotation/v1alpha1/annotations.proto"),
-    path.resolve(PROTO_INCLUDES[0], "trogonatlas/adr/v1alpha1/record.proto"),
-    DECISION_LOG_PROTO_PATH,
-  ]);
+  protoRoot = await protoBundleRoot.load(PROTO_LAYOUT.protobufJsFiles);
 } catch (err) {
   logEvent("error", "protobufjs_load_failed", {
     path: PROTO_PATH,
@@ -555,13 +542,13 @@ const ENTITY_KIND_NUMBER = (() => {
   /** @type {protobuf.Enum | null} */
   let kindEnum = null;
   try {
-    kindEnum = protoRoot.lookupEnum("trogonatlas.eventmodel.v1alpha1.EntityKind");
+    kindEnum = protoRoot.lookupEnum("trogonatlas.identity.v1alpha1.EntityKind");
   } catch {
     // lookupEnum throws when not found.
   }
   if (!kindEnum || !kindEnum.values || Object.keys(kindEnum.values).length === 0) {
     logEvent("error", "proto_entity_kind_enum_missing", {
-      msg: "trogonatlas.eventmodel.v1alpha1.EntityKind enum not found in proto -- cannot build kind tables",
+      msg: "trogonatlas.identity.v1alpha1.EntityKind enum not found in proto -- cannot build kind tables",
       path: PROTO_PATH,
     });
     process.exit(1);
@@ -629,7 +616,7 @@ function valueToJs(v) {
 }
 
 const NATIVE_METADATA_TYPES = new Set([
-  "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+  "trogonatlas.architecture.v1alpha1.AgentAnnotation",
   "trogonatlas.annotation.v1alpha1.LifecycleAnnotation",
   "trogonatlas.annotation.v1alpha1.BadgesAnnotation",
   "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation",
@@ -2001,7 +1988,7 @@ app.get("/api/source/:query", branchHandler((req) => {
   if (typeof req.query.request !== "string" || Buffer.byteLength(req.query.request) > 65536) return reject();
   let input;
   try { input = JSON.parse(req.query.request); } catch { return reject(); }
-  const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
+  const requestType = protoRoot.lookupType(`trogonatlas.api.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
   validateSourceRequest(requestType, input);
   return call(method, input);
 }));
@@ -2034,7 +2021,7 @@ app.post(
   `/api${VOCABULARY_EXPLORER_PATH}`,
   express.json({ limit: "128kb" }),
   branchHandler(async (req) => {
-    const requestType = protoRoot.lookupType("trogonatlas.api.eventmodel.v1alpha1.ExploreVocabulariesRequest");
+    const requestType = protoRoot.lookupType("trogonatlas.api.v1alpha1.ExploreVocabulariesRequest");
     try { validateSourceRequest(requestType, req.body); }
     catch { throw badRequest("invalid vocabulary explorer request"); }
     if (req.body.selectedTerms?.length > 256) throw badRequest("select at most 256 terms");
@@ -2043,7 +2030,7 @@ app.post(
       throw Object.assign(new Error("This Atlas server does not support vocabulary exploration."), { status: 501 });
     }
     const report = /** @type {Record<string, unknown>} */ (await call("exploreVocabularies", req.body));
-    const responseType = protoRoot.lookupType("trogonatlas.api.eventmodel.v1alpha1.ExploreVocabulariesResponse");
+    const responseType = protoRoot.lookupType("trogonatlas.api.v1alpha1.ExploreVocabulariesResponse");
     return responseType.toObject(responseType.fromObject(report), { defaults: true });
   }),
 );
@@ -2055,7 +2042,7 @@ app.get("/api/glossary/:query", branchHandler(async (req) => {
   if (typeof req.query.request !== "string" || Buffer.byteLength(req.query.request) > 65536) return reject();
   let input;
   try { input = JSON.parse(req.query.request); } catch { return reject(); }
-  const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
+  const requestType = protoRoot.lookupType(`trogonatlas.api.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
   try { validateSourceRequest(requestType, input); } catch { return reject(); }
   if (method === "getEntity" && (!/^[1-9][0-9]*$/.test(String(input.id?.version ?? "")) || input.kind === "ENTITY_KIND_UNSPECIFIED" || input.kind === 0)) return reject();
   if (method === "listGlossaryEntries" && input.exactLabel !== undefined) {
@@ -2082,7 +2069,7 @@ app.get(
     let input;
     try { input = JSON.parse(String(req.query.request ?? "")); }
     catch { return reject("request must be a JSON object"); }
-    const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
+    const requestType = protoRoot.lookupType(`trogonatlas.api.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
     validateCatalogRequest(requestType, input);
     return call(method, input);
   }),
@@ -2144,7 +2131,7 @@ app.get(
       return reject("request must be a JSON object");
     }
     if (!input || typeof input !== "object" || Array.isArray(input)) return reject("request must be a JSON object");
-    const requestType = protoRoot.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
+    const requestType = protoRoot.lookupType(`trogonatlas.api.v1alpha1.${method[0].toUpperCase()}${method.slice(1)}Request`);
     validateResponsibilityRequest(requestType, input);
     return call(method, input);
   }),

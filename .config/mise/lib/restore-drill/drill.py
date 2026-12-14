@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SERVICE = "trogonatlas.api.eventmodel.v1alpha1.EventModelService"
+SERVICE = "trogonatlas.api.v1alpha1.AtlasService"
 PAGE = 500
 BRANCH = "drill-pending"
 SCOPED_PRINCIPALS = ("acme-agent", "globex-agent", "partner-reader")
@@ -43,7 +43,7 @@ def call(method, principal, body=None):
         "-import-path",
         os.environ["TROGON_ATLAS_DRILL_PROTO_DIR"],
         "-proto",
-        "trogonatlas/api/eventmodel/v1alpha1/service.proto",
+        "trogonatlas/api/v1alpha1/service.proto",
         "-H",
         f"authorization: Bearer {token(principal)}",
         "-d",

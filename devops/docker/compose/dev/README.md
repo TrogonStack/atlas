@@ -1,21 +1,21 @@
 # Event Modeling service
 
-A Rust gRPC service that exposes the Event Modeling schema (`event_model.proto`)
+A Rust gRPC service that exposes the Atlas schema through `AtlasService`
 as a queryable, denormalized keyspace, plus MCP over Streamable HTTP at `/mcp` that lets an
 LLM drive it.
 
 There is no second data model. MCP tools call gRPC; the service is the source
 of truth; the canonical proto contract lives at
-`proto/trogonatlas/eventmodel/v1alpha1/event_model.proto`.
+`proto/trogonatlas/api/v1alpha1/service.proto`.
 
 ## What this is
 
-- A keyspace over the entity kinds defined in `event_model.proto` (events,
+- A keyspace over the entity kinds defined in the identity and model packages (events,
   commands, read models, processors, UIs, personas, swimlanes, the slice
   kinds, storyboards, event models, strategic knowledge entities, schema
   entities, screens, and language entities).
-- The 50-RPC `EventModelService` surface
-  (`proto/trogonatlas/api/eventmodel/v1alpha1/service.proto`): direct CRUD,
+- The 50-RPC `AtlasService` surface
+  (`proto/trogonatlas/api/v1alpha1/service.proto`): direct CRUD,
   batch mutate, graph queries (impact, supersession), projections (slice,
   storyboard, event model), structural diff, validation, AI analysis
   (data-flow inference and information-completeness gaps), full-text
@@ -42,7 +42,7 @@ The implementation lives under `rsworkspace/crates/`:
 
 | Crate | Purpose |
 | --- | --- |
-| `trogon-atlas-proto` | Generated `prost`/`tonic` types from `event_model.proto`. |
+| `trogon-atlas-proto` | Generated `prost`/`tonic` types from the Atlas proto tree. |
 | `trogon-atlas-store` | Storage trait + in-memory backend + NATS JetStream KV backend. |
 | `trogon-atlas-server` | gRPC service implementation, graph indices, projections, validation, diff, search, AI analysis, git mirror, MCP endpoint, CLI binary. |
 | `trogon-atlas-mcp` | MCP tools over Streamable HTTP, one per RPC, served by `trogon-atlas-server`. |

@@ -16,10 +16,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import grpc from '@grpc/grpc-js';
 import protoLoader from '@grpc/proto-loader';
+import { resolveProtoLayout } from '../../server/proto-paths.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROTO_PATH = path.resolve(__dirname, '../../../../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto');
-const PROTO_INCLUDES = [path.resolve(__dirname, '../../../../../proto')];
+const PROTO_LAYOUT = resolveProtoLayout(
+  path.resolve(__dirname, '../../../../../proto/trogonatlas/api/v1alpha1/service.proto'),
+);
+const PROTO_PATH = PROTO_LAYOUT.servicePath;
+const PROTO_INCLUDES = PROTO_LAYOUT.includeDirs;
+const DECISION_LOG_PROTO_PATH = PROTO_LAYOUT.decisionLogPath;
 
 export const ORDER_MODEL_ID = { namespace: 'shop', slug: 'order-service', version: '1' };
 
@@ -193,7 +198,7 @@ function searchEntities(_call, callback) {
   callback(null, { results: [] });
 }
 
-export const ORDER_MANIFESTS = `apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+export const ORDER_MANIFESTS = `apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata:
   namespace: ${ORDER_MODEL_ID.namespace}
@@ -317,7 +322,7 @@ function unimplemented(_call, callback) {
  * @returns {Promise<{ url: string; stop: () => Promise<void> }>}
  */
 export async function startFakeGrpcServer() {
-  const definition = protoLoader.loadSync(PROTO_PATH, {
+  const definition = protoLoader.loadSync([PROTO_PATH, DECISION_LOG_PROTO_PATH], {
     keepCase: false,
     longs: String,
     enums: String,
@@ -325,10 +330,17 @@ export async function startFakeGrpcServer() {
     oneofs: false,
     includeDirs: PROTO_INCLUDES,
   });
-  const pkg = /** @type {any} */ (grpc.loadPackageDefinition(definition)).trogonatlas.api.eventmodel.v1alpha1;
+  const loaded = /** @type {any} */ (grpc.loadPackageDefinition(definition));
+  const pkg = loaded.trogonatlas.api.v1alpha1;
+  const adr = loaded.trogonatlas.api.adr.v1alpha1;
 
   const server = new grpc.Server();
-  server.addService(pkg.EventModelService.service, {
+  server.addService(adr.DecisionLogService.service, {
+    listDecisionLogs: (_call, callback) => callback(null, { logs: [] }),
+    listDecisionRecords: (_call, callback) => callback(null, { records: [] }),
+    getDecisionRecord: (_call, callback) => callback({ code: grpc.status.NOT_FOUND, details: 'decision record not found' }),
+  });
+  server.addService(pkg.AtlasService.service, {
     getServerInfo: (_call, callback) => callback(null, { schemaVersion: 'v1', serverVersion: 'e2e-fixture' }),
     listEntities,
     getEntity,
