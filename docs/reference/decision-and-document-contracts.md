@@ -2,7 +2,7 @@
 
 Status: native schema, backend admission, typed queries, manifest/CLI/MCP
 authoring and Studio review surfaces are implemented. The
-[protobuf contract](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto)
+[protobuf contract](../../proto/trogonatlas/decision/v1alpha1/decision_document.proto)
 defines the wire representation. The [acceptance reference](decision-and-document-acceptance.md)
 links executable coverage and distinguishes it from exhaustive or deployed
 acceptance evidence.
@@ -272,7 +272,7 @@ empty result. Validation must not convert operational failures into model errors
 Ordinary native entity authoring, manifests,
 validation, branch operations, diff, preview, safe/force deletion, snapshot/export
 and exact reads include Decision and Document. The
-[query protobuf contract](../../proto/trogonatlas/api/eventmodel/v1alpha1/decision_documents.proto)
+[query protobuf contract](../../proto/trogonatlas/api/v1alpha1/decision_documents.proto)
 defines typed request and response fields.
 
 | RPC | Input and result |

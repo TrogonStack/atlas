@@ -15,7 +15,7 @@ Put cases next to the model they exercise. Write one `Specification` per
 timeline, using the values a real run would use:
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: acme-reviews

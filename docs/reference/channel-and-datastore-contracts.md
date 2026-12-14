@@ -2,7 +2,7 @@
 
 Status: native Channel and DataStore support is implemented in the schema,
 backend, CLI/MCP authoring and Studio review surfaces. The protobuf definitions
-in [architecture.proto](../../proto/trogonatlas/eventmodel/v1alpha1/architecture.proto)
+in [architecture.proto](../../proto/trogonatlas/architecture/v1alpha1/architecture.proto)
 are the wire contract. This reference defines their field and lifecycle rules;
 [acceptance coverage](channel-and-datastore-acceptance.md) distinguishes logical
 fixture requirements from executed tests.

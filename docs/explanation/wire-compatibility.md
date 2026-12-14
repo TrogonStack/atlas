@@ -20,6 +20,67 @@ writes. It does not promise support for historical development data. Record
 intentional breaks through the existing baseline procedure so checks distinguish
 an accepted change from accidental drift.
 
+## Protobuf package ownership
+
+When a client reads a Team, it calls
+`/trogonatlas.api.v1alpha1.AtlasService/GetEntity`. The request identifies
+the entity with an `identity.EntityKind` and a `type.Id`. The response carries a
+`model.Entity` whose selected payload is a `responsibility.Team`. The
+Team's namespace, slug and version still identify the same catalog entry.
+The protobuf package tells a decoder which message describes the payload.
+
+Each name below expands to `trogonatlas.<name>.v1alpha1` in the
+[canonical proto tree](../../proto/trogonatlas/).
+
+| Package | Owns |
+| --- | --- |
+| `type` | Leaf values such as `Id`, `SystemMeta`, `ConnectionId` and `CalendarDate` |
+| `identity` | Entity kinds, exact references, shared selectors and the values those selectors need |
+| `schema` | Field shapes, enumerations, libraries, property paths and field annotations |
+| `eventmodel` | Moments, edges, slices, scenarios, storyboards, Event Models and behavioral annotations |
+| `strategic` | Projects, domains, bounded contexts, terms, ambiguities and glossary evidence |
+| `architecture` | Systems, channels, stores, contracts, data products, design graphs, reliability and agent metadata |
+| `responsibility` | Teams, people, contacts and assignments |
+| `decision` | Decisions, documents, anchors and document collections |
+| `annotation` | Shared metadata such as questions, links and lifecycle information |
+| `adr` | Record metadata that a Decision can carry |
+| `model` | The [Entity union](../../proto/trogonatlas/model/v1alpha1/entity.proto) |
+| `catalog` | Store records for branches, changesets, namespaces, protections and snapshots |
+| `api` | [AtlasService](../../proto/trogonatlas/api/v1alpha1/service.proto) and its request and response messages |
+| `api.adr` | [DecisionLogService](../../proto/trogonatlas/api/adr/v1alpha1/decision_log.proto) and its queries |
+
+Put each new payload with the domain that defines its meaning. If another
+domain needs to point to it, give that domain an exact reference from
+`identity`. For example, a reliability objective can name a particular
+slice without importing its behavior. When a domain needs an embedded
+value, import its owner directly. A Domain embeds architecture message
+claims and memberships.
+
+The Entity union imports the payloads it can hold. Keeping the union out
+of `identity` lets payloads use shared references without creating a
+cycle. Run `mise run proto:check-imports` to check the
+[permitted dependencies](../../.config/mise/tasks/proto/check-imports).
+Register metadata carried only in `Any` with the relevant decoders, since
+the enclosing message need not import the metadata file.
+
+## Revision 35 cutover
+
+Revision 35 raises both mutation floors to 35. The API reports
+`trogonatlas.api.v1alpha1` in `GetServerInfo.schema_version` and in the
+`ErrorInfo` domain. Atlas manifests use
+`apiVersion: atlas.trogonstack.com/v1alpha1` for every kind. An embedded
+Schema now uses `type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`.
+An Event keeps its behavioral package name.
+
+Discovery itself moved to `/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo`.
+A client using the previous service path can fail before receiving any
+revision information. A failed discovery must prevent the write.
+
+Use matching builds and a fresh development store for this change. The
+store checks its own layout marker on startup. Changing that marker by hand
+cannot update embedded type URLs, snapshots or operation records. Follow
+the [cutover procedure](../how-to/ship-a-breaking-proto-change.md#switch-a-development-environment-to-revision-35).
+
 ## Why the protobuf contract is checked with the FILE rule set
 
 `buf breaking` offers increasingly strict rule sets: `WIRE`, `WIRE_JSON`,
@@ -73,7 +134,7 @@ know before mutating:
 
 | Field | Meaning |
 | --- | --- |
-| `schema_version` | Proto package the server implements, `trogonatlas.eventmodel.v1alpha1`. A different value means a different contract. |
+| `schema_version` | API package implemented by the server, `trogonatlas.api.v1alpha1`. A different value means a different contract. |
 | `contract_revision` | Monotonic revision within the schema. Zero means the server predates revisions. |
 | `min_client_contract_revision` | Oldest client revision the server accepts mutations from. |
 | `features.mutations` | The server accepts writes. A read-only deployment reports false. |
@@ -194,10 +255,10 @@ re-puts, so it is refused before any mutation.
 | Older server at or above the client's minimum revision | Allowed for every capability it advertises; others are refused. |
 | Server that predates contract revisions | Refused; upgrade the server. |
 
-Upgrade the server before its clients. A server upgrade is always safe for
-existing clients unless the release deliberately raised
-`min_client_contract_revision`, and that only happens with an acknowledged
-breaking change.
+These combinations assume the same service path and schema label. For an
+upgrade within that contract, update the server first and check its client
+floor before resuming writes. A change to the service path requires a
+coordinated switch, as in the [revision 35 cutover](#revision-35-cutover).
 
 The Studio gateway forwards Studio's own requests to the server and does not
 mutate on an agent's behalf, so it does not run the handshake. Studio loads

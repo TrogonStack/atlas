@@ -1,7 +1,7 @@
 # Attested bundle format
 
 The `AttestedModelBundle` message, defined in
-[`validation_attestation.proto`](../../proto/trogonatlas/api/eventmodel/v1alpha1/validation_attestation.proto),
+[`validation_attestation.proto`](../../proto/trogonatlas/api/v1alpha1/validation_attestation.proto),
 as `ExportAttestedModel` returns it and `trogon-atlas export-attested`
 saves it. Why the format looks this way is in
 [attested export](../explanation/attested-export.md).

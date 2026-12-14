@@ -14,7 +14,7 @@ the RPC. The
 
 | Surface | Call |
 | --- | --- |
-| gRPC | `EventModelService.ClassifyImpact(ClassifyImpactRequest)` |
+| gRPC | `AtlasService.ClassifyImpact(ClassifyImpactRequest)` |
 | Rust client | `trogon_atlas_client::impact::classify(client, current, candidate, max_depth)` follows every page and returns an `ImpactClassification`. |
 | CLI | `trogon-atlas classify-impact <current> <candidate> [--max-depth N]`, both addresses exact (`event/shop/order-placed@1`). |
 | MCP | `classify_impact` with `current` and `candidate` as `{kind, namespace, slug, version}` and optional `max_depth`. Returns proto3 JSON. |

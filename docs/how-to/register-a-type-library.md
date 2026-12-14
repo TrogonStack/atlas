@@ -10,7 +10,7 @@ Pick a package prefix the namespace does not already use. That prefix is the
 library's `name`, and every file's `package` must start with it.
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata:
   namespace: shop
@@ -58,7 +58,7 @@ it. Fill in the fields to record an example payload, or leave them out to
 declare the type alone.
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   namespace: shop

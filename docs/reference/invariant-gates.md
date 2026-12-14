@@ -3,7 +3,7 @@
 Wire contract for
 [`InvariantAnnotation`](../../proto/trogonatlas/eventmodel/v1alpha1/annotations.proto)
 and
-[`InvariantCheck`](../../proto/trogonatlas/api/eventmodel/v1alpha1/validation.proto).
+[`InvariantCheck`](../../proto/trogonatlas/api/v1alpha1/validation.proto).
 For the reasoning behind it, see the
 [invariant gates explanation](../explanation/invariant-gates.md).
 

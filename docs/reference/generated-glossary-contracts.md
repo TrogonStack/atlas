@@ -8,12 +8,12 @@ executable checks. Semantic definition quality remains subject to expert review.
 
 ## Entries and source evidence
 
-A native [Term](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto)
+A native [Term](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto)
 keeps its namespace/slug/version identity, full definition in `doc`, modeled
 `embodied_by` references and optional owning Domain. An optional `summary`
 provides a short definition for browsing. When supplied, it must be nonblank
 and at most 512 UTF-8 bytes. Its optional
-[GlossaryEntry](../../proto/trogonatlas/eventmodel/v1alpha1/glossary.proto)
+[GlossaryEntry](../../proto/trogonatlas/strategic/v1alpha1/glossary.proto)
 adds generation revision, audience, evidence, next review date, terminology
 policy, an optional permitted term-use period and a server-owned review. Terms
 without this field remain legal; they are not implicitly generated or reviewed.
@@ -133,7 +133,7 @@ pool without a post-review network lookup.
 
 A Term's `properties` bind its meaning to the fields that carry it in
 code-owned shapes. Each
-[TermPropertyBinding](../../proto/trogonatlas/eventmodel/v1alpha1/glossary.proto)
+[TermPropertyBinding](../../proto/trogonatlas/strategic/v1alpha1/glossary.proto)
 names one exact owner: a Schema, Event, Command, ReadModel or Swimlane, whose
 `state` supplies the shape. A `PropertyPath` selects the field, descending
 through nested and repeated messages with the same resolution as

@@ -16,7 +16,7 @@ files (for example `examples/specifications/`); they are not stored
 entities yet.
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: walk-reviews        # default namespace for bare refs

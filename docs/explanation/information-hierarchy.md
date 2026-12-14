@@ -28,9 +28,9 @@ it?".
 
 | Concept | What it carries | Where it lives |
 | ------- | --------------- | -------------- |
-| `Term` | The word (slug), its label (`title`), definition (`doc`), short `summary`, the entities that embody it (`embodied_by`), exact field bindings (`properties`), the owning `Domain`, and the Term it supersedes | [strategic.proto](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto) |
-| `GlossaryEntry` on a Term | Source evidence, audience, usage policy (allowed, deprecated, prohibited) with a preferred Term and rationale, usage period, next review date, and the review record | [glossary.proto](../../proto/trogonatlas/eventmodel/v1alpha1/glossary.proto) |
-| `Ambiguity` | A ruling over Terms that collide: a homonym (same word, different meanings) or a synonym (different words, same meaning), ruled deliberate, rename or merge | [strategic.proto](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto) |
+| `Term` | The word (slug), its label (`title`), definition (`doc`), short `summary`, the entities that embody it (`embodied_by`), exact field bindings (`properties`), the owning `Domain`, and the Term it supersedes | [strategic.proto](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto) |
+| `GlossaryEntry` on a Term | Source evidence, audience, usage policy (allowed, deprecated, prohibited) with a preferred Term and rationale, usage period, next review date, and the review record | [glossary.proto](../../proto/trogonatlas/strategic/v1alpha1/glossary.proto) |
+| `Ambiguity` | A ruling over Terms that collide: a homonym (same word, different meanings) or a synonym (different words, same meaning), ruled deliberate, rename or merge | [strategic.proto](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto) |
 | Glossary RPCs | Listing, lookup, source inspection, User review, comparison, usage checks on supplied text and model scopes, and refresh inspection | [Generated glossary contracts](../reference/generated-glossary-contracts.md) |
 
 A Term can carry alternate labels for discovering the same meaning inside
@@ -52,14 +52,14 @@ and what must hold?".
 
 | Concept | What it carries | Where it lives |
 | ------- | --------------- | -------------- |
-| Entity kinds | Event, Command, ReadModel, UI, Processor, Persona, Swimlane, Screen and the architecture resources | [event_model.proto](../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto) |
+| Entity kinds | Event, Command, ReadModel, UI, Processor, Persona, Swimlane, Screen and the architecture resources | [entity.proto](../../proto/trogonatlas/model/v1alpha1/entity.proto) |
 | Slice grammar | Command, read model, automation and UI slices, and the edges each slice kind may draw | [slices.proto](../../proto/trogonatlas/eventmodel/v1alpha1/slices.proto), [edges.proto](../../proto/trogonatlas/eventmodel/v1alpha1/edges.proto) |
 | `Schema` | Typed fields, aggregate-root intent, business identifiers and property relationships | [Business data contracts](../reference/business-data-contracts.md) |
 | `TypeLibrary` | Shapes owned by code, referenced by type identity instead of copied fields | [Register a type library](../how-to/register-a-type-library.md) |
 | Scenarios | Given, when, then examples that state the rules a slice must honor | [scenarios.proto](../../proto/trogonatlas/eventmodel/v1alpha1/scenarios.proto), [Walk scenarios](../how-to/walk-scenarios.md) |
-| Strategic design | `Domain`, `Subdomain` with its classification, `BoundedContext` with the subdomains it realizes and its declared relationships, checked against the context map derived from event seams | [strategic.proto](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto) |
-| Field annotations | Personal data, derived fields, failure modes and other typed annotations | [annotations.proto](../../proto/trogonatlas/eventmodel/v1alpha1/annotations.proto) |
-| Derived analysis | Data-flow inference and impact classification | [analysis.proto](../../proto/trogonatlas/api/eventmodel/v1alpha1/analysis.proto), [impact_classification.proto](../../proto/trogonatlas/api/eventmodel/v1alpha1/impact_classification.proto) |
+| Strategic design | `Domain`, `Subdomain` with its classification, `BoundedContext` with the subdomains it realizes and its declared relationships, checked against the context map derived from event seams | [strategic.proto](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto) |
+| Field annotations | Personal data, derived fields, failure modes and other typed annotations | [annotations.proto](../../proto/trogonatlas/schema/v1alpha1/annotations.proto) |
+| Derived analysis | Data-flow inference and impact classification | [analysis.proto](../../proto/trogonatlas/api/v1alpha1/analysis.proto), [impact_classification.proto](../../proto/trogonatlas/api/v1alpha1/impact_classification.proto) |
 
 **Departure: no class hierarchy and no axiom engine.** Atlas does not model
 OWL-style classes, subclass inheritance or a reasoner. The slice grammar is
@@ -75,10 +75,10 @@ changes?".
 
 | Concept | What it carries | Where it lives |
 | ------- | --------------- | -------------- |
-| Flat keyspace | Every entity identified by namespace, slug and version | [id.proto](../../proto/trogonatlas/type/v1alpha1/id.proto), [identity.proto](../../proto/trogonatlas/eventmodel/v1alpha1/identity.proto) |
+| Flat keyspace | Every entity identified by namespace, slug and version | [id.proto](../../proto/trogonatlas/type/v1alpha1/id.proto), [identity.proto](../../proto/trogonatlas/identity/v1alpha1/identity.proto) |
 | Typed references | Each reference names its field path and target kind, with persisted connection identity on explicit edges | [Connection identity](../reference/connection-identity.md) |
-| Reverse index and traversal | Incoming and outgoing references, impact, impact classification, retargeting and subgraph extraction | [graph.proto](../../proto/trogonatlas/api/eventmodel/v1alpha1/graph.proto), [Assess change impact](../how-to/assess-change-impact.md) |
-| Projections and search | Whole-model projections and entity search | [projections.proto](../../proto/trogonatlas/api/eventmodel/v1alpha1/projections.proto) |
+| Reverse index and traversal | Incoming and outgoing references, impact, impact classification, retargeting and subgraph extraction | [graph.proto](../../proto/trogonatlas/api/v1alpha1/graph.proto), [Assess change impact](../how-to/assess-change-impact.md) |
+| Projections and search | Whole-model projections and entity search | [projections.proto](../../proto/trogonatlas/api/v1alpha1/projections.proto) |
 | Storyboards | Ordered journeys through slices, preserving repeated occurrences | [storyboards.proto](../../proto/trogonatlas/eventmodel/v1alpha1/storyboards.proto) |
 | Overlays | Trackers and reliability overlays that point at the graph without becoming part of a slice | [Reliability overlays](reliability-overlays.md) |
 
@@ -95,7 +95,7 @@ legal set today:
 - External boundaries: a read model's external source `system` and a processor's outbound `calls`.
 - Curations and overlays: event models, trackers and reliability overlays.
 
-The design decision log in [event_model.proto](../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto)
+The design decision log in [entity.proto](../../proto/trogonatlas/model/v1alpha1/entity.proto)
 records these classes in the order they were adopted, so its ordinal wording
 reflects the time of each decision. The validator is the authoritative list.
 

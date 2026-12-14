@@ -67,9 +67,9 @@ scope with CLI inspection.
 
 For `list_subject_assignments`, `get_document_detail` and `get_source_run`,
 `tools/list` identifies the `request_json` envelope. Its fields follow the
-canonical [responsibility requests](../../proto/trogonatlas/api/eventmodel/v1alpha1/responsibility.proto),
-[document requests](../../proto/trogonatlas/api/eventmodel/v1alpha1/decision_documents.proto)
-and [source requests](../../proto/trogonatlas/api/eventmodel/v1alpha1/source_integration.proto).
+canonical [responsibility requests](../../proto/trogonatlas/api/v1alpha1/responsibility.proto),
+[document requests](../../proto/trogonatlas/api/v1alpha1/decision_documents.proto)
+and [source requests](../../proto/trogonatlas/api/v1alpha1/source_integration.proto).
 Build requests from returned selectors,
 including owner UID, local identity and digest pins. Do not guess them from
 display names. The source registration/run IDs are `receipt-source` and

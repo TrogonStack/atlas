@@ -31,7 +31,7 @@ No importer, migration, provider synchronization or federation is proposed.
 
 ## Representation and scope
 
-An agent is a Component carrying one `trogonatlas.eventmodel.v1alpha1.AgentAnnotation`.
+An agent is a Component carrying one `trogonatlas.architecture.v1alpha1.AgentAnnotation`.
 It is an implementation unit with existing membership, communication and
 responsibility semantics. A separate entity would duplicate those relationships
 without an independent lifecycle requirement. Processor remains a behavioral
@@ -176,14 +176,14 @@ for writer admission and coordinate descriptor generation with schema changes.
 
 Trace anchors for implementation review:
 
-- `proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto`: Component members, tech, relationships and metadata.
+- `proto/trogonatlas/architecture/v1alpha1/infrastructure.proto`: Component members, tech, relationships and metadata.
 - `proto/trogonatlas/annotation/v1alpha1/annotations.proto`: registered generic message definitions; LifecycleAnnotation status/doc and unparsed note dates.
 - `rsworkspace/crates/trogon-atlas-server/src/conv.rs`: validate_entity_content and metadata count admission.
 - `rsworkspace/crates/trogon-atlas-server/src/validation.rs`: entity_metadata and annotation findings; diagnostics are not sufficient mutation admission.
 - `rsworkspace/crates/trogon-atlas-core/src/transcode.rs`: shared built-in and tenant descriptor JSON Any handling.
 - `rsworkspace/crates/trogon-atlas-client/src/manifest_schema.rs`: well_known_schema currently requires @type but leaves Any payload permissive; schema success is not semantic validity.
 - `tsworkspace/webapps/studio/server/index.mjs`: decodeAnnotations; real-codec and Inspector fixtures verify retained annotation content.
-- `proto/trogonatlas/eventmodel/v1alpha1/responsibility.proto` and `rsworkspace/crates/trogon-atlas-core/src/responsibility_refs.rs`: existing closed typed subject inventory.
+- `proto/trogonatlas/responsibility/v1alpha1/responsibility.proto` and `rsworkspace/crates/trogon-atlas-core/src/responsibility_refs.rs`: existing closed typed subject inventory.
 
 Acceptance verifies occurrence admission inside Any, ordered semantic equality
 and diff, lifecycle extraction, reference indexing and the stated bounds.

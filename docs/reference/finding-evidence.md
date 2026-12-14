@@ -1,6 +1,6 @@
 # Finding evidence
 
-A [`ValidationIssue`](../../proto/trogonatlas/api/eventmodel/v1alpha1/validation.proto)
+A [`ValidationIssue`](../../proto/trogonatlas/api/v1alpha1/validation.proto)
 can carry `evidence`: typed causes that name the exact entities, fields and
 storyboard positions behind the finding. Clients read the causes from
 `evidence` instead of parsing `message`. The message stays as the human

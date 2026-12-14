@@ -51,7 +51,7 @@ checked model paths and runtime evidence remain distinct.
 
 These records live in the backend-owned source control plane, outside native
 model entities. The typed wire definitions are in
-[`source_integration.proto`](../../proto/trogonatlas/api/eventmodel/v1alpha1/source_integration.proto).
+[`source_integration.proto`](../../proto/trogonatlas/api/v1alpha1/source_integration.proto).
 They cannot be smuggled into arbitrary native annotations to bypass identity or
 reference validation.
 

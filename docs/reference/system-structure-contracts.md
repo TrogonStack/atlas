@@ -82,14 +82,14 @@ Dispositions describe Atlas representations and exclusions, not parity.
 
 ## Native wire shape
 
-Proposed new file `proto/trogonatlas/eventmodel/v1alpha1/system_group.proto`.
+Proposed new file `proto/trogonatlas/architecture/v1alpha1/system_group.proto`.
 Tags below are proposals; recheck availability before controlled generation.
 
 ```proto
 // identity.proto
 message SystemGroupRef { trogonatlas.type.v1alpha1.Id id = 1; }
 // EntityKind: ENTITY_KIND_SYSTEM_GROUP = 39;   // DesignGraph reserves enum 38
-// event_model.proto Entity oneof: SystemGroup system_group = 40;
+// entity.proto Entity oneof: SystemGroup system_group = 40;
 //   The proto field name `system` is taken by Entity.system (SystemMeta),
 //   so the kind is named SystemGroup.
 
@@ -179,10 +179,10 @@ message DomainMembership {
 ```
 
 The field layout follows the [Component and ExternalSystem
-convention](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto).
+convention](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto).
 Implementation must confirm the import graph stays acyclic when
 `strategic.proto` imports the new file, and register the kind in the
-[entity kind catalog](../../proto/trogonatlas/api/eventmodel/v1alpha1/entity_kinds.proto).
+[entity kind catalog](../../proto/trogonatlas/api/v1alpha1/entity_kinds.proto).
 
 | Rule | Requirement |
 | --- | --- |
@@ -341,8 +341,8 @@ this feature does not retroactively restrict its membership admission.
 ## Subjects, references and queries
 
 Extend the closed ConnectionRef inventories of
-[ResponsibilitySubject](../../proto/trogonatlas/eventmodel/v1alpha1/responsibility.proto)
-and [CatalogSubject](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto)
+[ResponsibilitySubject](../../proto/trogonatlas/responsibility/v1alpha1/responsibility.proto)
+and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/identity.proto)
 to admit SystemGroup and Domain owners for exactly these roles:
 `SystemGroup.members[]`, `.relationships[]`, `.actors[]` and `Domain.members[]`.
 Reuse the existing arms. Entity subjects for SystemGroup are admitted through
@@ -352,7 +352,7 @@ spread to an equal sibling.
 
 | Surface | Required extension |
 | --- | --- |
-| Reference extraction | Add outgoing paths `members[i].{system_group,component,external_system,data_store}`, `relationships[i].target`, `actors[i].target.*` for SystemGroup, and `members[i].{domain,system_group,component,data_product}` for Domain. Return the existing [Reference](../../proto/trogonatlas/api/eventmodel/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`, preserving parallel occurrences. Paths are diagnostic. |
+| Reference extraction | Add outgoing paths `members[i].{system_group,component,external_system,data_store}`, `relationships[i].target`, `actors[i].target.*` for SystemGroup, and `members[i].{domain,system_group,component,data_product}` for Domain. Return the existing [Reference](../../proto/trogonatlas/api/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`, preserving parallel occurrences. Paths are diagnostic. |
 | Incoming discovery | A Component, DataStore, ExternalSystem, DataProduct, Persona, Domain or SystemGroup reports every containing or linking occurrence, including repeats and every group that shares it. |
 | Subject discovery | Responsibility, Decision and Document queries match the full ConnectionRef and preserve owner UID, ID and unchanged selector. |
 | Impact | Membership, relationship and actor-link references join reverse reachability with occurrence provenance. This is graph reachability, not a deployment or runtime dependency claim. |

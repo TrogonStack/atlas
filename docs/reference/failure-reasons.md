@@ -10,7 +10,7 @@ different layers of the wire protocol:
 
 - A **gRPC `ErrorInfo` reason**, attached to the `tonic::Status` thrown by
   `put_entity`, `delete_entity`, and any other RPC that fails outright.
-  Domain `trogonatlas.api.eventmodel.v1alpha1`.
+  Domain `trogonatlas.api.v1alpha1`.
 - A **`BatchMutateResponse.failure[].code`**, a plain string field on a
   `batch_mutate` response that came back with `status: FAILED`. A failed
   batch op is not a transport error: the RPC still returns `Ok`, carrying
@@ -22,7 +22,7 @@ is the single place that reads either mechanism and turns it into a
 `FailureCategory`. Every surface (trogon-atlas, the MCP adapter) builds on that
 instead of re-deriving category from code or reason on its own.
 
-## `ErrorInfo` reasons (domain `trogonatlas.api.eventmodel.v1alpha1`)
+## `ErrorInfo` reasons (domain `trogonatlas.api.v1alpha1`)
 
 | Reason | gRPC code | Category | Metadata |
 | --- | --- | --- | --- |

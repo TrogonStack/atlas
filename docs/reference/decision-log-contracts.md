@@ -26,13 +26,13 @@ one namespace whose
 record is the current version of such a family. The queries add no entity
 kind, no stored index and no mutation.
 
-The service lives in the `trogonatlas.api.adr.v1alpha1` package. No message,
-enum, field or RPC is added to `trogonatlas.eventmodel.v1alpha1` or
-`trogonatlas.api.eventmodel.v1alpha1`, and neither imports the new package. The
-package imports existing types: Decision, Document and reference types from
-the eventmodel package, and `CatalogCheckedScope`, `CatalogQueryFailure` and
-`CatalogResolutionState` from the existing catalog queries, so a decision log
-answer reports what it checked in the same shape.
+`trogonatlas.api.adr.v1alpha1.DecisionLogService` reads record metadata
+from `adr`, decision values from `decision`, references from `identity`
+and entities from `model`. It reuses `CatalogCheckedScope`,
+`CatalogQueryFailure` and `CatalogResolutionState` from
+`trogonatlas.api.v1alpha1` so callers can interpret the same coverage
+information across catalog and log queries. The base API has no dependency
+on the decision log.
 
 "Which decisions govern this resource" stays with `ListSubjectDecisions`. This
 service does not duplicate it.

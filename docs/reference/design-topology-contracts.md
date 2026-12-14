@@ -12,9 +12,9 @@ requirement to executed tests and name the boundaries that remain unproved.
 | Representation | Shipped meaning and boundary |
 | --- | --- |
 | [Storyboard](../../proto/trogonatlas/eventmodel/v1alpha1/storyboards.proto) | Ordered Event Modeling slices, entry/outcome edges and concrete [StoryboardTrace](../../proto/trogonatlas/eventmodel/v1alpha1/storyboards.proto) steps pinned to slice execution shapes. Trace `steps[]` may repeat the same slice with distinct concrete data. Fork semantics stay on Swimlane transitions, not storyboard-authored branch graphs. |
-| [Document](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto) | Retained text or inert external link, declared anchors and identified navigation. No typed step graph or transition inventory. |
-| [Specification](../../proto/trogonatlas/eventmodel/v1alpha1/specification.proto) | Artifacts and selectable message/operation members. A member is not a flow step occurrence. |
-| [CatalogSubject](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto) | Exact entity, connection, contract member or data port selection used by Decision, Document and responsibility surfaces. |
+| [Document](../../proto/trogonatlas/decision/v1alpha1/decision_document.proto) | Retained text or inert external link, declared anchors and identified navigation. No typed step graph or transition inventory. |
+| [Specification](../../proto/trogonatlas/architecture/v1alpha1/specification.proto) | Artifacts and selectable message/operation members. A member is not a flow step occurrence. |
+| [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/identity.proto) | Exact entity, connection, contract member or data port selection used by Decision, Document and responsibility surfaces. |
 
 Historical comparison only: the following source description is research
 provenance, not an active integration requirement. EventCatalog-specific work
@@ -51,7 +51,7 @@ executable order or Swimlane lifecycle.
 
 ## Entity shape
 
-Propose `proto/trogonatlas/eventmodel/v1alpha1/design_topology.proto`
+Propose `proto/trogonatlas/architecture/v1alpha1/design_topology.proto`
 (with generated code following existing entity patterns). Implementation must
 recheck union tag and field availability before controlled generation.
 
@@ -200,8 +200,8 @@ targets do not automatically become `CatalogSubject` entries.
 
 ## Public queries
 
-Propose `proto/trogonatlas/api/eventmodel/v1alpha1/design_topology_queries.proto`
-with read-only RPCs on `EventModelService` (exact names may shift during
+Propose `proto/trogonatlas/api/v1alpha1/design_topology_queries.proto`
+with read-only RPCs on `AtlasService` (exact names may shift during
 implementation; behavior must not).
 
 | RPC | Input and result |

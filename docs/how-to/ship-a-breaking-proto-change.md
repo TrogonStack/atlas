@@ -13,13 +13,13 @@ is strict.
 From `atlas/`, with the baseline branch fetched (`mise.toml` pins buf):
 
 ```bash
-git fetch origin main:main
+git fetch origin main
 mise install
-mise run proto:check-breaking
+TROGON_ATLAS_PROTO_BASELINE_REF=origin/main mise run proto:check-breaking
 ```
 
-Set `TROGON_ATLAS_PROTO_BASELINE_REF` to compare against something other than
-`main`, such as a release tag.
+The command above uses the same baseline as CI. The local task defaults to
+`main` when the variable is unset. A release tag is also a valid baseline.
 
 ## Decide what the break costs
 
@@ -28,13 +28,14 @@ For every finding, write down what stops working:
 - Stored entities and `Any` annotation payloads that no longer decode, or
   decode into a different meaning.
 - Manifests and agent prompts that spell a renamed field or enum value.
-- Released trogon-atlas and MCP binaries that send the old shape.
-- Studio, which loads its vendored copy of the protos.
+- CLI and MCP clients that send the old shape or call a removed service path.
+- Studio, which loads the canonical proto tree at runtime.
 
-If stored data is affected, ship the data migration (a one-off repair
-command, or a server-side backfill) in the same pull request or before it.
-[Migrating legacy entity fields](migrate-legacy-entity-fields.md) is an
-example of such a command.
+Under the [development policy](../explanation/wire-compatibility.md#current-development-policy),
+document how to recreate affected development data. If the change must
+preserve stored data, ship the migration with or before it. See
+[migrating legacy entity fields](migrate-legacy-entity-fields.md) for an
+example of a targeted repair.
 
 ## Acknowledge each finding
 
@@ -56,6 +57,35 @@ example of such a command.
 In the pull request description, state why the break is necessary and which
 of the costs above apply. The diff to the acknowledgement file is what
 reviewers approve.
+
+## Switch a development environment to revision 35
+
+The [package split](../explanation/wire-compatibility.md#revision-35-cutover)
+changes service paths, manifests and embedded type URLs. Old snapshots and
+operation records are unsupported on the new store.
+
+1. Stop writers using the old service. Keep their store and any backups
+   separate so you can still inspect them with the original binaries.
+1. Build the server, CLI and Studio from the same revision. The server
+   hosts MCP. Point Studio at `proto/trogonatlas/api/v1alpha1/service.proto`
+   and keep the entire proto tree available for imports.
+1. Start the server against a fresh, isolated store. Never edit the
+   `_schema` marker to admit a previous layout.
+1. Call `trogonatlas.api.v1alpha1.AtlasService/GetServerInfo`. For the
+   revision 35 build, expect `schema_version` to be `trogonatlas.api.v1alpha1`
+   and both advertised revision values to be 35.
+1. Seed from current manifests using `apiVersion: atlas.trogonstack.com/v1alpha1`.
+   Check each embedded `@type` against its owning package. A Schema uses
+   `type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`, while an
+   InvariantAnnotation keeps its Event Modeling type URL.
+1. Read back a Team and an Event with a schema and check their metadata in
+   Studio. Run `trogon-atlas diff -f <directory>` against the seeded
+   environment for each manifest directory. Resolve any drift before
+   enabling additional writers.
+
+With Docker and debug builds of the CLI and server available, run
+`mise run manifests:verify -- bootstrap` to rehearse the checked-in
+manifests on a separate temporary store.
 
 ## Clean up after merge
 

@@ -25,12 +25,10 @@ no entity kind, copies no Decision field and changes nothing in the
 [Decision and Document contract](decision-and-document-contracts.md), which
 stays authoritative for every field it defines.
 
-The profile lives in the `trogonatlas.adr.v1alpha1` package. No message, enum,
-field or RPC is added to `trogonatlas.eventmodel.v1alpha1` or
-`trogonatlas.api.eventmodel.v1alpha1`, and neither imports the new package. The
-package imports `DocumentRef`, `PersonRef` and `TeamRef` from `identity.proto`,
-as the shared annotation package does for its reference types, and
-`CalendarDate` from the shared type package.
+The `trogonatlas.adr.v1alpha1` package imports `DocumentRef`, `PersonRef`
+and `TeamRef` from `trogonatlas.identity.v1alpha1` and `CalendarDate` from
+`trogonatlas.type.v1alpha1`. The shared model and base API have no dependency
+on this profile.
 
 The profile grants no approval authority, sets no native status and causes no
 network request, repository access or filesystem access.

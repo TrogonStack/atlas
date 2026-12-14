@@ -2,7 +2,7 @@
 
 Status: native support is implemented in the schema, core, backend, CLI/MCP
 authoring and Studio inspection. The
-[infrastructure schema](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto)
+[infrastructure schema](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto)
 is the wire contract. This layer retains send/receive intent before behavioral
 mapping; it does not execute communication. The
 [acceptance requirements and executable coverage](communication-intent-acceptance.md)
@@ -12,7 +12,7 @@ distinguish implemented fixtures from exhaustive and deployed evidence.
 
 | Representation | Existing meaning and boundary |
 | --- | --- |
-| Component and ExternalSystem | Exact deployable and third-party boundaries in the [infrastructure schema](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto). Their [architectural relationships](system-relationship-contracts.md) carry directed labels, not message flow. |
+| Component and ExternalSystem | Exact deployable and third-party boundaries in the [infrastructure schema](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto). Their [architectural relationships](system-relationship-contracts.md) carry directed labels, not message flow. |
 | Specification message | A retained `ContractMessage` can exist without a ReadModel mapping. Its [member selector](specification-and-api-contracts.md#members-and-exact-selections) pins the exact Specification, owner UID, MESSAGE kind and local member ID. |
 | Behavioral integration | [AutomationSlice](../../proto/trogonatlas/eventmodel/v1alpha1/slices.proto) observes ReadModels through a Processor and may issue a Command. External input uses `ReadModel.external_source`; `Processor.calls` describes an outbound external seam in [moments](../../proto/trogonatlas/eventmodel/v1alpha1/moments.proto). |
 | Transport | [Channel](channel-and-datastore-contracts.md) binds an actual AutomationSlice observation. It requires a behavioral anchor and cannot hold an unbound transport declaration. |
