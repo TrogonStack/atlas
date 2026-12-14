@@ -77,7 +77,7 @@ changes?".
 | ------- | --------------- | -------------- |
 | Flat keyspace | Every entity identified by namespace, slug and version | [id.proto](../../proto/trogonatlas/type/v1alpha1/id.proto), [identity.proto](../../proto/trogonatlas/identity/v1alpha1/identity.proto) |
 | Typed references | Each reference names its field path and target kind, with persisted connection identity on explicit edges | [Connection identity](../reference/connection-identity.md) |
-| Reverse index and traversal | Incoming and outgoing references, impact, impact classification, retargeting and subgraph extraction | [graph.proto](../../proto/trogonatlas/api/v1alpha1/graph.proto), [Assess change impact](../how-to/assess-change-impact.md) |
+| Reverse index and traversal | Incoming and outgoing references, impact, impact classification, retargeting and subgraph extraction | [graph.proto](../../proto/trogonatlas/graph/v1alpha1/graph.proto), [Assess change impact](../how-to/assess-change-impact.md) |
 | Projections and search | Whole-model projections and entity search | [projections.proto](../../proto/trogonatlas/api/v1alpha1/projections.proto) |
 | Storyboards | Ordered journeys through slices, preserving repeated occurrences | [storyboards.proto](../../proto/trogonatlas/eventmodel/v1alpha1/storyboards.proto) |
 | Overlays | Trackers and reliability overlays that point at the graph without becoming part of a slice | [Reliability overlays](reliability-overlays.md) |

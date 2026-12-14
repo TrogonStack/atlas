@@ -30,9 +30,9 @@ kind, no stored index and no mutation.
 from `adr`, decision values from `decision`, references from `identity`
 and entities from `model`. It reuses `CatalogCheckedScope`,
 `CatalogQueryFailure` and `CatalogResolutionState` from
-`trogonatlas.api.v1alpha1` so callers can interpret the same coverage
-information across catalog and log queries. The base API has no dependency
-on the decision log.
+[`trogonatlas.catalog.v1alpha1`](../../proto/trogonatlas/catalog/v1alpha1/queries.proto)
+so callers can interpret the same coverage information across catalog and log
+queries. Each service can load its own descriptors independently.
 
 "Which decisions govern this resource" stays with `ListSubjectDecisions`. This
 service does not duplicate it.

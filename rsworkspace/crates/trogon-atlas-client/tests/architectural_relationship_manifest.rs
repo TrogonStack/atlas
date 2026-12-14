@@ -116,7 +116,7 @@ fn generic_description_retains_incoming_parallel_declaration_provenance() {
         .iter()
         .map(|value| {
             types
-                .message_from_json_value("trogonatlas.api.v1alpha1.Reference", value)
+                .message_from_json_value("trogonatlas.graph.v1alpha1.Reference", value)
                 .unwrap()
         })
         .collect::<Vec<pb::Reference>>();

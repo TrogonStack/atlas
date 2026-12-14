@@ -2,16 +2,7 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-message Artifact {
-  string namespace = 1;
-  string artifact_id = 2;
-  string filename = 3;
-  string media_type = 4;
-  uint64 size = 5;
-  string sha256 = 6;
-  reserved 7;
-  reserved "content_url";
-}
+import "trogonatlas/catalog/v1alpha1/artifacts.proto";
 
 message GetArtifactStorageInfoRequest {}
 message GetArtifactStorageInfoResponse {
@@ -51,7 +42,7 @@ message CompleteArtifactUploadRequest {
   string upload_id = 2;
 }
 message CompleteArtifactUploadResponse {
-  Artifact artifact = 1;
+  trogonatlas.catalog.v1alpha1.Artifact artifact = 1;
 }
 
 message GetArtifactRequest {
@@ -59,7 +50,7 @@ message GetArtifactRequest {
   string artifact_id = 2;
 }
 message GetArtifactResponse {
-  Artifact artifact = 1;
+  trogonatlas.catalog.v1alpha1.Artifact artifact = 1;
 }
 
 message GetArtifactDownloadRequest {
@@ -79,6 +70,6 @@ message GetArtifactContentRequest {
   string artifact_id = 2;
 }
 message GetArtifactContentResponse {
-  Artifact artifact = 1;
+  trogonatlas.catalog.v1alpha1.Artifact artifact = 1;
   bytes content = 2;
 }

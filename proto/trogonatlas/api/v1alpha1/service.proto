@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
+import "trogonatlas/analysis/v1alpha1/analysis.proto";
 import "trogonatlas/api/v1alpha1/analysis.proto";
 import "trogonatlas/api/v1alpha1/artifacts.proto";
 import "trogonatlas/api/v1alpha1/backing.proto";
@@ -12,7 +13,6 @@ import "trogonatlas/api/v1alpha1/decision_documents.proto";
 import "trogonatlas/api/v1alpha1/design_topology_queries.proto";
 import "trogonatlas/api/v1alpha1/entity_kinds.proto";
 import "trogonatlas/api/v1alpha1/glossary.proto";
-import "trogonatlas/api/v1alpha1/graph.proto";
 import "trogonatlas/api/v1alpha1/human_interactions.proto";
 import "trogonatlas/api/v1alpha1/impact_classification.proto";
 import "trogonatlas/api/v1alpha1/ontology_explorer.proto";
@@ -29,9 +29,11 @@ import "trogonatlas/catalog/v1alpha1/changesets.proto";
 import "trogonatlas/catalog/v1alpha1/namespaces.proto";
 import "trogonatlas/catalog/v1alpha1/protections.proto";
 import "trogonatlas/catalog/v1alpha1/snapshots.proto";
+import "trogonatlas/graph/v1alpha1/graph.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
 import "trogonatlas/model/v1alpha1/entity.proto";
 import "trogonatlas/type/v1alpha1/id.proto";
+import "trogonatlas/validation/v1alpha1/validation.proto";
 
 // =============================================================================
 // Service surface: requests, responses, supporting messages
@@ -214,7 +216,7 @@ message GetReferencesRequest {
 }
 
 message GetReferencesResponse {
-  repeated Reference references = 1;
+  repeated trogonatlas.graph.v1alpha1.Reference references = 1;
   string next_page_token = 2;
 }
 
@@ -268,7 +270,7 @@ message PutEntityResponse {
   // validate_only mode. Outside validate_only mode, populated only when
   // the server runs synchronous validation as part of the write; an
   // empty list means no issues were detected.
-  repeated ValidationIssue validation = 3;
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue validation = 3;
   // True when the write was skipped because the stored entity is
   // semantically identical (see PutEntityRequest.force). The returned
   // etag is the existing revision.
@@ -279,13 +281,13 @@ message PutEntityResponse {
   // because nothing re-ran; never invent coverage client-side. Empty
   // `validation` means only the suites listed here ran, not a full model
   // check.
-  ValidationCoverage coverage = 6;
+  trogonatlas.validation.v1alpha1.ValidationCoverage coverage = 6;
   // How the change would move the model's findings. Set only on
   // `validate_only`; advisory, never a refusal.
-  ConsequenceDelta consequence_delta = 7;
+  trogonatlas.validation.v1alpha1.ConsequenceDelta consequence_delta = 7;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 8;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 8;
 }
 
 message DeleteEntityRequest {
@@ -327,7 +329,7 @@ message DeleteEntityResponse {
   //                        The entity was deleted.
   //   DRY_RUN            : populated with the would-block / would-orphan
   //                        set. Nothing was deleted.
-  repeated Reference referrers = 1;
+  repeated trogonatlas.graph.v1alpha1.Reference referrers = 1;
   // Set only when the request carried an operation_id.
   trogonatlas.catalog.v1alpha1.OperationReceipt operation_receipt = 2;
   // Strategic findings the delete causes on the entities left behind, for
@@ -337,11 +339,11 @@ message DeleteEntityResponse {
   // a preview of what the delete would leave. Advisory at every severity: they
   // never block the delete. Empty on an operation_id replay, which has no
   // current view to judge.
-  repeated ValidationIssue validation = 3;
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue validation = 3;
   bool referrers_incomplete = 4;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 5;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 5;
 }
 
 // ---------- Batch mutation (atomic multi-entity write) -----------------------
@@ -422,7 +424,7 @@ message BatchMutateResponse {
   int32 failed_op_index = 3;
   // Diagnostics from the failed op (etag mismatch, validation error,
   // referrer conflict, etc.). Valid only when status == STATUS_FAILED.
-  repeated ValidationIssue failure = 4;
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue failure = 4;
   // Set when status == STATUS_FAILED because the failed op's precondition
   // (`create_only` or `if_match`) no longer holds: the state the caller
   // planned against has changed. Read fresh state and plan again rather than
@@ -434,13 +436,13 @@ message BatchMutateResponse {
   // replay and when the batch failed before validation (for example a
   // referrer gate). Never invent coverage client-side; empty per-op
   // `validation` is not a full-model clean bill of health.
-  ValidationCoverage coverage = 7;
+  trogonatlas.validation.v1alpha1.ValidationCoverage coverage = 7;
   // How the batch would move the model's findings. Set only on
   // STATUS_VALIDATED; advisory, never a refusal.
-  ConsequenceDelta consequence_delta = 8;
+  trogonatlas.validation.v1alpha1.ConsequenceDelta consequence_delta = 8;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 9;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 9;
 }
 
 // Bulk delete by structural query, replacing the "list every entity then
@@ -482,7 +484,7 @@ message DeleteByQueryResponse {
   bool dry_run = 3;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 4;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 4;
 }
 
 // Static catalog of every EntityKind the system stores. Same shape and
@@ -547,7 +549,7 @@ message GetImpactRequest {
 message GetImpactResponse {
   // Every entity transitively depending on the root, including the root
   // at depth 0. Ordered by depth ascending, then canonical Id.
-  repeated ImpactNode nodes = 1;
+  repeated trogonatlas.graph.v1alpha1.ImpactNode nodes = 1;
   string next_page_token = 2;
   // True when the server's entity load hit its cap, so entities beyond it
   // were never examined. A short or empty list is then not complete.
@@ -618,7 +620,7 @@ message RetargetReferencesResponse {
   uint32 failed = 3;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 4;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 4;
   // Populated only when dry_run is true: `from` when referrers would still
   // pin it after the rewrite (excluded by filter_kinds, failed to load, or
   // holding no rewritable pointer) and no entity declares `supersedes` on it.
@@ -643,7 +645,7 @@ message UnbridgedRemoval {
   // counts, since older versions are history rather than live pins. A
   // referrer pinning it from several fields appears once per field.
   // `supersedes` links are not counted.
-  repeated Reference remaining_referrers = 2;
+  repeated trogonatlas.graph.v1alpha1.Reference remaining_referrers = 2;
 }
 
 // ---------- Diff -------------------------------------------------------------
@@ -795,7 +797,7 @@ message RevertChangesetResponse {
   trogonatlas.catalog.v1alpha1.OperationReceipt operation_receipt = 4;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 5;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 5;
 }
 
 // See trogonatlas.catalog.v1alpha1 OperationReceipt for the durable receipt
@@ -853,7 +855,7 @@ message ListChangesRequest {
   // resume polling.
   string since_token = 1;
   // Restrict to changes within these scopes. Empty = global.
-  repeated AnalysisScope scopes = 2;
+  repeated trogonatlas.analysis.v1alpha1.AnalysisScope scopes = 2;
   int32 page_size = 3;
 }
 
@@ -1305,7 +1307,7 @@ message MergeBranchResponse {
   // dry run) and STATUS_APPLIED carry them, so a reviewer sees what the merge
   // leaves behind without a separate validation call. The merge changeset's
   // validation receipt counts the same findings.
-  repeated ValidationIssue validation = 3;
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue validation = 3;
   // Number of non-CONVERGED entries actually landed on baseline, or that a
   // dry run would land.
   uint32 applied_count = 4;
@@ -1322,16 +1324,16 @@ message MergeBranchResponse {
   // Absent for STATUS_CONFLICTS and operation_id replay. Merge still does
   // not run full `model` or write-path `scenarios`; coverage reports that
   // honestly so empty `validation` is not read as a clean full-model gate.
-  ValidationCoverage coverage = 9;
+  trogonatlas.validation.v1alpha1.ValidationCoverage coverage = 9;
   // How landing the branch would move baseline's findings. Set only on
   // `dry_run` once validation was reached; advisory, never a refusal.
-  ConsequenceDelta consequence_delta = 10;
+  trogonatlas.validation.v1alpha1.ConsequenceDelta consequence_delta = 10;
   // What the invariants declared in scope said about the write. Unset when
   // the scope declares none. A refused write returns a typed error instead.
-  InvariantCheck invariant_check = 11;
+  trogonatlas.validation.v1alpha1.InvariantCheck invariant_check = 11;
   // The server's advisory verdict on landing the branch. Set only on
   // `dry_run`; a real merge never consults it.
-  ChangeAssessment change_assessment = 12;
+  trogonatlas.validation.v1alpha1.ChangeAssessment change_assessment = 12;
   // Populated only on a dry run that reached validation (STATUS_VALIDATED or
   // STATUS_INVALID): entity versions the merge deletes, or replaces on
   // baseline with a newer version of the same slug, that post-merge

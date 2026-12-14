@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package trogonatlas.api.v1alpha1;
+package trogonatlas.graph.v1alpha1;
 
 import "trogonatlas/decision/v1alpha1/decision_document.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
@@ -23,7 +23,7 @@ message Reference {
   trogonatlas.type.v1alpha1.ConnectionId connection_id = 9;
   trogonatlas.identity.v1alpha1.LocalValueId step_id = 10;
   trogonatlas.identity.v1alpha1.LocalValueId target_step_id = 11;
-  // Set only when this RPC checked a business property relationship.
+  // Set only when the traversal checked a business property relationship.
   // Absent means the hit was not evaluated. Zero is not a resolved status.
   optional BusinessPropertyReferenceStatus business_property_status = 12;
 }

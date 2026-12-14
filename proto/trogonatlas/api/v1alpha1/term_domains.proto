@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-import "trogonatlas/api/v1alpha1/decision_documents.proto";
+import "trogonatlas/catalog/v1alpha1/queries.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
 
 message ListTermDomainDeclarationsRequest {
@@ -12,9 +12,9 @@ message ListTermDomainDeclarationsRequest {
 }
 
 message TermDomainDeclaration {
-  CatalogCheckedOwner owner = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedOwner owner = 1;
   trogonatlas.identity.v1alpha1.DomainRef domain = 2;
-  CatalogResolutionState state = 3;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState state = 3;
 }
 
 message ListTermDomainDeclarationsResponse {

@@ -107,7 +107,7 @@ fn generic_description_preserves_catalog_association_provenance_and_nested_pins(
     let types = TranscodePool::builtin().unwrap();
     let reference_json = json!({"from":{"kind":"ENTITY_KIND_DECISION","id":{"namespace":"catalog","slug":"choice","version":"1"}},"fromUid":"owner-incarnation","fromField":"documents","to":{"kind":"ENTITY_KIND_DOCUMENT","id":{"namespace":"catalog","slug":"note","version":"2"}},"connectionId":{"value":"support-occurrence"},"documentSelection":{"anchor":{"document":{"id":{"namespace":"catalog","slug":"note","version":"2"}},"ownerUid":"document-incarnation","anchorId":{"value":"anchor-b"},"expectedDigest":{"sha256":"e".repeat(64)}}}});
     let reference: pb::Reference = types
-        .message_from_json_value("trogonatlas.api.v1alpha1.Reference", &reference_json)
+        .message_from_json_value("trogonatlas.graph.v1alpha1.Reference", &reference_json)
         .unwrap();
     let decision: pb::Entity = types.message_from_json_value("trogonatlas.model.v1alpha1.Entity",&json!({"decision":{"id":{"namespace":"catalog","slug":"choice","version":"1"},"title":{"value":"Choice"}}})).unwrap();
     let description =

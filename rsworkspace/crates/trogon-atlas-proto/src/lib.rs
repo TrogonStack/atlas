@@ -5,18 +5,23 @@ mod generated;
 
 pub use generated::trogonatlas::{
     adr::v1alpha1::*,
+    analysis::v1alpha1::*,
     annotation::v1alpha1::*,
     api::{adr::v1alpha1 as decision_log, v1alpha1::*},
     architecture::v1alpha1::*,
+    attestation::v1alpha1::*,
     catalog::v1alpha1::*,
     decision::v1alpha1::*,
     eventmodel::v1alpha1::*,
+    graph::v1alpha1::*,
     identity::v1alpha1::*,
     model::v1alpha1::*,
     r#type::v1alpha1::*,
     responsibility::v1alpha1::*,
     schema::v1alpha1::*,
+    source::v1alpha1::*,
     strategic::v1alpha1::*,
+    validation::v1alpha1::*,
 };
 
 pub const SCHEMA_VERSION: &str = "trogonatlas.api.v1alpha1";
@@ -621,6 +626,36 @@ mod namespace_contract {
                 .contains("trogonatlas.api.eventmodel.v1alpha1"),
             "old api.eventmodel package must be absent"
         );
+    }
+
+    #[test]
+    fn independent_records_have_one_domain_owner() {
+        let index = index();
+        for (area, name) in [
+            ("analysis", "InferredFieldMapping"),
+            ("attestation", "AttestedModelBundle"),
+            ("attestation", "SkippedEntity"),
+            ("catalog", "Artifact"),
+            ("catalog", "CatalogCheckedScope"),
+            ("graph", "Reference"),
+            ("source", "ReconciliationRun"),
+            ("source", "SourceCommitMarker"),
+            ("source", "SourceRunPlan"),
+            ("validation", "ValidationIssue"),
+            ("validation", "ValidationRuleCatalog"),
+        ] {
+            let owners: Vec<_> = index
+                .files
+                .iter()
+                .filter(|file| {
+                    file.message_type
+                        .iter()
+                        .any(|message| message.name() == name)
+                })
+                .map(FileDescriptorProto::package)
+                .collect();
+            assert_eq!(owners, [format!("trogonatlas.{area}.v1alpha1")], "{name}");
+        }
     }
 
     #[test]

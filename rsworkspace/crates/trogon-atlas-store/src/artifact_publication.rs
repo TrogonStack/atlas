@@ -122,3 +122,35 @@ pub trait ArtifactPublicationAuthority: Send + Sync {
         id: &ArtifactReceiptId,
     ) -> StoreResult<ArtifactPublicationState>;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_metadata_preserves_the_publication_receipt_hash() -> StoreResult<()> {
+        let artifact = Artifact {
+            namespace: "demo".into(),
+            artifact_id: uuid::Uuid::from_u128(1).to_string(),
+            filename: "report.txt".into(),
+            media_type: "text/plain".into(),
+            size: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+        };
+        let candidate = ArtifactPublicationCandidate::new(
+            &artifact,
+            "nats",
+            &format!("artifacts/{}", uuid::Uuid::from_u128(2)),
+            "publisher",
+        )?;
+        assert_eq!(
+            candidate.hash,
+            [
+                0x1f, 0xf3, 0x38, 0xc3, 0x2e, 0x11, 0xf2, 0x5e, 0x57, 0x3f, 0xe0, 0x22, 0x98, 0xfc,
+                0xb7, 0xce, 0x46, 0x4e, 0x91, 0xa2, 0xac, 0x75, 0x2c, 0xa2, 0x45, 0xee, 0x9e, 0xca,
+                0x69, 0x72, 0x20, 0x07,
+            ]
+        );
+        Ok(())
+    }
+}

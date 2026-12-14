@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-import "trogonatlas/api/v1alpha1/analysis.proto";
-import "trogonatlas/eventmodel/v1alpha1/moments.proto";
+import "trogonatlas/analysis/v1alpha1/analysis.proto";
+import "trogonatlas/attestation/v1alpha1/bundle.proto";
 import "trogonatlas/eventmodel/v1alpha1/slices.proto";
 import "trogonatlas/eventmodel/v1alpha1/storyboards.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
@@ -125,15 +125,10 @@ message ExportEventModelManifestsResponse {
   // references directly. Its own references are not followed.
   string external_manifests = 2;
   // Entities that could not be rendered. They are reported, not dropped.
-  repeated SkippedEntity skipped = 3;
+  repeated trogonatlas.attestation.v1alpha1.SkippedEntity skipped = 3;
   // True when the closure exceeded
   // `GetServerInfo.limits.max_projection_entities` and `manifests` was clipped.
   bool truncated = 4;
-}
-
-message SkippedEntity {
-  trogonatlas.identity.v1alpha1.EntityRef entity = 1;
-  string reason = 2;
 }
 
 // ---------- Subgraph extraction ----------------------------------------------
@@ -144,7 +139,7 @@ message SkippedEntity {
 // some of its members) to materialize.
 
 message ExtractSubgraphRequest {
-  AnalysisScope scope = 1;
+  trogonatlas.analysis.v1alpha1.AnalysisScope scope = 1;
   // Optional Id for the new EventModel. If unset, the service mints one
   // from the scope's namespace + a derived slug.
   trogonatlas.type.v1alpha1.Id new_event_model_id = 2;

@@ -1,11 +1,11 @@
 # Validation coverage and write scope
 
 Validation findings are lists of
-[`ValidationIssue`](../../proto/trogonatlas/api/v1alpha1/validation.proto).
+[`ValidationIssue`](../../proto/trogonatlas/validation/v1alpha1/validation.proto).
 Coverage says which suites ran, against what scope, and whether the
 snapshot was truncated. `ValidateEventModel`, `ValidateProject`,
 `PutEntity`, `BatchMutate` and `MergeBranch` return
-[`ValidationCoverage`](../../proto/trogonatlas/api/v1alpha1/validation.proto)
+[`ValidationCoverage`](../../proto/trogonatlas/validation/v1alpha1/validation.proto)
 alongside issues. Callers must not invent coverage client-side when it is
 absent.
 
@@ -274,8 +274,9 @@ cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server \
   `rsworkspace/crates/trogon-atlas-server/src/validation.rs`
 - Handlers: `ValidateEventModel` / `ValidateProject` / Put / Batch / Merge in
   `rsworkspace/crates/trogon-atlas-server/src/service.rs`
-- Wire: `proto/trogonatlas/api/v1alpha1/validation.proto`,
-  mutating responses in `service.proto`
+- [Validation records](../../proto/trogonatlas/validation/v1alpha1/validation.proto),
+  [validation RPC messages](../../proto/trogonatlas/api/v1alpha1/validation.proto)
+  and [mutation responses](../../proto/trogonatlas/api/v1alpha1/service.proto)
 - Changeset receipts and the rule catalogue digest:
   `rsworkspace/crates/trogon-atlas-server/src/changeset_receipt.rs`
 - MCP apply: `trogon-atlas-mcp` → client `apply` → `BatchMutate`

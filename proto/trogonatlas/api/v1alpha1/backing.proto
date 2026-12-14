@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-import "trogonatlas/api/v1alpha1/validation.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/validation/v1alpha1/validation.proto";
 
 // ---------- Backing report ---------------------------------------------------
 //
@@ -97,5 +97,5 @@ message GetBackingReportResponse {
   // Every reason that left a subject unknown. Empty means complete.
   repeated BackingIncompleteReason incomplete_reasons = 9;
   // ENTITY_UNBACKED findings, only when requested. Sorted by subject.
-  repeated ValidationIssue findings = 10;
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue findings = 10;
 }

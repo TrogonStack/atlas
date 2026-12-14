@@ -2,11 +2,10 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-import "trogonatlas/api/v1alpha1/decision_documents.proto";
-import "trogonatlas/architecture/v1alpha1/architecture.proto";
 import "trogonatlas/architecture/v1alpha1/message_claims.proto";
 import "trogonatlas/architecture/v1alpha1/resource_association_values.proto";
 import "trogonatlas/architecture/v1alpha1/specification.proto";
+import "trogonatlas/catalog/v1alpha1/queries.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
 import "trogonatlas/identity/v1alpha1/selectors.proto";
 import "trogonatlas/type/v1alpha1/connection_id.proto";
@@ -26,7 +25,7 @@ message ChannelMessageRecord {
   trogonatlas.architecture.v1alpha1.ClaimRoute route = 11;
   trogonatlas.identity.v1alpha1.ContractMemberRef operation = 12;
   trogonatlas.architecture.v1alpha1.OperationMessage operation_message = 13;
-  CatalogResolutionState state = 14;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState state = 14;
 }
 
 message ListChannelMessagesRequest {

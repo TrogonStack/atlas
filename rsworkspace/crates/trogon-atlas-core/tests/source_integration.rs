@@ -24,6 +24,38 @@ fn budget() -> RunBudget {
 }
 
 #[test]
+fn committed_run_round_trips_without_api_descriptors() {
+    use prost::Message;
+    use prost_reflect::{DescriptorPool, DynamicMessage, ReflectMessage};
+    use trogon_atlas_proto::{ReconciliationRun, SourceCommitMarker, FILE_DESCRIPTOR_SET};
+
+    let mut files = prost_types::FileDescriptorSet::decode(FILE_DESCRIPTOR_SET).unwrap();
+    files
+        .file
+        .retain(|file| !file.package().starts_with("trogonatlas.api."));
+    let pool = DescriptorPool::from_file_descriptor_set(files).unwrap();
+    let descriptor = pool
+        .get_message_by_name("trogonatlas.source.v1alpha1.ReconciliationRun")
+        .unwrap();
+    let run = ReconciliationRun {
+        id: "run-1".into(),
+        marker: Some(SourceCommitMarker {
+            run_id: "run-1".into(),
+            native_operation_id: "change-1".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let decoded = DynamicMessage::decode(descriptor, run.encode_to_vec().as_slice()).unwrap();
+    let marker = decoded.get_field_by_name("marker").unwrap();
+    assert_eq!(
+        marker.as_message().unwrap().descriptor().full_name(),
+        "trogonatlas.source.v1alpha1.SourceCommitMarker"
+    );
+    assert_eq!(decoded.transcode_to::<ReconciliationRun>().unwrap(), run);
+}
+
+#[test]
 fn source_change_preserves_locally_owned_fields() {
     let base = entity("before", "local rationale");
     let incoming = entity("after", "source attempt");
@@ -281,7 +313,7 @@ fn oneof_body_is_an_indivisible_ownership_unit() {
 fn closed_ownership_enum_covers_every_native_writable_unit() {
     use prost_reflect::Kind;
     let wrapper = transcode::entity_descriptor().expect("entity descriptor");
-    let fields = transcode::message_descriptor("trogonatlas.api.v1alpha1.SourceFieldOwnership")
+    let fields = transcode::message_descriptor("trogonatlas.source.v1alpha1.SourceFieldOwnership")
         .expect("ownership descriptor");
     assert!(fields.get_field_by_name("policy").is_none());
     for variant in wrapper

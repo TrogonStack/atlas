@@ -64,8 +64,8 @@ impl BundleFormat {
     }
 }
 const RULE_CATALOG_DOMAIN: &[u8] = b"trogonatlas.validation.rule-catalog.v1\0";
-const BUNDLE_MESSAGE: &str = "trogonatlas.api.v1alpha1.AttestedModelBundle";
-const RULE_CATALOG_MESSAGE: &str = "trogonatlas.api.v1alpha1.ListValidationRulesResponse";
+const BUNDLE_MESSAGE: &str = "trogonatlas.attestation.v1alpha1.AttestedModelBundle";
+const RULE_CATALOG_MESSAGE: &str = "trogonatlas.validation.v1alpha1.ValidationRuleCatalog";
 
 pub type IncompleteReason = pb::attested_completeness::Reason;
 pub type UnresolvedCause = pb::attested_unresolved::Cause;
@@ -332,7 +332,7 @@ fn authenticity(
 
 /// Identity of a rule catalogue, as `ListValidationRules` returns it.
 pub fn rule_catalog_digest(rules: &[pb::ValidationRule]) -> Result<ContentHash, BundleError> {
-    let catalog = pb::ListValidationRulesResponse {
+    let catalog = pb::ValidationRuleCatalog {
         rules: rules.to_vec(),
     };
     let value = transcode::message_json_value(RULE_CATALOG_MESSAGE, &catalog)
@@ -719,6 +719,32 @@ mod tests {
     }
 
     #[test]
+    fn rule_catalog_digest_matches_the_published_rule_list() {
+        let response = pb::ListValidationRulesResponse {
+            rules: vec![pb::ValidationRule {
+                code: "DANGLING_REF".into(),
+                default_severity: pb::validation_issue::Severity::Error as i32,
+                evidence_roles: vec![pb::validation_evidence::Role::Issuer as i32],
+                ..Default::default()
+            }],
+        };
+        let published = transcode::message_json_value(
+            "trogonatlas.api.v1alpha1.ListValidationRulesResponse",
+            &response,
+        )
+        .unwrap();
+        let digest = rule_catalog_digest(&response.rules).unwrap();
+        assert_eq!(
+            digest,
+            domain_digest(RULE_CATALOG_DOMAIN, &published).unwrap()
+        );
+        assert_eq!(
+            digest.to_hex(),
+            "c09e447523111c374eb91cd7756df4d28ff91e89d4fd1df71f482b0cacce5e73"
+        );
+    }
+
+    #[test]
     fn edited_manifests_fail_the_digest() {
         let mut bundle = sealed();
         bundle.manifests.push_str("title: edited\n");
@@ -892,7 +918,14 @@ mod tests {
         assert_eq!(resealed, bundle);
         let mut signed = bundle.clone();
         seal_signed(&mut signed, &key(1)).unwrap();
-        assert_ne!(signed.bundle_digest, bundle.bundle_digest);
+        assert_eq!(
+            bundle.bundle_digest,
+            "0cd9b8cae0a232cafeb2571f204ee98179f701276cc147d7dbdfed84a585489a"
+        );
+        assert_eq!(
+            signed.bundle_digest,
+            "eca019de438dd3fb998979017d2565b4d663e123ff4091f822d9daced60f67ab"
+        );
     }
 
     #[test]

@@ -7,6 +7,13 @@ pub mod trogonatlas {
             // @@protoc_insertion_point(trogonatlas.adr.v1alpha1)
         }
     }
+    pub mod analysis {
+        // @@protoc_insertion_point(attribute:trogonatlas.analysis.v1alpha1)
+        pub mod v1alpha1 {
+            include!("trogonatlas.analysis.v1alpha1.rs");
+            // @@protoc_insertion_point(trogonatlas.analysis.v1alpha1)
+        }
+    }
     pub mod annotation {
         // @@protoc_insertion_point(attribute:trogonatlas.annotation.v1alpha1)
         pub mod v1alpha1 {
@@ -35,6 +42,13 @@ pub mod trogonatlas {
             // @@protoc_insertion_point(trogonatlas.architecture.v1alpha1)
         }
     }
+    pub mod attestation {
+        // @@protoc_insertion_point(attribute:trogonatlas.attestation.v1alpha1)
+        pub mod v1alpha1 {
+            include!("trogonatlas.attestation.v1alpha1.rs");
+            // @@protoc_insertion_point(trogonatlas.attestation.v1alpha1)
+        }
+    }
     pub mod catalog {
         // @@protoc_insertion_point(attribute:trogonatlas.catalog.v1alpha1)
         pub mod v1alpha1 {
@@ -54,6 +68,13 @@ pub mod trogonatlas {
         pub mod v1alpha1 {
             include!("trogonatlas.eventmodel.v1alpha1.rs");
             // @@protoc_insertion_point(trogonatlas.eventmodel.v1alpha1)
+        }
+    }
+    pub mod graph {
+        // @@protoc_insertion_point(attribute:trogonatlas.graph.v1alpha1)
+        pub mod v1alpha1 {
+            include!("trogonatlas.graph.v1alpha1.rs");
+            // @@protoc_insertion_point(trogonatlas.graph.v1alpha1)
         }
     }
     pub mod identity {
@@ -91,11 +112,25 @@ pub mod trogonatlas {
             // @@protoc_insertion_point(trogonatlas.schema.v1alpha1)
         }
     }
+    pub mod source {
+        // @@protoc_insertion_point(attribute:trogonatlas.source.v1alpha1)
+        pub mod v1alpha1 {
+            include!("trogonatlas.source.v1alpha1.rs");
+            // @@protoc_insertion_point(trogonatlas.source.v1alpha1)
+        }
+    }
     pub mod strategic {
         // @@protoc_insertion_point(attribute:trogonatlas.strategic.v1alpha1)
         pub mod v1alpha1 {
             include!("trogonatlas.strategic.v1alpha1.rs");
             // @@protoc_insertion_point(trogonatlas.strategic.v1alpha1)
+        }
+    }
+    pub mod validation {
+        // @@protoc_insertion_point(attribute:trogonatlas.validation.v1alpha1)
+        pub mod v1alpha1 {
+            include!("trogonatlas.validation.v1alpha1.rs");
+            // @@protoc_insertion_point(trogonatlas.validation.v1alpha1)
         }
     }
 }

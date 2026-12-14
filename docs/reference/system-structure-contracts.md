@@ -352,7 +352,7 @@ spread to an equal sibling.
 
 | Surface | Required extension |
 | --- | --- |
-| Reference extraction | Add outgoing paths `members[i].{system_group,component,external_system,data_store}`, `relationships[i].target`, `actors[i].target.*` for SystemGroup, and `members[i].{domain,system_group,component,data_product}` for Domain. Return the existing [Reference](../../proto/trogonatlas/api/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`, preserving parallel occurrences. Paths are diagnostic. |
+| Reference extraction | Add outgoing paths `members[i].{system_group,component,external_system,data_store}`, `relationships[i].target`, `actors[i].target.*` for SystemGroup, and `members[i].{domain,system_group,component,data_product}` for Domain. Return the existing [Reference](../../proto/trogonatlas/graph/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`, preserving parallel occurrences. Paths are diagnostic. |
 | Incoming discovery | A Component, DataStore, ExternalSystem, DataProduct, Persona, Domain or SystemGroup reports every containing or linking occurrence, including repeats and every group that shares it. |
 | Subject discovery | Responsibility, Decision and Document queries match the full ConnectionRef and preserve owner UID, ID and unchanged selector. |
 | Impact | Membership, relationship and actor-link references join reverse reachability with occurrence provenance. This is graph reachability, not a deployment or runtime dependency claim. |

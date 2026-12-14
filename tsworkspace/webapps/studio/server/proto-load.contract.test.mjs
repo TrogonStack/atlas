@@ -84,6 +84,13 @@ describe.each([
     const root = await loadProtobufjs(servicePath);
     const present = [
       "trogonatlas.model.v1alpha1.Entity",
+      "trogonatlas.catalog.v1alpha1.Artifact",
+      "trogonatlas.catalog.v1alpha1.CatalogCheckedScope",
+      "trogonatlas.graph.v1alpha1.Reference",
+      "trogonatlas.analysis.v1alpha1.InferredFieldMapping",
+      "trogonatlas.attestation.v1alpha1.AttestedModelBundle",
+      "trogonatlas.validation.v1alpha1.ValidationIssue",
+      "trogonatlas.source.v1alpha1.SourceCommitMarker",
       "trogonatlas.schema.v1alpha1.Schema",
       "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation",
       "trogonatlas.schema.v1alpha1.PersonalDataAnnotation",
@@ -102,6 +109,13 @@ describe.each([
     expect(root.lookupEnum("trogonatlas.identity.v1alpha1.EntityKind").fullName)
       .toBe(".trogonatlas.identity.v1alpha1.EntityKind");
     const absent = [
+      "trogonatlas.api.v1alpha1.Artifact",
+      "trogonatlas.api.v1alpha1.CatalogCheckedScope",
+      "trogonatlas.api.v1alpha1.Reference",
+      "trogonatlas.api.v1alpha1.InferredFieldMapping",
+      "trogonatlas.api.v1alpha1.AttestedModelBundle",
+      "trogonatlas.api.v1alpha1.ValidationIssue",
+      "trogonatlas.api.v1alpha1.SourceCommitMarker",
       "trogonatlas.eventmodel.v1alpha1.Entity",
       "trogonatlas.eventmodel.v1alpha1.Schema",
       "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",

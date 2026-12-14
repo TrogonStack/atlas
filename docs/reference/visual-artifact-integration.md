@@ -60,7 +60,10 @@ retarget an attachment.
 
 ## Upload and guarded attachment
 
-The implemented [artifact API](../../proto/trogonatlas/api/v1alpha1/artifacts.proto)
+The [catalog record](../../proto/trogonatlas/catalog/v1alpha1/artifacts.proto)
+`trogonatlas.catalog.v1alpha1.Artifact` holds the metadata that the store
+hashes when it issues and verifies a publication receipt.
+The [artifact API](../../proto/trogonatlas/api/v1alpha1/artifacts.proto)
 exposes storage discovery, begin, content transfer, complete, metadata lookup
 and content retrieval. Control operations and Atlas-mediated bytes use gRPC;
 MCP controls call those RPCs. Direct S3 byte transfer uses presigned HTTP PUT or

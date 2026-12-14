@@ -74,11 +74,11 @@ pub struct ListDecisionLogsResponse {
     #[prost(message, repeated, tag="1")]
     pub logs: ::prost::alloc::vec::Vec<DecisionLog>,
     #[prost(message, optional, tag="2")]
-    pub scope: ::core::option::Option<super::super::v1alpha1::CatalogCheckedScope>,
+    pub scope: ::core::option::Option<super::super::super::catalog::v1alpha1::CatalogCheckedScope>,
     #[prost(bool, tag="3")]
     pub incomplete: bool,
     #[prost(message, repeated, tag="4")]
-    pub failures: ::prost::alloc::vec::Vec<super::super::v1alpha1::CatalogQueryFailure>,
+    pub failures: ::prost::alloc::vec::Vec<super::super::super::catalog::v1alpha1::CatalogQueryFailure>,
 }
 /// Every filter is optional and filters combine with AND. An unset filter
 /// excludes nothing.
@@ -117,13 +117,13 @@ pub struct ListDecisionRecordsResponse {
     #[prost(message, repeated, tag="1")]
     pub records: ::prost::alloc::vec::Vec<DecisionRecord>,
     #[prost(message, optional, tag="2")]
-    pub scope: ::core::option::Option<super::super::v1alpha1::CatalogCheckedScope>,
+    pub scope: ::core::option::Option<super::super::super::catalog::v1alpha1::CatalogCheckedScope>,
     #[prost(string, tag="3")]
     pub next_page_token: ::prost::alloc::string::String,
     #[prost(bool, tag="4")]
     pub incomplete: bool,
     #[prost(message, repeated, tag="5")]
-    pub failures: ::prost::alloc::vec::Vec<super::super::v1alpha1::CatalogQueryFailure>,
+    pub failures: ::prost::alloc::vec::Vec<super::super::super::catalog::v1alpha1::CatalogQueryFailure>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetDecisionRecordRequest {
@@ -144,7 +144,7 @@ pub struct DecisionRecordNeighbor {
     pub relation: i32,
     #[prost(message, optional, tag="2")]
     pub decision: ::core::option::Option<super::super::super::identity::v1alpha1::DecisionRef>,
-    #[prost(enumeration="super::super::v1alpha1::CatalogResolutionState", tag="3")]
+    #[prost(enumeration="super::super::super::catalog::v1alpha1::CatalogResolutionState", tag="3")]
     pub state: i32,
     #[prost(string, tag="4")]
     pub owner_uid: ::prost::alloc::string::String,
@@ -171,11 +171,11 @@ pub struct GetDecisionRecordResponse {
     #[prost(message, repeated, tag="5")]
     pub neighbors: ::prost::alloc::vec::Vec<DecisionRecordNeighbor>,
     #[prost(message, optional, tag="6")]
-    pub scope: ::core::option::Option<super::super::v1alpha1::CatalogCheckedScope>,
+    pub scope: ::core::option::Option<super::super::super::catalog::v1alpha1::CatalogCheckedScope>,
     #[prost(bool, tag="7")]
     pub incomplete: bool,
     #[prost(message, repeated, tag="8")]
-    pub failures: ::prost::alloc::vec::Vec<super::super::v1alpha1::CatalogQueryFailure>,
+    pub failures: ::prost::alloc::vec::Vec<super::super::super::catalog::v1alpha1::CatalogQueryFailure>,
 }
 /// How a record's retained source compares with its pinned digest. Computed on
 /// every read from the current view and never stored.

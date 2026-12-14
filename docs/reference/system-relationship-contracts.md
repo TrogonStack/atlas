@@ -130,7 +130,7 @@ reported independently, with ordinary edited-owner reference admission retained.
 | Surface | Required extension |
 | --- | --- |
 | Native authoring | Exact reads, guarded put/batch, validation, diff, branch operations, preview, native manifest/export and snapshot recovery preserve the fields and returned identities. Relationships were introduced at revision 16; current mutation floors are 17 with communication intent support. Older writers are refused before they can drop retained fields. |
-| Outgoing/incoming references | Add explicit extraction for `relationships[i].target.component` or `.external_system`, and return existing [Reference](../../proto/trogonatlas/api/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`. Preserve parallel occurrences and multiplicity. A path is diagnostic only. |
+| Outgoing/incoming references | Add explicit extraction for `relationships[i].target.component` or `.external_system`, and return existing [Reference](../../proto/trogonatlas/graph/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`. Preserve parallel occurrences and multiplicity. A path is diagnostic only. |
 | Subject discovery | ListSubjectAssignments, ListSubjectDecisions and ListSubjectDocuments match full ConnectionRef, preserving owner UID, occurrence ID and unchanged selector. Existing namespace visibility/budgets apply. New shapes must be explicitly included in scan/index provenance enrichment, not assumed indexed from protobuf reflection. |
 | Impact | Include declared target references with full occurrence provenance on returned paths. Existing owner-level reachability/one-path-per-owner behavior is not exhaustive parallel-path enumeration or a runtime dependency classifier. |
 | Retarget | Exact guarded entity-key retarget updates supported plain targets and renews affected relationship IDs. Existing ConnectionRefs selecting old declarations do not follow them; replacing these selectors requires explicit new selections. |
@@ -143,7 +143,7 @@ a fabricated relationship payload. An etag change requires a refreshed read,
 not merging old provenance with current wording.
 
 Source integration is a separate boundary. Its existing
-[SourceSelection and field enum](../../proto/trogonatlas/api/v1alpha1/source_integration.proto)
+[SourceSelection and field enum](../../proto/trogonatlas/source/v1alpha1/source_integration.proto)
 include ConnectionRef and RELATIONSHIPS for supported current uses; this does
 not authorize these new occurrences automatically. This first release is native
 only: source selection/adoption of architectural occurrences and source ownership

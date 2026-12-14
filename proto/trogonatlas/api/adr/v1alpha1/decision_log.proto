@@ -3,7 +3,7 @@ syntax = "proto3";
 package trogonatlas.api.adr.v1alpha1;
 
 import "trogonatlas/adr/v1alpha1/record.proto";
-import "trogonatlas/api/v1alpha1/decision_documents.proto";
+import "trogonatlas/catalog/v1alpha1/queries.proto";
 import "trogonatlas/decision/v1alpha1/decision_document.proto";
 import "trogonatlas/identity/v1alpha1/catalog_values.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
@@ -98,9 +98,9 @@ message ListDecisionLogsRequest {
 // Logs are ordered by namespace, then log name, both in byte order.
 message ListDecisionLogsResponse {
   repeated DecisionLog logs = 1;
-  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 2;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
   bool incomplete = 3;
-  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 4;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 4;
 }
 
 // Every filter is optional and filters combine with AND. An unset filter
@@ -128,10 +128,10 @@ message ListDecisionRecordsRequest {
 // put the shorter identifier first.
 message ListDecisionRecordsResponse {
   repeated DecisionRecord records = 1;
-  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 2;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
   string next_page_token = 3;
   bool incomplete = 4;
-  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 5;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 5;
 }
 
 message GetDecisionRecordRequest {
@@ -147,7 +147,7 @@ message GetDecisionRecordRequest {
 message DecisionRecordNeighbor {
   DecisionRecordRelation relation = 1;
   trogonatlas.identity.v1alpha1.DecisionRef decision = 2;
-  trogonatlas.api.v1alpha1.CatalogResolutionState state = 3;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState state = 3;
   string owner_uid = 4;
   trogonatlas.identity.v1alpha1.CatalogTitle title = 5;
   trogonatlas.decision.v1alpha1.DecisionStatus status = 6;
@@ -163,7 +163,7 @@ message GetDecisionRecordResponse {
   string etag = 3;
   trogonatlas.model.v1alpha1.Entity source_document = 4;
   repeated DecisionRecordNeighbor neighbors = 5;
-  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 6;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 6;
   bool incomplete = 7;
-  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 8;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 8;
 }

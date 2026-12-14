@@ -3,13 +3,12 @@ syntax = "proto3";
 package trogonatlas.api.v1alpha1;
 
 import "google/protobuf/empty.proto";
-import "trogonatlas/api/v1alpha1/analysis.proto";
+import "trogonatlas/analysis/v1alpha1/analysis.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
 import "trogonatlas/identity/v1alpha1/selectors.proto";
 import "trogonatlas/model/v1alpha1/entity.proto";
 import "trogonatlas/schema/v1alpha1/fields.proto";
 import "trogonatlas/strategic/v1alpha1/glossary.proto";
-import "trogonatlas/strategic/v1alpha1/strategic.proto";
 import "trogonatlas/type/v1alpha1/calendar_date.proto";
 
 message GlossarySelection {
@@ -196,7 +195,7 @@ message CheckGlossaryUsageRequest {
   repeated GlossaryTextRange exclusions = 5;
   bool skip_quoted = 6;
   // CheckGlossaryUsage only. Text input options must be unset for this mode.
-  AnalysisScope scope = 7;
+  trogonatlas.analysis.v1alpha1.AnalysisScope scope = 7;
   // For scope checks, require the same read revision as a previous response.
   string if_snapshot_revision = 8;
 }

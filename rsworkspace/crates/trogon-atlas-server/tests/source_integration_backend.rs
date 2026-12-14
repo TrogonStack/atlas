@@ -6895,6 +6895,7 @@ async fn message_claims_source_rpc_isolation_covers_every_owner_and_supported_po
         let values = descriptors
             .file
             .into_iter()
+            .filter(|file| file.package() == "trogonatlas.source.v1alpha1")
             .flat_map(|f| f.enum_type)
             .find(|e| e.name.as_deref() == Some("SourceOwnedField"))
             .unwrap()

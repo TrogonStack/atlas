@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package trogonatlas.api.v1alpha1;
 
-import "trogonatlas/api/v1alpha1/graph.proto";
 import "trogonatlas/catalog/v1alpha1/changesets.proto";
+import "trogonatlas/graph/v1alpha1/graph.proto";
 import "trogonatlas/identity/v1alpha1/identity.proto";
 
 // ---------- Dependent impact classification ----------------------------------
@@ -75,7 +75,7 @@ enum ImpactIncompleteness {
 message ConsumedOccurrence {
   // `from` is the dependent, `from_field` the site (e.g.
   // "emitted_events[1]"), and `to` the exact pinned target.
-  Reference reference = 1;
+  trogonatlas.graph.v1alpha1.Reference reference = 1;
   DependentClassification classification = 2;
   // Root diff paths this site consumes, in DiffEntities path vocabulary
   // (e.g. "schema.fields[amount]"). Empty for a site that consumes only the
@@ -88,7 +88,7 @@ message ConsumedOccurrence {
 
 // One reference from a dependent to another dependent.
 message TransitiveLink {
-  Reference reference = 1;
+  trogonatlas.graph.v1alpha1.Reference reference = 1;
   // The classification of the referenced dependent (`reference.to`).
   DependentClassification through_classification = 2;
 }

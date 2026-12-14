@@ -1,7 +1,7 @@
 # Consequence delta
 
 Wire contract for
-[`ConsequenceDelta`](../../proto/trogonatlas/api/v1alpha1/validation.proto).
+[`ConsequenceDelta`](../../proto/trogonatlas/validation/v1alpha1/validation.proto).
 For the reasoning behind it, see the
 [consequence delta explanation](../explanation/consequence-delta.md).
 

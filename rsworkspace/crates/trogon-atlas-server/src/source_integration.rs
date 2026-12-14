@@ -1856,7 +1856,7 @@ async fn request_digest(
             native_json(
                 service,
                 ctx,
-                "trogonatlas.api.v1alpha1.SourceNativePayload",
+                "trogonatlas.source.v1alpha1.SourceNativePayload",
                 payload,
                 Some(entity),
             )
@@ -1891,7 +1891,7 @@ async fn plan_digest(
             native_json(
                 service,
                 ctx,
-                "trogonatlas.api.v1alpha1.SourceNativeOperation",
+                "trogonatlas.source.v1alpha1.SourceNativeOperation",
                 operation,
                 entity,
             )
@@ -1899,7 +1899,7 @@ async fn plan_digest(
         );
     }
     canonical_entries(
-        "trogonatlas.api.v1alpha1.SourceRunPlan",
+        "trogonatlas.source.v1alpha1.SourceRunPlan",
         &stripped,
         "operations",
         entries,

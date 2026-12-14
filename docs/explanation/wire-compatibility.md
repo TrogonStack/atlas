@@ -45,7 +45,12 @@ Each name below expands to `trogonatlas.<name>.v1alpha1` in the
 | `annotation` | Shared metadata such as questions, links and lifecycle information |
 | `adr` | Record metadata that a Decision can carry |
 | `model` | The [Entity union](../../proto/trogonatlas/model/v1alpha1/entity.proto) |
-| `catalog` | Store records for branches, changesets, namespaces, protections and snapshots |
+| `catalog` | Artifact metadata, branches, changesets, namespaces, protections, snapshots and shared query records |
+| `graph` | [References and traversal paths](../../proto/trogonatlas/graph/v1alpha1/graph.proto) used by the reverse index and impact analysis |
+| `analysis` | [Analysis scopes, inferred mappings and findings](../../proto/trogonatlas/analysis/v1alpha1/analysis.proto) |
+| `validation` | [Rules, findings, coverage and change assessments](../../proto/trogonatlas/validation/v1alpha1/validation.proto) |
+| `attestation` | [Bundles and signatures](../../proto/trogonatlas/attestation/v1alpha1/bundle.proto) that a reader can verify offline |
+| `source` | [Registrations, snapshots, mappings, run plans and commit markers](../../proto/trogonatlas/source/v1alpha1/source_integration.proto) used in reconciliation and recovery |
 | `api` | [AtlasService](../../proto/trogonatlas/api/v1alpha1/service.proto) and its request and response messages |
 | `api.adr` | [DecisionLogService](../../proto/trogonatlas/api/adr/v1alpha1/decision_log.proto) and its queries |
 
@@ -58,8 +63,22 @@ claims and memberships.
 
 The Entity union imports the payloads it can hold. Keeping the union out
 of `identity` lets payloads use shared references without creating a
-cycle. Run `mise run proto:check-imports` to check the
+cycle.
+
+Reserve `api` for services, their requests and responses, and views specific
+to those calls. For example, `api.ExportAttestedModelResponse` carries an
+`attestation.AttestedModelBundle`. An offline verifier can load the bundle
+and its validation rules without importing a service. Atlas owns these
+records under `trogonatlas`. The shared `trogon.*` root belongs to
+`trogon-proto`.
+
+Run `mise run proto:check-imports` to check the
 [permitted dependencies](../../.config/mise/tasks/proto/check-imports).
+The check follows imports through external files. A domain file cannot
+reach a product's `api` package or any package that declares a service,
+even through a file that contains only messages. Shared annotations such
+as `google.api.http` remain usable.
+
 Register metadata carried only in `Any` with the relevant decoders, since
 the enclosing message need not import the metadata file.
 
@@ -75,6 +94,11 @@ An Event keeps its behavioral package name.
 Discovery itself moved to `/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo`.
 A client using the previous service path can fail before receiving any
 revision information. A failed discovery must prevent the write.
+
+Create a new source preview after the cutover. The plan digest includes
+the fully qualified name `trogonatlas.source.v1alpha1.SourceRunPlan`.
+Artifact publication receipts and attested bundles keep their existing
+digest inputs.
 
 Use matching builds and a fresh development store for this change. The
 store checks its own layout marker on startup. Changing that marker by hand
