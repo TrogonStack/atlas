@@ -795,6 +795,31 @@ spec:
     }
 
     #[test]
+    fn ui_failure_mode_roundtrips_through_an_atlas_manifest() {
+        let source = r"
+apiVersion: atlas.trogonstack.com/v1alpha1
+kind: Ui
+metadata: { namespace: shop, name: checkout }
+spec:
+  title: Checkout
+  metadata:
+    - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.FailureModeAnnotation
+      trigger: Connection lost
+      behavior: Keep the cart visible
+      recovery: Retry on reconnect
+";
+        let ui = one(source);
+        let types = TranscodePool::builtin().unwrap();
+        let exported =
+            crate::export::render_board(std::slice::from_ref(&ui.entity), &[], &types).unwrap();
+        assert!(exported.skipped.is_empty());
+        let original: Value = serde_norway::from_str(source).unwrap();
+        let rendered: Value = serde_norway::from_str(&exported.manifests).unwrap();
+        assert_eq!(rendered["spec"]["metadata"], original["spec"]["metadata"]);
+        assert_eq!(one(&exported.manifests).entity, ui.entity);
+    }
+
+    #[test]
     fn parses_command_slice_with_shorthand_refs() {
         let m = one(r"
 apiVersion: atlas.trogonstack.com/v1alpha1

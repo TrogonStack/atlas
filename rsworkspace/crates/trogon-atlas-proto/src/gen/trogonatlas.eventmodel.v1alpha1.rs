@@ -1005,6 +1005,23 @@ pub struct MixedSurfaceAnnotation {
     #[prost(string, tag="1")]
     pub doc: ::prost::alloc::string::String,
 }
+/// Describes how a modeled participant responds to a failure. For example,
+/// a UI can keep the last known cart visible when its connection drops
+/// and refresh the cart on reconnect. Attach to the entity's metadata.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FailureModeAnnotation {
+    /// Required. What causes it, e.g. "network disconnect", "load timeout".
+    #[prost(string, tag="1")]
+    pub trigger: ::prost::alloc::string::String,
+    /// Required. What the surface actually does when it happens, e.g.
+    /// "shows a banner and freezes the last good render".
+    #[prost(string, tag="2")]
+    pub behavior: ::prost::alloc::string::String,
+    /// Optional. How the user or system recovers, e.g. "retry button",
+    /// "auto-reconnect with backoff".
+    #[prost(string, tag="3")]
+    pub recovery: ::prost::alloc::string::String,
+}
 /// Decision #34. Read models split by shape, not by consumer: a
 /// captured-payment row read by the ledger recorder, the refund
 /// processor and the treasury UI is one read model, and a clone per

@@ -428,15 +428,15 @@ describe('Inspector', () => {
     expect(screen.getByText('Due: 2026-12-01')).toBeDefined();
   });
 
-  it('renders the annotations section for a failure mode annotation', () => {
+  it('renders the trigger, behavior and recovery for a UI failure mode', () => {
     const model = buildModel([
       {
-        event: {
-          id: mkId('orders', 'placed'),
-          title: 'Order placed',
+        ui: {
+          id: mkId('orders', 'order-status'),
+          title: 'Order status',
           metadata: [
             {
-              '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.FailureModeAnnotation',
+              '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.FailureModeAnnotation',
               trigger: 'network disconnect',
               behavior: 'shows a banner and freezes the last good render',
               recovery: 'auto-reconnect with backoff',
@@ -445,8 +445,8 @@ describe('Inspector', () => {
         },
       },
     ] as never);
-    const event = mustFind(model.entities.find((e) => e.kind === 'event'));
-    render(<Inspector model={model} entity={event} onClose={vi.fn()} onSelect={vi.fn()} />);
+    const ui = mustFind(model.entities.find((e) => e.kind === 'ui'));
+    render(<Inspector model={model} entity={ui} onClose={vi.fn()} onSelect={vi.fn()} />);
     expect(screen.getByText('Annotations')).toBeDefined();
     expect(screen.getByText('network disconnect')).toBeDefined();
     expect(screen.getByText('shows a banner and freezes the last good render')).toBeDefined();

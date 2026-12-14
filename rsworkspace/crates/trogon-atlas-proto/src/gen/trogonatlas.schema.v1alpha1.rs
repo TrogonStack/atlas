@@ -508,34 +508,13 @@ pub mod personal_data_annotation {
         }
     }
 }
-/// Documents an entity's (typically a UI's) behavior under a foreseeable
-/// failure mode -- a loading failure, a network disconnect, a stale or
-/// partial response -- so the failure path is data on the model instead of
-/// tribal knowledge buried in a component's comments. Purely descriptive:
-/// unlike OrphanAnnotation or DerivedFieldAnnotation, no validator rule
-/// keys off this message today.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct FailureModeAnnotation {
-    /// Required. What causes it, e.g. "network disconnect", "load timeout".
-    #[prost(string, tag="1")]
-    pub trigger: ::prost::alloc::string::String,
-    /// Required. What the surface actually does when it happens, e.g.
-    /// "shows a banner and freezes the last good render".
-    #[prost(string, tag="2")]
-    pub behavior: ::prost::alloc::string::String,
-    /// Optional. How the user or system recovers, e.g. "retry button",
-    /// "auto-reconnect with backoff".
-    #[prost(string, tag="3")]
-    pub recovery: ::prost::alloc::string::String,
-}
 /// Declares that a field's value domain is the same concept as every other
 /// field carrying an identical tag, without requiring either field to adopt
 /// a shared top-level Schema or Enumeration entity. A cheap way to record
 /// intentional reuse the moment an author notices it -- e.g. two different
 /// RPCs' request filters that both constrain the same conceptual enum --
 /// without first doing the heavier refactor of extracting a named type.
-/// Purely descriptive: like FailureModeAnnotation, no validator rule keys
-/// off this message today.
+/// This annotation is descriptive. No validator rule uses it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DomainTagAnnotation {
     /// Free-form, author-chosen. Two fields carrying the same tag (compared

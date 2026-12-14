@@ -58,7 +58,8 @@ and what must hold?".
 | `TypeLibrary` | Shapes owned by code, referenced by type identity instead of copied fields | [Register a type library](../how-to/register-a-type-library.md) |
 | Scenarios | Given, when, then examples that state the rules a slice must honor | [scenarios.proto](../../proto/trogonatlas/eventmodel/v1alpha1/scenarios.proto), [Walk scenarios](../how-to/walk-scenarios.md) |
 | Strategic design | `Domain`, `Subdomain` with its classification, `BoundedContext` with the subdomains it realizes and its declared relationships, checked against the context map derived from event seams | [strategic.proto](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto) |
-| Field annotations | Personal data, derived fields, failure modes and other typed annotations | [annotations.proto](../../proto/trogonatlas/schema/v1alpha1/annotations.proto) |
+| Behavioral annotations | How a UI responds to a failure, why consumers share a read model, and which invariants an Event Model enforces | [Event Modeling annotations](../../proto/trogonatlas/eventmodel/v1alpha1/annotations.proto) |
+| Field annotations | How a field gets its value, whether it contains personal data, and which value domain it shares with other fields | [Schema annotations](../../proto/trogonatlas/schema/v1alpha1/annotations.proto) |
 | Derived analysis | Data-flow inference and impact classification | [analysis.proto](../../proto/trogonatlas/api/v1alpha1/analysis.proto), [impact_classification.proto](../../proto/trogonatlas/api/v1alpha1/impact_classification.proto) |
 
 **Departure: no class hierarchy and no axiom engine.** Atlas does not model

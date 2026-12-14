@@ -129,6 +129,32 @@ describe('decodeAnnotations', () => {
     expect(decoded.value).toBeUndefined();
   });
 
+  it('round-trips a UI failure mode through Entity metadata', () => {
+    const name = `${EVENTMODEL}.FailureModeAnnotation`;
+    const typeUrl = `type.googleapis.com/${name}`;
+    const failure = {
+      trigger: 'network disconnect',
+      behavior: 'shows a banner and freezes the last good render',
+      recovery: 'auto-reconnect with backoff',
+    };
+    const entity = root.lookupType('trogonatlas.model.v1alpha1.Entity');
+    const record = entity.fromObject({
+      ui: {
+        id: { namespace: 'orders', slug: 'order-status', version: '1' },
+        metadata: [{ type_url: typeUrl, value: encode(name, failure) }],
+      },
+    });
+    const bytes = entity.encode(record).finish();
+    const decoded = decodeAnnotations(entity.toObject(entity.decode(bytes), { longs: String }));
+    expect(decoded.ui.metadata).toEqual([{ '@type': typeUrl, ...failure }]);
+  });
+
+  it('leaves failure mode bytes opaque under the schema package', () => {
+    const typeUrl = `type.googleapis.com/${SCHEMA}.FailureModeAnnotation`;
+    const value = encode(`${EVENTMODEL}.FailureModeAnnotation`, { trigger: 'timeout', behavior: 'show a retry link' });
+    expect(decodeAnnotations([{ typeUrl, value }])).toEqual([{ typeUrl, value }]);
+  });
+
   it('decodes Any annotations nested inside an Any-wrapped schema', () => {
     const annotation = encode(`${SCHEMA}.PersonalDataAnnotation`, { doc: 'customer email' });
     const schema = encode(`${SCHEMA}.Schema`, {

@@ -61,6 +61,14 @@ slice without importing its behavior. When a domain needs an embedded
 value, import its owner directly. A Domain embeds architecture message
 claims and memberships.
 
+For example, a checkout UI can keep the cart visible when the connection
+drops and refresh it on reconnect. Its [`FailureModeAnnotation`](../../proto/trogonatlas/eventmodel/v1alpha1/annotations.proto)
+describes that behavior in the UI's metadata. A [`DerivedFieldAnnotation`](../../proto/trogonatlas/schema/v1alpha1/annotations.proto)
+on an order field describes where its value comes from. A slice validator
+can use that information while the field definition stays in `schema`.
+Likewise, `architecture.UiHosting` records which component hosts the UI.
+The UI can move to a different component without changing its behavior.
+
 The Entity union imports the payloads it can hold. Keeping the union out
 of `identity` lets payloads use shared references without creating a
 cycle.
@@ -87,9 +95,11 @@ the enclosing message need not import the metadata file.
 Revision 35 raises both mutation floors to 35. The API reports
 `trogonatlas.api.v1alpha1` in `GetServerInfo.schema_version` and in the
 `ErrorInfo` domain. Atlas manifests use
-`apiVersion: atlas.trogonstack.com/v1alpha1` for every kind. An embedded
-Schema now uses `type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`.
-An Event keeps its behavioral package name.
+`apiVersion: atlas.trogonstack.com/v1alpha1` for every kind. That version
+identifies the Atlas manifest format. The `kind` selects a payload from
+`model.Entity`. For example, `kind: Event` still selects
+`trogonatlas.eventmodel.v1alpha1.Event`. Its embedded Schema uses
+`type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`.
 
 Discovery itself moved to `/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo`.
 A client using the previous service path can fail before receiving any

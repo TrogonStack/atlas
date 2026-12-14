@@ -98,7 +98,6 @@ MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previ
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "AgentUrl" was deleted from file.
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "DerivedFieldAnnotation" was deleted from file.
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "DomainTagAnnotation" was deleted from file.
-MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "FailureModeAnnotation" was deleted from file.
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "ModelName" was deleted from file.
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "ModelProvider" was deleted from file.
 MESSAGE_NO_DELETE proto/trogonatlas/eventmodel/v1alpha1/annotations.proto: Previously present message "ModelVersion" was deleted from file.
