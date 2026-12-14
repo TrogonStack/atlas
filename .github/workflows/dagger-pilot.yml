@@ -49,6 +49,8 @@ jobs:
         with:
           workspaces: ${{ matrix.suite == 'coverage' && 'rsworkspace -> target/llvm-cov-target' || 'rsworkspace -> target' }}
           prefix-key: pilot-${{ matrix.suite }}
+          # Keep workspace crates too, matching the engine's persistent target volume.
+          cache-workspace-crates: "true"
           save-if: "true"
       - name: Run the workspace suite
         run: mise run github:workflows:dagger-pilot:baseline-run

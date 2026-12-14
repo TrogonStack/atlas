@@ -72,11 +72,14 @@ def main():
         return False
 
     measured = int(run.read_text())
+    # Stop at the first suite run so the cached rerun stays out of the comparison.
+    end = root / "run-end"
+    finished = int(end.read_text()) if end.exists() else now
     print(f"- Setup: {measured - start}s")
     print(
-        f"- Suite including service startup, build, tests and artifacts: {now - measured}s"
+        f"- Suite including service startup, build, tests and artifacts: {finished - measured}s"
     )
-    print(f"- Total since checkout: {now - start}s")
+    print(f"- Compared interval (setup and first suite run): {finished - start}s")
     rerun = root / "rerun-seconds"
     if arm == "dagger" and rerun.exists():
         log = root / "rerun.log"

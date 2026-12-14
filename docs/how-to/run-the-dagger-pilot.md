@@ -83,9 +83,12 @@ suites never share the engine at once.
 
 Compare **pilot / baseline (test)** with **pilot / dagger (test)**, and the
 same for `coverage`, on the same revisions.
-Use job durations for the decision and the step summaries to diagnose
-setup, compilation, test execution and coverage costs. Dagger's cached
-and executed counts describe CLI operations.
+Use the compared interval in each step summary for the decision. It runs
+from checkout to the end of the first suite run, so it leaves out the
+dagger job's cached rerun and the report step. Do not compare job
+durations, which include that rerun. Use the other summary lines to
+diagnose setup, compilation, test execution and coverage costs. Dagger's
+cached and executed counts describe CLI operations.
 
 Each dagger job runs the suite twice. The first run passes the nonce
 `$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT`, so it executes fresh against warm
@@ -97,9 +100,11 @@ digests to check that the same tests had the same outcomes. Treat an
 incomplete inventory as inconclusive.
 
 The coverage task clears only old profiles and keeps the workspace
-artifacts, so caches retain both dependencies and workspace crates. Cargo
-rebuilds a changed crate on its own, and stale profiles cannot leak into
-the report.
+artifacts. Cargo rebuilds a changed crate on its own, and stale profiles
+cannot leak into the report. Both arms retain dependencies and workspace
+crates between runs. The dagger arm keeps them in the engine's persistent
+target volume. The baseline arm sets `cache-workspace-crates` on
+`Swatinem/rust-cache`, whose default drops workspace crates before saving.
 
 Group fresh-cache runs separately from incremental runs after a Rust edit.
 Use fresh isolated caches for cold samples. Never clear a shared engine.

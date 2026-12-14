@@ -3,6 +3,7 @@
 set -euo pipefail
 
 date +%s >"$RUNNER_TEMP/run-start"
+trap 'date +%s >"$RUNNER_TEMP/run-end"' EXIT
 bash "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/baseline.sh" 2>&1 | tee "$RUNNER_TEMP/pilot.log"
 if [[ $PILOT_SUITE == coverage ]]; then
   test -s "$MISE_PROJECT_ROOT/rsworkspace/lcov.info"
