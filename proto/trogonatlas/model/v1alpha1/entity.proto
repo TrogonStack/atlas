@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package trogonatlas.model.v1alpha1;
+
+import "trogonatlas/architecture/v1alpha1/architecture.proto";
+import "trogonatlas/architecture/v1alpha1/data_product.proto";
+import "trogonatlas/architecture/v1alpha1/design_topology.proto";
+import "trogonatlas/architecture/v1alpha1/infrastructure.proto";
+import "trogonatlas/architecture/v1alpha1/reliability.proto";
+import "trogonatlas/architecture/v1alpha1/specification.proto";
+import "trogonatlas/architecture/v1alpha1/system_group.proto";
+import "trogonatlas/decision/v1alpha1/decision_document.proto";
+import "trogonatlas/eventmodel/v1alpha1/moments.proto";
+import "trogonatlas/eventmodel/v1alpha1/slices.proto";
+import "trogonatlas/eventmodel/v1alpha1/storyboards.proto";
+import "trogonatlas/responsibility/v1alpha1/responsibility.proto";
+import "trogonatlas/schema/v1alpha1/fields.proto";
+import "trogonatlas/schema/v1alpha1/type_library.proto";
+import "trogonatlas/strategic/v1alpha1/strategic.proto";
+import "trogonatlas/type/v1alpha1/system_meta.proto";
+
+// Flat entity union over every stored kind. The union sits above the
+// domain packages so catalog and API consumers have one discriminator.
+
+message Entity {
+  oneof kind {
+    trogonatlas.eventmodel.v1alpha1.Event event = 1;
+    trogonatlas.eventmodel.v1alpha1.Command command = 2;
+    trogonatlas.eventmodel.v1alpha1.ReadModel read_model = 3;
+    trogonatlas.eventmodel.v1alpha1.Processor processor = 4;
+    trogonatlas.eventmodel.v1alpha1.UI ui = 5;
+    trogonatlas.eventmodel.v1alpha1.Persona persona = 6;
+    trogonatlas.eventmodel.v1alpha1.Swimlane swimlane = 7;
+    trogonatlas.eventmodel.v1alpha1.CommandSlice command_slice = 8;
+    trogonatlas.eventmodel.v1alpha1.ReadModelSlice read_model_slice = 9;
+    trogonatlas.eventmodel.v1alpha1.AutomationSlice automation_slice = 10;
+    trogonatlas.eventmodel.v1alpha1.Storyboard storyboard = 11;
+    trogonatlas.eventmodel.v1alpha1.EventModel event_model = 12;
+    trogonatlas.architecture.v1alpha1.Component component = 13;
+    trogonatlas.architecture.v1alpha1.ExternalSystem external_system = 14;
+    trogonatlas.architecture.v1alpha1.Tracker tracker = 15;
+    trogonatlas.strategic.v1alpha1.BoundedContext bounded_context = 16;
+    trogonatlas.strategic.v1alpha1.Domain domain = 17;
+    trogonatlas.strategic.v1alpha1.Subdomain subdomain = 18;
+    trogonatlas.schema.v1alpha1.Schema schema = 19;
+    trogonatlas.strategic.v1alpha1.Project project = 20;
+    trogonatlas.eventmodel.v1alpha1.Screen screen = 21;
+    trogonatlas.strategic.v1alpha1.Term term = 22;
+    trogonatlas.strategic.v1alpha1.Ambiguity ambiguity = 23;
+    trogonatlas.eventmodel.v1alpha1.UiSlice ui_slice = 24;
+    trogonatlas.architecture.v1alpha1.ServiceLevelIndicator service_level_indicator = 25;
+    trogonatlas.architecture.v1alpha1.ServiceLevelObjective service_level_objective = 26;
+    trogonatlas.architecture.v1alpha1.AlertPolicy alert_policy = 27;
+    trogonatlas.architecture.v1alpha1.AlertNotificationTarget alert_notification_target = 28;
+    trogonatlas.schema.v1alpha1.TypeLibrary type_library = 30;
+    trogonatlas.architecture.v1alpha1.Channel channel = 31;
+    trogonatlas.architecture.v1alpha1.DataStore data_store = 32;
+    trogonatlas.architecture.v1alpha1.Specification specification = 33;
+    trogonatlas.architecture.v1alpha1.DataProduct data_product = 34;
+    trogonatlas.responsibility.v1alpha1.Team team = 35;
+    trogonatlas.responsibility.v1alpha1.Person person = 36;
+    trogonatlas.decision.v1alpha1.Decision decision = 37;
+    trogonatlas.decision.v1alpha1.Document document = 38;
+    trogonatlas.architecture.v1alpha1.DesignGraph design_graph = 39;
+    trogonatlas.architecture.v1alpha1.SystemGroup system_group = 40;
+    trogonatlas.schema.v1alpha1.Enumeration enumeration = 41;
+  }
+  trogonatlas.type.v1alpha1.SystemMeta system = 29;
+}

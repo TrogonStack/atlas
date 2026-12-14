@@ -3,11 +3,11 @@ syntax = "proto3";
 package trogonatlas.api.adr.v1alpha1;
 
 import "trogonatlas/adr/v1alpha1/record.proto";
-import "trogonatlas/api/eventmodel/v1alpha1/decision_documents.proto";
-import "trogonatlas/eventmodel/v1alpha1/catalog_values.proto";
-import "trogonatlas/eventmodel/v1alpha1/decision_document.proto";
-import "trogonatlas/eventmodel/v1alpha1/event_model.proto";
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/api/v1alpha1/decision_documents.proto";
+import "trogonatlas/decision/v1alpha1/decision_document.proto";
+import "trogonatlas/identity/v1alpha1/catalog_values.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/model/v1alpha1/entity.proto";
 import "trogonatlas/type/v1alpha1/calendar_date.proto";
 
 // Decision log queries. A decision log is derived, never stored: it is the
@@ -52,7 +52,7 @@ enum DecisionRecordRelation {
 }
 
 message DecisionStatusCount {
-  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 1;
+  trogonatlas.decision.v1alpha1.DecisionStatus status = 1;
   uint32 count = 2;
 }
 
@@ -68,25 +68,25 @@ message DecisionLog {
 // One record of a decision log: the current version of a Decision family
 // that carries a record profile.
 message DecisionRecord {
-  trogonatlas.eventmodel.v1alpha1.DecisionRef decision = 1;
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 1;
   string owner_uid = 2;
   trogonatlas.adr.v1alpha1.RecordAnnotation profile = 3;
-  trogonatlas.eventmodel.v1alpha1.CatalogTitle title = 4;
-  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 5;
+  trogonatlas.identity.v1alpha1.CatalogTitle title = 4;
+  trogonatlas.decision.v1alpha1.DecisionStatus status = 5;
   trogonatlas.type.v1alpha1.CalendarDate authored_on = 6;
   trogonatlas.type.v1alpha1.CalendarDate decided_on = 7;
   SourceState source_state = 8;
   // The Decision's own decision makers, in declared order. People who wrote,
   // reviewed or were consulted about the record are in `profile.participants`.
-  repeated trogonatlas.eventmodel.v1alpha1.DecisionMaker decision_makers = 9;
+  repeated trogonatlas.decision.v1alpha1.DecisionMaker decision_makers = 9;
 }
 
 // Decision maker selector. Matches a record whose Decision lists the same
 // person or team among its decision makers, at any pinned version.
 message DecisionMakerSelector {
   oneof assignee {
-    trogonatlas.eventmodel.v1alpha1.PersonRef person = 1;
-    trogonatlas.eventmodel.v1alpha1.TeamRef team = 2;
+    trogonatlas.identity.v1alpha1.PersonRef person = 1;
+    trogonatlas.identity.v1alpha1.TeamRef team = 2;
   }
 }
 
@@ -98,9 +98,9 @@ message ListDecisionLogsRequest {
 // Logs are ordered by namespace, then log name, both in byte order.
 message ListDecisionLogsResponse {
   repeated DecisionLog logs = 1;
-  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 2;
+  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 2;
   bool incomplete = 3;
-  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 4;
+  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 4;
 }
 
 // Every filter is optional and filters combine with AND. An unset filter
@@ -109,7 +109,7 @@ message ListDecisionRecordsRequest {
   string namespace = 1;
   trogonatlas.adr.v1alpha1.LogName log = 2;
   // Native Decision status. Unspecified applies no status filter.
-  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 3;
+  trogonatlas.decision.v1alpha1.DecisionStatus status = 3;
   // Inclusive lower bound on `decided_on`. A record without `decided_on`
   // never matches a bounded range.
   trogonatlas.type.v1alpha1.CalendarDate decided_from = 4;
@@ -128,10 +128,10 @@ message ListDecisionRecordsRequest {
 // put the shorter identifier first.
 message ListDecisionRecordsResponse {
   repeated DecisionRecord records = 1;
-  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 2;
+  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 2;
   string next_page_token = 3;
   bool incomplete = 4;
-  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 5;
+  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 5;
 }
 
 message GetDecisionRecordRequest {
@@ -146,11 +146,11 @@ message GetDecisionRecordRequest {
 // profile.
 message DecisionRecordNeighbor {
   DecisionRecordRelation relation = 1;
-  trogonatlas.eventmodel.v1alpha1.DecisionRef decision = 2;
-  trogonatlas.api.eventmodel.v1alpha1.CatalogResolutionState state = 3;
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 2;
+  trogonatlas.api.v1alpha1.CatalogResolutionState state = 3;
   string owner_uid = 4;
-  trogonatlas.eventmodel.v1alpha1.CatalogTitle title = 5;
-  trogonatlas.eventmodel.v1alpha1.DecisionStatus status = 6;
+  trogonatlas.identity.v1alpha1.CatalogTitle title = 5;
+  trogonatlas.decision.v1alpha1.DecisionStatus status = 6;
   trogonatlas.adr.v1alpha1.RecordAnnotation profile = 7;
 }
 
@@ -159,11 +159,11 @@ message DecisionRecordNeighbor {
 // relation number, then Decision reference.
 message GetDecisionRecordResponse {
   DecisionRecord record = 1;
-  trogonatlas.eventmodel.v1alpha1.Entity decision = 2;
+  trogonatlas.model.v1alpha1.Entity decision = 2;
   string etag = 3;
-  trogonatlas.eventmodel.v1alpha1.Entity source_document = 4;
+  trogonatlas.model.v1alpha1.Entity source_document = 4;
   repeated DecisionRecordNeighbor neighbors = 5;
-  trogonatlas.api.eventmodel.v1alpha1.CatalogCheckedScope scope = 6;
+  trogonatlas.api.v1alpha1.CatalogCheckedScope scope = 6;
   bool incomplete = 7;
-  repeated trogonatlas.api.eventmodel.v1alpha1.CatalogQueryFailure failures = 8;
+  repeated trogonatlas.api.v1alpha1.CatalogQueryFailure failures = 8;
 }

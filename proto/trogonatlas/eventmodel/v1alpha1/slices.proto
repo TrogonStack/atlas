@@ -3,11 +3,10 @@ syntax = "proto3";
 package trogonatlas.eventmodel.v1alpha1;
 
 import "google/protobuf/any.proto";
-import "trogonatlas/type/v1alpha1/id.proto";
 import "trogonatlas/eventmodel/v1alpha1/edges.proto";
-import "trogonatlas/eventmodel/v1alpha1/fields.proto";
 import "trogonatlas/eventmodel/v1alpha1/scenarios.proto";
-import "trogonatlas/eventmodel/v1alpha1/annotations.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+
 // Command slice: Command -> Event(s)
 //
 // When persona and UI are present, the command is human-issued from that
@@ -36,8 +35,8 @@ message CommandSlice {
 // split: one slice per role.
 enum ProjectionRole {
   PROJECTION_ROLE_UNSPECIFIED = 0;
-  PROJECTION_ROLE_UPSERT = 1;  // writes / overwrites field values
-  PROJECTION_ROLE_DELETE = 2;  // removes the row identified by the read model's `key`
+  PROJECTION_ROLE_UPSERT = 1; // writes / overwrites field values
+  PROJECTION_ROLE_DELETE = 2; // removes the row identified by the read model's `key`
 }
 
 // How a ReadModelSlice treats the events in `source_events`.
@@ -143,8 +142,4 @@ message Slice {
     AutomationSlice automation = 3;
     UiSlice ui = 4;
   }
-}
-
-message SliceRef {
-  trogonatlas.type.v1alpha1.Id id = 1;
 }

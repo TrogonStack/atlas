@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package trogonatlas.identity.v1alpha1;
+
+import "trogonatlas/identity/v1alpha1/catalog_values.proto";
+import "trogonatlas/identity/v1alpha1/connections.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/connection_id.proto";
+
+// Shared selectors and catalog values that domain packages reference
+// without importing each other's payloads.
+
+message CatalogSubject {
+  oneof selection {
+    EntityRef entity = 1;
+    ConnectionRef connection = 2;
+    ContractMemberRef member = 3;
+    DataPortRef port = 4;
+  }
+}
+
+message ContentDigest {
+  string sha256 = 1;
+}
+
+message ContractMemberId {
+  string value = 1;
+}
+
+enum ContractMemberKind {
+  CONTRACT_MEMBER_KIND_UNSPECIFIED = 0;
+  CONTRACT_MEMBER_KIND_ARTIFACT = 1;
+  CONTRACT_MEMBER_KIND_SCHEMA = 2;
+  CONTRACT_MEMBER_KIND_MESSAGE = 3;
+  CONTRACT_MEMBER_KIND_OPERATION = 4;
+}
+
+message ContractMemberRef {
+  SpecificationRef specification = 1;
+  string owner_uid = 2;
+  ContractMemberKind kind = 3;
+  ContractMemberId member_id = 4;
+  ContentDigest expected_digest = 5;
+}
+
+message ContractTypeRef {
+  ContractMemberRef schema = 1;
+  ContractMemberId expected_artifact_id = 2;
+  ContentDigest expected_digest = 3;
+  OpaqueTypeSelector expected_selector = 4;
+}
+
+enum DataPortDirection {
+  DATA_PORT_DIRECTION_UNSPECIFIED = 0;
+  DATA_PORT_DIRECTION_INPUT = 1;
+  DATA_PORT_DIRECTION_OUTPUT = 2;
+}
+
+message DataPortId {
+  string value = 1;
+}
+
+message DataPortRef {
+  DataProductRef product = 1;
+  string owner_uid = 2;
+  DataPortDirection direction = 3;
+  DataPortId port_id = 4;
+}
+
+message DocumentAnchorRef {
+  DocumentRef document = 1;
+  string owner_uid = 2;
+  LocalValueId anchor_id = 3;
+  ContentDigest expected_digest = 4;
+}
+
+message LocalValueId {
+  string value = 1;
+}
+
+message MediaType {
+  string value = 1;
+}
+
+message OpaqueTypeSelector {
+  string syntax = 1;
+  string value = 2;
+}
+
+message QualifiedProtoName {
+  string value = 1;
+}
+
+message ResponsibilitySubject {
+  oneof selection {
+    EntityRef entity = 1;
+    ConnectionRef connection = 2;
+    ContractMemberRef member = 3;
+    DataPortRef port = 4;
+  }
+}
+
+message SubjectAssociation {
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 1;
+  CatalogSubject subject = 2;
+  CatalogText doc = 3;
+}
+
+message TypeLibraryTypeRef {
+  TypeLibraryRef library = 1;
+  QualifiedProtoName message = 2;
+}

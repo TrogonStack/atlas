@@ -182,7 +182,7 @@ pub struct ResourceGroupItem {
     #[prost(message, optional, tag="1")]
     pub connection_id: ::core::option::Option<super::super::r#type::v1alpha1::ConnectionId>,
     #[prost(message, optional, tag="2")]
-    pub target: ::core::option::Option<super::super::eventmodel::v1alpha1::EntityRef>,
+    pub target: ::core::option::Option<super::super::identity::v1alpha1::EntityRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ResourceGroup {

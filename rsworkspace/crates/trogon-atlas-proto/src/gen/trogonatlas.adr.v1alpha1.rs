@@ -37,7 +37,7 @@ pub struct Sha256Digest {
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RecordSource {
     #[prost(message, optional, tag="1")]
-    pub document: ::core::option::Option<super::super::eventmodel::v1alpha1::DocumentRef>,
+    pub document: ::core::option::Option<super::super::identity::v1alpha1::DocumentRef>,
     #[prost(message, optional, tag="2")]
     pub digest: ::core::option::Option<Sha256Digest>,
 }
@@ -61,9 +61,9 @@ pub mod record_participant {
     #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
     pub enum Assignee {
         #[prost(message, tag="1")]
-        Person(super::super::super::eventmodel::v1alpha1::PersonRef),
+        Person(super::super::super::identity::v1alpha1::PersonRef),
         #[prost(message, tag="2")]
-        Team(super::super::super::eventmodel::v1alpha1::TeamRef),
+        Team(super::super::super::identity::v1alpha1::TeamRef),
     }
 }
 /// Marks a Decision as one record of a named decision log. Valid only in the
