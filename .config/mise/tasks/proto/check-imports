@@ -1,35 +1,227 @@
 #!/usr/bin/env bash
-#MISE description="Fail when an eventmodel proto imports an adr proto, so imports point one way"
+#MISE description="Fail when Atlas proto packages import outside the NS23 table, cycle, or go missing"
 set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT"
 
-# The adr packages build on eventmodel types. The reverse import would make the
-# general model depend on one profile, so it is refused here. buf resolves the
-# imports, so comments and formatting cannot hide or fake one.
-image="$(buf build proto --exclude-source-info -o -#format=json)"
+python3 - "$MISE_PROJECT_ROOT" <<'PY'
+from __future__ import annotations
 
-checked="$(jq -r '[.file[].name | select(test("^trogonatlas/(api/)?eventmodel/"))] | length' <<<"$image")"
-if [ "$checked" -eq 0 ]; then
-  echo "ERROR: found no eventmodel protos to check; update this task if they moved."
-  exit 1
-fi
+import json
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
 
-violations="$(jq -r '
-  .file[]
-  | select(.name | test("^trogonatlas/(api/)?eventmodel/"))
-  | .name as $file
-  | (.dependency // [])[]
-  | select(test("^trogonatlas/(api/)?adr/"))
-  | "\($file) imports \(.)"
-' <<<"$image")"
+ROOT = Path(sys.argv[1])
 
-if [ -n "$violations" ]; then
-  echo "ERROR: eventmodel protos must not import adr protos:"
-  echo "$violations"
-  echo ""
-  echo "Move the shared type into an eventmodel or type package instead."
-  exit 1
-fi
+ALLOWED = {
+    "type": set(),
+    "identity": {"type"},
+    "annotation": {"type", "identity"},
+    "adr": {"type", "identity"},
+    "schema": {"type", "identity"},
+    "architecture": {"type", "identity"},
+    "responsibility": {"type", "identity"},
+    "decision": {"type", "identity"},
+    "eventmodel": {"type", "identity", "schema"},
+    "strategic": {"type", "identity", "schema", "architecture"},
+    "model": {
+        "type",
+        "schema",
+        "eventmodel",
+        "architecture",
+        "strategic",
+        "responsibility",
+        "decision",
+    },
+    "catalog": {"identity", "model"},
+    "api": {
+        "type",
+        "identity",
+        "schema",
+        "eventmodel",
+        "architecture",
+        "strategic",
+        "responsibility",
+        "decision",
+        "model",
+        "catalog",
+    },
+    "api.adr": {"type", "identity", "adr", "decision", "model", "api"},
+}
 
-echo "Checked ${checked} eventmodel protos; none import an adr proto."
+PACKAGE_TO_KEY = {
+    "trogonatlas.type.v1alpha1": "type",
+    "trogonatlas.identity.v1alpha1": "identity",
+    "trogonatlas.annotation.v1alpha1": "annotation",
+    "trogonatlas.adr.v1alpha1": "adr",
+    "trogonatlas.schema.v1alpha1": "schema",
+    "trogonatlas.architecture.v1alpha1": "architecture",
+    "trogonatlas.responsibility.v1alpha1": "responsibility",
+    "trogonatlas.decision.v1alpha1": "decision",
+    "trogonatlas.eventmodel.v1alpha1": "eventmodel",
+    "trogonatlas.strategic.v1alpha1": "strategic",
+    "trogonatlas.model.v1alpha1": "model",
+    "trogonatlas.catalog.v1alpha1": "catalog",
+    "trogonatlas.api.v1alpha1": "api",
+    "trogonatlas.api.adr.v1alpha1": "api.adr",
+}
+
+
+def package_key(package: str) -> str | None:
+    if not package.startswith("trogonatlas."):
+        return None
+    return PACKAGE_TO_KEY.get(package)
+
+
+def check_image(image: dict, *, require_complete: bool) -> list[str]:
+    errors: list[str] = []
+    files = image.get("file") or []
+    if not files:
+        return ["empty match: Buf image contains no files"]
+
+    by_name = {file.get("name"): file for file in files if file.get("name")}
+    seen: dict[str, int] = defaultdict(int)
+    graph: dict[str, set[str]] = defaultdict(set)
+
+    for file in files:
+        package = file.get("package") or ""
+        if not package.startswith("trogonatlas."):
+            continue
+        key = package_key(package)
+        name = file.get("name") or "<unnamed>"
+        if key is None:
+            errors.append(f"unknown Atlas package {package} in {name}")
+            continue
+        seen[key] += 1
+        graph[key]
+        for dep in file.get("dependency") or []:
+            dep_file = by_name.get(dep)
+            if dep.startswith("trogonatlas/"):
+                if dep_file is None:
+                    errors.append(f"{name} depends on missing Atlas file {dep}")
+                    continue
+                dep_package = dep_file.get("package") or ""
+                dep_key = package_key(dep_package)
+                if dep_key is None:
+                    errors.append(
+                        f"{name} depends on unknown Atlas package {dep_package} via {dep}"
+                    )
+                    continue
+                if dep_key == key:
+                    continue
+                if dep_key not in ALLOWED[key]:
+                    errors.append(f"forbidden edge: {key} -> {dep_key} ({name} imports {dep})")
+                else:
+                    graph[key].add(dep_key)
+            elif dep_file is not None:
+                dep_package = dep_file.get("package") or ""
+                if dep_package.startswith("trogonatlas."):
+                    dep_key = package_key(dep_package)
+                    if dep_key is None:
+                        errors.append(
+                            f"{name} depends on unknown Atlas package {dep_package} via {dep}"
+                        )
+
+    if require_complete:
+        missing = [key for key in ALLOWED if seen[key] == 0]
+        if missing:
+            errors.append("missing Atlas packages: " + ", ".join(missing))
+        if sum(seen.values()) == 0:
+            errors.append("empty match: found no Atlas proto files to check")
+
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def dfs(node: str, stack: list[str]) -> None:
+        if node in visiting:
+            cycle = stack[stack.index(node) :] + [node]
+            errors.append("cycle: " + " -> ".join(cycle))
+            return
+        if node in visited:
+            return
+        visiting.add(node)
+        for nxt in sorted(graph[node]):
+            dfs(nxt, stack + [nxt])
+        visiting.remove(node)
+        visited.add(node)
+
+    for node in sorted(graph):
+        dfs(node, [node])
+    return errors
+
+
+def dummy_file(key: str, deps: list[str] | None = None) -> dict:
+    package = next(pkg for pkg, value in PACKAGE_TO_KEY.items() if value == key)
+    path = {
+        "api.adr": "trogonatlas/api/adr/v1alpha1/decision_log.proto",
+        "api": "trogonatlas/api/v1alpha1/service.proto",
+    }.get(key, f"trogonatlas/{key}/v1alpha1/stub.proto")
+    return {
+        "name": path,
+        "package": package,
+        "dependency": deps or [],
+    }
+
+
+def complete_image(extra: dict[str, list[str]] | None = None) -> dict:
+    extra = extra or {}
+    files = []
+    for key in ALLOWED:
+        files.append(dummy_file(key, extra.get(key, [])))
+    return {"file": files}
+
+
+def expect_failure(label: str, image: dict, needle: str, *, require_complete: bool) -> None:
+    errors = check_image(image, require_complete=require_complete)
+    if not errors:
+        raise SystemExit(f"self-test {label} unexpectedly passed")
+    joined = "\n".join(errors)
+    if needle not in joined:
+        raise SystemExit(f"self-test {label} failed without {needle!r}:\n{joined}")
+
+
+expect_failure("empty match", {"file": []}, "empty match", require_complete=True)
+expect_failure(
+    "eventmodel-to-architecture",
+    complete_image(
+        {
+            "eventmodel": ["trogonatlas/architecture/v1alpha1/stub.proto"],
+        }
+    ),
+    "forbidden edge: eventmodel -> architecture",
+    require_complete=True,
+)
+expect_failure(
+    "base-to-ADR",
+    complete_image(
+        {
+            "api": ["trogonatlas/api/adr/v1alpha1/decision_log.proto"],
+        }
+    ),
+    "forbidden edge: api -> api.adr",
+    require_complete=True,
+)
+
+image = json.loads(
+    subprocess.check_output(
+        ["buf", "build", "proto", "--exclude-source-info", "-o", "-#format=json"],
+        cwd=ROOT,
+        text=True,
+    )
+)
+errors = check_image(image, require_complete=True)
+if errors:
+    print("ERROR: Atlas proto import table failed:", file=sys.stderr)
+    for error in errors:
+        print(error, file=sys.stderr)
+    raise SystemExit(1)
+
+checked = sum(
+    1
+    for file in image.get("file") or []
+    if (file.get("package") or "").startswith("trogonatlas.")
+)
+print(f"Checked {checked} Atlas protos against the NS23 import table.")
+PY
