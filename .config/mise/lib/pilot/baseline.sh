@@ -35,4 +35,4 @@ endpoint() {
 TROGON_ATLAS_TEST_NATS_URL="nats://$(endpoint "$nats" 4222)"
 TROGON_ATLAS_TEST_SPICEDB_URL="http://$(endpoint "$spicedb" 50051)"
 export TROGON_ATLAS_TEST_NATS_URL TROGON_ATLAS_TEST_SPICEDB_URL
-mise run pilot:coverage
+mise run "pilot:$PILOT_SUITE"

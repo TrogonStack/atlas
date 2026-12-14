@@ -14,12 +14,17 @@ SUMMARY = re.compile(
 NODE = re.compile(r"^(\d+)\s*:\s+[^|\n]+? (DONE|CACHED) \[", re.MULTILINE)
 
 
+def operations(log):
+    nodes = dict(NODE.findall(re.sub(r"\x1b\[[0-9;]*m", "", log)))
+    cached = sum(state == "CACHED" for state in nodes.values())
+    return cached, len(nodes) - cached
+
+
 def summarize(log, dagger):
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     if dagger:
-        nodes = dict(NODE.findall(log))
-        cached = sum(state == "CACHED" for state in nodes.values())
-        print(f"- Dagger operations: {cached} cached, {len(nodes) - cached} executed")
+        cached, executed = operations(log)
+        print(f"- Dagger operations: {cached} cached, {executed} executed")
 
     builds = re.findall(r"Finished `test` profile .* in ([\d.ms ]+)", log)
     if builds:
@@ -56,22 +61,32 @@ def summarize(log, dagger):
 
 
 def main():
-    arm = sys.argv[1]
+    arm, suite = sys.argv[1], sys.argv[2]
     root = Path(os.environ["RUNNER_TEMP"])
     start = int((root / "setup-start").read_text())
     now = int(time.time())
-    print(f"## pilot / {arm}\n")
-    coverage = root / "coverage-start"
-    if not coverage.exists():
+    print(f"## pilot / {arm} ({suite})\n")
+    run = root / "run-start"
+    if not run.exists():
         print(f"- Setup failed after {now - start}s")
         return False
 
-    measured = int(coverage.read_text())
+    measured = int(run.read_text())
     print(f"- Setup: {measured - start}s")
     print(
-        f"- Coverage including service startup, build, tests and LCOV: {now - measured}s"
+        f"- Suite including service startup, build, tests and artifacts: {now - measured}s"
     )
     print(f"- Total since checkout: {now - start}s")
+    rerun = root / "rerun-seconds"
+    if arm == "dagger" and rerun.exists():
+        log = root / "rerun.log"
+        cached, executed = operations(
+            log.read_text(errors="replace") if log.exists() else ""
+        )
+        print(
+            f"- Identical rerun from the exec cache: {rerun.read_text().strip()}s "
+            f"({cached} cached, {executed} executed)"
+        )
     log = root / "pilot.log"
     return summarize(
         log.read_text(errors="replace") if log.exists() else "", arm == "dagger"

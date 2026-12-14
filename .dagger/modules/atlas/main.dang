@@ -38,7 +38,7 @@ type Atlas {
     }
   }
 
-  let run(ws: Workspace!, task: String!): Container! {
+  let run(ws: Workspace!, task: String!, nonce: String!): Container! {
     let config = ws.file("/rsworkspace/crates/trogon-atlas-testsupport/nats-server.conf")
     let artifact = container.from("nats:2.15.2")
       .withFile("/etc/atlas.conf", config)
@@ -46,7 +46,7 @@ type Atlas {
       .withoutExposedPort(8222)
       .withExposedPort(4222)
     let args = ["-c", "/etc/atlas.conf"]
-    let fixture = UUID.v7
+    let fixture = "trogon-atlas-test-password"
     let auth = artifact.asService(args: args + ["--user", "fixture", "--pass", fixture], useEntrypoint: true, disableDaggerInDagger: true)
     let spicedb = container.from("authzed/spicedb:v1.53.0")
       .withExposedPort(50051)
@@ -60,7 +60,6 @@ type Atlas {
       .asService(args: ["/data"], useEntrypoint: true, disableDaggerInDagger: true)
 
     workspace(ws)
-      .withEnvVariable("ATLAS_PILOT_RUN", UUID.v7)
       .withServiceBinding("nats", nats(ws, "shared"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_URL", "nats://nats:4222")
       .withServiceBinding("publication", artifact.asService(args: args, useEntrypoint: true, disableDaggerInDagger: true))
@@ -86,16 +85,17 @@ type Atlas {
       .withServiceBinding("claims", nats(ws, "claims", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CLAIMS_URL", "nats://claims:4222")
       .withEnvVariable("MISE_PROJECT_ROOT", "/src")
+      .withEnvVariable("ATLAS_PILOT_NONCE", nonce)
       .withExec(["bash", "/src/.config/mise/tasks/pilot/" + task], disableDaggerInDagger: true)
   }
 
-  @cache(policy: FunctionCachePolicy.NEVER)
-  test(ws: Workspace!): String! {
-    run(ws, "test").stderr
+  # Nothing in the exec inputs varies per run: identical source and an identical
+  # nonce reuse the cached execution. A non-empty nonce forces a fresh one.
+  test(ws: Workspace!, nonce: String! = ""): String! {
+    run(ws, "test", nonce).stderr
   }
 
-  @cache(policy: FunctionCachePolicy.NEVER)
-  coverage(ws: Workspace!): File! {
-    run(ws, "coverage").file("lcov.info")
+  coverage(ws: Workspace!, nonce: String! = ""): File! {
+    run(ws, "coverage", nonce).file("lcov.info")
   }
 }

@@ -2,7 +2,7 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from summary import summarize
+from summary import operations, summarize
 
 
 class SummaryTests(unittest.TestCase):
@@ -41,3 +41,10 @@ class SummaryTests(unittest.TestCase):
         ok, output = self.render("error: build failed")
         self.assertFalse(ok)
         self.assertIn("unavailable", output)
+
+    def test_rerun_operation_counts(self):
+        log = "\x1b[1m3  : ┆ Container.withExec CACHED [0.0s]\x1b[0m\n"
+        log += "4  : ┆ Container.from DONE [0.1s]\n"
+        log += "3  : ┆ Container.withExec CACHED [0.0s]\n"
+        self.assertEqual(operations(log), (1, 1))
+        self.assertEqual(operations(""), (0, 0))

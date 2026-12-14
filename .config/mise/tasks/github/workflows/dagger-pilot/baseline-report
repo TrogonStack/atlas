@@ -2,4 +2,4 @@
 #MISE description="Append baseline timings and test results to the step summary"
 set -euo pipefail
 
-python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" baseline >>"$GITHUB_STEP_SUMMARY"
+python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" baseline "$PILOT_SUITE" >>"$GITHUB_STEP_SUMMARY"

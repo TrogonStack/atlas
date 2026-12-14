@@ -3,4 +3,5 @@
 set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT/rsworkspace"
+export NEXTEST_STATUS_LEVEL=all NEXTEST_FINAL_STATUS_LEVEL=none CARGO_TERM_COLOR=never
 exec cargo nextest run --workspace --no-fail-fast

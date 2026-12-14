@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Rerun the suite with the same nonce to measure the exec cache (reads DAGGER_ENGINE and PILOT_SUITE)"
+set -euo pipefail
+
+start=$(date +%s)
+bash "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/dagger.sh" >"$RUNNER_TEMP/rerun.log" 2>&1
+echo "$(($(date +%s) - start))" >"$RUNNER_TEMP/rerun-seconds"

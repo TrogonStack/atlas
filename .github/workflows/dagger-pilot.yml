@@ -19,11 +19,16 @@ defaults:
 
 jobs:
   baseline:
-    name: pilot / baseline
+    name: pilot / baseline (${{ matrix.suite }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test, coverage]
     env:
+      PILOT_SUITE: ${{ matrix.suite }}
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -38,25 +43,31 @@ jobs:
           install: false
       - name: Start setup timer
         run: mise run github:workflows:dagger-pilot:start-timer
-      - name: Install the Rust toolchain and coverage tools
+      - name: Install the Rust toolchain and test tools
         run: mise run github:workflows:dagger-pilot:baseline-install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: rsworkspace -> target/llvm-cov-target
-          prefix-key: pilot-llvm-cov
+          workspaces: ${{ matrix.suite == 'coverage' && 'rsworkspace -> target/llvm-cov-target' || 'rsworkspace -> target' }}
+          prefix-key: pilot-${{ matrix.suite }}
           save-if: "true"
-      - name: Run instrumented workspace tests
-        run: mise run github:workflows:dagger-pilot:baseline-coverage
+      - name: Run the workspace suite
+        run: mise run github:workflows:dagger-pilot:baseline-run
       - name: Report timings and test results
         if: ${{ !cancelled() }}
         run: mise run github:workflows:dagger-pilot:baseline-report
 
   dagger:
-    name: pilot / dagger
+    name: pilot / dagger (${{ matrix.suite }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        suite: [test, coverage]
     env:
+      PILOT_SUITE: ${{ matrix.suite }}
       MISE_TASK_RUN_AUTO_INSTALL: "false"
       MISE_EXEC_AUTO_INSTALL: "false"
     steps:
@@ -70,12 +81,17 @@ jobs:
         run: mise run github:workflows:dagger-pilot:start-timer
       - name: Install Dagger v1.0.0-beta.32
         run: mise run github:workflows:dagger-pilot:dagger-install
-      - name: Run instrumented workspace tests
+      - name: Run the workspace suite
         env:
           DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
           # The runner pool resolves only allowlisted hosts; skip Dagger Cloud telemetry.
           DO_NOT_TRACK: "1"
-        run: mise run github:workflows:dagger-pilot:dagger-coverage
+        run: mise run github:workflows:dagger-pilot:dagger-run
+      - name: Rerun the identical suite from the exec cache
+        env:
+          DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
+          DO_NOT_TRACK: "1"
+        run: mise run github:workflows:dagger-pilot:dagger-rerun
       - name: Report timings, test results and cache usage
         if: ${{ !cancelled() }}
         run: mise run github:workflows:dagger-pilot:dagger-report

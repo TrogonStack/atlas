@@ -2,8 +2,10 @@
 
 Use the optional **Dagger pilot** workflow to compare a persistent Dagger
 engine with Cargo and a restored Rust cache on the same Linux runner pool.
-Both jobs run the workspace once under nextest with LLVM coverage and
-produce LCOV. Required CI stays independent.
+Each job runs two suites as a matrix: `test` runs the workspace under
+nextest, and `coverage` runs it again with LLVM instrumentation and
+produces LCOV. Measuring them separately shows what coverage adds. Required
+CI stays independent.
 
 ## Run locally
 
@@ -18,15 +20,22 @@ mise run pilot:coverage
 
 With no service URLs set, tests start their own containers. To reproduce
 the baseline job's shared NATS and SpiceDB setup locally, run
-`bash .config/mise/lib/pilot/baseline.sh` instead of the coverage task.
+`PILOT_SUITE=test bash .config/mise/lib/pilot/baseline.sh` (or `coverage`)
+instead of the matching task.
+
+The coverage task removes stale profiles with
+`cargo llvm-cov clean --profraw-only` and runs `cargo llvm-cov nextest
+--no-clean`. Without `--no-clean`, cargo-llvm-cov cleans workspace
+artifacts and rebuilds every workspace crate on each run. Both arms use
+this task, so the comparison stays fair.
 
 Install Dagger CLI `v1.0.0-beta.32` and confirm the version and selected
 engine with `dagger version`. With no engine override the CLI starts the
 matching engine through Docker.
 
 ```sh
-dagger -W .config api call test
-dagger -W .config api call -o rsworkspace/lcov.info coverage
+dagger -W .config api call test --nonce "$(date +%s)"
+dagger -W .config api call -o rsworkspace/lcov.info coverage --nonce "$(date +%s)"
 ```
 
 The workspace config and lockfile live in `.config/`, so every command
@@ -35,8 +44,14 @@ repository root so `-o` paths resolve there. `dagger -W .config call test`
 is the compatibility spelling. The module uses Dagger's native Dang SDK to
 bind services and cache volumes without compiling or committing a
 generated SDK client. It takes the Rust and tool versions from
-`mise.toml`. Each invocation runs the tests again, even for unchanged
-source.
+`mise.toml`. Both functions take an optional `--nonce`. Nothing else in
+the test container's inputs varies per run: service passwords are fixed
+test values. Dagger keys `withDirectory` and `withExec` on content, so an
+unchanged source tree and an identical nonce reuse the cached test
+execution, even in a later session on a persistent engine. A function
+result is never cached for a host workspace, but the exec cache applies.
+A non-empty, new nonce forces a fresh execution. Failed executions are not
+cached. Without a nonce, an unchanged tree is served from the cache.
 
 ## Use the persistent engine
 
@@ -46,7 +61,8 @@ Both jobs skip fork pull requests.
 
 ```sh
 DAGGER_ENGINE=tcp://dagger-engine.dagger-engine.svc.cluster.local:1234 \
-  dagger -W .config api call --progress=plain -o rsworkspace/lcov.info coverage
+  dagger -W .config api call --progress=plain -o rsworkspace/lcov.info coverage \
+  --nonce "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 ```
 
 The test container connects to NATS and SpiceDB through
@@ -56,18 +72,34 @@ and write relationships. Separate services cover default store names,
 authenticated NATS, artifact publication, RustFS and outages. Each outage
 test signals its own wrapper to kill NATS. No Docker socket is mounted.
 
+Size the engine like one runner pod. The baseline arm gets 4 cores for the
+runner and 2 for the Docker sidecar, so the engine must offer the same 6
+cores in total. Its memory must cover the test services, which are NATS
+instances, SpiceDB and RustFS. A smaller engine penalizes Dagger and a
+larger one favors it. The dagger matrix sets `max-parallel: 1` so the two
+suites never share the engine at once.
+
 ## Evaluate a run
 
-Compare **pilot / baseline** and **pilot / dagger** on the same revisions.
+Compare **pilot / baseline (test)** with **pilot / dagger (test)**, and the
+same for `coverage`, on the same revisions.
 Use job durations for the decision and the step summaries to diagnose
 setup, compilation, test execution and coverage costs. Dagger's cached
-and executed counts describe CLI operations. Compare the test inventory
+and executed counts describe CLI operations.
+
+Each dagger job runs the suite twice. The first run passes the nonce
+`$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT`, so it executes fresh against warm
+cache volumes. That is the measured execution. The rerun step repeats the
+call with the same nonce and records its duration and cached and executed
+counts separately. It shows the cost of an identical-input rerun served
+from the exec cache, not a comparable test run. Compare the test inventory
 digests to check that the same tests had the same outcomes. Treat an
 incomplete inventory as inconclusive.
 
-The pinned cargo-llvm-cov cleans workspace packages and old profiles
-before measurement. The caches retain dependencies. This avoids including
-obsolete binaries or coverage data from an earlier revision.
+The coverage task clears only old profiles and keeps the workspace
+artifacts, so caches retain both dependencies and workspace crates. Cargo
+rebuilds a changed crate on its own, and stale profiles cannot leak into
+the report.
 
 Group fresh-cache runs separately from incremental runs after a Rust edit.
 Use fresh isolated caches for cold samples. Never clear a shared engine.

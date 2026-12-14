@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Run the instrumented suite on the runner against Docker-hosted NATS and SpiceDB"
-set -euo pipefail
-
-date +%s >"$RUNNER_TEMP/coverage-start"
-bash "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/baseline.sh" 2>&1 | tee "$RUNNER_TEMP/pilot.log"
-test -s "$MISE_PROJECT_ROOT/rsworkspace/lcov.info"
