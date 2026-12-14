@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use serde_json::{json, Value};
 use tonic::Request;
 use trogon_atlas_proto as pb;
@@ -13,7 +13,7 @@ use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -21,7 +21,7 @@ const TOKEN: &str = "channel-storage-admin";
 const INERT: &str = "<script>window.__atlasInert = true</script>\nwhy";
 
 struct Fixture {
-    service: EventModelServiceImpl,
+    service: AtlasServiceImpl,
     namespace: String,
 }
 
@@ -253,7 +253,7 @@ fn unique(ids: &[String]) {
 }
 
 async fn build() -> Built {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -591,7 +591,7 @@ async fn serve_channel_storage_fixture() {
     .await
     .unwrap();
     let grpc_address = grpc_listener.local_addr().unwrap();
-    let service = pb::event_model_service_server::EventModelServiceServer::new(fixture.service)
+    let service = pb::atlas_service_server::AtlasServiceServer::new(fixture.service)
         .max_decoding_message_size(36 * 1024 * 1024)
         .max_encoding_message_size(36 * 1024 * 1024);
     let grpc = data_plane(service.clone(), BearerAuth::new(registry.clone()));
@@ -628,10 +628,9 @@ async fn serve_channel_storage_fixture() {
         axum::serve(mcp_listener, app).await.unwrap();
     });
     let grpc_endpoint = format!("http://{grpc_address}");
-    let mut client =
-        pb::event_model_service_client::EventModelServiceClient::connect(grpc_endpoint.clone())
-            .await
-            .unwrap();
+    let mut client = pb::atlas_service_client::AtlasServiceClient::connect(grpc_endpoint.clone())
+        .await
+        .unwrap();
     let denied = client
         .get_entity(pb::GetEntityRequest {
             kind: pb::EntityKind::EventModel as i32,

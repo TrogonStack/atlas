@@ -25,21 +25,20 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -50,8 +49,8 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -135,7 +134,7 @@ fn with_branch<T>(body: T, branch: &str) -> tonic::Request<T> {
     req
 }
 
-async fn change_cursor(c: &mut EventModelServiceClient<Channel>) -> String {
+async fn change_cursor(c: &mut AtlasServiceClient<Channel>) -> String {
     c.list_changes(pb::ListChangesRequest {
         since_token: String::new(),
         page_size: 1,
@@ -147,7 +146,7 @@ async fn change_cursor(c: &mut EventModelServiceClient<Channel>) -> String {
     .next_token
 }
 
-async fn changes_in_ns(c: &mut EventModelServiceClient<Channel>, since: &str, ns: &str) -> usize {
+async fn changes_in_ns(c: &mut AtlasServiceClient<Channel>, since: &str, ns: &str) -> usize {
     let mut count = 0;
     let mut token = since.to_string();
     loop {
@@ -1021,9 +1020,8 @@ async fn start_auth_server() -> String {
     let addr = listener.local_addr().unwrap();
 
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc_impl =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc_service = EventModelServiceServer::new(svc_impl);
+    let svc_impl = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc_service = AtlasServiceServer::new(svc_impl);
 
     let registry = Arc::new(make_registry());
     let auth = BearerAuth::new(registry.clone());
@@ -1049,7 +1047,7 @@ async fn start_auth_server() -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn reader_token_denied_on_branch_mutations() {
     let addr = start_auth_server().await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     let err = c
         .create_branch(with_token(
@@ -1082,7 +1080,7 @@ async fn reader_token_denied_on_branch_mutations() {
 #[tokio::test(flavor = "multi_thread")]
 async fn writer_token_allowed_on_branch_rpcs() {
     let addr = start_auth_server().await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     c.create_branch(with_token(
         pb::CreateBranchRequest {
@@ -2021,7 +2019,7 @@ fn dangling_term(ns: &str, slug: &str) -> pb::Entity {
     )
 }
 
-async fn seed_old_dangling_term(c: &mut EventModelServiceClient<Channel>) {
+async fn seed_old_dangling_term(c: &mut AtlasServiceClient<Channel>) {
     // Written straight to the baseline with `force`, so the store already has
     // one hygiene Error in `acme-legacy` before any branch exists.
     c.put_entity(put_req(dangling_term("acme-legacy", "old-ghost"), true))
@@ -2029,7 +2027,7 @@ async fn seed_old_dangling_term(c: &mut EventModelServiceClient<Channel>) {
         .unwrap();
 }
 
-async fn branch_with_event(c: &mut EventModelServiceClient<Channel>, name: &str) {
+async fn branch_with_event(c: &mut AtlasServiceClient<Channel>, name: &str) {
     c.create_branch(pb::CreateBranchRequest {
         name: name.into(),
         doc: String::new(),
@@ -2484,7 +2482,7 @@ async fn resolve_branch_entry_take_theirs_and_keep_ours() {
 #[tokio::test(flavor = "multi_thread")]
 async fn reader_token_allowed_diff_denied_mutations() {
     let addr = start_auth_server().await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     c.create_branch(with_token(
         pb::CreateBranchRequest {
@@ -2555,7 +2553,7 @@ async fn reader_token_allowed_diff_denied_mutations() {
 #[tokio::test(flavor = "multi_thread")]
 async fn writer_token_allowed_on_phase2_branch_rpcs() {
     let addr = start_auth_server().await;
-    let mut c = EventModelServiceClient::connect(addr).await.unwrap();
+    let mut c = AtlasServiceClient::connect(addr).await.unwrap();
 
     c.create_branch(with_token(
         pb::CreateBranchRequest {
@@ -2738,7 +2736,7 @@ async fn search_entities_must_find_branch_only_via_oneshot_index() {
 // ---------------------------------------------------------------------------
 
 async fn branch_search(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     branch: &str,
     query: &str,
     namespace: &str,
@@ -3388,7 +3386,7 @@ fn event_parts(entity: &pb::Entity) -> (String, String) {
 /// Fork `branch` off a baseline event, then have each side edit one of the
 /// two scalars: the branch edits `doc`, baseline edits `title`. Disjoint
 /// paths, so the entry is an edit/edit conflict with a structural merge.
-async fn stage_disjoint_conflict(c: &mut EventModelServiceClient<Channel>, ns: &str, branch: &str) {
+async fn stage_disjoint_conflict(c: &mut AtlasServiceClient<Channel>, ns: &str, branch: &str) {
     c.put_entity(put_req(
         event_with_doc(ns, "a", 1, "Base title", "Base doc"),
         false,
@@ -3418,7 +3416,7 @@ async fn stage_disjoint_conflict(c: &mut EventModelServiceClient<Channel>, ns: &
     .unwrap();
 }
 
-async fn baseline_event(c: &mut EventModelServiceClient<Channel>, ns: &str) -> pb::Entity {
+async fn baseline_event(c: &mut AtlasServiceClient<Channel>, ns: &str) -> pb::Entity {
     c.get_entity(pb::GetEntityRequest {
         kind: pb::EntityKind::Event as i32,
         id: Some(id(ns, "a", 1)),

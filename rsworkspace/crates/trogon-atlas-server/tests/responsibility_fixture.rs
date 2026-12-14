@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -58,7 +58,7 @@ fn contact(value: &str) -> pb::ContactPoint {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -75,7 +75,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Ent
 }
 
 async fn lookup(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     subject: pb::ResponsibilitySubject,
 ) -> pb::ListSubjectAssignmentsResponse {
     service
@@ -90,7 +90,7 @@ async fn lookup(
 
 #[tokio::test]
 async fn responsibility_layer_preserves_connected_native_subjects_and_membership_provenance() {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )

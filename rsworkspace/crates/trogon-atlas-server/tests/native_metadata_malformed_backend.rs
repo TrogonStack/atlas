@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{key::entity_key, NatsStore, NatsStoreConfig, Store, StoreMetrics};
 
 fn id(slug: &str) -> pb::Id {
@@ -64,7 +64,7 @@ async fn malformed_persisted_group_metadata_fails_every_reference_consumer_witho
     config.subject_root = format!("test.{suffix}");
     let bucket = config.bucket.clone();
     let store = Arc::new(NatsStore::connect_with(config).await.unwrap());
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     for slug in ["target", "replacement"] {

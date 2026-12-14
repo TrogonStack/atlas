@@ -7,20 +7,19 @@ use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_core::document_catalog_context::bytes_content_digest;
 use trogon_atlas_proto::{
-    self as pb, event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    self as pb, atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "doc-auth-admin";
 const READER: &str = "doc-auth-reader";
 const LIMITED: &str = "doc-auth-limited";
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
     let mut req = Request::new(body);
@@ -54,7 +53,7 @@ tokens = ["{LIMITED}"]
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -62,7 +61,7 @@ tokens = ["{LIMITED}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

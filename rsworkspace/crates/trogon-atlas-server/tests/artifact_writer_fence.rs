@@ -16,7 +16,7 @@ use tonic::Status;
 use trogon_atlas_core::WriterRole;
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     artifacts::{
@@ -26,7 +26,7 @@ use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NatsStore, Store};
 
@@ -134,7 +134,7 @@ async fn completion_cannot_publish_after_actual_writer_takeover() {
         )
         .unwrap(),
     );
-    let service = EventModelServiceImpl::try_new(writer.clone(), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(writer.clone(), ServerMetrics::default())
         .unwrap()
         .with_artifacts(artifacts);
     let namespace = service
@@ -153,7 +153,7 @@ async fn completion_cannot_publish_after_actual_writer_takeover() {
     let server = tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(data_plane(
-                EventModelServiceServer::new(service),
+                AtlasServiceServer::new(service),
                 BearerAuth::new(TokenRegistry::from_legacy_token("artifact-fence-fixture")),
             ))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))

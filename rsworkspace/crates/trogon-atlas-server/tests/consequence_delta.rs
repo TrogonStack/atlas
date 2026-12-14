@@ -2,16 +2,16 @@
 
 use std::sync::Arc;
 
-use pb::{event_model_service_server::EventModelService, finding_change::Kind};
+use pb::{atlas_service_server::AtlasService, finding_change::Kind};
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const BRANCH: &str = "consequence";
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -63,14 +63,14 @@ fn put_request(entity: pb::Entity, validate_only: bool) -> pb::PutEntityRequest 
     }
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) {
     service
         .put_entity(Request::new(put_request(entity, false)))
         .await
         .unwrap();
 }
 
-async fn preview_put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::ConsequenceDelta {
+async fn preview_put(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::ConsequenceDelta {
     service
         .put_entity(Request::new(put_request(entity, true)))
         .await

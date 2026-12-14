@@ -2,16 +2,13 @@
 
 use std::{future::Future, sync::Arc};
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tonic::{transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{BearerAuth, RegistryFile, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "lifecycle-admin-test-token-aaaaaaaa";
@@ -72,7 +69,7 @@ fn title_ownership() -> pb::SourceFieldOwnership {
 }
 
 struct Fixture {
-    client: EventModelServiceClient<Channel>,
+    client: AtlasServiceClient<Channel>,
     task: tokio::task::JoinHandle<()>,
     namespace: String,
     registration: pb::SourceRegistration,
@@ -91,7 +88,7 @@ impl Fixture {
         Box::pin(async move {
             let store = trogon_atlas_testsupport::shared().await.store().await;
             let implementation =
-                EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+                AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
                     .unwrap()
                     .with_snapshot_cap(0);
             let registry: RegistryFile = toml::from_str(&format!(
@@ -107,7 +104,7 @@ tokens = ["{SCOPED_WRITER}"]
             ))
             .unwrap();
             let service = trogon_atlas_server::mcp::data_plane(
-                EventModelServiceServer::new(implementation),
+                AtlasServiceServer::new(implementation),
                 BearerAuth::new(Arc::new(
                     TokenRegistry::from_file_contents(registry).unwrap(),
                 )),
@@ -121,7 +118,7 @@ tokens = ["{SCOPED_WRITER}"]
                     .await
                     .unwrap();
             });
-            let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+            let mut client = AtlasServiceClient::connect(format!("http://{address}"))
                 .await
                 .unwrap();
             let namespace = client

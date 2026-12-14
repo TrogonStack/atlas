@@ -163,7 +163,7 @@ pub fn three_way(
     }
 
     let mut merged: pb::Entity = trogon_atlas_core::transcode::message_from_json_value(
-        "trogonatlas.eventmodel.v1alpha1.Entity",
+        "trogonatlas.model.v1alpha1.Entity",
         &merged_json,
     )
     .map_err(Merge3Error::NotAnEntity)?;

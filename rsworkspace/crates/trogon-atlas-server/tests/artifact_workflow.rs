@@ -6,14 +6,14 @@ use bytes::Bytes;
 use tokio::net::TcpListener;
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     artifacts::{storage::NatsBlobStorage, ArtifactService},
     auth::{BearerAuth, LiveRegistry, TokenRegistry},
     mcp::{data_plane, DataPlane},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::Store as _;
 
@@ -78,7 +78,7 @@ async fn fixture_with_registry() -> (
         )
         .unwrap(),
     );
-    let service = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_artifacts(artifacts);
     let namespace = service
@@ -95,7 +95,7 @@ async fn fixture_with_registry() -> (
     let auth = BearerAuth::new(registry(false));
     let live = auth.live();
     let data = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(2 * 1024 * 1024)
             .max_encoding_message_size(2 * 1024 * 1024),
         auth,
@@ -510,7 +510,7 @@ async fn unauthorized_rpc_uploads_are_rejected_without_reading_the_body() {
             Result<Bytes, std::io::Error>,
         >());
         let mut request = axum::http::Request::post(
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/UploadArtifactContent",
+            "/trogonatlas.api.v1alpha1.AtlasService/UploadArtifactContent",
         )
         .header("content-type", "application/grpc");
         if let Some(token) = token {

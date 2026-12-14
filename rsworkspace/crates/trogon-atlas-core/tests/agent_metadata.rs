@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use prost::Message;
-use trogon_atlas_core::agent_metadata::validate;
+use trogon_atlas_core::agent_metadata::{known_type, validate};
 use trogon_atlas_proto::{entity, Component, Entity, Event};
 
 fn annotation(name: &str, value: Vec<u8>) -> prost_types::Any {
@@ -11,7 +11,7 @@ fn annotation(name: &str, value: Vec<u8>) -> prost_types::Any {
 }
 #[test]
 fn agent_presence_is_component_only_and_singleton() {
-    let any = annotation("trogonatlas.eventmodel.v1alpha1.AgentAnnotation", vec![]);
+    let any = annotation("trogonatlas.architecture.v1alpha1.AgentAnnotation", vec![]);
     let component = |metadata| Entity {
         kind: Some(entity::Kind::Component(Component {
             metadata,
@@ -29,6 +29,21 @@ fn agent_presence_is_component_only_and_singleton() {
         ..Default::default()
     };
     assert!(validate(&event).is_err());
+}
+#[test]
+fn retired_agent_annotation_url_is_not_a_current_builtin() {
+    assert_eq!(
+        known_type("type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation"),
+        Some("trogonatlas.architecture.v1alpha1.AgentAnnotation")
+    );
+    assert_eq!(
+        known_type("type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation"),
+        None
+    );
+    assert_eq!(
+        known_type("type.googleapis.com/acme.trogonatlas.architecture.v1alpha1.AgentAnnotation"),
+        None
+    );
 }
 #[test]
 fn lifecycle_calendar_date_and_known_wire_are_validated() {
@@ -76,7 +91,7 @@ fn values_and_resource_occurrences_are_native() {
         ..Default::default()
     };
     assert!(validate(&owner(
-        "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+        "trogonatlas.architecture.v1alpha1.AgentAnnotation",
         empty_model.encode_to_vec()
     ))
     .is_err());
@@ -239,7 +254,7 @@ fn source_metadata_ownership_cannot_claim_native_additions() {
     let owner = Entity {
         kind: Some(entity::Kind::Component(Component {
             metadata: vec![annotation(
-                "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+                "trogonatlas.architecture.v1alpha1.AgentAnnotation",
                 vec![],
             )],
             ..Default::default()
@@ -286,7 +301,7 @@ fn public_admission_enforces_tool_and_badge_values_and_budgets() {
     };
     let agent = |tools| {
         owner(
-            "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+            "trogonatlas.architecture.v1alpha1.AgentAnnotation",
             AgentAnnotation {
                 tools,
                 ..Default::default()
@@ -407,11 +422,9 @@ fn resource_group_identity_survives_presentation_edits_and_json_roundtrip() {
     };
     assert_eq!(assign_connection_ids(&mut previous).unwrap(), 3);
     let json = trogon_atlas_core::transcode::entity_to_json(&previous).unwrap();
-    let roundtrip: Entity = trogon_atlas_core::transcode::message_from_json(
-        "trogonatlas.eventmodel.v1alpha1.Entity",
-        &json,
-    )
-    .unwrap();
+    let roundtrip: Entity =
+        trogon_atlas_core::transcode::message_from_json("trogonatlas.model.v1alpha1.Entity", &json)
+            .unwrap();
     assert!(trogon_atlas_core::semantically_equal(&previous, &roundtrip));
     let mut proposed = previous.clone();
     let Some(entity::Kind::Component(owner)) = &mut proposed.kind else {

@@ -21,7 +21,9 @@ server-side adapters implement.
   where the entity points at another addressable thing. Used by the
   reverse-reference index, `GetIncomingReferences`, `GetImpact`, and
   validation pass after validation pass.
-- `schema`: the field list behind an entity's `schema` Any.
+- `schema`: the field list behind an entity's `schema` Any
+  (`trogonatlas.schema.v1alpha1.Schema`). The entity envelope is
+  `trogonatlas.model.v1alpha1.Entity`.
 - `semantic_eq`: `semantically_equal`, the equality behind idempotent puts.
 - `system_meta`: `stamp_system(prev, entity)`. Mints / preserves the
   server-owned `SystemMeta` block (UUIDv7 + ISO-8601 `created_at`,

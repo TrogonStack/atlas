@@ -5,8 +5,8 @@ use std::sync::Arc;
 use tonic::{metadata::MetadataValue, Code, Request, Status};
 use tonic_types::StatusExt;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     pb::Id {
@@ -16,10 +16,10 @@ fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     }
 }
 
-async fn svc() -> EventModelServiceImpl {
+async fn svc() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 fn library(ns: &str, slug: &str) -> pb::TypeLibrary {
@@ -87,20 +87,20 @@ fn on_branch<T>(body: T, branch: &str) -> Request<T> {
     req
 }
 
-async fn put(svc: &EventModelServiceImpl, lib: pb::TypeLibrary) -> pb::PutEntityResponse {
+async fn put(svc: &AtlasServiceImpl, lib: pb::TypeLibrary) -> pb::PutEntityResponse {
     svc.put_entity(Request::new(put_req(lib)))
         .await
         .unwrap()
         .into_inner()
 }
 
-async fn put_err(svc: &EventModelServiceImpl, lib: pb::TypeLibrary) -> Status {
+async fn put_err(svc: &AtlasServiceImpl, lib: pb::TypeLibrary) -> Status {
     svc.put_entity(Request::new(put_req(lib)))
         .await
         .expect_err("type library write must be rejected")
 }
 
-async fn history_len(svc: &EventModelServiceImpl, ns: &str, slug: &str) -> usize {
+async fn history_len(svc: &AtlasServiceImpl, ns: &str, slug: &str) -> usize {
     svc.get_entity_history(Request::new(pb::GetEntityHistoryRequest {
         r#ref: Some(pb::EntityRef {
             kind: pb::EntityKind::TypeLibrary as i32,
@@ -404,7 +404,7 @@ fn merge_req(branch: &str, dry_run: bool) -> pb::MergeBranchRequest {
     }
 }
 
-async fn create_branch(svc: &EventModelServiceImpl, branch: &str) {
+async fn create_branch(svc: &AtlasServiceImpl, branch: &str) {
     svc.create_branch(Request::new(pb::CreateBranchRequest {
         name: branch.into(),
         doc: String::new(),
@@ -783,7 +783,7 @@ fn batch_delete(kind: pb::EntityKind, target: pb::Id) -> pb::BatchMutateOp {
 }
 
 async fn batch(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     ops: Vec<pb::BatchMutateOp>,
 ) -> Result<pb::BatchMutateResponse, Status> {
     svc.batch_mutate(Request::new(pb::BatchMutateRequest {
@@ -894,7 +894,7 @@ async fn the_built_in_schema_type_needs_no_type_library() {
     svc.put_entity(Request::new(put_entity_req(event_of(
         ns,
         "order-placed",
-        "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema",
+        "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema",
         schema.encode_to_vec(),
     ))))
     .await
@@ -1002,7 +1002,7 @@ async fn a_batch_may_write_a_library_together_with_the_events_using_it() {
 async fn a_schema_check_goes_stale_when_the_libraries_it_saw_move() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store: Arc<dyn trogon_atlas_store::Store> = Arc::new(nats.store().await);
-    let svc = EventModelServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
     let gate = trogon_atlas_server::type_libraries::TypeLibraryGate::default();
     let ns = "typelib-schema-race";
     put(&svc, money(ns)).await;

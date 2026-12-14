@@ -2,10 +2,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -28,7 +28,7 @@ fn reference(kind: pb::EntityKind, slug: &str) -> pb::EntityRef {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -44,7 +44,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Ent
         .unwrap()
 }
 
-async fn save(service: &EventModelServiceImpl, spec: pb::Specification) -> pb::Entity {
+async fn save(service: &AtlasServiceImpl, spec: pb::Specification) -> pb::Entity {
     put(service, pb::entity::Kind::Specification(spec)).await
 }
 
@@ -55,7 +55,7 @@ fn specification(entity: &pb::Entity) -> pb::Specification {
     }
 }
 
-async fn contract(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
+async fn contract(service: &AtlasServiceImpl, slug: &str) -> pb::Entity {
     let content = "type Order { id: ID! }\n";
     let first = save(
         service,
@@ -108,7 +108,7 @@ async fn contract(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
 }
 
 async fn outgoing(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
 ) -> Vec<pb::Reference> {
@@ -128,8 +128,7 @@ async fn outgoing(
 async fn connected_specification_fixture_preserves_roles_selections_and_native_export() {
     let nats = trogon_atlas_testsupport::shared().await;
     let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap();
+        AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap();
     let mut expected = HashMap::new();
     for slug in ["order-request", "order-receipt"] {
         let stored = put(

@@ -1099,9 +1099,8 @@ mod tests {
             name: name.into(),
             r#type: Some(pb::FieldType { kind: Some(kind) }),
             metadata: vec![prost_types::Any {
-                type_url:
-                    "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
-                        .into(),
+                type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"
+                    .into(),
                 value: annotation.encode_to_vec(),
             }],
             ..Default::default()

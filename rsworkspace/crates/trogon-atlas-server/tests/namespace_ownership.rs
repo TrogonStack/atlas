@@ -35,14 +35,13 @@ use tonic::{
 use trogon_atlas_core::{NamespaceId, OwnerId};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, Store};
 
@@ -95,16 +94,16 @@ namespaces = ["alice-*"]
 
 /// One server per test. Ownership state is global to a store, so tests that
 /// claim the same namespace name under different owners must not share one.
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    serve(EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()).await
+    serve(AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()).await
 }
 
-async fn serve(svc: EventModelServiceImpl) -> EventModelServiceClient<Channel> {
+async fn serve(svc: AtlasServiceImpl) -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
 
     let auth = BearerAuth::new(Arc::new(make_registry()));
     let data_plane = InterceptedService::new(
@@ -120,7 +119,7 @@ async fn serve(svc: EventModelServiceImpl) -> EventModelServiceClient<Channel> {
             .unwrap();
     });
 
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -173,7 +172,7 @@ fn authed_on_branch<T>(body: T, token: &str, branch: &str) -> tonic::Request<T> 
 }
 
 async fn namespaces_seen(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     token: &str,
 ) -> Vec<(String, String)> {
     let resp = c
@@ -353,24 +352,23 @@ async fn search_does_not_cross_the_owner_boundary() {
             .collect()
     };
 
-    let search =
-        |c: &mut EventModelServiceClient<Channel>, token: &'static str, ns: Vec<String>| {
-            let mut c = c.clone();
-            async move {
-                c.search_entities(authed(
-                    pb::SearchEntitiesRequest {
-                        query: "widget".into(),
-                        namespaces: ns,
-                        limit: 50,
-                        ..Default::default()
-                    },
-                    token,
-                ))
-                .await
-                .unwrap()
-                .into_inner()
-            }
-        };
+    let search = |c: &mut AtlasServiceClient<Channel>, token: &'static str, ns: Vec<String>| {
+        let mut c = c.clone();
+        async move {
+            c.search_entities(authed(
+                pb::SearchEntitiesRequest {
+                    query: "widget".into(),
+                    namespaces: ns,
+                    limit: 50,
+                    ..Default::default()
+                },
+                token,
+            ))
+            .await
+            .unwrap()
+            .into_inner()
+        }
+    };
 
     let acme = namespaces_in(search(&mut c, ACME_TOKEN, Vec::new()).await);
     assert_eq!(
@@ -1298,7 +1296,7 @@ async fn a_user_principal_stays_refused_on_an_unowned_branch() {
 // Deleting a namespace
 // ---------------------------------------------------------------------------
 
-async fn register(c: &mut EventModelServiceClient<Channel>, name: &str) -> String {
+async fn register(c: &mut AtlasServiceClient<Channel>, name: &str) -> String {
     c.register_namespace(authed(
         pb::RegisterNamespaceRequest {
             name: name.into(),
@@ -1315,7 +1313,7 @@ async fn register(c: &mut EventModelServiceClient<Channel>, name: &str) -> Strin
 }
 
 async fn delete_namespace(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     id: &str,
     token: &str,
 ) -> Result<(), tonic::Status> {
@@ -1324,7 +1322,7 @@ async fn delete_namespace(
         .map(|_| ())
 }
 
-async fn delete_event(c: &mut EventModelServiceClient<Channel>, ns: &str, slug: &str) {
+async fn delete_event(c: &mut AtlasServiceClient<Channel>, ns: &str, slug: &str) {
     c.delete_entity(authed(
         pb::DeleteEntityRequest {
             kind: pb::EntityKind::Event as i32,
@@ -1587,7 +1585,7 @@ impl NamespaceAuthorizer for FailingReleaseAuthorizer {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delete_whose_release_fails_can_be_retried() {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(FailingReleaseAuthorizer {
         registry: RegistryAuthorizer::new(svc.directory(), store),
         read_lens: None,
@@ -1618,7 +1616,7 @@ async fn a_delete_whose_release_fails_can_be_retried() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_read_visibility_does_not_authorize_namespace_deletion() {
-    use pb::event_model_service_server::EventModelService;
+    use pb::atlas_service_server::AtlasService;
     use trogon_atlas_core::NamespaceName;
     use trogon_atlas_server::{
         auth::{Principal, PrincipalKind, Role},
@@ -1636,7 +1634,7 @@ async fn shared_read_visibility_does_not_authorize_namespace_deletion() {
         .unwrap()
         .record
         .id;
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(FailingReleaseAuthorizer {
         registry: RegistryAuthorizer::new(service.directory(), store.clone()),
         read_lens: Some(Lens::Everything),
@@ -1664,7 +1662,7 @@ async fn shared_read_visibility_does_not_authorize_namespace_deletion() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_scoped_admin_cannot_delete_outside_its_namespace_allow_list() {
-    use pb::event_model_service_server::EventModelService;
+    use pb::atlas_service_server::AtlasService;
     use trogon_atlas_core::NamespaceName;
     use trogon_atlas_server::{
         auth::{Principal, PrincipalKind, Role},
@@ -1683,8 +1681,7 @@ async fn a_scoped_admin_cannot_delete_outside_its_namespace_allow_list() {
             .await
             .unwrap()
             .record;
-        let service =
-            EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+        let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
         let authorizer = Arc::new(FailingReleaseAuthorizer {
             registry: RegistryAuthorizer::new(service.directory(), store.clone()),
             read_lens: Some(Lens::Everything),

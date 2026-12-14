@@ -14,18 +14,18 @@ use futures::poll;
 use tokio::sync::Notify;
 use tonic::{Request, Status};
 use trogon_atlas_core::{NamespaceId, OwnerId};
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
 use trogon_atlas_server::{
     artifacts::{storage::NatsBlobStorage, ArtifactService},
     auth::{Principal, PrincipalKind, Role},
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
     scope::NamespaceScope,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, NamespaceTenure, NatsStore, Store};
 
-async fn service() -> (EventModelServiceImpl, Arc<NatsStore>) {
+async fn service() -> (AtlasServiceImpl, Arc<NatsStore>) {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
     let context = async_nats::jetstream::new(async_nats::connect(&nats.url).await.unwrap());
@@ -55,7 +55,7 @@ async fn service() -> (EventModelServiceImpl, Arc<NatsStore>) {
         store.artifact_publication_authority().unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
         .unwrap()
         .with_artifacts(Arc::new(artifacts));
     (service, store)

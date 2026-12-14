@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const BUILT_IN: &str = "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.OrphanAnnotation";
 const TENANT: &str = "type.googleapis.com/acme.notes.v1.ReviewNote";
@@ -14,9 +14,9 @@ const MISSPELLED: &str = "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Or
 const TIMESTAMP: &str = "type.googleapis.com/google.protobuf.Timestamp";
 const NOTE: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.NoteAnnotation";
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -83,7 +83,7 @@ fn put_request(entity: pb::Entity, validate_only: bool) -> pb::PutEntityRequest 
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     validate_only: bool,
 ) -> pb::PutEntityResponse {
@@ -95,7 +95,7 @@ async fn put(
 }
 
 async fn batch_put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entities: Vec<pb::Entity>,
     validate_only: bool,
 ) -> Vec<pb::PutEntityResponse> {
@@ -327,7 +327,7 @@ async fn batch_mutate_warns_about_misspelled_annotations_nested_in_a_schema() {
     let mut event = annotated_event(ns, &[]);
     if let Some(pb::entity::Kind::Event(event)) = event.kind.as_mut() {
         event.schema = Some(prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema".into(),
+            type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema".into(),
             value: pb::Schema {
                 fields: vec![pb::FieldSpec {
                     name: "order_id".into(),

@@ -19,7 +19,7 @@ use tower::ServiceExt as _;
 use trogon_atlas_client::client::{client_for_transport, ConnectOptions, Transport};
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     artifacts::{
@@ -29,7 +29,7 @@ use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, DataPlane},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::Store as _;
 
@@ -157,7 +157,7 @@ impl Fixture {
             store.artifact_publication_authority().unwrap(),
         )
         .unwrap();
-        let service = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+        let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
             .unwrap()
             .with_artifacts(Arc::new(artifacts));
         let namespace = service
@@ -179,7 +179,7 @@ impl Fixture {
         )
         .unwrap();
         let data = data_plane(
-            EventModelServiceServer::new(service)
+            AtlasServiceServer::new(service)
                 .max_decoding_message_size(36 * 1024 * 1024)
                 .max_encoding_message_size(36 * 1024 * 1024),
             BearerAuth::new(registry),
@@ -250,13 +250,11 @@ impl Fixture {
         frame.push(0);
         frame.extend_from_slice(&u32::try_from(message.len()).unwrap().to_be_bytes());
         frame.extend_from_slice(&message);
-        http::Request::post(
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetArtifactContent",
-        )
-        .header("content-type", "application/grpc")
-        .header("authorization", "Bearer download-budget-fixture")
-        .body(axum::body::Body::from(frame))
-        .unwrap()
+        http::Request::post("/trogonatlas.api.v1alpha1.AtlasService/GetArtifactContent")
+            .header("content-type", "application/grpc")
+            .header("authorization", "Bearer download-budget-fixture")
+            .body(axum::body::Body::from(frame))
+            .unwrap()
     }
 
     async fn response(&self, id: &str) -> http::Response<Body> {

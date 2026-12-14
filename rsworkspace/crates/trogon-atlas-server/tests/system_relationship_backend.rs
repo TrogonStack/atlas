@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_core::architectural_relationships::relationships;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -77,8 +77,8 @@ fn request<T>(body: T, branch: Option<&str>) -> Request<T> {
     }
     request
 }
-async fn service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -86,7 +86,7 @@ async fn service() -> EventModelServiceImpl {
     .with_snapshot_cap(0)
 }
 async fn save(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     branch: Option<&str>,
 ) -> pb::PutEntityResponse {
@@ -103,7 +103,7 @@ async fn save(
         .into_inner()
 }
 async fn get(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     slug: &str,
     external: bool,
     branch: Option<&str>,
@@ -131,7 +131,7 @@ fn selector(entity: &pb::Entity, index: usize) -> pb::ConnectionRef {
         id: relationships(entity)[index].connection_id.clone(),
     }
 }
-async fn fixture() -> EventModelServiceImpl {
+async fn fixture() -> AtlasServiceImpl {
     let service = service().await;
     for (slug, external) in [("provider", true), ("auditor", true), ("worker", false)] {
         save(&service, owner(slug, external, vec![]), None).await;
@@ -469,7 +469,7 @@ async fn nested_exact_relationship_owners_share_responsibility_occurrence_budget
     assert_eq!(error.code(), Code::ResourceExhausted, "{error}");
 }
 
-async fn unrelated_relationship_scan_fixture() -> EventModelServiceImpl {
+async fn unrelated_relationship_scan_fixture() -> AtlasServiceImpl {
     let service = service().await;
     save(&service, owner("target", true, vec![]), None).await;
     for index in 0..10 {

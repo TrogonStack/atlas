@@ -3,16 +3,16 @@
 use std::sync::Arc;
 
 use pb::{
+    atlas_service_server::AtlasService,
     change_assessment::{Reason, Verdict},
-    event_model_service_server::EventModelService,
 };
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -62,7 +62,7 @@ fn on<T>(branch: Option<&str>, value: T) -> Request<T> {
     request
 }
 
-async fn put(service: &EventModelServiceImpl, branch: Option<&str>, entity: pb::Entity) {
+async fn put(service: &AtlasServiceImpl, branch: Option<&str>, entity: pb::Entity) {
     service
         .put_entity(on(
             branch,
@@ -75,7 +75,7 @@ async fn put(service: &EventModelServiceImpl, branch: Option<&str>, entity: pb::
         .unwrap();
 }
 
-async fn branch(service: &EventModelServiceImpl, name: &str) {
+async fn branch(service: &AtlasServiceImpl, name: &str) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: name.into(),
@@ -85,11 +85,7 @@ async fn branch(service: &EventModelServiceImpl, name: &str) {
         .unwrap();
 }
 
-async fn merge(
-    service: &EventModelServiceImpl,
-    name: &str,
-    dry_run: bool,
-) -> pb::MergeBranchResponse {
+async fn merge(service: &AtlasServiceImpl, name: &str, dry_run: bool) -> pb::MergeBranchResponse {
     service
         .merge_branch(Request::new(pb::MergeBranchRequest {
             name: name.into(),

@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -22,7 +22,7 @@ fn reference(kind: pb::EntityKind, slug: &str) -> pb::EntityRef {
     }
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -38,7 +38,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind) -> pb::Ent
         .unwrap()
 }
 
-async fn get_store(service: &EventModelServiceImpl) -> pb::GetEntityResponse {
+async fn get_store(service: &AtlasServiceImpl) -> pb::GetEntityResponse {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::DataStore as i32,
@@ -49,7 +49,7 @@ async fn get_store(service: &EventModelServiceImpl) -> pb::GetEntityResponse {
         .into_inner()
 }
 
-async fn incoming(service: &EventModelServiceImpl, slug: &str) -> Vec<pb::Reference> {
+async fn incoming(service: &AtlasServiceImpl, slug: &str) -> Vec<pb::Reference> {
     service
         .get_incoming_references(Request::new(pb::GetReferencesRequest {
             kind: pb::EntityKind::ReadModel as i32,
@@ -63,12 +63,11 @@ async fn incoming(service: &EventModelServiceImpl, slug: &str) -> Vec<pb::Refere
         .references
 }
 
-async fn fixture() -> EventModelServiceImpl {
+async fn fixture() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap()
-            .with_snapshot_cap(0);
+    let service = AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+        .unwrap()
+        .with_snapshot_cap(0);
     for slug in ["ready", "sent", "pending"] {
         put(
             &service,

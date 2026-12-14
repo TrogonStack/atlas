@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use support::two_tenants::{authed, serve_with_registry, ROOT_TOKEN};
 use tonic::transport::Channel;
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
     pb::Id {
@@ -18,7 +18,7 @@ fn id(namespace: &str, slug: &str) -> pb::Id {
 }
 
 async fn put(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     kind: pb::entity::Kind,
 ) -> pb::PutEntityResponse {
     client
@@ -53,12 +53,12 @@ fn connection(entity: &pb::Entity, path: &str) -> pb::ConnectionRef {
 }
 
 async fn fixture() -> (
-    EventModelServiceClient<Channel>,
+    AtlasServiceClient<Channel>,
     pb::InspectHumanInteractionRequest,
     pb::InspectHumanInteractionRequest,
 ) {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let registry = trogon_atlas_server::auth::TokenRegistry::from_file_contents(
         toml::from_str(
             r#"
@@ -266,7 +266,7 @@ async fn inspect_exact_human_paths_returns_coherent_checked_receipts() {
 }
 
 async fn get(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     selected: &pb::ConnectionRef,
 ) -> pb::GetEntityResponse {
     let owner = selected.owner.as_ref().unwrap();
@@ -873,7 +873,7 @@ async fn selected_owner_inventories_share_one_work_budget_without_global_discove
     );
 }
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn namespace_of(request: &pb::InspectHumanInteractionRequest) -> String {
     request

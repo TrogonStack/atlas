@@ -10,7 +10,7 @@ use std::{
 use tonic::{Request, Response};
 
 use super::{
-    entity_id, entity_kind, pb, snapshot_digest, store_err, world_after, EventModelServiceImpl,
+    entity_id, entity_kind, pb, snapshot_digest, store_err, world_after, AtlasServiceImpl,
     ListFilter, Status, StoredEntity, Visibility,
 };
 use crate::{
@@ -168,7 +168,7 @@ pub(super) fn changes_of(
         .collect()
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     /// Moves the clocks a committed write invalidates. Called by every path
     /// that changes entities or branches, including branch lifecycle paths
     /// that run outside the mutation lock.
@@ -559,15 +559,14 @@ mod tests {
     use tonic_types::StatusExt as _;
 
     use super::{InvariantScope, InvariantTicket};
-    use crate::{metrics::ServerMetrics, service::EventModelServiceImpl};
+    use crate::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-    async fn service() -> EventModelServiceImpl {
+    async fn service() -> AtlasServiceImpl {
         let nats = trogon_atlas_testsupport::shared().await;
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap()
+        AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
     }
 
-    fn judged(service: &EventModelServiceImpl, scope: InvariantScope<'_>) -> InvariantTicket {
+    fn judged(service: &AtlasServiceImpl, scope: InvariantScope<'_>) -> InvariantTicket {
         InvariantTicket::Judged {
             generations: service.invariant_pins(scope),
             verdict: Ok(None),
@@ -656,7 +655,7 @@ mod tests {
         use prost::Message as _;
         use tonic::{Request, Response};
 
-        use super::pb::{self, event_model_service_server::EventModelService as _};
+        use super::pb::{self, atlas_service_server::AtlasService as _};
 
         let service = service().await;
         let model = pb::Entity {

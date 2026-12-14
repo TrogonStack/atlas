@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
     git_mirror::{import_entities, IMPORT_AUTHOR, IMPORT_RPC},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const NS: &str = "git-import-history";
@@ -42,7 +42,7 @@ fn event_ref(slug: &str) -> pb::EntityRef {
     }
 }
 
-async fn exists(svc: &EventModelServiceImpl, slug: &str) -> bool {
+async fn exists(svc: &AtlasServiceImpl, slug: &str) -> bool {
     match svc
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Event as i32,
@@ -60,7 +60,7 @@ async fn exists(svc: &EventModelServiceImpl, slug: &str) -> bool {
 async fn imported_entities_have_history_and_can_be_reverted() {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
 
     svc.put_entity(Request::new(pb::PutEntityRequest {
         operation_id: String::new(),

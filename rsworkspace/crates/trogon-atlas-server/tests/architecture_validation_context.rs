@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{store::ListFilter, Store, WriteContext};
 
 const BRANCH: &str = "@resource-reader:resource-diagnostics";
@@ -26,7 +26,7 @@ fn on_branch<T>(body: T) -> Request<T> {
     request
 }
 
-async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind, branch: bool) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, kind: pb::entity::Kind, branch: bool) -> pb::Entity {
     let request = pb::PutEntityRequest {
         entity: Some(pb::Entity {
             kind: Some(kind),
@@ -47,11 +47,7 @@ async fn put(service: &EventModelServiceImpl, kind: pb::entity::Kind, branch: bo
         .unwrap()
 }
 
-async fn fixture(
-    service: &EventModelServiceImpl,
-    resource_namespace: &str,
-    target_namespace: &str,
-) {
+async fn fixture(service: &AtlasServiceImpl, resource_namespace: &str, target_namespace: &str) {
     put(
         service,
         pb::entity::Kind::ReadModel(pb::ReadModel {
@@ -161,12 +157,12 @@ async fn fixture(
     .await;
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
-async fn issues(service: &EventModelServiceImpl, namespace: &str) -> Vec<pb::ValidationIssue> {
+async fn issues(service: &AtlasServiceImpl, namespace: &str) -> Vec<pb::ValidationIssue> {
     service
         .validate_project(on_branch(pb::ValidateProjectRequest {
             scope: Some(pb::validate_project_request::Scope::Namespace(
@@ -190,7 +186,7 @@ async fn issues(service: &EventModelServiceImpl, namespace: &str) -> Vec<pb::Val
 async fn native_capped_project_validation_resolves_present_anchors() {
     let nats = trogon_atlas_testsupport::shared().await;
     let backend = Arc::new(nats.store().await);
-    let seed = EventModelServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
+    let seed = AtlasServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
     fixture(&seed, "validation-context", "validation-context").await;
     seed.merge_branch(Request::new(pb::MergeBranchRequest {
         name: BRANCH.into(),
@@ -281,7 +277,7 @@ async fn native_capped_project_validation_resolves_present_anchors() {
             .await
             .unwrap();
     }
-    let service = EventModelServiceImpl::try_new(backend, ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(backend, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(2);
     let snapshot = service
@@ -403,16 +399,13 @@ async fn validation_keeps_actual_branch_target_deletion_unresolved() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn project_diagnostics_do_not_resolve_or_disclose_unreadable_anchors() {
-    use pb::{
-        event_model_service_client::EventModelServiceClient,
-        event_model_service_server::EventModelServiceServer,
-    };
+    use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
     use tonic::service::interceptor::InterceptedService;
     use trogon_atlas_server::auth::{AuthzLayer, BearerAuth, TokenRegistry};
 
     let nats = trogon_atlas_testsupport::shared().await;
     let backend = Arc::new(nats.store().await);
-    let service = EventModelServiceImpl::try_new(backend, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(backend, ServerMetrics::default()).unwrap();
     let mut namespaces = Vec::new();
     for (name, parent) in [("resources", "acme"), ("anchors", "other")] {
         namespaces.push(
@@ -439,7 +432,7 @@ parent = "acme"
 "#,
     )
     .unwrap();
-    let grpc = EventModelServiceServer::new(service);
+    let grpc = AtlasServiceServer::new(service);
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new().layer(AuthzLayer).service(grpc),
         BearerAuth::new(Arc::new(
@@ -455,7 +448,7 @@ parent = "acme"
             .await
             .unwrap();
     });
-    let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+    let mut client = AtlasServiceClient::connect(format!("http://{address}"))
         .await
         .unwrap();
     let mut request = on_branch(pb::ValidateProjectRequest {

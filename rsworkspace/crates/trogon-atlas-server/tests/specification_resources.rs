@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_core::specification::{content_digest, is_api};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -61,11 +61,11 @@ fn declaration(slug: &str) -> pb::Specification {
         ..Default::default()
     }
 }
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
-async fn save(service: &EventModelServiceImpl, spec: pb::Specification) -> pb::Entity {
+async fn save(service: &AtlasServiceImpl, spec: pb::Specification) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity(spec)),
@@ -77,7 +77,7 @@ async fn save(service: &EventModelServiceImpl, spec: pb::Specification) -> pb::E
         .entity
         .unwrap()
 }
-async fn get(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
+async fn get(service: &AtlasServiceImpl, slug: &str) -> pb::Entity {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Specification as i32,
@@ -89,7 +89,7 @@ async fn get(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
         .entity
         .unwrap()
 }
-async fn invalid_every_surface(service: &EventModelServiceImpl, value: pb::Specification) {
+async fn invalid_every_surface(service: &AtlasServiceImpl, value: pb::Specification) {
     for preview in [true, false] {
         let error = service
             .put_entity(Request::new(pb::PutEntityRequest {
@@ -116,7 +116,7 @@ async fn invalid_every_surface(service: &EventModelServiceImpl, value: pb::Speci
         assert_eq!(error.code(), Code::InvalidArgument, "{error:?}");
     }
 }
-async fn contract(service: &EventModelServiceImpl, slug: &str) -> pb::Entity {
+async fn contract(service: &AtlasServiceImpl, slug: &str) -> pb::Entity {
     let first = save(service, declaration(slug)).await;
     let mut value = spec(&first);
     value.schemas.push(pb::ContractSchema {
@@ -464,7 +464,7 @@ fn library(slug: &str, message: &str) -> pb::TypeLibrary {
         ..Default::default()
     }
 }
-async fn save_library(service: &EventModelServiceImpl, value: pb::TypeLibrary) {
+async fn save_library(service: &AtlasServiceImpl, value: pb::TypeLibrary) {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(pb::Entity {
@@ -624,8 +624,7 @@ async fn retained_cross_namespace_imports_are_diagnosed_without_blocking_unrelat
     for transitive in [false, true] {
         let nats = trogon_atlas_testsupport::shared().await;
         let store = Arc::new(nats.store().await);
-        let service =
-            EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+        let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
         let mut selected = library("orders", "Order");
         selected.id.as_mut().unwrap().namespace = "types".into();
         let mut imported = library("imported", "Imported");
@@ -787,7 +786,7 @@ async fn descriptive_library_dependency_does_not_compile_or_authorize_cross_name
 
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let own = service
         .register_namespace(Request::new(pb::RegisterNamespaceRequest {
             name: "contracts".into(),
@@ -1038,8 +1037,8 @@ async fn breaking_library_edit_is_guarded_and_forced_removal_is_diagnosed_withou
 }
 
 async fn authenticated_client(
-    service: EventModelServiceImpl,
-) -> pb::event_model_service_client::EventModelServiceClient<tonic::transport::Channel> {
+    service: AtlasServiceImpl,
+) -> pb::atlas_service_client::AtlasServiceClient<tonic::transport::Channel> {
     use trogon_atlas_server::auth::{AuthzLayer, BearerAuth, TokenRegistry};
     let registry = toml::from_str::<trogon_atlas_server::auth::RegistryFile>(
         r#"
@@ -1057,7 +1056,7 @@ parent = "owned"
     let data_plane = tonic::service::interceptor::InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(pb::event_model_service_server::EventModelServiceServer::new(service)),
+            .service(pb::atlas_service_server::AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(
             TokenRegistry::from_file_contents(registry).unwrap(),
         )),
@@ -1071,7 +1070,7 @@ parent = "owned"
             .await
             .unwrap();
     });
-    pb::event_model_service_client::EventModelServiceClient::connect(format!("http://{address}"))
+    pb::atlas_service_client::AtlasServiceClient::connect(format!("http://{address}"))
         .await
         .unwrap()
 }

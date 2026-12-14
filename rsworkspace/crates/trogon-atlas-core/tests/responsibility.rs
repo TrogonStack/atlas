@@ -134,7 +134,7 @@ fn wire_allocations_revision_and_presence_are_native() {
     assert_eq!(canonical::parse_kind("person"), Some(EntityKind::Person));
     let pool = prost_reflect::DescriptorPool::decode(FILE_DESCRIPTOR_SET).unwrap();
     let entity = pool
-        .get_message_by_name("trogonatlas.eventmodel.v1alpha1.Entity")
+        .get_message_by_name("trogonatlas.model.v1alpha1.Entity")
         .unwrap();
     assert_eq!(entity.get_field_by_name("team").unwrap().number(), 35);
     assert_eq!(entity.get_field_by_name("person").unwrap().number(), 36);

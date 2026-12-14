@@ -12,17 +12,16 @@ use tonic::{metadata::MetadataValue, transport::Channel, Code};
 use tonic_types::StatusExt;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{conv::reason, metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{conv::reason, metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -30,7 +29,7 @@ async fn client() -> EventModelServiceClient<Channel> {
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -91,7 +90,7 @@ fn with_branch<T>(body: T, branch: &str) -> tonic::Request<T> {
 }
 
 async fn expect_put_status(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     req: tonic::Request<pb::PutEntityRequest>,
     code: Code,
     reason_code: &str,
@@ -120,7 +119,7 @@ async fn expect_put_status(
 }
 
 async fn get_event(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     ns: &str,
     slug: &str,
     branch: Option<&str>,
@@ -141,7 +140,7 @@ async fn get_event(
 }
 
 async fn changesets_touching_ns(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     namespace: &str,
     branch: &str,
 ) -> usize {
@@ -177,7 +176,7 @@ async fn changesets_touching_ns(
     }
 }
 
-async fn put_etag(c: &mut EventModelServiceClient<Channel>, entity: pb::Entity) -> String {
+async fn put_etag(c: &mut AtlasServiceClient<Channel>, entity: pb::Entity) -> String {
     c.put_entity(put(entity, false, ""))
         .await
         .unwrap()
@@ -186,7 +185,7 @@ async fn put_etag(c: &mut EventModelServiceClient<Channel>, entity: pb::Entity) 
 }
 
 async fn batch_put(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     op: pb::PutEntityRequest,
     validate_only: bool,
 ) -> pb::BatchMutateResponse {

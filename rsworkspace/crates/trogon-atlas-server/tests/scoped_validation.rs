@@ -7,7 +7,7 @@ use std::sync::Arc;
 use support::two_tenants::{authed, register_ns, ACME_TOKEN, BETA_TOKEN, ROOT_TOKEN};
 use tonic::transport::Channel;
 use trogon_atlas_core::refs::entity_kind;
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_store::{store::WriteContext, Store};
 
 const HIDDEN_DETAIL: &str = "hidden-validation-detail";
@@ -28,7 +28,7 @@ fn member(kind: pb::EntityKind, namespace: &str, slug: &str) -> pb::EntityRef {
 }
 
 struct Fixture {
-    client: EventModelServiceClient<Channel>,
+    client: AtlasServiceClient<Channel>,
     store: Arc<dyn Store>,
     own: String,
     hidden: String,
@@ -38,7 +38,7 @@ impl Fixture {
     async fn new() -> Self {
         let store: Arc<dyn Store> =
             Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-        let service = trogon_atlas_server::service::EventModelServiceImpl::try_new(
+        let service = trogon_atlas_server::service::AtlasServiceImpl::try_new(
             store.clone(),
             trogon_atlas_server::metrics::ServerMetrics::default(),
         )

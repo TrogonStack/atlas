@@ -7,23 +7,20 @@
 
 use std::{collections::BTreeSet, sync::Arc};
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "catalog-admin";
 const READER: &str = "catalog-reader";
 static HEAVY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 type Selection = pb::topology_step_target::Selection;
 
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
@@ -37,7 +34,7 @@ fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
     req
 }
 
-async fn serve(service: EventModelServiceImpl, scoped_parent: &str, scoped_token: &str) -> Client {
+async fn serve(service: AtlasServiceImpl, scoped_parent: &str, scoped_token: &str) -> Client {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let registry = TokenRegistry::from_file_contents(
@@ -61,7 +58,7 @@ tokens = ["{scoped_token}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {
@@ -81,11 +78,11 @@ struct Scope {
 }
 
 async fn scope_over(store: Arc<dyn trogon_atlas_store::Store>, name: &str) -> Scope {
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     scope_service(service, name).await
 }
 
-async fn scope_service(service: EventModelServiceImpl, name: &str) -> Scope {
+async fn scope_service(service: AtlasServiceImpl, name: &str) -> Scope {
     let parent = format!("owner-{name}");
     let token = format!("scoped-{name}");
     let mut client = serve(service, &parent, &token).await;
@@ -1765,7 +1762,7 @@ impl trogon_atlas_server::ownership::NamespaceAuthorizer for Faulty {
 async fn faulty_scope(name: &str) -> (Scope, Arc<Faulty>) {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(Faulty {
         inner: trogon_atlas_server::ownership::RegistryAuthorizer::new(service.directory(), store),
         target: std::sync::Mutex::new(None),

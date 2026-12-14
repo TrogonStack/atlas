@@ -843,9 +843,10 @@ fn resource_fields<M: prost::Message + PartialEq>(
     if a == b {
         return;
     }
+    let full_name = resource_message_name(name);
     let render = |message: &M| {
         trogon_atlas_core::transcode::TranscodePool::builtin()?
-            .message_json_value(&format!("trogonatlas.eventmodel.v1alpha1.{name}"), message)
+            .message_json_value(&full_name, message)
     };
     match (render(a), render(b)) {
         (Ok(before), Ok(after)) => {
@@ -886,7 +887,7 @@ fn resource_fields<M: prost::Message + PartialEq>(
                 sorted_json(match result {
                     Ok(value) => value,
                     Err(error) => serde_json::json!({
-                        "@type": format!("type.googleapis.com/trogonatlas.eventmodel.v1alpha1.{name}"),
+                        "@type": format!("type.googleapis.com/{full_name}"),
                         "valueBase64": STANDARD.encode(message.encode_to_vec()),
                         "transcodeError": error.to_string(),
                     }),
@@ -901,6 +902,22 @@ fn resource_fields<M: prost::Message + PartialEq>(
                 ..Default::default()
             });
         }
+    }
+}
+
+fn resource_message_name(name: &str) -> String {
+    let package = match name {
+        "Channel" | "DataStore" | "DataProduct" | "Specification" | "DesignGraph" => {
+            "trogonatlas.architecture.v1alpha1"
+        }
+        "Team" | "Person" => "trogonatlas.responsibility.v1alpha1",
+        "Decision" | "Document" => "trogonatlas.decision.v1alpha1",
+        other => other,
+    };
+    if package == name {
+        name.to_owned()
+    } else {
+        format!("{package}.{name}")
     }
 }
 
@@ -981,7 +998,7 @@ fn diff_term_properties(
     }
     let render = |binding: &pb::TermPropertyBinding| {
         trogon_atlas_core::transcode::message_json_value(
-            "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding",
+            "trogonatlas.strategic.v1alpha1.TermPropertyBinding",
             binding,
         )
         .map_or_else(|_| format!("{binding:?}"), sorted_json)

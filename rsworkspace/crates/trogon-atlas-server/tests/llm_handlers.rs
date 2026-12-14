@@ -1,5 +1,5 @@
 //! Handler-level tests for `InferDataFlow` and `CheckInformationCompleteness`
-//! exercised through `EventModelServiceImpl` with a mock `LlmClient`.
+//! exercised through `AtlasServiceImpl` with a mock `LlmClient`.
 //!
 //! Three scenarios per handler:
 //!   (a) LLM returns valid JSON  => LLM provenance
@@ -14,10 +14,9 @@ use anyhow::Result;
 use async_trait::async_trait;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
-    llm::LlmClient, llm_analysis::LlmAnalyzer, metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    llm::LlmClient, llm_analysis::LlmAnalyzer, metrics::ServerMetrics, service::AtlasServiceImpl,
 };
 
 // ---------------------------------------------------------------------------
@@ -64,11 +63,11 @@ impl LlmClient for MockLlmClient {
 // Test fixture helpers
 // ---------------------------------------------------------------------------
 
-async fn svc_with_llm(client: Arc<dyn LlmClient>) -> EventModelServiceImpl {
+async fn svc_with_llm(client: Arc<dyn LlmClient>) -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
     let analyzer = Arc::new(LlmAnalyzer::new(client, ServerMetrics::default()));
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_llm_analyzer(analyzer)
 }

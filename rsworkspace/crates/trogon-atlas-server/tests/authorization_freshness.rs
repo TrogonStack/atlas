@@ -35,8 +35,7 @@ use tonic::{
 use trogon_atlas_core::{NamespaceId, OwnerId};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
@@ -44,7 +43,7 @@ use trogon_atlas_server::{
     ownership::{
         Lens, NamespaceAuthorizer, NamespaceDirectory, Visibility, WriteVerdict, DEFAULT_OWNER,
     },
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     token_reload::ReloadInterval,
 };
 use trogon_atlas_store::{NamespaceRecord, Store};
@@ -65,13 +64,13 @@ parent = "acme"
     TokenRegistry::from_file_contents(file).expect("valid registry")
 }
 
-async fn serve(svc: EventModelServiceImpl) -> EventModelServiceClient<Channel> {
+async fn serve(svc: AtlasServiceImpl) -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(svc)),
+            .service(AtlasServiceServer::new(svc)),
         BearerAuth::new(Arc::new(registry())),
     );
     tokio::spawn(async move {
@@ -81,7 +80,7 @@ async fn serve(svc: EventModelServiceImpl) -> EventModelServiceClient<Channel> {
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
@@ -141,7 +140,7 @@ fn slice_emitting(ns: &str, slug: &str, target: pb::EventRef) -> pb::Entity {
 }
 
 async fn incoming_references(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     target: pb::Id,
 ) -> Result<Vec<pb::Reference>, Status> {
     Ok(c.get_incoming_references(authed(
@@ -159,7 +158,7 @@ async fn incoming_references(
     .references)
 }
 
-async fn visible_namespaces(c: &mut EventModelServiceClient<Channel>) -> Vec<String> {
+async fn visible_namespaces(c: &mut AtlasServiceClient<Channel>) -> Vec<String> {
     let mut seen: Vec<String> = c
         .list_namespaces(authed(pb::ListNamespacesRequest {}, ACME_TOKEN))
         .await
@@ -173,7 +172,7 @@ async fn visible_namespaces(c: &mut EventModelServiceClient<Channel>) -> Vec<Str
     seen
 }
 
-async fn visible_entities(c: &mut EventModelServiceClient<Channel>) -> usize {
+async fn visible_entities(c: &mut AtlasServiceClient<Channel>) -> usize {
     c.list_entities(authed(
         pb::ListEntitiesRequest {
             kinds: vec![pb::EntityKind::Event as i32],
@@ -205,7 +204,7 @@ async fn a_move_made_by_another_replica_takes_effect_within_one_interval() {
     let directory = Arc::new(NamespaceDirectory::with_freshness(
         ReloadInterval::from_secs(1),
     ));
-    let svc = EventModelServiceImpl::try_new_with_directory(
+    let svc = AtlasServiceImpl::try_new_with_directory(
         store.clone(),
         directory,
         ServerMetrics::default(),
@@ -332,7 +331,7 @@ async fn revoking_a_grant_outside_this_server_stops_the_entities_being_served() 
         .await
         .unwrap();
     let authorizer = Arc::new(RevocableAuthorizer::new("shared"));
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_authorizer(authorizer.clone());
     let mut c = serve(svc).await;
@@ -372,7 +371,7 @@ async fn revoking_a_grant_outside_this_server_empties_the_reverse_index_too() {
             .unwrap();
     }
     let authorizer = Arc::new(RevocableAuthorizer::new("indexed").with_permanent_namespace("root"));
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_authorizer(authorizer.clone());
     let mut c = serve(svc).await;

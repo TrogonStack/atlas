@@ -580,8 +580,7 @@ mod tests {
     fn tagged_enum(name: &str, values: &[&str], tag: &str) -> pb::FieldSpec {
         let mut field = enum_field(name, values);
         field.metadata.push(prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DomainTagAnnotation"
-                .into(),
+            type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DomainTagAnnotation".into(),
             value: pb::DomainTagAnnotation { tag: tag.into() }.encode_to_vec(),
         });
         field

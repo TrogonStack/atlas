@@ -3,11 +3,11 @@ use std::collections::{HashMap, HashSet};
 use trogon_atlas_store::error::StoreError;
 
 use super::{
-    entity_id, pb, store_err, EventModelServiceImpl, ListFilter, OpMetaLike, Status, StoredEntity,
+    entity_id, pb, store_err, AtlasServiceImpl, ListFilter, OpMetaLike, Status, StoredEntity,
     Visibility,
 };
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn validate_business_writes(
         &self,
         metas: &[OpMetaLike],

@@ -2,23 +2,20 @@
 
 use std::sync::Arc;
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "catalog-admin";
 const READER: &str = "catalog-reader";
 const LIMITED: &str = "catalog-limited";
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
     let mut req = Request::new(body);
     req.metadata_mut()
@@ -60,13 +57,13 @@ tokens = ["{LIMITED}"]
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(cap);
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {
@@ -938,7 +935,7 @@ async fn lifecycle_metadata_is_supported_on_the_design_graph_kind() {
     }
     let mut bad = graph("bad-annotation", vec![]);
     graph_mut(&mut bad).metadata.push(prost_types::Any {
-        type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation".into(),
+        type_url: "type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation".into(),
         value: Vec::new(),
     });
     assert_eq!(

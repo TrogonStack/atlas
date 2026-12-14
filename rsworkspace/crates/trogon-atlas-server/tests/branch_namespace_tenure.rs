@@ -22,13 +22,12 @@ use tonic::{
 use trogon_atlas_core::NamespaceId;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceTenure, NatsStore, Store};
 
@@ -49,7 +48,7 @@ tokens = ["{TOKEN}"]
 
 /// The client and the store behind it. The tests assert on the store.
 struct World {
-    client: EventModelServiceClient<Channel>,
+    client: AtlasServiceClient<Channel>,
     store: Arc<NatsStore>,
     /// Distinguishes this test's namespace and branch from every other
     /// test's, because both live in one shared store.
@@ -62,8 +61,8 @@ impl World {
         let addr = listener.local_addr().unwrap();
 
         let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-        let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
-        let grpc = EventModelServiceServer::new(svc);
+        let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+        let grpc = AtlasServiceServer::new(svc);
 
         let auth = BearerAuth::new(Arc::new(make_registry()));
         let data_plane = InterceptedService::new(
@@ -80,7 +79,7 @@ impl World {
         });
 
         Self {
-            client: EventModelServiceClient::connect(format!("http://{addr}"))
+            client: AtlasServiceClient::connect(format!("http://{addr}"))
                 .await
                 .unwrap(),
             store,

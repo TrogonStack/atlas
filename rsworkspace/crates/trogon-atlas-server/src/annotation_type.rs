@@ -10,8 +10,8 @@ impl BuiltinAnnotation {
         Self("trogonatlas.annotation.v1alpha1.AssumptionAnnotation");
     pub(crate) const CODE_REF: Self = Self("trogonatlas.annotation.v1alpha1.CodeRefAnnotation");
     pub(crate) const DERIVED_FIELD: Self =
-        Self("trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation");
-    pub(crate) const DOMAIN_TAG: Self = Self("trogonatlas.eventmodel.v1alpha1.DomainTagAnnotation");
+        Self("trogonatlas.schema.v1alpha1.DerivedFieldAnnotation");
+    pub(crate) const DOMAIN_TAG: Self = Self("trogonatlas.schema.v1alpha1.DomainTagAnnotation");
     pub(crate) const LIFECYCLE: Self = Self("trogonatlas.annotation.v1alpha1.LifecycleAnnotation");
     pub(crate) const MIXED_SURFACE: Self =
         Self("trogonatlas.eventmodel.v1alpha1.MixedSurfaceAnnotation");
@@ -19,7 +19,7 @@ impl BuiltinAnnotation {
         Self("trogonatlas.annotation.v1alpha1.OpenQuestionAnnotation");
     pub(crate) const ORPHAN: Self = Self("trogonatlas.eventmodel.v1alpha1.OrphanAnnotation");
     pub(crate) const PERSONAL_DATA: Self =
-        Self("trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation");
+        Self("trogonatlas.schema.v1alpha1.PersonalDataAnnotation");
     pub(crate) const PINNED_REF: Self = Self("trogonatlas.eventmodel.v1alpha1.PinnedRefAnnotation");
     pub(crate) const SHARED_CONSUMERS: Self =
         Self("trogonatlas.eventmodel.v1alpha1.SharedConsumersAnnotation");
@@ -61,5 +61,18 @@ mod tests {
         ] {
             assert!(!BuiltinAnnotation::ORPHAN.matches(&any(url)), "{url}");
         }
+    }
+
+    #[test]
+    fn retired_moved_annotation_urls_are_not_current_builtins() {
+        assert!(!BuiltinAnnotation::DERIVED_FIELD.matches(&any(
+            "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
+        )));
+        assert!(!BuiltinAnnotation::PERSONAL_DATA.matches(&any(
+            "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation"
+        )));
+        assert!(BuiltinAnnotation::DERIVED_FIELD.matches(&any(
+            "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"
+        )));
     }
 }

@@ -13,13 +13,12 @@ use tonic::{
 };
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ACME_TOKEN: &str = "impact-acme-token";
@@ -54,7 +53,7 @@ tokens = ["{UNBOUND_TOKEN}"]
 }
 
 struct Client {
-    inner: EventModelServiceClient<Channel>,
+    inner: AtlasServiceClient<Channel>,
     token: &'static str,
     branch: Option<String>,
 }
@@ -164,15 +163,14 @@ async fn client_with(cap: Option<usize>) -> Client {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     if let Some(cap) = cap {
         svc = svc.with_snapshot_cap(cap);
     }
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(svc)),
+            .service(AtlasServiceServer::new(svc)),
         BearerAuth::new(Arc::new(registry())),
     );
     tokio::spawn(async move {
@@ -183,7 +181,7 @@ async fn client_with(cap: Option<usize>) -> Client {
             .unwrap();
     });
     Client {
-        inner: EventModelServiceClient::connect(format!("http://{addr}"))
+        inner: AtlasServiceClient::connect(format!("http://{addr}"))
             .await
             .unwrap(),
         token: UNBOUND_TOKEN,
@@ -1178,8 +1176,7 @@ async fn swimlane_binding_compares_the_nested_field_and_reports_uncovered_change
     c.put(lane(4, fields(&["city", "region"]), "shipments"))
         .await;
     let annotation = prost_types::Any {
-        type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
-            .into(),
+        type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation".into(),
         value: pb::DerivedFieldAnnotation {
             doc: "Derived from the delivery address.".into(),
             ..Default::default()

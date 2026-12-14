@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 const REVIEWER: &str = "glossary-lifecycle-reviewer";
 const READER: &str = "glossary-lifecycle-reader";
 const SOURCE: &str = "A purchase is a customer request accepted by the store.";
@@ -44,12 +44,11 @@ tokens = ["{READER}"]
     )
     .unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(pb::event_model_service_server::EventModelServiceServer::new(service)),
+            .service(pb::atlas_service_server::AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

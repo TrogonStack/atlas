@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str, version: u64) -> pb::Id {
@@ -71,7 +71,7 @@ fn on_branch<T>(value: T, branch: &str) -> Request<T> {
     request
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -82,7 +82,7 @@ async fn put(service: &EventModelServiceImpl, entity: pb::Entity) {
 }
 
 async fn retarget(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     from: pb::Id,
     to: pb::Id,
     filter_kinds: &[pb::EntityKind],
@@ -100,11 +100,7 @@ async fn retarget(
         .into_inner()
 }
 
-async fn merge(
-    service: &EventModelServiceImpl,
-    branch: &str,
-    dry_run: bool,
-) -> pb::MergeBranchResponse {
+async fn merge(service: &AtlasServiceImpl, branch: &str, dry_run: bool) -> pb::MergeBranchResponse {
     service
         .merge_branch(Request::new(pb::MergeBranchRequest {
             name: branch.into(),
@@ -116,7 +112,7 @@ async fn merge(
         .into_inner()
 }
 
-async fn create_branch(service: &EventModelServiceImpl, branch: &str) {
+async fn create_branch(service: &AtlasServiceImpl, branch: &str) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: branch.into(),
@@ -149,7 +145,7 @@ fn model_ref(id: pb::Id) -> pb::EntityRef {
     }
 }
 
-async fn seed_partial_migration(service: &EventModelServiceImpl, ns: &str, successor_link: bool) {
+async fn seed_partial_migration(service: &AtlasServiceImpl, ns: &str, successor_link: bool) {
     put(service, event(id(ns, "placed", 1), None)).await;
     put(
         service,

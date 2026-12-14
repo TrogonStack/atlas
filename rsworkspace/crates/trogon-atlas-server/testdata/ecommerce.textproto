@@ -1,6 +1,6 @@
 # Canonical e-commerce fixture for the Event Modeling service.
 #
-# Format: trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest in protobuf text format.
+# Format: trogonatlas.api.v1alpha1.BatchMutateRequest in protobuf text format.
 # Apply this to a fresh deployment via:
 #   trogon-atlas-server --store nats seed \
 #     --fixture rsworkspace/crates/trogon-atlas-server/testdata/ecommerce.textproto
@@ -72,7 +72,7 @@ ops {
         title: "order.placed"
         swimlane { id { namespace: "ecommerce" slug: "order" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"     type { uuid {} } }
             fields { name: "customer_id"  type { uuid {} } }
             fields { name: "total_cents"  type { int {} } }
@@ -92,7 +92,7 @@ ops {
         title: "payment.captured"
         swimlane { id { namespace: "ecommerce" slug: "payment" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"     type { uuid {} } }
             fields { name: "amount_cents" type { int {} } }
             fields { name: "captured_at"  type { timestamp {} } }
@@ -111,7 +111,7 @@ ops {
         title: "order.fulfilled"
         swimlane { id { namespace: "ecommerce" slug: "order" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"     type { uuid {} } }
             fields { name: "fulfilled_at" type { timestamp {} } }
           }
@@ -132,7 +132,7 @@ ops {
         title: "place-order"
         swimlane { id { namespace: "ecommerce" slug: "order" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"    type { uuid {} } }
             fields { name: "customer_id" type { uuid {} } }
             fields { name: "total_cents" type { int {} } }
@@ -151,7 +151,7 @@ ops {
         title: "capture-payment"
         swimlane { id { namespace: "ecommerce" slug: "payment" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"     type { uuid {} } }
             fields { name: "amount_cents" type { int {} } }
           }
@@ -169,7 +169,7 @@ ops {
         title: "fulfill-order"
         swimlane { id { namespace: "ecommerce" slug: "order" version: 1 } }
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id" type { uuid {} } }
           }
         }
@@ -188,7 +188,7 @@ ops {
         id { namespace: "ecommerce" slug: "orders.list" version: 1 }
         title: "orders.list"
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"    type { uuid {} } }
             fields { name: "customer_id" type { uuid {} } }
             fields { name: "total_cents" type { int {} } }
@@ -213,7 +213,7 @@ ops {
         title: "orders.awaiting-payment"
         doc: "Placed orders whose payment has not been captured yet: the capture processor's queue."
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id"    type { uuid {} } }
             fields { name: "total_cents" type { int {} } }
           }
@@ -233,7 +233,7 @@ ops {
         title: "orders.awaiting-fulfillment"
         doc: "Paid orders not yet fulfilled: the fulfillment notifier's queue."
         schema {
-          [type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema] {
+          [type.googleapis.com/trogonatlas.schema.v1alpha1.Schema] {
             fields { name: "order_id" type { uuid {} } }
           }
         }

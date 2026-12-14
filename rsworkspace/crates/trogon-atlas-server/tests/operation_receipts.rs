@@ -13,9 +13,9 @@ use std::sync::Arc;
 use tonic::{Code, Request};
 use tonic_types::StatusExt;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
-    metrics::ServerMetrics, operation_receipts::OperationAttempt, service::EventModelServiceImpl,
+    metrics::ServerMetrics, operation_receipts::OperationAttempt, service::AtlasServiceImpl,
 };
 use trogon_atlas_store::Store;
 
@@ -49,10 +49,10 @@ fn put_req(entity: pb::Entity, operation_id: &str) -> pb::PutEntityRequest {
     }
 }
 
-async fn svc_with_store() -> (EventModelServiceImpl, Arc<dyn Store>) {
+async fn svc_with_store() -> (AtlasServiceImpl, Arc<dyn Store>) {
     let nats = trogon_atlas_testsupport::shared().await;
     let store: Arc<dyn Store> = Arc::new(nats.store().await);
-    let svc = EventModelServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
     (svc, store)
 }
 
@@ -310,7 +310,7 @@ async fn put_entity_claim_in_progress_returns_unavailable() {
         "op-in-progress-1",
         "PutEntity",
         None,
-        "trogonatlas.api.eventmodel.v1alpha1.PutEntityRequest",
+        "trogonatlas.api.v1alpha1.PutEntityRequest",
         &digest_req,
     )
     .unwrap();

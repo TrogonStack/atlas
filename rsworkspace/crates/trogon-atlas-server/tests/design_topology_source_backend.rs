@@ -2,21 +2,18 @@
 
 use std::{future::Future, sync::Arc};
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tonic::{transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{BearerAuth, RegistryFile, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "source-admin-token-aaaaaaaa";
 struct Server {
-    client: EventModelServiceClient<Channel>,
+    client: AtlasServiceClient<Channel>,
     task: tokio::task::JoinHandle<()>,
 }
 impl Drop for Server {
@@ -34,12 +31,11 @@ tokens=["{ADMIN}"]
 "#
         ))
         .unwrap();
-        let implementation =
-            EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
-                .unwrap()
-                .with_snapshot_cap(0);
+        let implementation = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+            .unwrap()
+            .with_snapshot_cap(0);
         let implementation = Arc::new(implementation);
-        let grpc = EventModelServiceServer::from_arc(implementation.clone())
+        let grpc = AtlasServiceServer::from_arc(implementation.clone())
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024);
         let service = trogon_atlas_server::mcp::data_plane(
@@ -57,7 +53,7 @@ tokens=["{ADMIN}"]
                 .await
                 .unwrap();
         });
-        let client = EventModelServiceClient::connect(format!("http://{addr}"))
+        let client = AtlasServiceClient::connect(format!("http://{addr}"))
             .await
             .unwrap()
             .max_decoding_message_size(36 * 1024 * 1024)
@@ -78,11 +74,7 @@ fn req<T>(token: &str, value: T, branch: Option<&str>) -> Request<T> {
     }
     request
 }
-async fn namespace(
-    client: &mut EventModelServiceClient<Channel>,
-    name: &str,
-    parent: &str,
-) -> String {
+async fn namespace(client: &mut AtlasServiceClient<Channel>, name: &str, parent: &str) -> String {
     client
         .register_namespace(req(
             ADMIN,
@@ -100,7 +92,7 @@ async fn namespace(
         .id
 }
 async fn registration(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     id: &str,
     namespace: &str,
     budgets: Option<pb::SourceRunBudgets>,
@@ -141,7 +133,7 @@ fn source(registration: &str) -> pb::SourceResourceKey {
     }
 }
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 struct Fixture {
     namespace: String,

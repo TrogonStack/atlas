@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(slug: &str) -> pb::Id {
     pb::Id {
@@ -36,14 +36,14 @@ fn on_branch<T>(value: T) -> Request<T> {
     request
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0)
 }
 
-async fn create_branch(service: &EventModelServiceImpl) {
+async fn create_branch(service: &AtlasServiceImpl) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: "deletion".into(),
@@ -53,7 +53,7 @@ async fn create_branch(service: &EventModelServiceImpl) {
         .unwrap();
 }
 
-async fn delete_on_branch(service: &EventModelServiceImpl) {
+async fn delete_on_branch(service: &AtlasServiceImpl) {
     service
         .delete_entity(on_branch(pb::DeleteEntityRequest {
             kind: pb::EntityKind::Event as i32,

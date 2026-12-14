@@ -5,8 +5,8 @@ use std::{path::PathBuf, sync::Arc};
 use pb::subdomain::Classification;
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const BRANCH: &str = "x-trogon-atlas-branch";
 
@@ -78,13 +78,13 @@ fn batch_put(entity: pb::Entity) -> pb::BatchMutateOp {
     }
 }
 
-async fn svc() -> EventModelServiceImpl {
+async fn svc() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
-async fn put(svc: &EventModelServiceImpl, entity: pb::Entity) -> Vec<pb::ValidationIssue> {
+async fn put(svc: &AtlasServiceImpl, entity: pb::Entity) -> Vec<pb::ValidationIssue> {
     svc.put_entity(Request::new(put_request(entity, false)))
         .await
         .unwrap()
@@ -110,7 +110,7 @@ fn about(issue: &pb::ValidationIssue) -> (pb::EntityKind, String, String) {
 }
 
 async fn batch(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     entities: Vec<pb::Entity>,
     validate_only: bool,
 ) -> pb::BatchMutateResponse {
@@ -131,7 +131,7 @@ fn op_validation(resp: &pb::BatchMutateResponse, index: usize) -> &[pb::Validati
     }
 }
 
-async fn exists(svc: &EventModelServiceImpl, kind: pb::EntityKind, id: pb::Id) -> bool {
+async fn exists(svc: &AtlasServiceImpl, kind: pb::EntityKind, id: pb::Id) -> bool {
     svc.get_entity(Request::new(pb::GetEntityRequest {
         kind: kind as i32,
         id: Some(id),
@@ -306,11 +306,11 @@ fn command_slice(ns: &str, slug: &str) -> pb::Entity {
 
 /// Two services over one store, the first with a warm baseline cache, as
 /// two server replicas would be after the first one served a read.
-async fn replicas(warm_ns: &str) -> (EventModelServiceImpl, EventModelServiceImpl) {
+async fn replicas(warm_ns: &str) -> (AtlasServiceImpl, AtlasServiceImpl) {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
-    let replica = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
-    let other = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let replica = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let other = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let warm = batch(&replica, vec![context(warm_ns, &[])], true).await;
     assert_eq!(
         warm.status,
@@ -488,7 +488,7 @@ async fn validate_project_by_project_reaches_the_realizing_context() {
     );
 }
 
-async fn merge_world(branch: &str) -> EventModelServiceImpl {
+async fn merge_world(branch: &str) -> AtlasServiceImpl {
     let svc = svc().await;
     svc.create_branch(Request::new(pb::CreateBranchRequest {
         name: branch.into(),
@@ -564,7 +564,7 @@ fn delete_request(
 }
 
 async fn delete(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     kind: pb::EntityKind,
     id: pb::Id,
     mode: pb::delete_entity_request::Mode,
@@ -576,7 +576,7 @@ async fn delete(
         .validation
 }
 
-async fn realized_chain(svc: &EventModelServiceImpl, ps: &str, ctx: &str) {
+async fn realized_chain(svc: &AtlasServiceImpl, ps: &str, ctx: &str) {
     put(svc, domain(ps, ps)).await;
     put(svc, subdomain(ps, "ordering", Classification::Core)).await;
     put(svc, context(ctx, &[(ps, "ordering")])).await;
@@ -595,7 +595,7 @@ fn batch_delete(
 }
 
 async fn batch_ops(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     ops: Vec<pb::BatchMutateOp>,
     validate_only: bool,
 ) -> pb::BatchMutateResponse {
