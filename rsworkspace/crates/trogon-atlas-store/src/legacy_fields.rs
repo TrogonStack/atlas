@@ -22,8 +22,8 @@ use trogon_atlas_core::schema::{pack_fields, schema_fields};
 use trogon_atlas_proto::{entity, BranchDelta, Entity, FieldSpec};
 
 use super::{
-    kv_entry_timeout, live_entry, write_schema_marker, KvStore, NatsStore, KV_OP_TIMEOUT,
-    SCHEMA_VERSION_KEY, STORE_SCHEMA_MARKER,
+    check_schema_marker, kv_entry_timeout, live_entry, KvStore, NatsStore, KV_OP_TIMEOUT,
+    SCHEMA_VERSION_KEY,
 };
 use crate::{
     error::{StoreError, StoreResult},
@@ -341,27 +341,8 @@ impl NatsStore {
         conflicts: ConflictResolution,
     ) -> StoreResult<LegacyFieldsReport> {
         self.source_guarded(async {
-            match kv_entry_timeout(&self.kv, SCHEMA_VERSION_KEY.to_string()).await? {
-                Some(entry) if entry.value.as_ref() == STORE_SCHEMA_MARKER.as_bytes() => {}
-                Some(entry) => {
-                    let found = std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>");
-                    return Err(StoreError::SchemaMismatch {
-                        expected: STORE_SCHEMA_MARKER.to_string(),
-                        found: found.to_string(),
-                    });
-                }
-                None => {
-                    return Err(StoreError::SchemaMismatch {
-                        expected: STORE_SCHEMA_MARKER.to_string(),
-                        found: "absent".into(),
-                    });
-                }
-            }
-            let report = migrate_legacy_rows(&self.kv, &self.branches_kv, mode, conflicts).await?;
-            if mode == MigrationMode::Apply && report.remaining() == 0 {
-                write_schema_marker(&self.kv).await?;
-            }
-            Ok(report)
+            check_schema_marker(kv_entry_timeout(&self.kv, SCHEMA_VERSION_KEY.to_string()).await?)?;
+            migrate_legacy_rows(&self.kv, &self.branches_kv, mode, conflicts).await
         })
         .await
     }

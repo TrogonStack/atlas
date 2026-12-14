@@ -1893,85 +1893,66 @@ async fn ensure_kv_with_max_age(
     .map_err(|e| StoreError::Unavailable(format!("kv create {bucket}: {e}")))
 }
 
-/// What [`SCHEMA_VERSION_KEY`] says about the rows in a bucket.
-enum StoredLayout {
-    Current,
-    /// Absent marker on a bucket with no entity rows.
-    Fresh,
-    Foreign(String),
-}
-
-async fn read_stored_layout(kv: &KvStore) -> StoreResult<StoredLayout> {
-    match kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await? {
-        Some(entry) if entry.operation == Operation::Put && !entry.value.is_empty() => {
-            let found = std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>");
-            Ok(match found {
-                STORE_SCHEMA_MARKER => StoredLayout::Current,
-                other => StoredLayout::Foreign(other.to_string()),
-            })
-        }
-        _ if holds_entity_rows(kv).await? => {
-            Ok(StoredLayout::Foreign("absent with stored rows".into()))
-        }
-        _ => Ok(StoredLayout::Fresh),
+fn check_schema_marker(marker: Option<KvEntry>) -> StoreResult<()> {
+    let marker = live_entry(marker);
+    let found = marker.as_ref().map_or("absent", |entry| {
+        std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>")
+    });
+    if found != STORE_SCHEMA_MARKER {
+        return Err(StoreError::SchemaMismatch {
+            expected: STORE_SCHEMA_MARKER.to_string(),
+            found: found.to_string(),
+        });
     }
+    Ok(())
 }
 
-async fn holds_entity_rows(kv: &KvStore) -> StoreResult<bool> {
+async fn has_stored_keys(kv: &KvStore) -> StoreResult<bool> {
     let mut keys = tokio::time::timeout(KV_OP_TIMEOUT, kv.keys())
         .await
         .map_err(|_| StoreError::Backend("kv.keys: timeout".into()))?
         .map_err(|e| StoreError::Backend(format!("kv.keys: {e}")))?;
-    while let Some(key) = tokio::time::timeout(KV_OP_TIMEOUT, keys.next())
+    let first = tokio::time::timeout(KV_OP_TIMEOUT, keys.next())
         .await
         .map_err(|_| StoreError::Backend("kv.keys stream: timeout".into()))?
-    {
-        let key = key.map_err(|e| StoreError::Backend(format!("kv.keys stream: {e}")))?;
-        if parse_entity_key(&key).is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+        .transpose()
+        .map_err(|e| StoreError::Backend(format!("kv.keys stream: {e}")))?;
+    Ok(first.is_some())
 }
 
-async fn write_schema_marker(kv: &KvStore) -> StoreResult<()> {
-    tokio::time::timeout(
-        KV_OP_TIMEOUT,
-        kv.put(
-            SCHEMA_VERSION_KEY,
-            STORE_SCHEMA_MARKER.as_bytes().to_vec().into(),
-        ),
-    )
-    .await
-    .map_err(|_| StoreError::Backend(format!("kv.put {SCHEMA_VERSION_KEY}: timeout")))?
-    .map_err(|e| StoreError::Backend(format!("kv.put {SCHEMA_VERSION_KEY}: {e}")))?;
-    Ok(())
-}
-
-/// Check the schema-version marker against [`STORE_SCHEMA_MARKER`] before
-/// anything else touches the store.
-///
-/// - Current marker: proceed.
-/// - Fresh bucket: stamp the current marker and proceed.
-/// - Any other marker, including pre-split and legacy-fields values: fail
-///   with [`StoreError::SchemaMismatch`] without rewriting the marker or
-///   the stored rows. A fresh isolated store is required.
-///
-/// The marker key is written with `kv.put`, which goes to the KV backing
-/// stream and never to the entity change stream, so no downstream consumer
-/// observes it as a change event.
+/// Only normal startup can initialize an empty store. A repair must never
+/// attest to the layout of data it has not read.
 async fn ensure_schema_version(
     kv: &KvStore,
-    _branches_kv: &KvStore,
-    _open_mode: StoreOpenMode,
+    branches_kv: &KvStore,
+    open_mode: StoreOpenMode,
 ) -> StoreResult<()> {
-    match read_stored_layout(kv).await? {
-        StoredLayout::Current => Ok(()),
-        StoredLayout::Fresh => write_schema_marker(kv).await,
-        StoredLayout::Foreign(found) => Err(StoreError::SchemaMismatch {
-            expected: STORE_SCHEMA_MARKER.to_string(),
-            found,
-        }),
+    use async_nats::jetstream::kv::CreateErrorKind;
+
+    let marker = kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?;
+    if marker.is_some() || open_mode == StoreOpenMode::MigrateLegacyFields {
+        return check_schema_marker(marker);
+    }
+    if has_stored_keys(kv).await? || has_stored_keys(branches_kv).await? {
+        // A concurrent first opener may have initialized the store during the scan.
+        return check_schema_marker(kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?);
+    }
+
+    let create = kv.create(
+        SCHEMA_VERSION_KEY,
+        Bytes::from_static(STORE_SCHEMA_MARKER.as_bytes()),
+    );
+    match tokio::time::timeout(KV_OP_TIMEOUT, create)
+        .await
+        .map_err(|_| StoreError::Backend(format!("kv.create {SCHEMA_VERSION_KEY}: timeout")))?
+    {
+        Ok(_) => Ok(()),
+        Err(e) if matches!(e.kind(), CreateErrorKind::AlreadyExists) => {
+            check_schema_marker(kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?)
+        }
+        Err(e) => Err(StoreError::Backend(format!(
+            "kv.create {SCHEMA_VERSION_KEY}: {e}"
+        ))),
     }
 }
 

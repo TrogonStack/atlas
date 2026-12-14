@@ -52,11 +52,10 @@ pub enum StoreError {
         source: Box<StoreError>,
     },
     /// The KV bucket's recorded schema version does not match the version
-    /// compiled into this binary. A data migration is required before the
-    /// store can be opened.
+    /// compiled into this binary.
     #[error(
         "schema version mismatch: bucket contains \"{found}\", binary expects \"{expected}\"; \
-         a migration is required before opening this store"
+         use a fresh store with the current layout"
     )]
     SchemaMismatch { expected: String, found: String },
     /// The store still holds Event, Command or ReadModel rows in the retired

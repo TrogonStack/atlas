@@ -1699,10 +1699,10 @@ async fn run_migrate_legacy_fields(
             println!("dry run: nothing written; pass --apply to write");
         }
         (MigrationMode::Apply, 0) => {
-            println!("store marked migrated; servers can open it");
+            println!("no retired field lists remain");
         }
         (MigrationMode::Apply, _) => {
-            println!("store not marked migrated; servers still refuse to open it");
+            println!("retired field lists remain unresolved");
         }
     }
     anyhow::ensure!(

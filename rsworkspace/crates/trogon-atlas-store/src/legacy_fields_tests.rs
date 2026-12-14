@@ -369,9 +369,9 @@ async fn layout_marker_is_unchanged_by_field_repair() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn layout_marker_is_never_created_by_a_migration_preview() {
-    let config = isolated_config().await;
+    let mut config = isolated_config().await;
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
-    store.kv.delete(SCHEMA_VERSION_KEY).await.unwrap();
+    config.bucket.push_str("-empty");
     schema_mismatch(
         reopen(
             &config,
@@ -380,24 +380,24 @@ async fn layout_marker_is_never_created_by_a_migration_preview() {
         )
         .await,
     );
-    let marker = store.kv.entry(SCHEMA_VERSION_KEY).await.unwrap();
-    assert!(marker.is_none_or(|entry| entry.operation != Operation::Put));
+    let baseline = store.js.get_key_value(&config.bucket).await.unwrap();
+    assert!(baseline.entry(SCHEMA_VERSION_KEY).await.unwrap().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn layout_marker_is_never_inferred_from_an_empty_baseline_with_branch_data() {
-    let config = isolated_config().await;
+    let mut config = isolated_config().await;
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
     let key = branch_delta_key("feature", EntityKind::Event, &id("placed"));
     let mut delta = Vec::new();
     let legacy = legacy_event_bytes(&event("placed", None), &[named("order_id")]);
     prost::encoding::bytes::encode(3, &legacy, &mut delta);
     let revision = store.branches_kv.put(&key, delta.into()).await.unwrap();
-    store.kv.delete(SCHEMA_VERSION_KEY).await.unwrap();
+    config.bucket.push_str("-empty");
 
     schema_mismatch(reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await);
-    let marker = store.kv.entry(SCHEMA_VERSION_KEY).await.unwrap();
-    assert!(marker.is_none_or(|entry| entry.operation != Operation::Put));
+    let baseline = store.js.get_key_value(&config.bucket).await.unwrap();
+    assert!(baseline.entry(SCHEMA_VERSION_KEY).await.unwrap().is_none());
     let row = store.branches_kv.entry(&key).await.unwrap().unwrap();
     assert_eq!(row.revision, revision);
 }

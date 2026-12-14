@@ -8,8 +8,9 @@ exposes the change feed directly out of JetStream.
 The `_schema` marker names the stored layout, not the API schema label.
 This build serves only `STORE_SCHEMA_MARKER`. Pre-split markers, the frozen
 legacy-fields label, unknown markers, and unmarked buckets that already
-hold entity rows are refused without rewriting stored data. Seed a fresh
-isolated store after the namespace split.
+hold baseline or branch data are refused without rewriting stored data.
+Seed a fresh isolated store after the namespace split. Field repair requires
+the current layout and leaves the marker unchanged.
 
 `NatsStore` itself supports multi-process readers and uses CAS-safe writes
 (`if_match` / ETag semantics) to guard against concurrent updates at the
