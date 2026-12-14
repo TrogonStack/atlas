@@ -1,0 +1,43 @@
+import io
+import unittest
+from contextlib import redirect_stdout
+
+from summary import summarize
+
+
+class SummaryTests(unittest.TestCase):
+    def render(self, log, dagger=False):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            ok = summarize(log, dagger)
+        return ok, out.getvalue()
+
+    def test_plain_and_dagger_runs_have_the_same_inventory(self):
+        lines = [
+            "PASS [  0.20s] (1/1) trogon-atlas-store::sample test_one",
+            "SKIP [       ] (---) trogon-atlas-store::sample test_two",
+            "Summary [   0.201s] 1 test run: 1 passed, 1 skipped",
+        ]
+        ok, plain = self.render("\n".join(lines))
+        self.assertTrue(ok)
+        self.assertIn("SHA-256", plain)
+        log = "12  : ┆ Container.from DONE [0.1s]\n" * 2
+        log += "15  : ┆ Container.withExec CACHED [0.0s]\n"
+        log += "\n".join(f"16  : ┆ [3.0s] | {line}" for line in lines)
+        ok, dagger = self.render(log, True)
+        self.assertTrue(ok)
+        self.assertIn(plain, dagger)
+        self.assertIn("1 cached, 1 executed", dagger)
+
+    def test_timeout_is_a_failure(self):
+        ok, output = self.render(
+            "Summary [  12.000s] 3/4 tests run: 1 passed (1 slow), 1 failed, 1 timed out, 2 skipped"
+        )
+        self.assertTrue(ok)
+        self.assertIn("1 passed, 2 failed, 2 skipped", output)
+        self.assertNotIn("SHA-256", output)
+
+    def test_build_failure_has_no_counts(self):
+        ok, output = self.render("error: build failed")
+        self.assertFalse(ok)
+        self.assertIn("unavailable", output)
