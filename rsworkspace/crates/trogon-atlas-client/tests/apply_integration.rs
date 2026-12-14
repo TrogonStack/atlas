@@ -14,15 +14,15 @@ use trogon_atlas_client::{
 };
 use trogon_atlas_core::transcode::TranscodePool;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -34,22 +34,22 @@ async fn start_server() -> String {
 }
 
 const SHOP_MANIFESTS: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: trogon-atlas-shop, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-shop, name: order.placed }
 spec: { title: Order placed }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: trogon-atlas-shop, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: trogon-atlas-shop, name: place-order-slice }
 spec:
@@ -129,7 +129,7 @@ async fn dry_run_validates_without_persisting() {
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
 
     let yaml = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-dry, name: thing.happened }
 spec: { title: Thing happened }
@@ -160,7 +160,7 @@ async fn diff_shows_changes_and_duplicate_manifests_are_deduped_or_rejected() {
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
 
     let yaml = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-diff, name: a }
 spec: { title: A }
@@ -186,7 +186,7 @@ spec: { title: A }
     // Two documents writing the same identity with different content
     // remain a genuine authoring conflict.
     let conflicting = format!(
-        "{yaml}---\napiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: trogon-atlas-diff, name: a }}\nspec: {{ title: Conflicting }}\n"
+        "{yaml}---\napiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: trogon-atlas-diff, name: a }}\nspec: {{ title: Conflicting }}\n"
     );
     let manifests = manifest::parse_str(&conflicting, "t").unwrap();
     let err = apply::plan(&mut client, manifests).await.unwrap_err();
@@ -227,22 +227,22 @@ async fn export_round_trips_applied_manifests() {
 }
 
 const SCENARIO_METADATA_MANIFESTS: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: trogon-atlas-scenario-meta, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-scenario-meta, name: order.placed }
 spec: { title: Order placed }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: trogon-atlas-scenario-meta, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: trogon-atlas-scenario-meta, name: place-order-slice }
 spec:
@@ -343,7 +343,7 @@ async fn apply_scoped_to_branch_is_invisible_on_baseline() {
     .unwrap();
 
     let yaml = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-branch-ns, name: on.branch }
 spec: { title: On branch }
@@ -677,7 +677,7 @@ async fn branch_dry_run_merge_does_not_persist() {
 
 fn stale_event_yaml(ns: &str, title: &str) -> String {
     format!(
-        "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\n\
+        "apiVersion: atlas.trogonstack.com/v1alpha1\n\
          kind: Event\n\
          metadata: {{ namespace: {ns}, name: order.placed }}\n\
          spec: {{ title: {title} }}\n"
@@ -1207,7 +1207,7 @@ async fn merge_branch_with_an_operation_id_returns_a_receipt() {
 }
 
 const TENANT_TYPED_MANIFESTS: &str = r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: tenant-typed, name: order.placed }
 spec:
@@ -1217,7 +1217,7 @@ spec:
     orderId: o-1
     totalCents: "1250"
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: tenant-typed, name: shop.orders.v1 }
 spec:
@@ -1305,8 +1305,8 @@ async fn start_owner_scoped_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
 
     let toml = format!(
         r#"
@@ -1340,7 +1340,7 @@ parent = "acme"
 }
 
 const UNCLAIMED_NAMESPACE_MANIFEST: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: acme-customer-data-deletion, name: requester }
 spec: { title: Requester }

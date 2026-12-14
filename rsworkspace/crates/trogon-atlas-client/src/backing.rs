@@ -30,10 +30,7 @@ impl BackingReport {
 
     pub fn to_json(&self) -> Result<Value> {
         TranscodePool::builtin()?
-            .message_json_value(
-                "trogonatlas.api.eventmodel.v1alpha1.GetBackingReportResponse",
-                &self.0,
-            )
+            .message_json_value("trogonatlas.api.v1alpha1.GetBackingReportResponse", &self.0)
             .context("encode GetBackingReport response")
     }
 }

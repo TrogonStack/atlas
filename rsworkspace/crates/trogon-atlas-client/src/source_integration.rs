@@ -9,7 +9,7 @@ pub use crate::source_codec::{prepare_preview_request, SourcePreviewDocument};
 pub const MAX_SOURCE_MESSAGE_BYTES: usize = 36 * 1024 * 1024;
 pub fn parse_request<T: prost::Message + Default>(name: &str, json: &Value) -> Result<T> {
     let pool = TranscodePool::builtin()?;
-    let name = format!("trogonatlas.api.eventmodel.v1alpha1.{name}");
+    let name = format!("trogonatlas.api.v1alpha1.{name}");
     let descriptor = pool.message_descriptor(&name)?;
     if !crate::source_request::validate(&pool, &descriptor, json) {
         return Err(crate::failure::invalid_input("invalid source request"));
@@ -75,7 +75,7 @@ pub async fn create_source_registration(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.CreateSourceRegistrationResponse",
+            "trogonatlas.api.v1alpha1.CreateSourceRegistrationResponse",
             &response,
         )
         .context("encode CreateSourceRegistration response")
@@ -95,7 +95,7 @@ pub async fn update_source_registration(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.UpdateSourceRegistrationResponse",
+            "trogonatlas.api.v1alpha1.UpdateSourceRegistrationResponse",
             &response,
         )
         .context("encode UpdateSourceRegistration response")
@@ -115,7 +115,7 @@ pub async fn get_source_registration(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceRegistrationResponse",
+            "trogonatlas.api.v1alpha1.GetSourceRegistrationResponse",
             &response,
         )
         .context("encode GetSourceRegistration response")
@@ -135,7 +135,7 @@ pub async fn list_source_registrations(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceRegistrationsResponse",
+            "trogonatlas.api.v1alpha1.ListSourceRegistrationsResponse",
             &response,
         )
         .context("encode ListSourceRegistrations response")
@@ -155,7 +155,7 @@ pub async fn delete_source_registration(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.DeleteSourceRegistrationResponse",
+            "trogonatlas.api.v1alpha1.DeleteSourceRegistrationResponse",
             &response,
         )
         .context("encode DeleteSourceRegistration response")
@@ -175,7 +175,7 @@ pub async fn accept_source_snapshot(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.AcceptSourceSnapshotResponse",
+            "trogonatlas.api.v1alpha1.AcceptSourceSnapshotResponse",
             &response,
         )
         .context("encode AcceptSourceSnapshot response")
@@ -195,7 +195,7 @@ pub async fn get_source_snapshot(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceSnapshotResponse",
+            "trogonatlas.api.v1alpha1.GetSourceSnapshotResponse",
             &response,
         )
         .context("encode GetSourceSnapshot response")
@@ -215,7 +215,7 @@ pub async fn list_source_snapshots(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceSnapshotsResponse",
+            "trogonatlas.api.v1alpha1.ListSourceSnapshotsResponse",
             &response,
         )
         .context("encode ListSourceSnapshots response")
@@ -237,7 +237,7 @@ pub async fn create_source_mapping(
     .into_inner();
     crate::source_codec::response_json(
         client,
-        "trogonatlas.api.eventmodel.v1alpha1.CreateSourceMappingResponse",
+        "trogonatlas.api.v1alpha1.CreateSourceMappingResponse",
         &response,
     )
     .await
@@ -260,7 +260,7 @@ pub async fn update_source_mapping(
     .into_inner();
     crate::source_codec::response_json(
         client,
-        "trogonatlas.api.eventmodel.v1alpha1.UpdateSourceMappingResponse",
+        "trogonatlas.api.v1alpha1.UpdateSourceMappingResponse",
         &response,
     )
     .await
@@ -281,7 +281,7 @@ pub async fn get_source_mapping(
         .into_inner();
     crate::source_codec::response_json(
         client,
-        "trogonatlas.api.eventmodel.v1alpha1.GetSourceMappingResponse",
+        "trogonatlas.api.v1alpha1.GetSourceMappingResponse",
         &response,
     )
     .await
@@ -302,7 +302,7 @@ pub async fn list_source_mappings(
         .into_inner();
     crate::source_codec::response_json(
         client,
-        "trogonatlas.api.eventmodel.v1alpha1.ListSourceMappingsResponse",
+        "trogonatlas.api.v1alpha1.ListSourceMappingsResponse",
         &response,
     )
     .await
@@ -323,7 +323,7 @@ pub async fn delete_source_mapping(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.DeleteSourceMappingResponse",
+            "trogonatlas.api.v1alpha1.DeleteSourceMappingResponse",
             &response,
         )
         .context("encode DeleteSourceMapping response")
@@ -343,7 +343,7 @@ pub async fn get_source_overlay(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceOverlayResponse",
+            "trogonatlas.api.v1alpha1.GetSourceOverlayResponse",
             &response,
         )
         .context("encode GetSourceOverlay response")
@@ -363,7 +363,7 @@ pub async fn preview_source_run(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.PreviewSourceRunResponse",
+            "trogonatlas.api.v1alpha1.PreviewSourceRunResponse",
             &response,
         )
         .context("encode PreviewSourceRun response")
@@ -382,10 +382,7 @@ pub async fn apply_source_run(
         .context("ApplySourceRun failed")?
         .into_inner();
     TranscodePool::builtin()?
-        .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ApplySourceRunResponse",
-            &response,
-        )
+        .message_json_value("trogonatlas.api.v1alpha1.ApplySourceRunResponse", &response)
         .context("encode ApplySourceRun response")
 }
 
@@ -403,7 +400,7 @@ pub async fn cancel_source_run(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.CancelSourceRunResponse",
+            "trogonatlas.api.v1alpha1.CancelSourceRunResponse",
             &response,
         )
         .context("encode CancelSourceRun response")
@@ -422,10 +419,7 @@ pub async fn get_source_run(
         .context("GetSourceRun failed")?
         .into_inner();
     TranscodePool::builtin()?
-        .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceRunResponse",
-            &response,
-        )
+        .message_json_value("trogonatlas.api.v1alpha1.GetSourceRunResponse", &response)
         .context("encode GetSourceRun response")
 }
 
@@ -442,10 +436,7 @@ pub async fn list_source_runs(
         .context("ListSourceRuns failed")?
         .into_inner();
     TranscodePool::builtin()?
-        .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceRunsResponse",
-            &response,
-        )
+        .message_json_value("trogonatlas.api.v1alpha1.ListSourceRunsResponse", &response)
         .context("encode ListSourceRuns response")
 }
 
@@ -463,7 +454,7 @@ pub async fn recover_source_run(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.RecoverSourceRunResponse",
+            "trogonatlas.api.v1alpha1.RecoverSourceRunResponse",
             &response,
         )
         .context("encode RecoverSourceRun response")
@@ -483,7 +474,7 @@ pub async fn list_source_run_results(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceRunResultsResponse",
+            "trogonatlas.api.v1alpha1.ListSourceRunResultsResponse",
             &response,
         )
         .context("encode ListSourceRunResults response")
@@ -525,7 +516,7 @@ pub async fn list_source_run_operations(
         .into_inner();
     crate::source_codec::response_json(
         client,
-        "trogonatlas.api.eventmodel.v1alpha1.ListSourceRunOperationsResponse",
+        "trogonatlas.api.v1alpha1.ListSourceRunOperationsResponse",
         &response,
     )
     .await

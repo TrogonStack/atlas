@@ -1,6 +1,6 @@
 # Cases for model.yaml. Each document is one `Specification`: initial
 # values, ordered steps, expected read-model rows.
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: walk-reviews
@@ -27,7 +27,7 @@ spec:
       rows:
       - {review_id: r-42, status: approved, score: 4}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: walk-reviews
@@ -45,7 +45,7 @@ spec:
       rows:
       - {review_id: r-7, status: rejected}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: walk-reviews

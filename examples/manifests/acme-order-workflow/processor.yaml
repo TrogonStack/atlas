@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: tax-worker
@@ -8,7 +8,7 @@ spec:
   docTrigger: An order waits for tax.
   title: Tax worker
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: payment-worker
@@ -18,7 +18,7 @@ spec:
   docTrigger: An order waits for payment.
   title: Payment worker
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: shipping-worker
@@ -28,7 +28,7 @@ spec:
   docTrigger: A paid order waits for shipping.
   title: Shipping worker
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: cancellation-worker

@@ -20,7 +20,7 @@ pub async fn inspect(client: &mut Client, id: pb::Id) -> Result<Value> {
     tenant_types::transcode_pool(client, &scope)
         .await?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.InspectDataProductResponse",
+            "trogonatlas.api.v1alpha1.InspectDataProductResponse",
             &response,
         )
         .context("encode DataProduct inspection")

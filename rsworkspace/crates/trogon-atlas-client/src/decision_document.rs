@@ -17,7 +17,7 @@ pub async fn list_subject_decisions(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSubjectDecisionsResponse",
+            "trogonatlas.api.v1alpha1.ListSubjectDecisionsResponse",
             &response,
         )
         .context("encode ListSubjectDecisions response")
@@ -34,7 +34,7 @@ pub async fn list_subject_documents(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSubjectDocumentsResponse",
+            "trogonatlas.api.v1alpha1.ListSubjectDocumentsResponse",
             &response,
         )
         .context("encode ListSubjectDocuments response")
@@ -51,7 +51,7 @@ pub async fn get_decision_detail(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetDecisionDetailResponse",
+            "trogonatlas.api.v1alpha1.GetDecisionDetailResponse",
             &response,
         )
         .context("encode GetDecisionDetail response")
@@ -68,7 +68,7 @@ pub async fn get_document_detail(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetDocumentDetailResponse",
+            "trogonatlas.api.v1alpha1.GetDocumentDetailResponse",
             &response,
         )
         .context("encode GetDocumentDetail response")
@@ -85,7 +85,7 @@ pub async fn list_incoming_decision_declarations(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListIncomingDecisionDeclarationsResponse",
+            "trogonatlas.api.v1alpha1.ListIncomingDecisionDeclarationsResponse",
             &response,
         )
         .context("encode ListIncomingDecisionDeclarations response")
@@ -102,7 +102,7 @@ pub async fn list_incoming_document_declarations(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListIncomingDocumentDeclarationsResponse",
+            "trogonatlas.api.v1alpha1.ListIncomingDocumentDeclarationsResponse",
             &response,
         )
         .context("encode ListIncomingDocumentDeclarations response")
@@ -119,7 +119,7 @@ pub async fn list_decision_amendments(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListDecisionAmendmentsResponse",
+            "trogonatlas.api.v1alpha1.ListDecisionAmendmentsResponse",
             &response,
         )
         .context("encode ListDecisionAmendments response")

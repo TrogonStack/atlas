@@ -44,10 +44,8 @@ fn transfer_client(client: &Client) -> Client {
 }
 
 fn json<M: prost::Message>(name: &str, message: &M) -> Result<Value> {
-    Ok(TranscodePool::builtin()?.message_json_value(
-        &format!("trogonatlas.api.eventmodel.v1alpha1.{name}"),
-        message,
-    )?)
+    Ok(TranscodePool::builtin()?
+        .message_json_value(&format!("trogonatlas.api.v1alpha1.{name}"), message)?)
 }
 
 pub fn artifact_json(artifact: &pb::Artifact) -> Result<Value> {
@@ -328,7 +326,7 @@ mod tests {
             "operation already in progress",
             ErrorDetails::with_error_info(
                 "OPERATION_IN_PROGRESS",
-                "trogonatlas.api.eventmodel.v1alpha1",
+                "trogonatlas.api.v1alpha1",
                 HashMap::from([("journal".to_owned(), "recovery-journal".to_owned())]),
             ),
         );

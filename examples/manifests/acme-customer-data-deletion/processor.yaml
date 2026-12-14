@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: analytics-deletion-dispatcher
@@ -13,7 +13,7 @@ spec:
   docTrigger: A pending-deletions queue row appears.
   title: Analytics deletion dispatcher
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: crm-deletion-dispatcher
@@ -28,7 +28,7 @@ spec:
   docTrigger: A pending-deletions queue row appears.
   title: CRM deletion dispatcher
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: deletion-completion-worker

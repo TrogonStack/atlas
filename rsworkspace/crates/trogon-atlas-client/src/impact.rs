@@ -77,7 +77,7 @@ impl ImpactClassification {
     /// the client's reading.
     pub fn to_json(&self) -> Result<Value> {
         let mut value = trogon_atlas_core::transcode::message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ClassifyImpactResponse",
+            "trogonatlas.api.v1alpha1.ClassifyImpactResponse",
             &self.response,
         )
         .context("encode impact classification")?;

@@ -12,10 +12,7 @@ use crate::{
 
 fn response<M: prost::Message>(name: &str, message: &M) -> Result<Value> {
     TranscodePool::builtin()?
-        .message_json_value(
-            &format!("trogonatlas.api.eventmodel.v1alpha1.{name}"),
-            message,
-        )
+        .message_json_value(&format!("trogonatlas.api.v1alpha1.{name}"), message)
         .with_context(|| format!("encode {name}"))
 }
 
@@ -36,11 +33,8 @@ async fn term_response(
 }
 
 fn term_json(pool: &TranscodePool, message: &pb::GetGlossaryTermResponse) -> Result<Value> {
-    pool.message_json_value(
-        "trogonatlas.api.eventmodel.v1alpha1.GetGlossaryTermResponse",
-        message,
-    )
-    .context("encode GetGlossaryTermResponse")
+    pool.message_json_value("trogonatlas.api.v1alpha1.GetGlossaryTermResponse", message)
+        .context("encode GetGlossaryTermResponse")
 }
 
 async fn check_list_filter(
@@ -231,7 +225,7 @@ pub async fn inspect_glossary_refresh(
 /// the caller places the binding in `Term.properties` and puts the Term
 /// under its etag, so the review digest changes only through a normal write.
 pub async fn prepare_term_property_binding(client: &mut Client, request: &Value) -> Result<Value> {
-    const BINDING: &str = "trogonatlas.eventmodel.v1alpha1.TermPropertyBinding";
+    const BINDING: &str = "trogonatlas.strategic.v1alpha1.TermPropertyBinding";
     let fields = request
         .as_object()
         .ok_or_else(|| crate::failure::invalid_input("request must be a JSON object"))?;

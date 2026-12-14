@@ -21,8 +21,8 @@ use tonic::{
 };
 use tower::{util::BoxCloneSyncService, Service, ServiceExt as _};
 use trogon_atlas_proto::{
+    atlas_service_client::AtlasServiceClient,
     decision_log::decision_log_service_client::DecisionLogServiceClient,
-    event_model_service_client::EventModelServiceClient,
 };
 
 const DEFAULT_MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
@@ -105,7 +105,7 @@ impl Service<http::Request<Body>> for Transport {
     }
 }
 
-pub type Client = EventModelServiceClient<InterceptedService<Transport, BearerAuth>>;
+pub type Client = AtlasServiceClient<InterceptedService<Transport, BearerAuth>>;
 
 /// Connection options beyond the bare endpoint/token/timeout: every caller
 /// so far wants "emclient" defaults, so these are optional overrides rather
@@ -179,7 +179,7 @@ pub fn client_for_transport(
     options: &ConnectOptions,
 ) -> Result<Client> {
     let (auth, max_message_bytes) = bearer_auth(auth_token, options)?;
-    Ok(EventModelServiceClient::with_interceptor(transport, auth)
+    Ok(AtlasServiceClient::with_interceptor(transport, auth)
         .max_decoding_message_size(max_message_bytes)
         .max_encoding_message_size(max_message_bytes))
 }

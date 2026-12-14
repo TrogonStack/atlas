@@ -17,7 +17,7 @@ pub async fn list_channel_messages(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListChannelMessagesResponse",
+            "trogonatlas.api.v1alpha1.ListChannelMessagesResponse",
             &response,
         )
         .context("encode ListChannelMessages response")

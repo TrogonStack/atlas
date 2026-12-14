@@ -13,8 +13,8 @@ use serde::Deserialize as _;
 use tokio::net::TcpListener;
 use trogon_atlas_client::{apply, client, export, manifest};
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     start_server_capped(usize::MAX).await
@@ -24,10 +24,10 @@ async fn start_server_capped(snapshot_cap: usize) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(snapshot_cap);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -50,32 +50,32 @@ fn put_req(entity: pb::Entity, create_only: bool) -> pb::PutEntityRequest {
 }
 
 const SLICES_MODEL: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: export-slices, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: export-slices, name: order }
 spec: { title: Order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-slices, name: order.placed }
 spec: { title: Order placed, swimlane: order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: export-slices, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: export-slices, name: checkout }
 spec: { title: Checkout }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: export-slices, name: place-order-slice }
 spec:
@@ -85,14 +85,14 @@ spec:
   command: place-order
   emittedEvents: [order.placed]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: { namespace: export-slices, name: order-status }
 spec:
   title: Order status
   sourceEvents: [order.placed]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata: { namespace: export-slices, name: order-status-slice }
 spec:
@@ -100,7 +100,7 @@ spec:
   readModel: order-status
   sourceEvents: [order.placed]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata: { namespace: export-slices, name: buy-flow }
 spec:
@@ -113,7 +113,7 @@ spec:
     - id: place-order-slice
     - id: order-status-slice
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: export-slices, name: shop }
 spec:
@@ -356,17 +356,17 @@ async fn export_groups_by_kind_sorts_and_omits_default_version() {
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
 
     let yaml = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: export-multi, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-multi, name: z.event }
 spec: { title: Z event }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-multi, name: a.event }
 spec: { title: A event }
@@ -803,34 +803,34 @@ async fn export_pages_through_more_than_one_page_of_entities() {
 // back with no drift.
 
 const BOARD_PAYMENTS: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: board-pay, name: payments }
 spec: { title: Payments }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-pay, name: payment.captured }
 spec: { title: Payment captured, swimlane: payments }
 ";
 
 const BOARD_SHOP: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: board-src, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: board-src, name: checkout }
 spec: { title: Checkout }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: board-src, name: order }
 spec: { title: Order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-src, name: order.placed }
 spec:
@@ -840,17 +840,17 @@ spec:
     - '@type': type.googleapis.com/trogonatlas.annotation.v1alpha1.TagAnnotation
       tags: ['context:shop']
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-src, name: not-on-the-board }
 spec: { title: Not on the board }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: board-src, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: board-src, name: place-order-slice }
 spec:
@@ -860,14 +860,14 @@ spec:
   command: place-order
   emittedEvents: [order.placed]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: { namespace: board-src, name: paid-orders }
 spec:
   title: Paid orders
   sourceEvents: [board-pay/payment.captured]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata: { namespace: board-src, name: paid-orders-slice }
 spec:
@@ -875,7 +875,7 @@ spec:
   readModel: paid-orders
   sourceEvents: [board-pay/payment.captured]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata: { namespace: board-src, name: buy-flow }
 spec:
@@ -888,7 +888,7 @@ spec:
     - id: place-order-slice
     - id: paid-orders-slice
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-src, name: shop }
 spec:
@@ -1062,7 +1062,7 @@ async fn board_html_applies_into_a_fresh_namespace_and_checks_external_entities(
     // must neither hide a missing entity nor block a present one.
     let untyped = |ns: &str| {
         format!(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+            "apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{ namespace: {ns}, name: payment.captured }}
 spec:
@@ -1118,7 +1118,7 @@ async fn assert_board_namespace_types(foreign_proto_path: &str) {
     ] {
         let yaml = format!(
             r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: {{ namespace: {namespace}, name: shared.payload }}
 spec:
@@ -1130,7 +1130,7 @@ spec:
         package shared.payload;
         message Payload {{ string {field} = 1; }}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{ namespace: {namespace}, name: payload }}
 spec:
@@ -1154,7 +1154,7 @@ spec:
     seed(
         &mut client,
         r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-types-local, name: shop }
 spec:
@@ -1217,7 +1217,7 @@ async fn board_manifests_carry_metadata_only_tenant_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-annotations-src, name: board.annotations }
 spec:
@@ -1229,7 +1229,7 @@ spec:
         package board.annotations;
         message Note { string text = 1; }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-annotations-src, name: shop }
 spec:
@@ -1283,7 +1283,7 @@ async fn board_manifests_carry_nested_tenant_metadata_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.outer }
 spec:
@@ -1296,7 +1296,7 @@ spec:
         import "google/protobuf/any.proto";
         message Envelope { google.protobuf.Any detail = 1; }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.inner }
 spec:
@@ -1308,7 +1308,7 @@ spec:
         package board.inner;
         message Note { string text = 1; }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-nested-src, name: shop }
 spec:
@@ -1369,12 +1369,12 @@ spec:
 
 #[tokio::test]
 async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_complete_artifact() {
-    async fn serve(service: EventModelServiceImpl) -> String {
+    async fn serve(service: AtlasServiceImpl) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
             tonic::transport::Server::builder()
-                .add_service(EventModelServiceServer::new(service))
+                .add_service(AtlasServiceServer::new(service))
                 .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
                 .await
                 .unwrap();
@@ -1383,8 +1383,7 @@ async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_comple
     }
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
     let full =
-        serve(EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap())
-            .await;
+        serve(AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap()).await;
     let mut complete = client::connect(&full, None, 30).await.unwrap();
     for slug in ["first", "omitted"] {
         complete
@@ -1415,7 +1414,7 @@ async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_comple
     assert!(yaml.contains("name: first"));
     assert!(yaml.contains("name: omitted"));
     let capped = serve(
-        EventModelServiceImpl::try_new(store, ServerMetrics::default())
+        AtlasServiceImpl::try_new(store, ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(1),
     )

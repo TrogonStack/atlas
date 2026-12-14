@@ -59,7 +59,7 @@ for every context with no errors or warnings either.
 ## Legacy `fields` lists
 
 These manifests declare every Event, Command and ReadModel field list inside
-`schema`, as an Any-packed `trogonatlas.eventmodel.v1alpha1.Schema`. The
+`schema`, as an Any-packed `trogonatlas.schema.v1alpha1.Schema`. The
 inline `fields` list used before contract revision 8 is retired. A store
 written before then is migrated with
 [`trogon-atlas-server migrate-legacy-fields`](../../docs/how-to/migrate-legacy-entity-fields.md).
