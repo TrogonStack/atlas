@@ -74,7 +74,11 @@ case "$mode" in
     nats_name="verify-manifests-nats-$$"
     nats_port="$((20000 + RANDOM % 10000))"
     grpc_port="$((30000 + RANDOM % 10000))"
-    docker run -d --rm --name "$nats_name" -p "127.0.0.1:$nats_port:4222" nats:2.10.22-alpine -js >/dev/null
+    unset TROGON_ATLAS_BRANCH TROGON_ATLAS_AUTH_TOKEN TROGON_ATLAS_AUTH_TOKENS_FILE
+    nats_config="$ATLAS_DIR/rsworkspace/crates/trogon-atlas-testsupport/nats-server.conf"
+    docker run -d --rm --name "$nats_name" -p "127.0.0.1:$nats_port:4222" \
+      --mount "type=bind,source=$nats_config,target=/etc/atlas-test-nats.conf,readonly" \
+      nats:2.10.22-alpine -c /etc/atlas-test-nats.conf >/dev/null
     server_pid=""
     cleanup() {
       [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null || true
@@ -84,10 +88,23 @@ case "$mode" in
     sleep 2
     TROGON_ATLAS_INSECURE_ALLOW_ANONYMOUS=true RUST_LOG=error \
       "$SERVER_BIN" --store nats --nats-url "127.0.0.1:$nats_port" \
-      --listen "127.0.0.1:$grpc_port" >/dev/null 2>&1 &
+      --listen "127.0.0.1:$grpc_port" >&2 &
     server_pid=$!
-    sleep 4
     endpoint="http://127.0.0.1:$grpc_port"
+    for attempt in {1..20}; do
+      if ! kill -0 "$server_pid" 2>/dev/null; then
+        echo "FAIL: Atlas exited during bootstrap" >&2
+        exit 1
+      fi
+      if "$TROGON_ATLAS_BIN" --endpoint "$endpoint" --rpc-timeout-secs 1 namespaces >/dev/null 2>&1; then
+        break
+      fi
+      if [ "$attempt" -eq 20 ]; then
+        echo "FAIL: Atlas did not become ready at $endpoint" >&2
+        exit 1
+      fi
+      sleep 1
+    done
 
     # Apply until stable: scenario refs cross namespaces, so a namespace can
     # fail until its dependencies land. Bounded retries; must converge.
