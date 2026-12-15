@@ -1,28 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version() {
-  awk -F '"' -v tool="$1" '$1 == tool " = " {print $2}' mise.toml
-}
-
-rust=$(awk -F '"' '/^rust = / {print $2}' mise.toml)
-nextest=$(version cargo-nextest)
-cov=$(awk -F '"' '/^"github:taiki-e\/cargo-llvm-cov"/ {print $4}' mise.toml)
-arch=$(uname -m)
-triple="$arch-unknown-linux-gnu"
-rustup toolchain install "$rust" --profile minimal --component llvm-tools
-rustup default "$rust"
-curl -fsSL --retry 3 "https://github.com/bufbuild/buf/releases/download/v$(version buf)/buf-Linux-$arch" -o /usr/local/bin/buf
-chmod +x /usr/local/bin/buf
-curl -fsSL --retry 3 "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$nextest/cargo-nextest-$nextest-$triple.tar.gz" |
-  tar -xz -C /usr/local/bin cargo-nextest
-curl -fsSL --retry 3 "https://github.com/taiki-e/cargo-llvm-cov/releases/download/$cov/cargo-llvm-cov-$triple.tar.gz" |
-  tar -xz -C /usr/local/bin cargo-llvm-cov
+# Install mise, then the pilot's tools at the versions mise.toml pins, the
+# same command the baseline arm runs on the runner.
+version=2026.12.7
+case $(uname -m) in
+x86_64) platform=linux-x64 sha=76af7c63ab8c198f9a3e071839b6b3d1b68697d39e99b9af7d3b3c103abefc1d ;;
+aarch64) platform=linux-arm64 sha=c62afb6a98df20fb9c874c69df6deea0e22390a47e3f5360c1a8977741307740 ;;
+*) echo "unsupported architecture $(uname -m)" >&2 && exit 1 ;;
+esac
+curl -fsSL --retry 3 -o /usr/local/bin/mise \
+  "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-$platform"
+echo "$sha  /usr/local/bin/mise" | sha256sum -c -
+chmod +x /usr/local/bin/mise
+mise install rust buf cargo-nextest github:taiki-e/cargo-llvm-cov
 cargo nextest --version
 cargo llvm-cov --version
 
 # Rust defaults to LLD on x86_64. Use the bundled linker on ARM64 too.
-if [[ $arch == aarch64 ]]; then
-  ln -s "$(rustc --print sysroot)/lib/rustlib/$triple/bin/gcc-ld/ld.lld" /usr/local/bin/ld
+if [[ $platform == linux-arm64 ]]; then
+  ln -s "$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld/ld.lld" /usr/local/bin/ld
   cc -Wl,--version | grep LLD
 fi

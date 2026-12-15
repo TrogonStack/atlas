@@ -43,15 +43,17 @@ needs `-W .config`; Dagger does not look in subdirectories. Run from the
 repository root so `-o` paths resolve there. `dagger -W .config call test`
 is the compatibility spelling. The module uses Dagger's native Dang SDK to
 bind services and cache volumes without compiling or committing a
-generated SDK client. It takes the Rust and tool versions from
-`mise.toml`. Both functions take an optional `--nonce`. Nothing else in
-the test container's inputs varies per run: service passwords are fixed
-test values. Dagger keys `withDirectory` and `withExec` on content, so an
-unchanged source tree and an identical nonce reuse the cached test
-execution, even in a later session on a persistent engine. A function
-result is never cached for a host workspace, but the exec cache applies.
-A non-empty, new nonce forces a fresh execution. Failed executions are not
-cached. Without a nonce, an unchanged tree is served from the cache.
+generated SDK client. Its container installs a checksummed mise and runs
+the baseline's `mise install` and `mise run pilot:*` commands, so both
+arms take the Rust and tool versions from `mise.toml`. Both functions take
+an optional `--nonce`. Nothing else in the test container's inputs varies
+per run: service passwords are fixed test values. Dagger keys
+`withDirectory` and `withExec` on content, so an unchanged source tree and
+an identical nonce reuse the cached test execution, even in a later
+session on a persistent engine. A function result is never cached for a
+host workspace, but the exec cache applies. A non-empty, new nonce forces
+a fresh execution. Failed executions are not cached. Without a nonce, an
+unchanged tree is served from the cache.
 
 ## Use the persistent engine
 

@@ -1,8 +1,16 @@
 type Atlas {
   let tools(ws: Workspace!): Container! {
+    # The shims come before the image's rustup proxies, so cargo resolves to
+    # the toolchain mise.toml pins. Only the pilot's tools are installed.
     container.from("rust:1.93-bookworm")
-      .withFile("/mise.toml", ws.file("/mise.toml"))
+      .withEnvVariable("PATH", "/root/.local/share/mise/shims:$PATH", expand: true)
+      .withEnvVariable("MISE_YES", "1")
+      .withEnvVariable("MISE_TRUSTED_CONFIG_PATHS", "/src")
+      .withEnvVariable("MISE_TASK_RUN_AUTO_INSTALL", "false")
+      .withEnvVariable("MISE_EXEC_AUTO_INSTALL", "false")
+      .withFile("/src/mise.toml", ws.file("/mise.toml"))
       .withFile("/install.sh", ws.file("/.config/dagger/modules/atlas/install.sh"))
+      .withWorkdir("/src")
       .withExec(["bash", "/install.sh"], disableDaggerInDagger: true)
   }
 
@@ -84,9 +92,8 @@ type Atlas {
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_TOPOLOGY_URL", "nats://topology:4222")
       .withServiceBinding("claims", nats(ws, "claims", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CLAIMS_URL", "nats://claims:4222")
-      .withEnvVariable("MISE_PROJECT_ROOT", "/src")
       .withEnvVariable("ATLAS_PILOT_NONCE", nonce)
-      .withExec(["bash", "/src/.config/mise/tasks/pilot/" + task], disableDaggerInDagger: true)
+      .withExec(["mise", "run", "pilot:" + task], disableDaggerInDagger: true)
   }
 
   # Nothing in the exec inputs varies per run: identical source and an identical
