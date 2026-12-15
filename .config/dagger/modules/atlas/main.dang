@@ -2,7 +2,7 @@ type Atlas {
   let tools(ws: Workspace!): Container! {
     container.from("rust:1.93-bookworm")
       .withFile("/mise.toml", ws.file("/mise.toml"))
-      .withFile("/install.sh", ws.file("/.dagger/modules/atlas/install.sh"))
+      .withFile("/install.sh", ws.file("/.config/dagger/modules/atlas/install.sh"))
       .withExec(["bash", "/install.sh"], disableDaggerInDagger: true)
   }
 
@@ -31,7 +31,7 @@ type Atlas {
       .withoutExposedPort(8222)
       .withExposedPort(4222)
     if (outage) {
-      server.withFile("/outage.sh", ws.file("/.dagger/modules/atlas/outage.sh"))
+      server.withFile("/outage.sh", ws.file("/.config/dagger/modules/atlas/outage.sh"))
         .asService(args: ["sh", "/outage.sh"], disableDaggerInDagger: true)
     } else {
       server.asService(args: ["-c", "/etc/atlas.conf"], useEntrypoint: true, disableDaggerInDagger: true)
