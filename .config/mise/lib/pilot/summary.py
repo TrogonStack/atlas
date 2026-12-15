@@ -20,44 +20,68 @@ def operations(log):
     return cached, len(nodes) - cached
 
 
+def seconds_text(seconds):
+    return f"{seconds:.3f}".rstrip("0").rstrip(".")
+
+
 def summarize(log, dagger):
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     if dagger:
         cached, executed = operations(log)
         print(f"- Dagger operations: {cached} cached, {executed} executed")
 
-    builds = re.findall(r"Finished `test` profile .* in ([\d.ms ]+)", log)
+    # Each shard builds, and all but one find the target already built.
+    builds = dict.fromkeys(
+        build.strip()
+        for build in re.findall(r"Finished `test` profile .* in ([\d.ms ]+)", log)
+    )
     if builds:
-        print(f"- Cargo test build: {builds[-1].strip()}")
+        print(f"- Cargo test build: {', '.join(builds)}")
 
-    summaries = SUMMARY.findall(log)
+    # Dagger prints a run's output twice, once live and once as the returned
+    # value, and a sharded run prints one summary per shard.
+    summaries = sorted(set(SUMMARY.findall(log)))
     if not summaries:
         print("- Test counts unavailable (no nextest summary)")
         return False
 
-    seconds, ran, results = summaries[-1]
-    totals = {
-        label: int(count)
-        for count, label in re.findall(r"(\d+) (passed|skipped)", results)
-    }
-    passed = totals.get("passed", 0)
-    skipped = totals.get("skipped", 0)
-    print(f"- Nextest execution: {seconds}s")
-    print(f"- Tests: {passed} passed, {int(ran) - passed} failed, {skipped} skipped")
-    cases = set(
-        re.findall(
-            r"\b(PASS|FAIL|SKIP)\s+\[[^\]\n]*\]\s+(?:\([^)]*\)\s+)?(trogon-atlas[^ \n]* [^\n]+)",
-            log,
+    seconds = ran = passed = reported_skips = 0
+    complete = True
+    for shard_seconds, shard_ran, results in summaries:
+        totals = {
+            label: int(count)
+            for count, label in re.findall(r"(\d+) (passed|skipped)", results)
+        }
+        complete = complete and "passed" in totals and "skipped" in totals
+        seconds = max(seconds, float(shard_seconds))
+        ran += int(shard_ran)
+        passed += totals.get("passed", 0)
+        reported_skips += totals.get("skipped", 0)
+
+    # A shard reports the tests other shards own as skipped, so a test is
+    # skipped only when no shard ran it.
+    outcomes = {}
+    for status, name in re.findall(
+        r"\b(PASS|FAIL|SKIP)\s+\[[^\]\n]*\]\s+(?:\([^)]*\)\s+)?(trogon-atlas[^ \n]* [^\n]+)",
+        log,
+    ):
+        if outcomes.get(name, "SKIP") == "SKIP":
+            outcomes[name] = status
+    executed = sum(status != "SKIP" for status in outcomes.values())
+    skipped = len(outcomes) - executed if outcomes else reported_skips
+    shards = f" across {len(summaries)} shards" if len(summaries) > 1 else ""
+    print(f"- Nextest execution: {seconds_text(seconds)}s{shards}")
+    print(f"- Tests: {passed} passed, {ran - passed} failed, {skipped} skipped")
+    if outcomes and executed == ran:
+        inventory = "\n".join(
+            sorted(f"{status} {name}" for name, status in outcomes.items())
         )
-    )
-    if len(cases) == int(ran) + skipped and cases:
-        inventory = "\n".join(sorted(f"{status} {name}" for status, name in cases))
         print(
             f"- Test names and outcomes (SHA-256): `{hashlib.sha256(inventory.encode()).hexdigest()}`"
         )
     else:
         print("- Test inventory incomplete. Verify the logs before comparing runs.")
-    return "passed" in totals and "skipped" in totals
+    return complete
 
 
 def main():
@@ -65,7 +89,8 @@ def main():
     root = Path(os.environ["RUNNER_TEMP"])
     start = int((root / "setup-start").read_text())
     now = int(time.time())
-    print(f"## pilot / {arm} ({suite})\n")
+    partition = os.environ.get("PILOT_PARTITION")
+    print(f"## pilot / {arm} ({suite}{' ' + partition if partition else ''})\n")
     run = root / "run-start"
     if not run.exists():
         print(f"- Setup failed after {now - start}s")

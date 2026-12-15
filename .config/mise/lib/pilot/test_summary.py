@@ -29,6 +29,35 @@ class SummaryTests(unittest.TestCase):
         self.assertIn(plain, dagger)
         self.assertIn("1 cached, 1 executed", dagger)
 
+    def test_shards_add_up_to_one_inventory(self):
+        whole = [
+            "PASS [  0.20s] (1/2) trogon-atlas-store::sample test_one",
+            "FAIL [  0.30s] (2/2) trogon-atlas-store::sample test_three",
+            "SKIP [       ] (---) trogon-atlas-store::sample test_two",
+            "Summary [   0.301s] 2 tests run: 1 passed, 1 failed, 1 skipped",
+        ]
+        first = [
+            "PASS [  0.20s] (1/1) trogon-atlas-store::sample test_one",
+            "SKIP [       ] (---) trogon-atlas-store::sample test_two",
+            "SKIP [       ] (---) trogon-atlas-store::sample test_three",
+            "Summary [   0.201s] 1 test run: 1 passed, 2 skipped",
+        ]
+        second = [
+            "SKIP [       ] (---) trogon-atlas-store::sample test_one",
+            "SKIP [       ] (---) trogon-atlas-store::sample test_two",
+            "FAIL [  0.30s] (1/1) trogon-atlas-store::sample test_three",
+            "Summary [   0.301s] 1 test run: 0 passed, 1 failed, 2 skipped",
+        ]
+        _, plain = self.render("\n".join(whole))
+        # Dagger prints each shard's output live and again from the export.
+        ok, sharded = self.render("\n".join(first + second + first))
+        self.assertTrue(ok)
+        self.assertIn("0.301s across 2 shards", sharded)
+        self.assertIn("1 passed, 1 failed, 1 skipped", sharded)
+        digest = [line for line in plain.splitlines() if "SHA-256" in line]
+        self.assertEqual(len(digest), 1)
+        self.assertIn(digest[0], sharded)
+
     def test_timeout_is_a_failure(self):
         ok, output = self.render(
             "Summary [  12.000s] 3/4 tests run: 1 passed (1 slow), 1 failed, 1 timed out, 2 skipped"
