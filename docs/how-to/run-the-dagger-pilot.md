@@ -118,6 +118,11 @@ binaries, and the hook skips any snapshot over 20 GiB without a message.
 The baseline therefore deletes the test binaries before the job ends,
 keeps the compiled dependencies, and links its tests again on every run.
 That relink is a real cost of the baseline, not a measurement artifact.
+Checkout also gives every source file a new mtime, which Cargo reads as
+a change. The job records the tracked files' blob IDs in the target, and
+the next restore gives every file with the same blob ID an old mtime, so
+only changed files rebuild. A cancelled job empties its target, and the
+hook skips an empty directory, so a partial target never seeds a node.
 GitHub Actions cache could not hold the baseline either: the target was
 about 7 GB compressed per suite, and the repository's 10 GB cache was
 already full, so every save failed after a long upload.

@@ -16,5 +16,8 @@ restore() {
 }
 {
   restore "pilot-v1-cargo-home" "$CARGO_HOME"
-  restore "pilot-v1-target-$PILOT_SUITE" "$MISE_PROJECT_ROOT/rsworkspace/target"
+  restore "pilot-v2-target-$PILOT_SUITE" "$MISE_PROJECT_ROOT/rsworkspace/target"
+  # Checkout gives every file a new mtime, which would rebuild the workspace.
+  python3 -B "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/source_mtimes.py" \
+    restore "$MISE_PROJECT_ROOT" "$MISE_PROJECT_ROOT/rsworkspace/target/.pilot-source-manifest"
 } | tee "$RUNNER_TEMP/sticky-disks.log"

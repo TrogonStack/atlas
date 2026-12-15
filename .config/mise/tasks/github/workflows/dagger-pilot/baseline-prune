@@ -9,9 +9,18 @@ set -euo pipefail
 # because rebuilding either one rebuilds everything that depends on it.
 target=$MISE_PROJECT_ROOT/rsworkspace/target
 [[ -d $target ]] || exit 0
+# A cancelled job leaves a partial target. The hook skips an empty
+# directory, so emptying it keeps the partial target out of the snapshot.
+if [[ ${JOB_STATUS:-} == cancelled ]]; then
+  find "$target" -mindepth 1 -delete
+  echo "- Target emptied because the job was cancelled" | tee -a "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
 before=$(du -sh "$target" | cut -f1)
 find "$target" -type f \( -name '*.profraw' -o \( -perm -u+x \
   ! -name '*.so' ! -name '*.dylib' ! -name 'build_script*' ! -name 'build-script*' \) \) -delete
 after=$(du -sh "$target" | cut -f1)
+python3 -B "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/source_mtimes.py" \
+  record "$MISE_PROJECT_ROOT" "$target/.pilot-source-manifest"
 echo "- Target size at the end of the job: $before, then $after without test binaries" |
   tee -a "$GITHUB_STEP_SUMMARY"
