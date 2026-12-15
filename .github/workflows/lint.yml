@@ -20,13 +20,16 @@ permissions:
   contents: read
 
 jobs:
-  runs-on:
-    uses: ./.github/workflows/runs-on.yml
+  relay-repo-hygiene:
+    if: github.event_name != 'schedule'
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
 
   repo-hygiene:
     name: Lint
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-repo-hygiene
+    runs-on: ${{ needs.relay-repo-hygiene.outputs.runner }}
     if: github.event_name != 'schedule'
 
     steps:
@@ -67,10 +70,16 @@ jobs:
       - name: lychee - internal links
         run: mise run github:workflows:lint:lychee-offline
 
+  relay-link-check-full:
+    if: github.event_name == 'schedule'
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   link-check-full:
     name: Links
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-link-check-full
+    runs-on: ${{ needs.relay-link-check-full.outputs.runner }}
     if: github.event_name == 'schedule'
 
     steps:
