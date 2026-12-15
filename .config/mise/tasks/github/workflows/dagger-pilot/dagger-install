@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Install the pinned Dagger CLI into the runner temp directory"
+set -euo pipefail
+
+# Dagger 1.0 betas ship only from dl.dagger.io, not as GitHub releases.
+version=1.0.0-beta.32
+sha256=ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o dagger.tar.gz \
+  "https://dl.dagger.io/dagger/releases/$version/dagger_v${version}_linux_amd64.tar.gz"
+echo "$sha256  dagger.tar.gz" | sha256sum -c -
+tar -xzf dagger.tar.gz dagger

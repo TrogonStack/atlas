@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Run the selected suite on the shared Dagger engine, forced fresh (reads DAGGER_ENGINE and PILOT_SUITE)"
+set -euo pipefail
+
+date +%s >"$RUNNER_TEMP/run-start"
+trap 'date +%s >"$RUNNER_TEMP/run-end"' EXIT
+bash "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/dagger.sh" 2>&1 | tee "$RUNNER_TEMP/pilot.log"
+if [[ $PILOT_SUITE == coverage ]]; then
+  test -s "$MISE_PROJECT_ROOT/rsworkspace/lcov.info"
+fi

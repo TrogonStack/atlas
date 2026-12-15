@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Run the pilot workspace suite without coverage"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/rsworkspace"
+echo "pilot: $(nproc) visible CPUs" >&2
+export NEXTEST_PROFILE=pilot NEXTEST_STATUS_LEVEL=all NEXTEST_FINAL_STATUS_LEVEL=none CARGO_TERM_COLOR=never
+# PILOT_PARTITION (for example hash:1/4) runs one shard of the suite.
+partition=()
+if [[ -n ${PILOT_PARTITION:-} ]]; then
+  partition=(--partition "$PILOT_PARTITION")
+fi
+exec cargo nextest run --workspace --no-fail-fast "${partition[@]}"

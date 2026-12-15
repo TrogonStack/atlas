@@ -1,0 +1,113 @@
+name: Dagger pilot
+
+# Pull requests do not run the pilot: its four jobs take 20 to 40 minutes
+# each and share the runner pool with required CI. Run it on a branch with
+# workflow_dispatch instead.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  baseline:
+    name: pilot / baseline (${{ matrix.suite }}${{ matrix.partition && format(' {0}', matrix.partition) || '' }})
+    runs-on: grantline-trogonstack-linux-x64
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # Four test shards, each on its own runner, as sharded CI would run
+      # them. Each builds the workspace and runs a quarter of the tests.
+      matrix:
+        include:
+          - { suite: test, partition: "hash:1/4" }
+          - { suite: test, partition: "hash:2/4" }
+          - { suite: test, partition: "hash:3/4" }
+          - { suite: test, partition: "hash:4/4" }
+          - { suite: coverage, partition: "" }
+    env:
+      PILOT_SUITE: ${{ matrix.suite }}
+      PILOT_PARTITION: ${{ matrix.partition }}
+      CARGO_INCREMENTAL: "0"
+      # Both arms build without debuginfo, which keeps their targets comparable.
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_TEST_DEBUG: none
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      MISE_EXEC_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - name: Start setup timer
+        run: mise run github:workflows:dagger-pilot:start-timer
+      # Restore before installing so the cargo home snapshot keeps the tools too.
+      - name: Restore cargo home and target from the sticky disks
+        run: mise run github:workflows:dagger-pilot:baseline-restore
+      - name: Install the Rust toolchain and test tools
+        run: mise run github:workflows:dagger-pilot:baseline-install
+      - name: Run the workspace suite
+        run: mise run github:workflows:dagger-pilot:baseline-run
+      - name: Report timings and test results
+        if: ${{ !cancelled() }}
+        run: mise run github:workflows:dagger-pilot:baseline-report
+      # Runs after the report, which reads the test results from the target.
+      - name: Delete test binaries so the target snapshot fits
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: mise run github:workflows:dagger-pilot:baseline-prune
+
+  dagger:
+    name: pilot / dagger (${{ matrix.suite }})
+    runs-on: grantline-trogonstack-linux-x64
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        suite: [test, coverage]
+    env:
+      PILOT_SUITE: ${{ matrix.suite }}
+      # The test suite runs as concurrent shards inside the one engine.
+      PILOT_SHARDS: ${{ matrix.suite == 'test' && '2' || '' }}
+      PILOT_SHARD_THREADS: "3"
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      MISE_EXEC_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - name: Start setup timer
+        run: mise run github:workflows:dagger-pilot:start-timer
+      - name: Install Dagger v1.0.0-beta.32
+        run: mise run github:workflows:dagger-pilot:dagger-install
+      - name: Run the workspace suite
+        env:
+          DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
+          # The runner pool resolves only allowlisted hosts; skip Dagger Cloud telemetry.
+          DO_NOT_TRACK: "1"
+        run: mise run github:workflows:dagger-pilot:dagger-run
+      - name: Rerun the identical suite from the exec cache
+        env:
+          DAGGER_ENGINE: tcp://dagger-engine.dagger-engine.svc.cluster.local:1234
+          DO_NOT_TRACK: "1"
+        run: mise run github:workflows:dagger-pilot:dagger-rerun
+      - name: Report timings, test results and cache usage
+        if: ${{ !cancelled() }}
+        run: mise run github:workflows:dagger-pilot:dagger-report

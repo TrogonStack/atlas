@@ -246,27 +246,34 @@ mod tests {
 
     #[tokio::test]
     async fn authenticated_nats_configuration_and_concurrent_catalog_creation_work() {
-        let container = GenericImage::new("nats", "2.15.2")
-            .with_wait_for(WaitFor::message_on_stderr("Server is ready"))
-            .with_exposed_port(4222.tcp())
-            .with_copy_to(
-                "/etc/atlas-test-nats.conf",
-                include_bytes!("../../../trogon-atlas-testsupport/nats-server.conf").to_vec(),
-            )
-            .with_cmd([
-                "-c",
-                "/etc/atlas-test-nats.conf",
-                "--user",
-                "artifact-fixture-user",
-                "--pass",
-                "artifact-fixture-password",
-            ])
-            .start()
-            .await
-            .unwrap();
-        let port = container.get_host_port_ipv4(4222).await.unwrap();
-        let url =
-            format!("nats://artifact-fixture-user:artifact-fixture-password@127.0.0.1:{port}");
+        let (_container, url) = if let Some(external) =
+            trogon_atlas_testsupport::external_url("TROGON_ATLAS_TEST_NATS_AUTH_URL")
+        {
+            (None, external)
+        } else {
+            let container = GenericImage::new("nats", "2.15.2")
+                .with_wait_for(WaitFor::message_on_stderr("Server is ready"))
+                .with_exposed_port(4222.tcp())
+                .with_copy_to(
+                    "/etc/atlas-test-nats.conf",
+                    include_bytes!("../../../trogon-atlas-testsupport/nats-server.conf").to_vec(),
+                )
+                .with_cmd([
+                    "-c",
+                    "/etc/atlas-test-nats.conf",
+                    "--user",
+                    "artifact-fixture-user",
+                    "--pass",
+                    "artifact-fixture-password",
+                ])
+                .start()
+                .await
+                .unwrap();
+            let port = container.get_host_port_ipv4(4222).await.unwrap();
+            let url =
+                format!("nats://artifact-fixture-user:artifact-fixture-password@127.0.0.1:{port}");
+            (Some(container), url)
+        };
         let store = Arc::new(
             trogon_atlas_store::NatsStore::connect(
                 &url,

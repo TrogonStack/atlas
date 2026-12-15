@@ -1292,7 +1292,8 @@ async fn catalog_repeated_native_connections_keep_occurrences_and_responsibility
 
 #[tokio::test(flavor = "multi_thread")]
 async fn catalog_backend_failure_is_operational_and_cannot_authorize_delete() {
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_CATALOG_URL").await;
     let mut client = client_with_store(Arc::new(nats.store().await), 0).await;
     let target = put(&mut client, read_model("receipt"), None)
         .await
@@ -3703,7 +3704,8 @@ async fn decision_transitive_authorization_faults_are_errors_and_never_leaves() 
 #[tokio::test(flavor = "multi_thread")]
 async fn decision_transitive_store_decode_fault_is_not_a_missing_leaf() {
     use trogon_atlas_store::Store as _;
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_DECODE_URL").await;
     let config = trogon_atlas_store::NatsStoreConfig::new(
         &nats.url,
         trogon_atlas_store::StoreMetrics::default(),

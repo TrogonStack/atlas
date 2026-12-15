@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Install the baseline toolchain after the setup timer starts"
+set -euo pipefail
+
+mise install rust buf cargo-nextest github:taiki-e/cargo-llvm-cov

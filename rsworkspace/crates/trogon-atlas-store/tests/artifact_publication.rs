@@ -37,11 +37,19 @@ use trogon_atlas_store::{
 
 struct NatsFixture {
     url: String,
-    _container: ContainerAsync<GenericImage>,
+    _container: Option<ContainerAsync<GenericImage>>,
 }
 
 impl NatsFixture {
     async fn start() -> Self {
+        if let Some(url) =
+            trogon_atlas_testsupport::external_url("TROGON_ATLAS_TEST_NATS_PUBLICATION_URL")
+        {
+            return Self {
+                url,
+                _container: None,
+            };
+        }
         let container = GenericImage::new("nats", "2.15.2")
             .with_wait_for(WaitFor::message_on_stderr("Server is ready"))
             .with_exposed_port(4222.tcp())
@@ -56,7 +64,7 @@ impl NatsFixture {
         let port = container.get_host_port_ipv4(4222).await.unwrap();
         Self {
             url: format!("nats://127.0.0.1:{port}"),
-            _container: container,
+            _container: Some(container),
         }
     }
 

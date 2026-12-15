@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Append dagger timings, test results and cache usage to the step summary"
+set -euo pipefail
+
+python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" dagger "$PILOT_SUITE" >>"$GITHUB_STEP_SUMMARY"

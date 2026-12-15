@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Record when pilot setup starts, for the step summary"
+set -euo pipefail
+
+date +%s >"$RUNNER_TEMP/setup-start"
