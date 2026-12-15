@@ -4,8 +4,9 @@ set -euo pipefail
 
 # The sticky-disk hook skips a snapshot over 20 GiB without a message. Linked
 # test binaries are about 31 of a full target's 33 GiB, and the compiled
-# dependencies are under 2 GiB, so the snapshot keeps the dependencies and the
-# next run links the tests again. Build scripts and proc-macro libraries stay,
+# dependencies are under 2 GiB, so the snapshot keeps the dependencies. Rustc
+# writes each test target straight to its binary, so the next run compiles
+# and links every test target again. Build scripts and proc-macro libraries stay,
 # because rebuilding either one rebuilds everything that depends on it.
 target=$MISE_PROJECT_ROOT/rsworkspace/target
 [[ -d $target ]] || exit 0

@@ -144,8 +144,10 @@ whether each disk was restored. A full target is about 33 GiB, 31 of it
 linked test binaries, and the hook skips any snapshot over 20 GiB
 without a message.
 The baseline therefore deletes the test binaries before the job ends,
-keeps the compiled dependencies, and links its tests again on every run.
-That relink is a real cost of the baseline, not a measurement artifact.
+keeps the compiled dependencies and workspace libraries, and compiles and
+links every test target again on every run. Rustc keeps no intermediate
+output for a test target, so the binary is the only artifact to reuse.
+That rebuild is a real cost of the baseline, not a measurement artifact.
 Checkout also gives every source file a new mtime, which Cargo reads as
 a change. The job records the tracked files' blob IDs in the target, and
 the next restore gives every file with the same blob ID an old mtime, so
