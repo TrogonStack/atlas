@@ -21,23 +21,15 @@ defaults:
 
 jobs:
   baseline:
-    name: pilot / baseline (${{ matrix.suite }}${{ matrix.partition && format(' {0}', matrix.partition) || '' }})
+    name: pilot / baseline (${{ matrix.suite }})
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      # Four test shards, each on its own runner, as sharded CI would run
-      # them. Each builds the workspace and runs a quarter of the tests.
       matrix:
-        include:
-          - { suite: test, partition: "hash:1/4" }
-          - { suite: test, partition: "hash:2/4" }
-          - { suite: test, partition: "hash:3/4" }
-          - { suite: test, partition: "hash:4/4" }
-          - { suite: coverage, partition: "" }
+        suite: [test, coverage]
     env:
       PILOT_SUITE: ${{ matrix.suite }}
-      PILOT_PARTITION: ${{ matrix.partition }}
       CARGO_INCREMENTAL: "0"
       # Both arms build without debuginfo, which keeps their targets comparable.
       CARGO_PROFILE_DEV_DEBUG: none
@@ -81,9 +73,6 @@ jobs:
         suite: [test, coverage]
     env:
       PILOT_SUITE: ${{ matrix.suite }}
-      # The test suite runs as concurrent shards inside the one engine.
-      PILOT_SHARDS: ${{ matrix.suite == 'test' && '2' || '' }}
-      PILOT_SHARD_THREADS: "3"
       MISE_TASK_RUN_AUTO_INSTALL: "false"
       MISE_EXEC_AUTO_INSTALL: "false"
     steps:
