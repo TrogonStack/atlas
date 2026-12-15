@@ -59,7 +59,8 @@ unchanged tree is served from the cache.
 
 Only run trusted revisions from a machine on the private cluster network.
 The TCP endpoint has no authentication. Never forward it or send credentials.
-Both jobs skip fork pull requests.
+The workflow runs on pushes to the default branch and on manual dispatch,
+never on pull requests, so fork code never reaches the engine.
 
 ```sh
 DAGGER_ENGINE=tcp://dagger-engine.dagger-engine.svc.cluster.local:1234 \
@@ -111,10 +112,11 @@ engine's persistent target volume. The baseline arm restores cargo home
 and its suite's target from the runner's sticky disks, per-node snapshots
 cloned with reflinks, so nothing is uploaded or downloaded. The first job
 for a key on a node starts empty and seeds the snapshot. Later jobs on
-that node, pull requests included, restore it without replacing it, and
-only default-branch jobs replace it. The step summary shows whether each
-disk was restored. A full target is about 33 GiB, 31 of it linked test
-binaries, and the hook skips any snapshot over 20 GiB without a message.
+that node restore it, and only default-branch jobs replace it, so a
+manual run on another branch never overwrites it. The step summary shows
+whether each disk was restored. A full target is about 33 GiB, 31 of it
+linked test binaries, and the hook skips any snapshot over 20 GiB
+without a message.
 The baseline therefore deletes the test binaries before the job ends,
 keeps the compiled dependencies, and links its tests again on every run.
 That relink is a real cost of the baseline, not a measurement artifact.

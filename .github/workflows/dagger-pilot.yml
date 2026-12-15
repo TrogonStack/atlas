@@ -1,7 +1,9 @@
 name: Dagger pilot
 
+# Pull requests do not run the pilot: its four jobs take 20 to 40 minutes
+# each and share the runner pool with required CI. Run it on a branch with
+# workflow_dispatch instead.
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,7 +22,6 @@ defaults:
 jobs:
   baseline:
     name: pilot / baseline (${{ matrix.suite }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
     strategy:
@@ -63,7 +64,6 @@ jobs:
 
   dagger:
     name: pilot / dagger (${{ matrix.suite }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: grantline-trogonstack-linux-x64
     timeout-minutes: 90
     strategy:
