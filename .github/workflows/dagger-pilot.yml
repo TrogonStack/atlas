@@ -30,7 +30,7 @@ jobs:
     env:
       PILOT_SUITE: ${{ matrix.suite }}
       CARGO_INCREMENTAL: "0"
-      # Without debuginfo the target stays under the sticky disk's 20 GiB snapshot limit.
+      # Both arms build without debuginfo, which keeps their targets comparable.
       CARGO_PROFILE_DEV_DEBUG: none
       CARGO_PROFILE_TEST_DEBUG: none
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -54,6 +54,10 @@ jobs:
       - name: Report timings and test results
         if: ${{ !cancelled() }}
         run: mise run github:workflows:dagger-pilot:baseline-report
+      # Runs after the report, which reads the test results from the target.
+      - name: Delete test binaries so the target snapshot fits
+        if: ${{ !cancelled() }}
+        run: mise run github:workflows:dagger-pilot:baseline-prune
 
   dagger:
     name: pilot / dagger (${{ matrix.suite }})
