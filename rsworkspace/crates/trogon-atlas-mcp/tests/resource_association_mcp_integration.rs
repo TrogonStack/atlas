@@ -121,8 +121,10 @@ async fn etag(endpoint: &str, kind: pb::EntityKind, namespace: &str, slug: &str)
 }
 
 fn manifest(namespace: &str, kind: &str, name: &str, spec: serde_json::Value) -> serde_json::Value {
+    let api = trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+        .unwrap();
     let mut value = serde_json::json!({
-        "apiVersion": "atlas.trogonstack.com/v1alpha1",
+        "apiVersion": api,
         "kind": kind,
         "metadata": {"namespace": namespace, "name": name, "version": if name == "receipt" { serde_json::json!(2) } else { serde_json::json!(1) }},
     });

@@ -136,7 +136,9 @@ fn manifest(ns: &str, kind: &str, name: &str, version: Option<&str>, spec: Value
     if let Some(version) = version {
         metadata["version"] = json!(version);
     }
-    let mut document = json!({"apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": kind, "metadata": metadata});
+    let api = trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+        .unwrap();
+    let mut document = json!({"apiVersion": api, "kind": kind, "metadata": metadata});
     document["spec"] = spec;
     document.to_string()
 }

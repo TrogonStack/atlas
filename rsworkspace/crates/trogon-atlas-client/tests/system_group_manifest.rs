@@ -8,7 +8,7 @@ const MEMBER_A: &str = "01930000-0000-7000-8000-000000000001";
 const MEMBER_B: &str = "01930000-0000-7000-8000-000000000002";
 
 fn group(members: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":"SystemGroup","metadata":{"namespace":"architecture","name":"platform","version":"18446744073709551615"},"spec":{
+    json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"SystemGroup","metadata":{"namespace":"architecture","name":"platform","version":"18446744073709551615"},"spec":{
         "title":"Platform",
         "scope":"SYSTEM_GROUP_SCOPE_EXTERNAL",
         "members":members,
@@ -65,7 +65,7 @@ fn native_groups_roundtrip_parallel_ids_exact_versions_and_optional_labels() {
 fn domains_author_members_and_stay_unchanged_without_them() {
     let types = TranscodePool::builtin().unwrap();
     let validator = jsonschema::validator_for(&manifest_schema::generate().unwrap()).unwrap();
-    let domain = |spec: serde_json::Value| json!({"apiVersion":manifest::API_VERSION,"kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":spec});
+    let domain = |spec: serde_json::Value| json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":spec});
     let plain = domain(json!({"title":"Commerce","project":"architecture"}));
     let authored = domain(
         json!({"title":"Commerce","project":"architecture","members":[
@@ -331,7 +331,7 @@ fn group_diff_treats_omitted_ids_as_unassigned_only_for_the_same_ordered_endpoin
 
 #[test]
 fn integrated_graph_target_and_repeated_schema_graph_members_roundtrip_exact_versions() {
-    let input = json!({"apiVersion":manifest::API_VERSION,"kind":"DesignGraph","metadata":{"namespace":"architecture","name":"graph","version":"18446744073709551615"},"spec":{"title":{"value":"Graph"},"profile":"DESIGN_GRAPH_PROFILE_DIAGRAM","steps":[{"title":{"value":"Group step"},"target":{"systemGroup":"platform@9007199254740993"}}]}});
+    let input = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"DesignGraph","metadata":{"namespace":"architecture","name":"graph","version":"18446744073709551615"},"spec":{"title":{"value":"Graph"},"profile":"DESIGN_GRAPH_PROFILE_DIAGRAM","steps":[{"title":{"value":"Group step"},"target":{"systemGroup":"platform@9007199254740993"}}]}});
     let mut members = members();
     members.as_array_mut().unwrap().extend([
         json!({"member":{"schema":"model@18446744073709551615"}}),
@@ -339,7 +339,7 @@ fn integrated_graph_target_and_repeated_schema_graph_members_roundtrip_exact_ver
         json!({"member":{"designGraph":"graph@18446744073709551615"}}),
     ]);
     let group = group(&members);
-    let domain = json!({"apiVersion":manifest::API_VERSION,"kind":"Domain","metadata":{"namespace":"architecture","name":"domain"},"spec":{"members":[{"member":{"schema":"model@18446744073709551615"}},{"member":{"designGraph":"graph@18446744073709551615"}},{"member":{"designGraph":"graph@18446744073709551615"}}]}});
+    let domain = json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Domain","metadata":{"namespace":"architecture","name":"domain"},"spec":{"members":[{"member":{"schema":"model@18446744073709551615"}},{"member":{"designGraph":"graph@18446744073709551615"}},{"member":{"designGraph":"graph@18446744073709551615"}}]}});
     let pool = TranscodePool::builtin().unwrap();
     let validator = jsonschema::validator_for(&manifest_schema::generate().unwrap()).unwrap();
     for input in [input, group, domain] {
@@ -363,7 +363,7 @@ fn domain_mut(entity: &mut trogon_atlas_proto::Entity) -> &mut trogon_atlas_prot
 }
 
 fn domain_manifest(members: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":{
+    json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":{
         "title":"Commerce","project":"architecture","members":members
     }})
 }
@@ -506,7 +506,7 @@ fn domain_diff_treats_omitted_ids_as_unassigned_only_for_the_same_ordered_endpoi
         apply::Action::Configure
     );
     let bare = parsed(
-        &json!({"apiVersion":manifest::API_VERSION,"kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":{"title":"Commerce","project":"architecture"}}),
+        &json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Domain","metadata":{"namespace":"architecture","name":"commerce"},"spec":{"title":"Commerce","project":"architecture"}}),
     );
     assert_eq!(
         apply::classify(&bare, Some(&current)),

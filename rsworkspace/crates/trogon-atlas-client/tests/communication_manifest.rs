@@ -8,7 +8,7 @@ fn declaration() -> serde_json::Value {
     json!({"connectionId":{"value":"01930000-0000-7000-8000-000000000001"},"direction":"COMMUNICATION_DIRECTION_SEND","peer":{"externalSystem":"provider@9007199254740993"},"message":{"specification":"messages@18446744073709551615","ownerUid":"checked-specification-uid","kind":"CONTRACT_MEMBER_KIND_MESSAGE","memberId":{"value":"checked-message-id"}},"label":{"value":"Order hint"},"condition":{"value":"Cafe\u{301}\r\n<script>inert()</script>"}})
 }
 fn manifest_with(kind: &str, communications: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"communication","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","communications":communications}})
+    json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"communication","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","communications":communications}})
 }
 #[test]
 fn communication_manifest_preserves_direction_member_identity_precision_presence_and_reapply() {
@@ -107,7 +107,7 @@ fn communication_manifest_rejects_ambiguous_peers_enum_coercion_and_wrong_field_
 
 #[test]
 fn member_selectors_do_not_infer_incomplete_identity_from_bare_specification_strings() {
-    let input = json!({"apiVersion":manifest::API_VERSION,"kind":"Document","metadata":{"namespace":"communication","name":"rationale"},"spec":{"title":{"value":"Rationale"},"subjects":[{"subject":{"member":"messages@1"}}]}});
+    let input = json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Document","metadata":{"namespace":"communication","name":"rationale"},"spec":{"title":{"value":"Rationale"},"subjects":[{"subject":{"member":"messages@1"}}]}});
     assert!(manifest::parse_str(&input.to_string(), "member.yaml").is_err());
     assert!(
         !jsonschema::validator_for(&manifest_schema::generate().unwrap())

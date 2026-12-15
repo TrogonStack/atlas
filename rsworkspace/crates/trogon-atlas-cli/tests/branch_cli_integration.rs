@@ -114,7 +114,7 @@ async fn trogon_atlas_branch_merge_with_conflict_exits_1_and_prints_conflict() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-p2c, name: a }
 spec: { title: Branch edit }
@@ -185,7 +185,7 @@ async fn trogon_atlas_branch_merge_dry_run_exits_0() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-dry-ns, name: a }
 spec: { title: On branch }
@@ -265,7 +265,7 @@ async fn trogon_atlas_branch_merge_dry_run_invalid_reports_counts_and_findings()
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: { namespace: cli-inv-ns, name: ghost-term }
 spec:
@@ -340,7 +340,7 @@ async fn trogon_atlas_branch_merge_clean_exits_0() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-clean-ns, name: a }
 spec: { title: On branch }
@@ -400,7 +400,7 @@ async fn trogon_atlas_branch_diff_exits_1_when_conflict_present() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-diff, name: a }
 spec: { title: Branch edit }
@@ -451,7 +451,7 @@ async fn trogon_atlas_apply_exits_zero_when_only_strategic_errors_ride_a_landed_
         &manifest_path,
         format!(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec:
@@ -500,12 +500,12 @@ async fn trogon_atlas_branch_merge_applied_prints_and_returns_strategic_findings
         &manifest_path,
         format!(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec: {{ title: Shop }}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec: {{ title: Shop }}

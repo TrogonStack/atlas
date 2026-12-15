@@ -87,8 +87,7 @@ fn event_manifest(dir: &Path, namespace: &str, title: &str) -> String {
     std::fs::write(
         &path,
         format!(
-            "apiVersion: {}\nkind: Event\nmetadata: {{namespace: {namespace}, name: placed, version: 1}}\nspec: {{title: {title}}}\n",
-            trogon_atlas_client::manifest::API_VERSION
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: placed, version: 1}}\nspec: {{title: {title}}}\n"
         ),
     )
     .unwrap();

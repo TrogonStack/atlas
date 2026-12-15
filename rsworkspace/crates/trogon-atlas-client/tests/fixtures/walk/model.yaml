@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata:
   name: review
@@ -28,7 +28,7 @@ spec:
           slug: review.rejected
           version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: review.submitted
@@ -53,7 +53,7 @@ spec:
       version: '1'
   title: review.submitted
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: review.approved
@@ -78,7 +78,7 @@ spec:
       version: '1'
   title: review.approved
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: review.rejected
@@ -100,7 +100,7 @@ spec:
       version: '1'
   title: review.rejected
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: submit-review
@@ -122,7 +122,7 @@ spec:
       version: '1'
   title: submit-review
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: approve-review
@@ -144,7 +144,7 @@ spec:
       version: '1'
   title: approve-review
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: reject-review
@@ -163,7 +163,7 @@ spec:
       version: '1'
   title: reject-review
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: review-queue
@@ -198,7 +198,7 @@ spec:
       version: '1'
   title: Review queue
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: review-queue-submitted
@@ -239,7 +239,7 @@ spec:
         version: '1'
   title: Queue a submitted review
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: review-queue-decided
@@ -291,7 +291,7 @@ spec:
         version: '1'
   title: Record the decision
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: submit-review-slice
@@ -339,7 +339,7 @@ spec:
         slug: review-form
         version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: approve-review-slice
@@ -397,7 +397,7 @@ spec:
           version: '1'
   title: Approve review
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: reject-review-slice
@@ -451,7 +451,7 @@ spec:
         slug: moderation-screen
         version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: auto-approve
@@ -493,7 +493,7 @@ spec:
         version: '1'
   title: Auto-approve
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: UiSlice
 metadata:
   name: moderation-screen-slice
@@ -519,7 +519,7 @@ spec:
         slug: moderation-screen
         version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata:
   name: approval-flow
@@ -548,7 +548,7 @@ spec:
       version: '1'
   title: Approval flow
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata:
   name: moderation-flow

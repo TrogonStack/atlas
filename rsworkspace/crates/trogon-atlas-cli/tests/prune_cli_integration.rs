@@ -47,7 +47,7 @@ fn trogon_atlas(endpoint: &str, args: &[&str]) -> Output {
 
 fn event(slug: &str) -> String {
     format!(
-        "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: prune-cli, name: {slug} }}\nspec: {{ title: {slug} }}\n"
+        "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: prune-cli, name: {slug} }}\nspec: {{ title: {slug} }}\n"
     )
 }
 

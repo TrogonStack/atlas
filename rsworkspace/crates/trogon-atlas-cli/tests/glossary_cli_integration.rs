@@ -95,7 +95,7 @@ async fn cli_glossary_source_review_lookup_and_analysis_roundtrip() {
         &endpoint,
         &path,
         &json!({
-            "apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": "Event",
+            "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1", "kind": "Event",
             "metadata": {"namespace": "glossary-cli", "name": "context"},
             "spec": {"title": "Controlled vocabulary context"}
         }),
@@ -104,7 +104,7 @@ async fn cli_glossary_source_review_lookup_and_analysis_roundtrip() {
         &endpoint,
         &path,
         &json!({
-            "apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": "Document",
+            "apiVersion": "decision.atlas.trogonstack.com/v1alpha1", "kind": "Document",
             "metadata": {"namespace": "glossary-cli", "name": "source"},
             "spec": {
                 "title": {"value": "Controlled source"},
@@ -127,7 +127,7 @@ async fn cli_glossary_source_review_lookup_and_analysis_roundtrip() {
         &endpoint,
         &path,
         &json!({
-            "apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": "Term",
+            "apiVersion": "strategic.atlas.trogonstack.com/v1alpha1", "kind": "Term",
             "metadata": {"namespace": "glossary-cli", "name": "parcel"},
             "spec": {"title": "Parcel", "doc": "A shipment handled by fulfillment.",
                 "glossary": {

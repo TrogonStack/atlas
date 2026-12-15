@@ -41,14 +41,14 @@ async fn responsibility_cli_native_authoring_queries_and_reapply_preserve_ids() 
     let path = dir.path().join("directory.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: cli-directory, name: person}
 spec:
   title: {value: Person}
   contacts: [{email: {value: catalog@example.test}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: cli-directory, name: team}
 spec:

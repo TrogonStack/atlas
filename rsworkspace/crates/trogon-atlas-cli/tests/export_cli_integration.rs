@@ -147,7 +147,10 @@ async fn trogon_atlas_export_writes_files_and_exits_0_when_clean() {
 
     let written = std::fs::read_to_string(out_dir.join("event.yaml")).unwrap();
     assert!(written.contains("name: a"), "{written}");
-    assert!(written.contains("apiVersion:"), "{written}");
+    assert!(
+        written.contains("apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{written}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -234,22 +237,22 @@ async fn trogon_atlas_export_missing_namespace_errors_nonzero() {
 }
 
 const CLI_SLICES_MODEL: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: NS, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: NS, name: checkout }
 spec: { title: Checkout }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: NS, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: NS, name: place-order-slice }
 spec:
@@ -258,7 +261,7 @@ spec:
   ui: checkout
   command: place-order
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata: { namespace: NS, name: buy-flow }
 spec:
@@ -423,7 +426,7 @@ async fn trogon_atlas_branch_update_rebases_and_reports_remaining_conflicts() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-update, name: b }
 spec: { title: 'On branch only' }
@@ -477,7 +480,7 @@ async fn trogon_atlas_branch_update_reports_conflicts_and_exits_1() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-update-c, name: a }
 spec: { title: Branch edit }
@@ -538,7 +541,7 @@ async fn trogon_atlas_branch_resolve_take_theirs_then_merge_lands_baseline_value
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-resolve-tt, name: a }
 spec: { title: Branch edit }
@@ -631,7 +634,7 @@ async fn trogon_atlas_branch_resolve_keep_ours_then_merge_lands_branch_value() {
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-resolve-ko, name: a }
 spec: { title: Branch edit }
@@ -783,7 +786,7 @@ async fn trogon_atlas_branch_resolve_exits_stale_when_the_entry_moved_after_diff
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: cli-resolve-stale, name: a }
 spec: { title: Branch edit }
@@ -846,17 +849,17 @@ async fn architecture_resources_apply_get_and_export_through_cli() {
     std::fs::write(
         &anchors,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: {namespace: cli-architecture, name: order-feed, version: 2}
 spec: {title: Order feed}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata: {namespace: cli-architecture, name: order-intake}
 spec: {title: Order intake}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata: {namespace: cli-architecture, name: observe-orders, version: 3}
 spec:
@@ -895,12 +898,12 @@ spec:
     });
     let resources = directory.path().join("resources.yaml");
     let channel = serde_json::json!({
-        "apiVersion": "atlas.trogonstack.com/v1alpha1", "kind": "Channel",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1", "kind": "Channel",
         "metadata": {"namespace": "cli-architecture", "name": "delivery"},
         "spec": {"title": "Order delivery", "bindings": [{"observation": observation}]}
     });
     let store = serde_json::json!({
-        "apiVersion": "atlas.trogonstack.com/v1alpha1", "kind": "DataStore",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1", "kind": "DataStore",
         "metadata": {"namespace": "cli-architecture", "name": "cache"},
         "spec": {"title": "Order cache", "storeClass": {"known": "KNOWN_CACHE"}, "authoritative": false,
             "attachments": [{"readModel": "order-feed@2"}]}
@@ -970,12 +973,12 @@ async fn specification_cli_roundtrip_preserves_stored_members_associations_and_a
         &anchors,
         format!(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: {{namespace: {ns}, name: receipt, version: 2}}
 spec: {{title: Receipt}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: gateway}}
 spec: {{title: Gateway}}
@@ -1014,7 +1017,7 @@ spec: {{title: Gateway}}
             "operationId": {"value": operation_id}}]
     });
 
-    let manifest = serde_json::json!({"apiVersion": "atlas.trogonstack.com/v1alpha1",
+    let manifest = serde_json::json!({"apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Specification", "metadata": {"namespace": ns, "name": "orders"}, "spec": spec});
     let source = directory.path().join("contract.yaml");
     std::fs::write(&source, manifest.to_string()).unwrap();
@@ -1104,6 +1107,15 @@ spec: {{title: Gateway}}
     );
     assert!(exported.status.success(), "{exported:?}");
     let written = std::fs::read_to_string(output.join("specification.yaml")).unwrap();
+    assert!(
+        written.contains("apiVersion: architecture.atlas.trogonstack.com/v1alpha1"),
+        "{written}"
+    );
+    let read_model = std::fs::read_to_string(output.join("read-model.yaml")).unwrap();
+    assert!(
+        read_model.contains("apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{read_model}"
+    );
     let loaded = trogon_atlas_client::manifest::parse_str(&written, "export.yaml").unwrap();
     assert_eq!(loaded[0].entity.kind, entity.kind);
     let reapplied = trogon_atlas(&endpoint, &["apply", "-f", output.to_str().unwrap()]);

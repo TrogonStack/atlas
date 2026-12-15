@@ -54,7 +54,8 @@ fn apply(endpoint: &str, dir: &Path, name: &str, document: &Value) {
 
 #[allow(clippy::needless_pass_by_value)]
 fn document(kind: &str, name: &str, spec: Value) -> Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":NS,"name":name},"spec":spec})
+    let api_version = manifest::api_version(pb::canonical::parse_kind(kind).unwrap()).unwrap();
+    json!({"apiVersion":api_version,"kind":kind,"metadata":{"namespace":NS,"name":name},"spec":spec})
 }
 
 async fn native(
@@ -275,7 +276,8 @@ const MAX: u64 = u64::MAX;
 
 #[allow(clippy::needless_pass_by_value)]
 fn document_at(kind: &str, name: &str, version: u64, spec: Value) -> Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":DIFF_NS,"name":name,"version":version},"spec":spec})
+    let api_version = manifest::api_version(pb::canonical::parse_kind(kind).unwrap()).unwrap();
+    json!({"apiVersion":api_version,"kind":kind,"metadata":{"namespace":DIFF_NS,"name":name,"version":version},"spec":spec})
 }
 
 async fn native_at(endpoint: &str, kind: pb::EntityKind, slug: &str, version: u64) -> pb::Entity {

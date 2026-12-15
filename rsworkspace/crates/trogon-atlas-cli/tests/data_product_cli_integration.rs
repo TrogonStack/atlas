@@ -42,12 +42,12 @@ async fn data_product_actual_cli_authoring_inspection_and_native_reapply_preserv
     let path = dir.path().join("offering.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: {namespace: cli-product, name: receipt, version: 2}
 spec: {title: Receipt}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DataProduct
 metadata: {namespace: cli-product, name: offering}
 spec:

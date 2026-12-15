@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata:
   name: eligibility-granter

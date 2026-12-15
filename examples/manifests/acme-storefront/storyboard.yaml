@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata:
   name: checkout-flow
@@ -51,7 +51,7 @@ spec:
       version: '1'
   title: Checkout
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata:
   name: payment-flow

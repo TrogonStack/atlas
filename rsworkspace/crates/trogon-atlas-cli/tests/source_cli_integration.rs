@@ -356,7 +356,7 @@ async fn connected_source_cli_tenant_any_request_and_reports() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("PRIVATE_HOST_PATH.json");
     let event = &raw_request["nativePayloads"][0]["entity"]["event"];
-    std::fs::write(&path, json!({"apiVersion":"atlas.trogonstack.com/v1alpha1","kind":"Event","metadata":{"namespace":event["id"]["namespace"],"name":"priced"},"spec":{"title":event["title"],"doc":event["doc"],"schema":event["schema"]}}).to_string()).unwrap();
+    std::fs::write(&path, json!({"apiVersion":"eventmodel.atlas.trogonstack.com/v1alpha1","kind":"Event","metadata":{"namespace":event["id"]["namespace"],"name":"priced"},"spec":{"title":event["title"],"doc":event["doc"],"schema":event["schema"]}}).to_string()).unwrap();
     let mut native_request = raw_request;
     native_request["nativePayloads"] = json!([]);
     native_request["runId"] = json!("surface-tenant-file-run");

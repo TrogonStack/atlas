@@ -58,7 +58,7 @@ fn call_tool_result_text(result: &rmcp::model::CallToolResult) -> serde_json::Va
 use serde_json::json;
 fn fixture() -> serde_json::Value {
     let target = json!({"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"catalog","slug":"target","version":"18446744073709551615"}});
-    let raw = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
+    let raw = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
         {"@type":"type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation","model":{"version":{"value":"opaque preview"}},"tools":[{"name":{"value":"lookup"},"type":{"value":"manual"},"description":{"value":"Inert description"},"icon":{"value":"unknown:token"},"url":{"value":"https://example.test/tool"}},{"name":{"value":"lookup"},"type":{"value":"other"}}]},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.LifecycleAnnotation","status":"draft","draft":{"message":{"value":"Review required"}}},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.BadgesAnnotation","badges":[{"content":{"value":"Preview"},"backgroundColor":{"value":"#aAbBcC"},"textColor":{"value":"#FFFFFF"}}]},
@@ -70,7 +70,7 @@ fn fixture() -> serde_json::Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn native_metadata_mcp_apply_get_and_reapply() {
     let (client, service, _) = start_mcp_client().await;
-    let target = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"catalog","name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
+    let target = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"catalog","name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
     for manifest in [target, fixture(), fixture()] {
         let result = client
             .call_tool(
@@ -250,7 +250,7 @@ async fn native_metadata_mcp_changed_update_is_diffed_applied_and_semantically_e
     let (client, service, _) = start_mcp_client().await;
     let namespace = "catalog-changed-update";
     let original = changed_fixture(namespace);
-    let target = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":namespace,"name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
+    let target = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":namespace,"name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
     for manifest in [&target, &original] {
         let result = tool(
             &client,
@@ -341,7 +341,7 @@ async fn schema_valid_but_semantically_malformed_annotations_are_rejected_by_the
         jsonschema::validator_for(&trogon_atlas_client::manifest_schema::generate().unwrap())
             .unwrap();
     let valid = changed_fixture(namespace);
-    let target = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":namespace,"name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
+    let target = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":namespace,"name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
     for manifest in [&target, &valid] {
         let result = tool(
             &client,
@@ -456,7 +456,6 @@ async fn schema_valid_but_semantically_malformed_annotations_are_rejected_by_the
 
 fn record_manifests(namespace: &str, decision: &str, record_id: &str) -> Vec<serde_json::Value> {
     use std::fmt::Write as _;
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let content = "# Record\n";
     let mut digest = String::new();
     for byte in <sha2::Sha256 as sha2::Digest>::digest(content.as_bytes()) {
@@ -466,9 +465,9 @@ fn record_manifests(namespace: &str, decision: &str, record_id: &str) -> Vec<ser
         json!([{"subject":{"entity":{"kind":"read_model","id":format!("{namespace}/receipt@1")}}}]);
     let document_id = json!({"id":{"namespace":namespace,"slug":"platform-0007","version":"1"}});
     vec![
-        json!({"apiVersion":api,"kind":"ReadModel","metadata":{"namespace":namespace,"name":"receipt","version":1},"spec":{"title":"Receipt"}}),
-        json!({"apiVersion":api,"kind":"Document","metadata":{"namespace":namespace,"name":"platform-0007","version":1},"spec":{"title":{"value":"Record"},"subjects":subjects,"retained":{"mediaType":{"value":"text/markdown"},"content":content,"digest":{"sha256":digest}}}}),
-        json!({"apiVersion":api,"kind":"Decision","metadata":{"namespace":namespace,"name":decision,"version":1},"spec":{
+        json!({"apiVersion":"eventmodel.atlas.trogonstack.com/v1alpha1","kind":"ReadModel","metadata":{"namespace":namespace,"name":"receipt","version":1},"spec":{"title":"Receipt"}}),
+        json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Document","metadata":{"namespace":namespace,"name":"platform-0007","version":1},"spec":{"title":{"value":"Record"},"subjects":subjects,"retained":{"mediaType":{"value":"text/markdown"},"content":content,"digest":{"sha256":digest}}}}),
+        json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Decision","metadata":{"namespace":namespace,"name":decision,"version":1},"spec":{
             "title":{"value":"Adopt the log"},"subjects":subjects,"status":"DECISION_STATUS_PROPOSED",
             "context":{"value":"Question"},"rationale":{"value":"Rationale"},
             "options":[{"optionId":{"value":"20000000-0000-4000-8000-000000000001"},"title":{"value":"Only"},"description":{"value":"The option"}}],
@@ -532,7 +531,6 @@ async fn record_profile_mcp_apply_get_and_duplicate_identity_refusal() {
 async fn participants_mcp_apply_get_and_dangling_refusal() {
     let (client, service, _) = start_mcp_client().await;
     let namespace = "catalog-participants";
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let mut records = record_manifests(namespace, "platform-0007", "0007");
     records[2]["spec"]["metadata"][0]["participants"] = json!([
         {"person":{"id":{"namespace":namespace,"slug":"ada","version":"1"}},"role":"PARTICIPANT_ROLE_AUTHOR"},
@@ -561,8 +559,8 @@ async fn participants_mcp_apply_get_and_dangling_refusal() {
         "{dangling:?}"
     );
     for manifest in [
-        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":namespace,"name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
-        json!({"apiVersion":api,"kind":"Team","metadata":{"namespace":namespace,"name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
+        json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Person","metadata":{"namespace":namespace,"name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
+        json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":namespace,"name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
         decision,
     ] {
         let result = tool(

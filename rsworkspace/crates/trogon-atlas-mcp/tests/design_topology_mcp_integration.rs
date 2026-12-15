@@ -55,12 +55,12 @@ fn call_tool_result_text(result: &rmcp::model::CallToolResult) -> serde_json::Va
     serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: topology-surfaces, name: checkout}
 spec: {title: Checkout}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: callee}
 spec:
@@ -68,7 +68,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{title: {value: Work}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: flow}
 spec:
@@ -439,12 +439,12 @@ mod authenticated {
             None => Default::default(),
         };
         format!(
-            r"apiVersion: atlas.trogonstack.com/v1alpha1
+            r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: callee}}
 spec:
@@ -452,7 +452,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{{title: {{value: Work}}}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: flow}}
 spec:

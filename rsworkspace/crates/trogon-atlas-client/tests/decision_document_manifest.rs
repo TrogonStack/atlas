@@ -14,7 +14,7 @@ fn subjects() -> serde_json::Value {
     ])
 }
 fn manifest(kind: &str, spec: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"catalog","name":"note","version":2},"spec":spec})
+    json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"catalog","name":"note","version":2},"spec":spec})
 }
 #[test]
 fn native_catalog_manifests_preserve_bytes_pins_local_ids_and_authored_order() {

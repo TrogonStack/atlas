@@ -26,7 +26,7 @@ pub async fn prepare(endpoint: &str, token: &str, namespace: String) -> Value {
     };
     let manifest = |cents: &str, labels: &str| {
         format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
         )
     };
     let initial = source::native_payload(

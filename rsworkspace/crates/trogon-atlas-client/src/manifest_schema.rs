@@ -9,7 +9,9 @@ use prost_reflect::{EnumDescriptor, FieldDescriptor, Kind as FieldKind, MessageD
 use serde_json::{json, Map, Value};
 use trogon_atlas_proto as pb;
 
-use crate::manifest::{is_ref_like, shorthand_ref_field, ENTITY_KIND_ENUM, ID_MESSAGE};
+use crate::manifest::{
+    api_version, is_ref_like, shorthand_ref_field, ENTITY_KIND_ENUM, ID_MESSAGE,
+};
 
 /// Synthetic `$defs` key for the manifest envelope's `metadata` object.
 /// Leading underscore keeps it unambiguous against proto full names, which
@@ -70,7 +72,10 @@ pub fn generate() -> Result<Value> {
     }
 
     let mut all_of = Vec::new();
+    let mut api_versions = BTreeSet::new();
     for (kind, body) in &kind_bodies {
+        let version = api_version(*kind)?;
+        api_versions.insert(version);
         let aliases: Vec<String> = kind_aliases(*kind).into_iter().collect();
         all_of.push(json!({
             "if": {
@@ -78,7 +83,10 @@ pub fn generate() -> Result<Value> {
                 "required": ["kind"]
             },
             "then": {
-                "properties": { "spec": def_ref(body.full_name()) }
+                "properties": {
+                    "apiVersion": { "const": version },
+                    "spec": def_ref(body.full_name())
+                }
             }
         }));
     }
@@ -90,7 +98,7 @@ pub fn generate() -> Result<Value> {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-            "apiVersion": { "const": crate::manifest::API_VERSION },
+            "apiVersion": { "type": "string", "enum": api_versions },
             "kind": def_ref(ENTITY_KIND_ENUM),
             "metadata": def_ref(METADATA_DEF),
             "spec": { "type": "object" }
@@ -101,37 +109,36 @@ pub fn generate() -> Result<Value> {
     }))
 }
 
-/// One kind's manifest document schema, cut from [`generate`] so it can never
-/// disagree with the full schema: the same envelope with `kind` and `spec`
-/// narrowed to that kind, and only the `$defs` the document reaches.
+/// Narrow [`generate`] to one kind's aliases, `apiVersion` and `spec`.
+/// Keep only the `$defs` the document reaches.
 pub fn generate_for_kind(kind: pb::EntityKind) -> Result<Value> {
     let mut full = generate()?;
     let aliases: Vec<String> = kind_aliases(kind).into_iter().collect();
-    let spec = full["allOf"]
+    let properties = full["allOf"]
         .as_array()
         .and_then(|branches| {
             branches
                 .iter()
                 .find(|b| b["if"]["properties"]["kind"]["enum"] == json!(aliases))
         })
-        .map(|branch| branch["then"]["properties"]["spec"].clone())
+        .map(|branch| &branch["then"]["properties"])
         .with_context(|| format!("no manifest schema branch for {kind:?}"))?;
-    let Value::Object(defs) = full["$defs"].take() else {
-        anyhow::bail!("manifest schema has no $defs");
-    };
     let mut doc = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": format!("trogon-atlas {} manifest", crate::export::manifest_kind(kind)),
         "type": "object",
         "additionalProperties": false,
         "properties": {
-            "apiVersion": { "const": crate::manifest::API_VERSION },
+            "apiVersion": properties["apiVersion"],
             "kind": { "enum": aliases },
             "metadata": def_ref(METADATA_DEF),
-            "spec": spec,
+            "spec": properties["spec"],
         },
         "required": ["apiVersion", "kind", "metadata"],
     });
+    let Value::Object(defs) = full["$defs"].take() else {
+        anyhow::bail!("manifest schema has no $defs");
+    };
     let reachable = reachable_defs(&doc, &defs);
     doc["$defs"] = Value::Object(reachable);
     Ok(doc)
@@ -205,17 +212,17 @@ pub const SKELETON_PLACEHOLDERS: &[Placeholder] = &[
 /// The smallest manifest document for `kind` that [`generate_for_kind`]
 /// accepts. It is schema-valid only: references, required context and the
 /// placeholders still decide whether the server accepts it.
-pub fn skeleton(kind: pb::EntityKind) -> Value {
+pub fn skeleton(kind: pb::EntityKind) -> Result<Value> {
     let metadata: Map<String, Value> = SKELETON_PLACEHOLDERS
         .iter()
         .map(|p| (p.metadata_field.to_owned(), json!(p.marker)))
         .collect();
-    json!({
-        "apiVersion": crate::manifest::API_VERSION,
+    Ok(json!({
+        "apiVersion": api_version(kind)?,
         "kind": crate::export::manifest_kind(kind),
         "metadata": metadata,
         "spec": {},
-    })
+    }))
 }
 
 fn def_ref(name: &str) -> Value {
@@ -484,15 +491,50 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_schema_accepts_its_skeleton() {
+    fn every_kind_uses_its_payload_group_in_the_parser_and_both_schemas() {
+        let entity = crate::manifest::entity_descriptor().unwrap();
+        let schema = generate().unwrap();
+        let full = compiled(&schema);
+        let versions = schema["properties"]["apiVersion"]["enum"]
+            .as_array()
+            .unwrap();
+        assert_eq!(versions.len(), 6);
         for &kind in pb::canonical::ALL_KINDS {
-            let schema = generate_for_kind(kind).expect("kind schema");
-            let errors: Vec<String> = compiled(&schema)
-                .iter_errors(&skeleton(kind))
-                .map(|e| e.to_string())
-                .collect();
-            assert!(errors.is_empty(), "{kind:?} skeleton: {errors:?}");
+            let field = entity
+                .get_field_by_name(pb::canonical::kind_short(kind))
+                .unwrap();
+            let FieldKind::Message(body) = field.kind() else {
+                panic!("{kind:?} has no message payload");
+            };
+            let group = body.full_name().split('.').nth(1).unwrap();
+            let expected = format!("{group}.atlas.trogonstack.com/v1alpha1");
+            let single = compiled(&generate_for_kind(kind).unwrap());
+            let mut doc = skeleton(kind).unwrap();
+            assert_eq!(doc["apiVersion"], expected, "{kind:?}");
+            assert!(single.is_valid(&doc) && full.is_valid(&doc), "{doc}");
+
+            doc["metadata"] = json!({"namespace": "shop", "name": "example"});
+            for alias in kind_aliases(kind) {
+                doc["kind"] = json!(alias);
+                for version in versions {
+                    doc["apiVersion"] = version.clone();
+                    let valid = version == &expected;
+                    assert_eq!(full.is_valid(&doc), valid, "{doc}");
+                    assert_eq!(single.is_valid(&doc), valid, "{doc}");
+                    let result = crate::manifest::read_str(&doc.to_string(), "group");
+                    if valid {
+                        assert_eq!(result.unwrap()[0].kind, kind);
+                    } else {
+                        let error = format!("{:#}", result.unwrap_err());
+                        assert!(
+                            error.contains(&expected) && error.contains(&alias),
+                            "{error}"
+                        );
+                    }
+                }
+            }
         }
+        assert!(skeleton(pb::EntityKind::Unspecified).is_err());
     }
 
     #[test]
@@ -536,10 +578,10 @@ mod tests {
     fn kind_schema_refuses_another_kind_and_a_missing_required_field() {
         let schema = generate_for_kind(pb::EntityKind::Event).expect("kind schema");
         let validator = compiled(&schema);
-        let mut wrong_kind = skeleton(pb::EntityKind::Event);
+        let mut wrong_kind = skeleton(pb::EntityKind::Event).unwrap();
         wrong_kind["kind"] = json!("Command");
         assert!(!validator.is_valid(&wrong_kind));
-        let mut nameless = skeleton(pb::EntityKind::Event);
+        let mut nameless = skeleton(pb::EntityKind::Event).unwrap();
         nameless["metadata"]
             .as_object_mut()
             .expect("metadata")
@@ -590,10 +632,6 @@ mod tests {
         assert!(schema["$defs"]
             .get("trogonatlas.eventmodel.v1alpha1.Entity")
             .is_none());
-        assert_eq!(
-            schema["properties"]["apiVersion"]["const"],
-            crate::manifest::API_VERSION
-        );
         assert!(event["properties"].get("id").is_none());
     }
 

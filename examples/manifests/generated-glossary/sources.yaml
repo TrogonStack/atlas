@@ -1,11 +1,11 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Project
 metadata: {namespace: glossary-fixture, name: glossary-fixture}
 spec:
   title: Shipping glossary fixture
   doc: Controlled material for contextual vocabulary extraction and review.
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {namespace: glossary-fixture, name: glossary-fixture}
 spec:
@@ -13,7 +13,7 @@ spec:
   doc: Prepare and track shipments while preserving operational and customer language.
   project: {id: {namespace: glossary-fixture, slug: glossary-fixture, version: '1'}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata: {namespace: glossary-fixture, name: shipping}
 spec:
@@ -22,7 +22,7 @@ spec:
   domain: {id: {namespace: glossary-fixture, slug: glossary-fixture, version: '1'}}
   classification: CLASSIFICATION_SUPPORTING
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {namespace: glossary-fulfillment, name: glossary-fulfillment}
 spec:
@@ -30,7 +30,7 @@ spec:
   doc: Operational meanings for preparing parcels and reserving carrier handoff slots.
   realizes: [{id: {namespace: glossary-fixture, slug: shipping, version: '1'}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {namespace: glossary-customer, name: glossary-customer}
 spec:
@@ -38,7 +38,7 @@ spec:
   doc: Customer-facing meanings for packages and delivery progress.
   realizes: [{id: {namespace: glossary-fixture, slug: shipping, version: '1'}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: glossary-fulfillment, name: source}
 spec:
@@ -54,7 +54,7 @@ spec:
       A parcel is a shipment handled by fulfillment. Ready to ship means that payment is accepted and packing is complete. A booking is a reserved carrier handoff slot, not a customer purchase. Consignment is an old internal label for parcel and should not appear in new operational copy.
     digest: {sha256: 0d3e0d541cec1eff0308e23cb5e91bbd9521c70950a4c93b86d5e9bbfd2dad20}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: glossary-customer, name: source}
 spec:
@@ -70,7 +70,7 @@ spec:
       A parcel is the package a customer can track. Ready to ship means the package is waiting for handoff to a carrier. Delivery means the package reached the customer, not the internal carrier handoff.
     digest: {sha256: 1c80fe0552841139971259ac77ba6af6d48aff657765346f56671066da1e1b0f}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: glossary-fulfillment, name: code-source}
 spec:
@@ -98,7 +98,7 @@ spec:
       }
     digest: {sha256: 0789bd0c472869badce9462a5753ca7c0aad1007ec69aaa8858fdb75bd6ee6dc}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: glossary-customer, name: customer-language-policy}
 spec:

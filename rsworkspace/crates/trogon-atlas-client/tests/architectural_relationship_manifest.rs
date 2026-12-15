@@ -6,7 +6,7 @@ use trogon_atlas_core::transcode::TranscodePool;
 use trogon_atlas_proto as pb;
 
 fn raw(kind: &str, relationships: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"architecture","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","relationships":relationships}})
+    json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"architecture","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","relationships":relationships}})
 }
 fn declarations() -> serde_json::Value {
     json!([

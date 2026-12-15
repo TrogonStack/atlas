@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: analytics-deletion-dispatch-auto
@@ -42,7 +42,7 @@ spec:
         version: '1'
   title: Dispatch to Acme Analytics
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: crm-deletion-dispatch-auto
@@ -86,7 +86,7 @@ spec:
         version: '1'
   title: Dispatch to Acme CRM
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   name: deletion-completion-auto

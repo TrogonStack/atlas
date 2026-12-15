@@ -53,7 +53,8 @@ use crate::{
     tenant_types::{self, TypeScope},
 };
 
-/// Manifest `kind` of a case document.
+/// Scenario cases use the Event Modeling group. The catalog entity with
+/// the same kind belongs to the architecture group.
 pub const SPECIFICATION_KIND: &str = "Specification";
 
 /// `ValidationIssue.rule_category` every walk finding carries.
@@ -813,11 +814,11 @@ pub fn parse_cases(text: &str, source: &str) -> Result<Vec<Case>> {
         }
         let doc: CaseDocument = serde_norway::from_value(value)
             .map_err(|e| crate::failure::invalid_input(format!("{at}: {e}")))?;
-        if doc.api_version != manifest::API_VERSION {
+        if doc.api_version != manifest::EVENTMODEL_API_VERSION {
             crate::invalid_input!(
                 "{at}: apiVersion {:?} is not {:?}",
                 doc.api_version,
-                manifest::API_VERSION
+                manifest::EVENTMODEL_API_VERSION
             );
         }
         if doc.kind != SPECIFICATION_KIND {
@@ -2573,7 +2574,7 @@ mod tests {
     #[test]
     fn extra_namespaces_add_to_the_cases_own() {
         let cases = parse_cases(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: local, name: c}\nspec: {}\n",
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: local, name: c}\nspec: {}\n",
             "inline",
         )
         .unwrap_or_default();

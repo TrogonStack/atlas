@@ -49,33 +49,68 @@ fn put_req(entity: pb::Entity, create_only: bool) -> pb::PutEntityRequest {
     }
 }
 
+#[test]
+fn mixed_board_round_trips_all_six_manifest_groups() {
+    let resources = [
+        ("ReadModel", "eventmodel"),
+        ("Specification", "architecture"),
+        ("Domain", "strategic"),
+        ("Schema", "schema"),
+        ("Team", "responsibility"),
+        ("Decision", "decision"),
+    ];
+    let source = resources
+        .map(|(kind, group)| {
+            format!(
+                "apiVersion: {group}.atlas.trogonstack.com/v1alpha1\nkind: {kind}\nmetadata: {{namespace: mixed, name: {group}}}\nspec: {{}}\n"
+            )
+        })
+        .join("---\n");
+    let entities: Vec<_> = manifest::parse_str(&source, "mixed.yaml")
+        .unwrap()
+        .into_iter()
+        .map(|doc| doc.entity)
+        .collect();
+    let types = trogon_atlas_core::transcode::TranscodePool::builtin().unwrap();
+    let board = export::render_board(&entities, &[], &types).unwrap();
+    assert_eq!(board.skipped, []);
+    let restored = manifest::parse_str(&board.manifests, "export.yaml").unwrap();
+    assert_eq!(restored.len(), resources.len());
+    for entity in entities {
+        assert!(
+            restored.iter().any(|doc| doc.entity == entity),
+            "{entity:?}"
+        );
+    }
+}
+
 const SLICES_MODEL: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: export-slices, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: export-slices, name: order }
 spec: { title: Order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-slices, name: order.placed }
 spec: { title: Order placed, swimlane: order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: export-slices, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: export-slices, name: checkout }
 spec: { title: Checkout }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: export-slices, name: place-order-slice }
 spec:
@@ -85,14 +120,14 @@ spec:
   command: place-order
   emittedEvents: [order.placed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: { namespace: export-slices, name: order-status }
 spec:
   title: Order status
   sourceEvents: [order.placed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata: { namespace: export-slices, name: order-status-slice }
 spec:
@@ -100,7 +135,7 @@ spec:
   readModel: order-status
   sourceEvents: [order.placed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata: { namespace: export-slices, name: buy-flow }
 spec:
@@ -113,7 +148,7 @@ spec:
     - id: place-order-slice
     - id: order-status-slice
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: export-slices, name: shop }
 spec:
@@ -356,17 +391,17 @@ async fn export_groups_by_kind_sorts_and_omits_default_version() {
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
 
     let yaml = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: export-multi, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-multi, name: z.event }
 spec: { title: Z event }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: export-multi, name: a.event }
 spec: { title: A event }
@@ -803,34 +838,34 @@ async fn export_pages_through_more_than_one_page_of_entities() {
 // back with no drift.
 
 const BOARD_PAYMENTS: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: board-pay, name: payments }
 spec: { title: Payments }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-pay, name: payment.captured }
 spec: { title: Payment captured, swimlane: payments }
 ";
 
 const BOARD_SHOP: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Persona
 metadata: { namespace: board-src, name: buyer }
 spec: { title: Buyer }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: board-src, name: checkout }
 spec: { title: Checkout }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata: { namespace: board-src, name: order }
 spec: { title: Order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-src, name: order.placed }
 spec:
@@ -840,17 +875,17 @@ spec:
     - '@type': type.googleapis.com/trogonatlas.annotation.v1alpha1.TagAnnotation
       tags: ['context:shop']
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: board-src, name: not-on-the-board }
 spec: { title: Not on the board }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: board-src, name: place-order }
 spec: { title: Place order }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: board-src, name: place-order-slice }
 spec:
@@ -860,14 +895,14 @@ spec:
   command: place-order
   emittedEvents: [order.placed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: { namespace: board-src, name: paid-orders }
 spec:
   title: Paid orders
   sourceEvents: [board-pay/payment.captured]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata: { namespace: board-src, name: paid-orders-slice }
 spec:
@@ -875,7 +910,7 @@ spec:
   readModel: paid-orders
   sourceEvents: [board-pay/payment.captured]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Storyboard
 metadata: { namespace: board-src, name: buy-flow }
 spec:
@@ -888,7 +923,7 @@ spec:
     - id: place-order-slice
     - id: paid-orders-slice
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-src, name: shop }
 spec:
@@ -1062,7 +1097,7 @@ async fn board_html_applies_into_a_fresh_namespace_and_checks_external_entities(
     // must neither hide a missing entity nor block a present one.
     let untyped = |ns: &str| {
         format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{ namespace: {ns}, name: payment.captured }}
 spec:
@@ -1118,7 +1153,7 @@ async fn assert_board_namespace_types(foreign_proto_path: &str) {
     ] {
         let yaml = format!(
             r#"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: {{ namespace: {namespace}, name: shared.payload }}
 spec:
@@ -1130,7 +1165,7 @@ spec:
         package shared.payload;
         message Payload {{ string {field} = 1; }}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{ namespace: {namespace}, name: payload }}
 spec:
@@ -1154,7 +1189,7 @@ spec:
     seed(
         &mut client,
         r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-types-local, name: shop }
 spec:
@@ -1217,7 +1252,7 @@ async fn board_manifests_carry_metadata_only_tenant_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-annotations-src, name: board.annotations }
 spec:
@@ -1229,7 +1264,7 @@ spec:
         package board.annotations;
         message Note { string text = 1; }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-annotations-src, name: shop }
 spec:
@@ -1283,7 +1318,7 @@ async fn board_manifests_carry_nested_tenant_metadata_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.outer }
 spec:
@@ -1296,7 +1331,7 @@ spec:
         import "google/protobuf/any.proto";
         message Envelope { google.protobuf.Any detail = 1; }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.inner }
 spec:
@@ -1308,7 +1343,7 @@ spec:
         package board.inner;
         message Note { string text = 1; }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: board-nested-src, name: shop }
 spec:

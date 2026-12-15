@@ -37,17 +37,17 @@ fn cli(endpoint: &str, args: &[&str]) -> (Option<i32>, String) {
     )
 }
 
-const MANIFEST: &str = r#"apiVersion: atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r#"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: backing-cli, name: noted}
 spec: {title: Noted}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: backing-cli, name: bare}
 spec: {title: Bare}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: backing-cli, name: note}
 spec:

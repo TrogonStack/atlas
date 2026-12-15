@@ -41,7 +41,7 @@ async fn communication_cli_authoring_export_reapply_and_exact_subject_queries() 
     let endpoint = start_server().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("communication.yaml");
-    let specification = serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Specification","metadata":{"namespace":"cli-communication","name":"messages","version":"9007199254740993"},"spec":{"title":"Messages","messages":[{"name":{"value":"order-hint"}},{"name":{"value":"other-hint"}}]}});
+    let specification = serde_json::json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Specification","metadata":{"namespace":"cli-communication","name":"messages","version":"9007199254740993"},"spec":{"title":"Messages","messages":[{"name":{"value":"order-hint"}},{"name":{"value":"other-hint"}}]}});
     std::fs::write(&path, specification.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", path.to_str().unwrap()]);
     let mut native = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
@@ -68,10 +68,10 @@ async fn communication_cli_authoring_export_reapply_and_exact_subject_queries() 
     let member_id = &body.messages[0].member_id.as_ref().unwrap().value;
     let message = json!({"specification":"messages@9007199254740993","ownerUid":uid,"kind":"CONTRACT_MEMBER_KIND_MESSAGE","memberId":{"value":member_id}});
     let declaration = json!({"direction":"COMMUNICATION_DIRECTION_SEND","peer":{"externalSystem":"provider@9007199254740993"},"message":message,"label":{"value":"Order hint"},"condition":{"value":"when approved"}});
-    let input = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"ExternalSystem","metadata":{"namespace":"cli-communication","name":"provider","version":"9007199254740993"},"spec":{"title":"Provider"}});
+    let input = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"ExternalSystem","metadata":{"namespace":"cli-communication","name":"provider","version":"9007199254740993"},"spec":{"title":"Provider"}});
     std::fs::write(&path, input.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", path.to_str().unwrap()]);
-    let input = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"cli-communication","name":"checkout"},"spec":{"title":"Checkout","communications":[declaration.clone(),declaration]}});
+    let input = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"cli-communication","name":"checkout"},"spec":{"title":"Checkout","communications":[declaration.clone(),declaration]}});
     std::fs::write(&path, input.to_string()).unwrap();
     cli(
         &endpoint,
@@ -155,7 +155,7 @@ async fn communication_cli_authoring_export_reapply_and_exact_subject_queries() 
         .uid
         .clone();
     let subject = |value: &str| json!({"connection":{"owner":{"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"cli-communication","slug":"checkout","version":"1"}},"ownerUid":owner_uid,"id":{"value":value}}});
-    let team = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Team","metadata":{"namespace":"cli-communication","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
+    let team = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"cli-communication","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
     let team_path = dir.path().join("team.yaml");
     std::fs::write(&team_path, team.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", team_path.to_str().unwrap()]);

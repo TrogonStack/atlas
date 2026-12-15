@@ -11,12 +11,15 @@ describes the case format, how each step is walked, and every finding code.
 
 ## Case format
 
-A case is a `Specification` document. Cases live next to the model as
-files (for example `examples/specifications/`); they are not stored
-entities yet.
+A case is a `Specification` in the Event Modeling group. Cases live
+next to the model as files (for example `examples/specifications/`).
+Pass these files to `--cases`. The catalog also has a `Specification`
+kind for stored contracts. Those documents use
+`architecture.atlas.trogonstack.com/v1alpha1` and belong with the
+model manifests.
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata:
   namespace: walk-reviews        # default namespace for bare refs

@@ -199,7 +199,7 @@ async fn source_native_payload_keeps_connected_type_lookup_failure_semantics() {
             },
         ));
         let mut client = client_for_transport(transport, None, &ConnectOptions::default()).unwrap();
-        let error = source_integration::native_payload(&mut client, pb::SourceResourceKey { registration_id:"r".into(), category:"model".into(), key:"x".into() }, b"apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {namespace: models, name: receipt}\nspec: {title: Receipt}\n").await.unwrap_err();
+        let error = source_integration::native_payload(&mut client, pb::SourceResourceKey { registration_id:"r".into(), category:"model".into(), key:"x".into() }, b"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {namespace: models, name: receipt}\nspec: {title: Receipt}\n").await.unwrap_err();
         assert_eq!(error.downcast_ref::<Status>().unwrap().code(), code);
         let document = source_integration::prepare_preview_request(&json!({"nativePayloads":[{"source":{"registrationId":"r","category":"event","key":"x"},"entity":{"event":{"id":{"namespace":"models","slug":"receipt","version":"1"},"title":"Receipt"}}}]})).unwrap();
         let error = document.load(&mut client).await.unwrap_err();
@@ -244,7 +244,7 @@ async fn source_native_payload_never_echoes_invalid_supplied_values_or_field_nam
         ));
         let mut client = client_for_transport(transport, None, &ConnectOptions::default()).unwrap();
         let yaml = format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: models, name: receipt}}\nspec: {spec}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: models, name: receipt}}\nspec: {spec}\n"
         );
         let error = source_integration::native_payload(
             &mut client,

@@ -708,7 +708,7 @@ async fn mcp_in_process_transport_apply_manifests_round_trip() {
     let client = client_result.unwrap();
 
     let manifests_yaml = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: mcp-apply, name: thing.happened }
 spec: { title: Thing happened }
@@ -787,7 +787,7 @@ async fn mcp_prune_manifests_deletes_undeclared_entities() {
 
     let event = |slug: &str| {
         format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: mcp-prune, name: {slug} }}\nspec: {{ title: {slug} }}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: mcp-prune, name: {slug} }}\nspec: {{ title: {slug} }}\n"
         )
     };
     let call = |tool: &'static str, yaml: String, prune: Option<bool>| {
@@ -2287,8 +2287,10 @@ async fn message_claims_mcp_native_authoring_preserves_every_leaf_through_export
     let ns = "mcp-message-claims";
     let spec_version = "9007199254740993";
     let channel_version = "18446744073709551615";
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let manifest = |kind: &str, name: &str, version: Option<&str>, spec: Value| {
+        let api =
+            trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+                .unwrap();
         let mut metadata = json!({"namespace": ns, "name": name});
         if let Some(version) = version {
             metadata["version"] = json!(version);
@@ -3098,7 +3100,7 @@ async fn mcp_stdio_transport_walk_scenarios() {
 
     // Stored: apply a small model, then walk the namespace from the store.
     let manifests_yaml = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: mcp-walk, name: thing.happened }
 spec:
@@ -3109,7 +3111,7 @@ spec:
     - { name: thing_id, type: { string: {} } }
     - { name: size, type: { int: {} } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: mcp-walk, name: do-thing }
 spec:
@@ -3119,7 +3121,7 @@ spec:
     fields:
     - { name: thing_id, type: { string: {} } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: mcp-walk, name: do-thing-slice }
 spec:
@@ -3142,7 +3144,7 @@ spec:
     assert!(!result.is_error.unwrap_or(false), "{result:?}");
 
     let cases_yaml = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Specification
 metadata: { namespace: mcp-walk, name: do-it }
 spec:

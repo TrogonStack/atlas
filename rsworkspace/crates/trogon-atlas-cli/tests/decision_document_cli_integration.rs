@@ -35,12 +35,12 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-const MANIFEST: &str = r#"apiVersion: atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r#"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: catalog-surfaces, name: receipt}
 spec: {title: Receipt}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: catalog-surfaces, name: note}
 spec:
@@ -52,19 +52,19 @@ spec:
     digest: {sha256: 125a1e44e8f47bf4e244de8f09f31442749f57260dec8319d252e2992a3b16f1}
   anchors: [{fragment: {value: Delivery}, label: {value: Delivery}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: catalog-surfaces, name: maker}
 spec:
   title: {value: Historical maker}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: catalog-surfaces, name: makers}
 spec:
   title: {value: Historical makers}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Decision
 metadata: {namespace: catalog-surfaces, name: original}
 spec:
@@ -75,7 +75,7 @@ spec:
   rationale: {value: Original reasoning}
   options: [{title: {value: Retain}, description: {value: Retain note}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Decision
 metadata: {namespace: catalog-surfaces, name: choice}
 spec:

@@ -134,7 +134,7 @@ fn tempdir(tag: &str) -> tempfile::TempDir {
         .unwrap()
 }
 
-const NON_CANONICAL_EVENT: &str = "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: shop, name: order.placed}\nspec: {title: Order placed}\n";
+const NON_CANONICAL_EVENT: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: shop, name: order.placed}\nspec: {title: Order placed}\n";
 
 #[test]
 fn fmt_default_mode_prints_canonical_yaml_for_a_single_file() {

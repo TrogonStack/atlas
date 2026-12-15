@@ -5609,7 +5609,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "JSON Schema (draft 2020-12) for one entity kind's manifest document, cut from the same generator as `trogon-atlas schema`, with schema_sha256 identifying it. Also returns a minimal skeleton, the placeholders in it, and the validation rules whose subject is that kind. The skeleton satisfies the schema only: replace every placeholder and add the references and context the kind needs before apply_manifests accepts it. Tenant types are not included; resolve them with resolve_type. An unknown kind is invalid_params; list_entity_kinds names every kind.",
+        description = "Return the manifest `api_version` for one entity kind, its JSON Schema (draft 2020-12) from `trogon-atlas schema`, and the schema's `schema_sha256` digest. Also returns a minimal skeleton, its placeholders, and validation rules for that kind. The skeleton satisfies the schema alone. Replace every placeholder and add the required references and context before calling apply_manifests. Resolve tenant types separately with resolve_type. An unknown kind returns invalid_params. Call list_entity_kinds for all supported kinds.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -5626,6 +5626,8 @@ impl McpServer {
         let kind = parse_kind(&p.kind)?;
         let schema = manifest_schema::generate_for_kind(kind)
             .map_err(|e| McpError::Internal(format!("{e:#}")))?;
+        let skeleton =
+            manifest_schema::skeleton(kind).map_err(|e| McpError::Internal(format!("{e:#}")))?;
         let mut client = self.client();
         let rules: Vec<serde_json::Value> = client
             .list_validation_rules(pb::ListValidationRulesRequest {})
@@ -5652,10 +5654,10 @@ impl McpServer {
             .collect();
         let body = serde_json::json!({
             "kind": pb::canonical::kind_short(kind),
-            "api_version": trogon_atlas_client::manifest::API_VERSION,
+            "api_version": skeleton["apiVersion"],
             "dialect": schema["$schema"],
             "schema_sha256": schema_sha256(&schema),
-            "skeleton": manifest_schema::skeleton(kind),
+            "skeleton": skeleton,
             "skeleton_validity": "schema_only",
             "placeholders": placeholders,
             "rules": rules,
@@ -6064,7 +6066,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Walk example cases through the event model: play each Specification's given values and ordered command steps against the model and report, in the validation finding shape (severity, code, message, subject, subjectField, rule context, plus case and 1-based step), where the model fails to carry the data. Checks per step: lifecycle legality against Swimlane.transitions, command fields supplied by the read models the issuing UI or automation observes or by the step's answer (conflicts flagged), event fields sourced from the command, earlier stream events, swimlane state or a DerivedFieldAnnotation, read-model projections against slice scenarios and the case's expected rows, and rejects (a command after a terminal event must be refused by a reject scenario). Also reports storyboards and scenarios no case walked. Returns {cases, findings, coverage, skipped}; skipped lists the entities that could not be rendered and so were not walked, so a passing case covers only the rest. It never writes.",
+        description = "Walk example cases through the event model without writing. A `Specification` in `cases_yaml` uses `eventmodel.atlas.trogonstack.com/v1alpha1`. A stored contract `Specification` in `manifests_yaml` uses `architecture.atlas.trogonstack.com/v1alpha1`. Each case supplies given values and ordered command steps. Checks lifecycle legality against Swimlane.transitions, command fields supplied by observed read models or the step's answer (conflicts flagged), event fields sourced from the command, earlier stream events, swimlane state or a DerivedFieldAnnotation, read-model projections against slice scenarios and expected rows, and rejection of commands after a terminal event. Findings include severity, code, message, subject, subjectField, rule context, case and 1-based step. Returns {cases, findings, coverage, skipped}. Coverage reports unvisited storyboards and scenarios. A passing case excludes entities listed in skipped because they could not be rendered.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

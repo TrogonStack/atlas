@@ -128,7 +128,7 @@ fn glossary_entry(source: &Value, audience: &str, quote: &str, policy: &Value) -
 
 fn author(endpoint: &str, path: &Path, namespace: &str, slug: &str, spec: &Value) -> Value {
     let manifest = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": "Term",
+        "apiVersion": "strategic.atlas.trogonstack.com/v1alpha1", "kind": "Term",
         "metadata": {"namespace": namespace, "name": slug}, "spec": spec
     });
     std::fs::write(path, manifest.to_string()).unwrap();

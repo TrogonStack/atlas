@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: orders-delivered-unreviewed-delete-rms
@@ -20,7 +20,7 @@ spec:
         version: '1'
   title: 'Queue: eligibility granted'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: eligible-reviews-upsert-rms
@@ -42,7 +42,7 @@ spec:
         version: '1'
   title: 'Projection: eligible reviews'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: eligible-reviews-delete-rms

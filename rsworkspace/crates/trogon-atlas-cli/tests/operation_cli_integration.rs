@@ -65,7 +65,7 @@ fn write_manifest(dir: &std::path::Path, ns: &str, slug: &str) -> std::path::Pat
     std::fs::write(
         &path,
         format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: {ns}, name: {slug} }}\nspec: {{ title: Thing happened }}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: {ns}, name: {slug} }}\nspec: {{ title: Thing happened }}\n"
         ),
     )
     .unwrap();

@@ -60,11 +60,14 @@ The native binding contains ordered `Blue`, `green` environments and explicitly
 present `isDefault: false`. It exports returned member identities before proposing
 a title edit, so the proposal has valid caller intent.
 
-The current CLI and server speak `trogonatlas.api.v1alpha1.AtlasService` and
-`apiVersion: atlas.trogonstack.com/v1alpha1`. The frozen revision 18 client
+The current CLI and server speak `trogonatlas.api.v1alpha1.AtlasService`.
+The current CLI reads [each kind's API group](../explanation/wire-compatibility.md#manifest-api-groups).
+The Schema uses `schema.atlas.trogonstack.com/v1alpha1` and the Specification
+uses `architecture.atlas.trogonstack.com/v1alpha1`. The frozen revision 18 client
 still sends its original route
 `/trogonatlas.api.eventmodel.v1alpha1.EventModelService/` and its original
-manifest `apiVersion`. The test keeps separate input files for the two clients.
+manifest version `eventmodel.atlas.trogonstack.com/v1alpha1` for the
+Specification. The test keeps separate input files for the two clients.
 The current server rejects the removed RPC path before it can return
 a revision.
 

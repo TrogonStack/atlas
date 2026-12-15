@@ -33,7 +33,7 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-const HEADER: &str = "apiVersion: atlas.trogonstack.com/v1alpha1";
+const HEADER: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1";
 
 /// A manifest for a `kind` whose spec is just its title.
 fn titled(kind: &str, ns: &str, slug: &str) -> String {

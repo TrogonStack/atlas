@@ -9,7 +9,7 @@ use std::process::Output;
 use trogon_atlas_proto as pb;
 use trogon_atlas_testsupport::discovery::{pre_revision_server_info, DiscoveryOnlyServer};
 
-const MANIFEST: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-compat, name: thing.happened }
 spec: { title: Thing happened }

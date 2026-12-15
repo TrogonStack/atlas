@@ -9231,6 +9231,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Event"
           }
@@ -9254,6 +9257,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Command"
           }
@@ -9278,6 +9284,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModel"
           }
@@ -9301,6 +9310,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Processor"
           }
@@ -9324,6 +9336,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UI"
           }
@@ -9347,6 +9362,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Persona"
           }
@@ -9370,6 +9388,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Swimlane"
           }
@@ -9394,6 +9415,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.CommandSlice"
           }
@@ -9418,6 +9442,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.ReadModelSlice"
           }
@@ -9442,6 +9469,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.AutomationSlice"
           }
@@ -9465,6 +9495,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Storyboard"
           }
@@ -9489,6 +9522,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.EventModel"
           }
@@ -9512,6 +9548,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Component"
           }
@@ -9536,6 +9575,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ExternalSystem"
           }
@@ -9559,6 +9601,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Tracker"
           }
@@ -9583,6 +9628,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.BoundedContext"
           }
@@ -9606,6 +9654,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Domain"
           }
@@ -9629,6 +9680,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Subdomain"
           }
@@ -9652,6 +9706,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "schema.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.schema.v1alpha1.Schema"
           }
@@ -9675,6 +9732,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Project"
           }
@@ -9698,6 +9758,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.Screen"
           }
@@ -9721,6 +9784,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Term"
           }
@@ -9744,6 +9810,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "strategic.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.strategic.v1alpha1.Ambiguity"
           }
@@ -9768,6 +9837,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "eventmodel.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.eventmodel.v1alpha1.UiSlice"
           }
@@ -9792,6 +9864,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelIndicator"
           }
@@ -9816,6 +9891,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.ServiceLevelObjective"
           }
@@ -9840,6 +9918,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertPolicy"
           }
@@ -9864,6 +9945,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.AlertNotificationTarget"
           }
@@ -9888,6 +9972,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "schema.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.schema.v1alpha1.TypeLibrary"
           }
@@ -9911,6 +9998,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Channel"
           }
@@ -9935,6 +10025,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataStore"
           }
@@ -9958,6 +10051,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.Specification"
           }
@@ -9982,6 +10078,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DataProduct"
           }
@@ -10005,6 +10104,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "responsibility.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Team"
           }
@@ -10028,6 +10130,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "responsibility.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.responsibility.v1alpha1.Person"
           }
@@ -10051,6 +10156,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "decision.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.decision.v1alpha1.Decision"
           }
@@ -10074,6 +10182,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "decision.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.decision.v1alpha1.Document"
           }
@@ -10098,6 +10209,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.DesignGraph"
           }
@@ -10122,6 +10236,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "architecture.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.architecture.v1alpha1.SystemGroup"
           }
@@ -10145,6 +10262,9 @@
       },
       "then": {
         "properties": {
+          "apiVersion": {
+            "const": "schema.atlas.trogonstack.com/v1alpha1"
+          },
           "spec": {
             "$ref": "#/$defs/trogonatlas.schema.v1alpha1.Enumeration"
           }
@@ -10155,7 +10275,15 @@
   "description": "CRD-style YAML document accepted by `trogon-atlas apply` / trogon-atlas-client manifest loading.",
   "properties": {
     "apiVersion": {
-      "const": "atlas.trogonstack.com/v1alpha1"
+      "enum": [
+        "architecture.atlas.trogonstack.com/v1alpha1",
+        "decision.atlas.trogonstack.com/v1alpha1",
+        "eventmodel.atlas.trogonstack.com/v1alpha1",
+        "responsibility.atlas.trogonstack.com/v1alpha1",
+        "schema.atlas.trogonstack.com/v1alpha1",
+        "strategic.atlas.trogonstack.com/v1alpha1"
+      ],
+      "type": "string"
     },
     "kind": {
       "$ref": "#/$defs/trogonatlas.identity.v1alpha1.EntityKind"

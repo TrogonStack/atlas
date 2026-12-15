@@ -65,7 +65,7 @@ fn a_malformed_case_file_is_a_validation_failure() {
     let bad = dir.path().join("bad.yaml");
     std::fs::write(
         &bad,
-        "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: n, name: c}\nspec: {stepz: []}\n",
+        "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata: {namespace: n, name: c}\nspec: {stepz: []}\n",
     )
     .unwrap();
     let out = walk_cases(&bad, &[]);

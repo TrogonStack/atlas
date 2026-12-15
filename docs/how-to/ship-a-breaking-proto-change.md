@@ -74,7 +74,8 @@ operation records are unsupported on the new store.
 1. Call `trogonatlas.api.v1alpha1.AtlasService/GetServerInfo`. For the
    revision 35 build, expect `schema_version` to be `trogonatlas.api.v1alpha1`
    and both advertised revision values to be 35.
-1. Seed from current manifests using `apiVersion: atlas.trogonstack.com/v1alpha1`.
+1. Seed from current manifests using the
+   [API group for each kind](../explanation/wire-compatibility.md#manifest-api-groups).
    Check each embedded `@type` against its owning package. A Schema uses
    `type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`, while an
    InvariantAnnotation keeps its Event Modeling type URL.

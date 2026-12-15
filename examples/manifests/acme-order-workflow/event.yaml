@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.placed
@@ -18,7 +18,7 @@ spec:
       version: '1'
   title: Order placed
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: tax.calculated
@@ -38,7 +38,7 @@ spec:
       version: '1'
   title: Tax calculated
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: payment.captured
@@ -58,7 +58,7 @@ spec:
       version: '1'
   title: Payment captured
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: payment.failed
@@ -78,7 +78,7 @@ spec:
       version: '1'
   title: Payment failed
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.shipped
@@ -98,7 +98,7 @@ spec:
       version: '1'
   title: Order shipped
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.cancelled

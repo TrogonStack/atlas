@@ -21,7 +21,7 @@ const TOKEN: &str = "historical-acceptance-admin";
 const HISTORICAL_DISCOVERY: &str =
     "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetServerInfo";
 const CURRENT_DISCOVERY: &str = "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo";
-const CURRENT_API_VERSION: &str = "atlas.trogonstack.com/v1alpha1";
+const SPECIFICATION_API_VERSION: &str = "architecture.atlas.trogonstack.com/v1alpha1";
 const HISTORICAL_API_VERSION: &str = "eventmodel.atlas.trogonstack.com/v1alpha1";
 
 async fn apply(
@@ -93,7 +93,7 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     let current_path = dir.path().join("current.yaml");
     let historical_path = dir.path().join("historical.yaml");
     let current_manifest = format!(
-        "apiVersion: {CURRENT_API_VERSION}\nkind: Schema\nmetadata: {{namespace: acceptance, name: payload}}\nspec: {{title: Payload}}\n---\napiVersion: {CURRENT_API_VERSION}\nkind: Specification\nmetadata: {{namespace: acceptance, name: contract}}\nspec:\n  title: Before\n  messages:\n    - name: {{value: Message}}\n      schemas:\n        - role: ROLE_PAYLOAD\n          schema: payload\n          environments: [{{value: Blue}}, {{value: green}}]\n          isDefault: false\n"
+        "apiVersion: schema.atlas.trogonstack.com/v1alpha1\nkind: Schema\nmetadata: {{namespace: acceptance, name: payload}}\nspec: {{title: Payload}}\n---\napiVersion: {SPECIFICATION_API_VERSION}\nkind: Specification\nmetadata: {{namespace: acceptance, name: contract}}\nspec:\n  title: Before\n  messages:\n    - name: {{value: Message}}\n      schemas:\n        - role: ROLE_PAYLOAD\n          schema: payload\n          environments: [{{value: Blue}}, {{value: green}}]\n          isDefault: false\n"
     );
     std::fs::write(&current_path, &current_manifest).unwrap();
     let current = std::path::Path::new(env!("CARGO_BIN_EXE_trogon-atlas"));
@@ -143,12 +143,12 @@ async fn historical_18_apply_refuses_native_current_without_writes() {
     );
     let native = String::from_utf8(exported.stdout).unwrap();
     assert!(native.contains("Before"));
-    assert!(native.contains(CURRENT_API_VERSION));
+    assert!(native.contains(SPECIFICATION_API_VERSION));
     let proposed = native.replace("Before", "After");
     std::fs::write(&current_path, &proposed).unwrap();
     std::fs::write(
         &historical_path,
-        proposed.replace(CURRENT_API_VERSION, HISTORICAL_API_VERSION),
+        proposed.replace(SPECIFICATION_API_VERSION, HISTORICAL_API_VERSION),
     )
     .unwrap();
     calls.lock().unwrap().clear();

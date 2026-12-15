@@ -199,7 +199,7 @@ async fn authenticated_source_client_roundtrips_native_commit_fidelity_and_bytes
     .await
     .unwrap();
     assert_eq!(mapping["mapping"]["source"]["key"], "receipt");
-    let payload = source::native_payload(&mut writer, key, format!("apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {{title: Updated, doc: Source document must not take local ownership}}\n").as_bytes()).await.unwrap();
+    let payload = source::native_payload(&mut writer, key, format!("apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {{title: Updated, doc: Source document must not take local ownership}}\n").as_bytes()).await.unwrap();
     let preview = source::preview_source_run(
         &mut writer,
         pb::PreviewSourceRunRequest {
@@ -332,7 +332,7 @@ async fn source_native_payload_sanitizes_only_local_manifest_conversion_failures
         "{'/private/PRIVATE_SOURCE_PATH': hidden}",
     ] {
         let yaml = format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {spec}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{namespace: {namespace}, name: receipt}}\nspec: {spec}\n"
         );
         let error = source::native_payload(&mut writer, key.clone(), yaml.as_bytes())
             .await
@@ -409,7 +409,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
     };
     let manifest = |cents: &str, labels: &str| {
         format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: {namespace}, name: priced}}\nspec:\n  title: Priced\n  doc: Locally retained rationale\n  schema:\n    '@type': type.googleapis.com/acme.money.v1.Money\n    cents: '{cents}'\n    currency: USD\n    labels: {labels}\n"
         )
     };
     let initial = source::native_payload(

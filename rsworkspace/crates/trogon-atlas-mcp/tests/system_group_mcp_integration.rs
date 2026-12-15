@@ -58,12 +58,12 @@ fn body(result: &rmcp::model::CallToolResult) -> Value {
 }
 
 const MANIFESTS: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: { namespace: mcp-groups, name: worker }
 spec: { title: Worker }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: { namespace: mcp-groups, name: platform }
 spec:
@@ -201,7 +201,7 @@ async fn mcp_refuses_self_membership_and_unresolved_targets_without_writing() {
         "designGraph: graph@1",
     ] {
         let manifest = format!(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{ namespace: mcp-refused, name: loop }}\nspec:\n  title: Loop\n  scope: SYSTEM_GROUP_SCOPE_INTERNAL\n  members:\n    - member: {{ {member} }}\n"
+            "apiVersion: architecture.atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{ namespace: mcp-refused, name: loop }}\nspec:\n  title: Loop\n  scope: SYSTEM_GROUP_SCOPE_INTERNAL\n  members:\n    - member: {{ {member} }}\n"
         );
         let result = client
             .call_tool(
@@ -235,12 +235,12 @@ async fn mcp_refuses_self_membership_and_unresolved_targets_without_writing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn mcp_integrated_topology_group_targets_keep_large_exact_versions() {
     let client = start_client().await;
-    let manifests = r"apiVersion: atlas.trogonstack.com/v1alpha1
+    let manifests = r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: mcp-composed, name: platform, version: '18446744073709551615'}
 spec: {title: Platform, scope: SYSTEM_GROUP_SCOPE_INTERNAL}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: mcp-composed, name: graph, version: '9007199254740993'}
 spec:

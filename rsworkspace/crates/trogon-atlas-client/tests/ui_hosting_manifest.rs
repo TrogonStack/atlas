@@ -7,7 +7,7 @@ use trogon_atlas_proto as pb;
 
 fn component(hosting: &Value) -> Value {
     json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Component",
         "metadata": {"namespace": "shop", "name": "frontend"},
         "spec": {"title": "Frontend", "uiHostings": [hosting]}

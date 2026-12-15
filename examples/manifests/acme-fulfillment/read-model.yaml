@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: fulfillment-queue
@@ -32,7 +32,7 @@ spec:
       version: '1'
   title: Fulfillment queue
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: order-status

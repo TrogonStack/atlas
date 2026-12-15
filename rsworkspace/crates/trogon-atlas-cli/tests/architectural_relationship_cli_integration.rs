@@ -43,12 +43,12 @@ async fn architectural_cli_authoring_export_reapply_and_exact_subject_queries() 
     let path = dir.path().join("architecture.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ExternalSystem
 metadata: {namespace: cli-architecture, name: provider, version: 9007199254740993}
 spec: {title: Provider}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: cli-architecture, name: checkout}
 spec:
@@ -101,7 +101,7 @@ spec:
         .uid
         .clone();
     let subject = |value: &str| json!({"connection":{"owner":{"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"cli-architecture","slug":"checkout","version":"1"}},"ownerUid":owner_uid,"id":{"value":value}}});
-    let team = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Team","metadata":{"namespace":"cli-architecture","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
+    let team = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"cli-architecture","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
     let team_path = dir.path().join("team.yaml");
     std::fs::write(&team_path, team.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", team_path.to_str().unwrap()]);

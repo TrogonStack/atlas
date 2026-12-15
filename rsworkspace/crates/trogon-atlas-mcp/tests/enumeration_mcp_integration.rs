@@ -58,14 +58,14 @@ fn body(result: &rmcp::model::CallToolResult) -> Value {
 }
 
 const MANIFESTS: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Enumeration
 metadata: { namespace: mcp-enums, name: order-status }
 spec:
   title: Order status
   values: [open, closed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: mcp-enums, name: order }
 spec:
@@ -74,7 +74,7 @@ spec:
     - name: status
       type: { enumeration: { ref: order-status } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: mcp-enums, name: checkout }
 spec:
@@ -172,7 +172,7 @@ async fn mcp_validate_reports_a_missing_enumeration() {
         &client,
         "apply_manifests",
         json!({"manifests_yaml": r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: mcp-enums-missing, name: order }
 spec:
@@ -181,7 +181,7 @@ spec:
     - name: status
       type: { enumeration: { ref: ghost } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: mcp-enums-missing, name: checkout }
 spec:

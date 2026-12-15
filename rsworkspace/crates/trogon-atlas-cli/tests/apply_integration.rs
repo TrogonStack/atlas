@@ -33,7 +33,7 @@ async fn create_then_unchanged_cycle() {
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
 
     let yaml = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: trogon-atlas-smoke, name: thing.happened }
 spec: { title: Thing happened }

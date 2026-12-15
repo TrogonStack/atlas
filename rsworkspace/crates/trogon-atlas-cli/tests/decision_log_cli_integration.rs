@@ -44,7 +44,7 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
 
 fn record(name: &str, record_id: &str) -> Value {
     json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "decision.atlas.trogonstack.com/v1alpha1",
         "kind": "Decision",
         "metadata": {"namespace": "log-surfaces", "name": name},
         "spec": {
@@ -69,13 +69,13 @@ async fn decision_log_cli_lists_logs_and_records_and_gets_one_record() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("log.yaml");
     let event = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1",
         "kind": "Event",
         "metadata": {"namespace": "log-surfaces", "name": "receipt"},
         "spec": {"title": "Receipt"},
     });
     let ada = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "responsibility.atlas.trogonstack.com/v1alpha1",
         "kind": "Person",
         "metadata": {"namespace": "log-surfaces", "name": "ada", "version": 1},
         "spec": {"title": {"value": "Ada"}},

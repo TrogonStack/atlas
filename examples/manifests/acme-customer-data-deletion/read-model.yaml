@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: pending-deletions
@@ -44,7 +44,7 @@ spec:
       version: '1'
   title: Pending deletions (queue)
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: analytics-deletion-queue
@@ -87,7 +87,7 @@ spec:
       version: '1'
   title: Analytics deletion pending (queue)
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata:
   name: crm-deletion-queue

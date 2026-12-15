@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata:
   name: deletion-request-form
@@ -7,7 +7,7 @@ spec:
   doc: 'Account-owner-facing: request deletion of personal data.'
   title: Deletion request form
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata:
   name: privacy-ops-dashboard

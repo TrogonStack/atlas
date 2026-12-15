@@ -91,47 +91,47 @@ async fn cli_authoring_inspect_diff_export_and_reapply_keep_native_declarations(
         &anchors,
         format!(
             r#"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{namespace: {ns}, name: placed}}
 spec: {{title: Placed}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {{namespace: {ns}, name: wide, version: "18446744073709551615"}}
 spec: {{title: Wide}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: {{namespace: {ns}, name: place}}
 spec: {{title: Place}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: {{namespace: {ns}, name: shape}}
 spec: {{title: Shape}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModel
 metadata: {{namespace: {ns}, name: receipt, version: 2}}
 spec: {{title: Receipt}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Processor
 metadata: {{namespace: {ns}, name: worker}}
 spec: {{title: Worker}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ExternalSystem
 metadata: {{namespace: {ns}, name: partner}}
 spec: {{title: Partner}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DataStore
 metadata: {{namespace: {ns}, name: cache}}
 spec:
@@ -141,7 +141,7 @@ spec:
   attachments:
     - readModel: receipt@2
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata: {{namespace: {ns}, name: observe}}
 spec:
@@ -176,7 +176,7 @@ spec:
     });
     let channel = |name: &str| {
         serde_json::json!({
-            "apiVersion": "atlas.trogonstack.com/v1alpha1",
+            "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
             "kind": "Channel",
             "metadata": {"namespace": ns, "name": name},
             "spec": {
@@ -208,7 +208,7 @@ spec:
     let digest = trogon_atlas_core::specification::content_digest(content).sha256;
     let environment = "a".repeat(64);
     let specification = serde_json::json!({
-        "apiVersion": "atlas.trogonstack.com/v1alpha1",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Specification",
         "metadata": {"namespace": ns, "name": "contract"},
         "spec": {
@@ -311,7 +311,7 @@ spec:
     );
 
     let product = serde_json::json!({
-        "apiVersion": "atlas.trogonstack.com/v1alpha1",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "DataProduct",
         "metadata": {"namespace": ns, "name": "offering"},
         "spec": {

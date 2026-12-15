@@ -179,7 +179,7 @@ async fn supported_server_lets_the_mutation_through() {
     service.cancel().await.unwrap();
 }
 
-const EVENT_MANIFEST: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
+const EVENT_MANIFEST: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: mcp-compat, name: thing }
 spec: { title: Thing }

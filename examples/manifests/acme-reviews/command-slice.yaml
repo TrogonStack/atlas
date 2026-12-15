@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: grant-review-eligibility-slice
@@ -36,7 +36,7 @@ spec:
           version: '1'
   title: Grant review eligibility
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: submit-review-slice

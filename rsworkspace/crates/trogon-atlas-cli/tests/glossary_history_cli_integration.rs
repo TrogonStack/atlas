@@ -77,8 +77,11 @@ fn reference(slug: &str) -> Value {
 }
 
 fn manifest(kind: &str, slug: &str, spec: &Value) -> Value {
+    let api_version =
+        trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+            .unwrap();
     json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": api_version,
         "kind": kind, "metadata": {"namespace": NAMESPACE, "name": slug}, "spec": spec
     })
 }

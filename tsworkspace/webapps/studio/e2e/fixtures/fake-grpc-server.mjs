@@ -198,7 +198,7 @@ function searchEntities(_call, callback) {
   callback(null, { results: [] });
 }
 
-export const ORDER_MANIFESTS = `apiVersion: atlas.trogonstack.com/v1alpha1
+export const ORDER_MANIFESTS = `apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata:
   namespace: ${ORDER_MODEL_ID.namespace}

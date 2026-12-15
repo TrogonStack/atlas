@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: place-order
@@ -18,7 +18,7 @@ spec:
       version: '1'
   title: Place order
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: calculate-tax
@@ -38,7 +38,7 @@ spec:
       version: '1'
   title: Calculate tax
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: capture-payment
@@ -58,7 +58,7 @@ spec:
       version: '1'
   title: Capture payment
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: ship-order
@@ -78,7 +78,7 @@ spec:
       version: '1'
   title: Ship order
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata:
   name: cancel-order

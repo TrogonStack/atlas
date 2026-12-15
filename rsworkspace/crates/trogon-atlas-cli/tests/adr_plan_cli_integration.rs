@@ -50,27 +50,27 @@ fn fixtures() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../trogon-atlas-client/tests/fixtures/adr")
 }
 
-const PREREQUISITES: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
+const PREREQUISITES: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: platform, name: receipt}
 spec: {title: Receipt}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: platform, name: ada}
 spec: {title: {value: Ada}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: platform, name: platform-team}
 spec: {title: {value: Platform team}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Person
 metadata: {namespace: platform, name: grace}
 spec: {title: {value: Grace}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: responsibility.atlas.trogonstack.com/v1alpha1
 kind: Team
 metadata: {namespace: platform, name: everyone}
 spec: {title: {value: Everyone}}

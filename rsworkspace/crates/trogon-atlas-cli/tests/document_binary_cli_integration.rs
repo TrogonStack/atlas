@@ -84,12 +84,12 @@ fn cli(endpoint: &str, token: &str, name: &str, request: &Value) -> Value {
     serde_json::from_slice::<Value>(&output.stdout).unwrap()["data"].clone()
 }
 
-const MANIFEST: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: {namespace: NAMESPACE, name: receipt}
 spec: {title: Receipt}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: text}
 spec:
@@ -101,7 +101,7 @@ spec:
     digest: {sha256: 3321675705932e37c55c0ba4b0870788177e3f5670b9d7ea7a3206e287dd5ead}
   anchors: [{fragment: {value: example}, label: {value: Example}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: general}
 spec:
@@ -110,7 +110,7 @@ spec:
   purpose: DOCUMENT_PURPOSE_GENERAL
   link: {value: https://example.invalid/inert}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Document
 metadata: {namespace: NAMESPACE, name: binary, version: 9007199254740993}
 spec:

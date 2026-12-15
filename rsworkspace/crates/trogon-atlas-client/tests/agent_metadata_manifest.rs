@@ -6,7 +6,7 @@ use trogon_atlas_core::transcode::TranscodePool;
 
 fn fixture() -> serde_json::Value {
     let target = json!({"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"catalog","slug":"target","version":"18446744073709551615"}});
-    let raw = json!({"apiVersion":manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
+    let raw = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
         {"@type":"type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation","model":{"version":{"value":"opaque preview"}},"tools":[{"name":{"value":"lookup"},"type":{"value":"manual"},"description":{"value":"Inert description"},"icon":{"value":"unknown:token"},"url":{"value":"https://example.test/tool"}},{"name":{"value":"lookup"},"type":{"value":"other"}}]},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.LifecycleAnnotation","status":"draft","draft":{"message":{"value":"Review required"}}},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.BadgesAnnotation","badges":[{"content":{"value":"Preview"},"backgroundColor":{"value":"#aAbBcC"},"textColor":{"value":"#FFFFFF"}}]},
@@ -94,7 +94,7 @@ fn inspector_rejects_corrupt_known_any_and_unavailable_tenant_any() {
 fn record_decision(template: &str) -> serde_json::Value {
     let document =
         json!({"id":{"namespace":"catalog","slug":"platform-0007","version":"9007199254740993"}});
-    json!({"apiVersion":manifest::API_VERSION,"kind":"Decision","metadata":{"namespace":"catalog","name":"platform-0007","version":1},"spec":{
+    json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Decision","metadata":{"namespace":"catalog","name":"platform-0007","version":1},"spec":{
         "title":{"value":"Adopt the log"},
         "documents":[{"document":{"document":document.clone()}}],
         "metadata":[{"@type":"type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation","log":{"value":"platform"},"recordId":{"value":" 0007 "},"sourceStatus":{"value":"Accepted"},"template":template,"source":{"document":document,"digest":{"value":"a".repeat(64)}}}]

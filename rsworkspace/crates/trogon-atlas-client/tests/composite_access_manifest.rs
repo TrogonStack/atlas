@@ -5,7 +5,7 @@ use trogon_atlas_client::{export, manifest, manifest_schema};
 use trogon_atlas_core::transcode::TranscodePool;
 
 fn offering(access: &Value) -> String {
-    json!({"apiVersion": manifest::API_VERSION, "kind": "DataProduct",
+    json!({"apiVersion": "architecture.atlas.trogonstack.com/v1alpha1", "kind": "DataProduct",
         "metadata": {"namespace": "shop", "name": "offering"},
         "spec": {"title": "Offering", "outputs": [{"name": {"value": "Output"}, "data": {"readModel": "receipt@2"}, "access": [access]}]}
     }).to_string()

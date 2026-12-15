@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata:
   name: cart
@@ -13,7 +13,7 @@ spec:
   streamId: cart-{cart_id}
   title: Cart
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Swimlane
 metadata:
   name: order

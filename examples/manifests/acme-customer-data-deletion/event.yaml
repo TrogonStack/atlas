@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: customer-data-deletion.requested
@@ -29,7 +29,7 @@ spec:
       version: '1'
   title: Customer data deletion requested
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: analytics-deletion.started
@@ -56,7 +56,7 @@ spec:
       version: '1'
   title: Analytics deletion started
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: crm-deletion.started
@@ -83,7 +83,7 @@ spec:
       version: '1'
   title: CRM deletion started
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: customer-data-deletion.completed

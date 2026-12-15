@@ -51,7 +51,7 @@ fn case(
     (name.to_string(), step, code)
 }
 
-const HEADER: &str = "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata:\n  namespace: walk-reviews\n  name: inline\nspec:\n";
+const HEADER: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Specification\nmetadata:\n  namespace: walk-reviews\n  name: inline\nspec:\n";
 
 fn inline(spec: &str) -> String {
     format!("{HEADER}{spec}")
@@ -246,9 +246,19 @@ fn coverage_reports_what_no_case_walked() {
 }
 
 #[test]
+fn walk_rejects_the_catalog_specification_group() {
+    let doc = inline("  steps: []\n").replace("eventmodel.atlas.", "architecture.atlas.");
+    let err = walk::parse_cases(&doc, "inline").unwrap_err();
+    assert!(
+        format!("{err:#}").contains("eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{err:#}"
+    );
+}
+
+#[test]
 fn case_documents_must_be_specifications() {
     let err = walk::parse_cases(
-        "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Command\nmetadata: {namespace: a, name: b}\nspec: {}\n",
+        "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Command\nmetadata: {namespace: a, name: b}\nspec: {}\n",
         "inline",
     )
     .unwrap_err();
@@ -412,7 +422,7 @@ fn r(slug: &str) -> String {
 
 fn doc(kind: &str, name: &str, spec: &str) -> String {
     format!(
-        "---\napiVersion: atlas.trogonstack.com/v1alpha1\nkind: {kind}\nmetadata: {{name: {name}, namespace: walk-reviews}}\nspec:\n  title: {name}\n{spec}"
+        "---\napiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: {kind}\nmetadata: {{name: {name}, namespace: walk-reviews}}\nspec:\n  title: {name}\n{spec}"
     )
 }
 
@@ -860,7 +870,7 @@ fn a_bare_ref_follows_the_version_the_live_model_pins() {
     // approve-review@2 exists, but approve-review-slice still handles @1.
     let report = walk_with(
         &[format!(
-            "---\napiVersion: atlas.trogonstack.com/v1alpha1\nkind: Command\nmetadata: {{name: approve-review, namespace: walk-reviews, version: 2}}\nspec:\n  title: approve-review\n{}  swimlane: {}\n",
+            "---\napiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Command\nmetadata: {{name: approve-review, namespace: walk-reviews, version: 2}}\nspec:\n  title: approve-review\n{}  swimlane: {}\n",
             schema(&["review_id", "score"]),
             r("review")
         )],
@@ -1063,7 +1073,7 @@ fn a_pin_on_one_kind_does_not_choose_another_kinds_version() {
     // summary, so its bare ref is the latest read model version.
     let rm = |version: u64| {
         format!(
-            "---\napiVersion: atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{name: summary, namespace: walk-reviews, version: {version}}}\nspec:\n  title: summary\n  key: [id]\n{}",
+            "---\napiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: ReadModel\nmetadata: {{name: summary, namespace: walk-reviews, version: {version}}}\nspec:\n  title: summary\n  key: [id]\n{}",
             schema(&["id"])
         )
     };

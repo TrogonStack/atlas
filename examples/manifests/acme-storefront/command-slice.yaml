@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: add-item-to-cart-slice
@@ -48,7 +48,7 @@ spec:
         slug: storefront-checkout
         version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: place-order-slice
@@ -104,7 +104,7 @@ spec:
         slug: storefront-checkout
         version: '1'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   name: capture-payment-slice

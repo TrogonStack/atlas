@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: cart-summary-rms
@@ -20,7 +20,7 @@ spec:
         version: '1'
   title: 'Projection: cart summary'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: pending-payments-rms
@@ -42,7 +42,7 @@ spec:
         version: '1'
   title: 'Queue: pending payments'
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ReadModelSlice
 metadata:
   name: pending-payments-delete-rms

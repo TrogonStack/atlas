@@ -997,7 +997,7 @@ impl<'de> Deserialize<'de> for RetargetReferencesParams {
 #[serde(deny_unknown_fields)]
 pub struct ApplyManifestsParams {
     #[schemars(
-        description = "One or more YAML manifest documents (separated by `---`), each with apiVersion/kind/metadata/spec, as accepted by trogon-atlas apply."
+        description = "One or more YAML manifest documents (separated by `---`), each with apiVersion/kind/metadata/spec, as accepted by trogon-atlas apply. Use the apiVersion from the get_entity_schema skeleton for each kind."
     )]
     pub manifests_yaml: String,
     #[schemars(description = "Run server-side validation for every change without persisting.")]
@@ -1014,7 +1014,7 @@ pub struct ApplyManifestsParams {
 #[serde(deny_unknown_fields)]
 pub struct PruneManifestsParams {
     #[schemars(
-        description = "One or more YAML manifest documents (separated by `---`), each with apiVersion/kind/metadata/spec, as accepted by trogon-atlas apply. These documents are applied first, then every live entity they no longer declare in their namespaces is deleted in the same atomic batch."
+        description = "One or more YAML manifest documents (separated by `---`), each with apiVersion/kind/metadata/spec, as accepted by trogon-atlas apply. Use the apiVersion from the get_entity_schema skeleton for each kind. These documents are applied first, then every live entity they no longer declare in their namespaces is deleted in the same atomic batch."
     )]
     pub manifests_yaml: String,
     #[schemars(
@@ -1033,7 +1033,7 @@ pub struct PruneManifestsParams {
 #[serde(deny_unknown_fields)]
 pub struct DiffManifestsParams {
     #[schemars(
-        description = "One or more YAML manifest documents (separated by `---`) to diff against live state."
+        description = "One or more YAML manifest documents (separated by `---`) to diff against live state. Use the apiVersion from the get_entity_schema skeleton for each kind."
     )]
     pub manifests_yaml: String,
     #[schemars(
@@ -1056,7 +1056,7 @@ pub struct ExportNamespaceParams {
 #[serde(deny_unknown_fields)]
 pub struct WalkScenariosParams {
     #[schemars(
-        description = "One or more `Specification` case documents (separated by `---`, apiVersion atlas.trogonstack.com/v1alpha1, kind Specification). Each spec has `given` (initial `events` with payloads and external `readModels` rows), ordered `steps` (`command`, optional `via` automation or UI slice, `answer` with the external values the command receives, and `expect` with `emit` event refs or a `reject` reason code plus `readModels` rows), and `then.readModels` rows expected at the end. Refs are `slug`, `namespace/slug` or `namespace/slug@version`."
+        description = "One or more `Specification` case documents (separated by `---`, apiVersion eventmodel.atlas.trogonstack.com/v1alpha1, kind Specification). Each spec has `given` (initial `events` with payloads and external `readModels` rows), ordered `steps` (`command`, optional `via` automation or UI slice, `answer` with the external values the command receives, and `expect` with `emit` event refs or a `reject` reason code plus `readModels` rows), and `then.readModels` rows expected at the end. Refs are `slug`, `namespace/slug` or `namespace/slug@version`."
     )]
     pub cases_yaml: String,
     #[schemars(

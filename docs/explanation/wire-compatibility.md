@@ -90,14 +90,46 @@ as `google.api.http` remain usable.
 Register metadata carried only in `Any` with the relevant decoders, since
 the enclosing message need not import the metadata file.
 
+## Manifest API groups
+
+Each manifest document pairs its `kind` with the `apiVersion` of the
+domain that owns its payload. A file can mix groups by separating
+documents with `---`. For example, a read model in the fulfillment
+namespace uses the Event Modeling group.
+
+```yaml
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: ReadModel
+metadata:
+  name: fulfillment-queue
+  namespace: acme-fulfillment
+```
+
+| `apiVersion` | Stored kinds |
+| --- | --- |
+| `eventmodel.atlas.trogonstack.com/v1alpha1` | `Event`, `Command`, `ReadModel`, `Processor`, `Ui`, `Persona`, `Swimlane`, `CommandSlice`, `ReadModelSlice`, `AutomationSlice`, `UiSlice`, `Storyboard`, `EventModel`, `Screen` |
+| `architecture.atlas.trogonstack.com/v1alpha1` | `Component`, `ExternalSystem`, `Tracker`, `ServiceLevelIndicator`, `ServiceLevelObjective`, `AlertPolicy`, `AlertNotificationTarget`, `Channel`, `DataStore`, `Specification`, `DataProduct`, `DesignGraph`, `SystemGroup` |
+| `strategic.atlas.trogonstack.com/v1alpha1` | `BoundedContext`, `Domain`, `Subdomain`, `Project`, `Term`, `Ambiguity` |
+| `schema.atlas.trogonstack.com/v1alpha1` | `Schema`, `TypeLibrary`, `Enumeration` |
+| `responsibility.atlas.trogonstack.com/v1alpha1` | `Team`, `Person` |
+| `decision.atlas.trogonstack.com/v1alpha1` | `Decision`, `Document` |
+
+The CLI and MCP reject a mismatched group and export each document with
+its own group. All six groups use the same `AtlasService`. The
+`metadata.namespace` field identifies where the entity lives, so a
+Team and a ReadModel can share a namespace while using different groups.
+
+The [scenario walker](../reference/walk-scenarios.md#case-format) also
+uses the name `Specification` for a local test case with `given` and
+`steps`. Those cases belong to `eventmodel`. Only the stored contract
+uses `architecture`.
+
 ## Revision 35 cutover
 
 Revision 35 raises both mutation floors to 35. The API reports
 `trogonatlas.api.v1alpha1` in `GetServerInfo.schema_version` and in the
-`ErrorInfo` domain. Atlas manifests use
-`apiVersion: atlas.trogonstack.com/v1alpha1` for every kind. That version
-identifies the Atlas manifest format. The `kind` selects a payload from
-`model.Entity`. For example, `kind: Event` still selects
+`ErrorInfo` domain. Choose the [manifest API group](#manifest-api-groups)
+for each kind. For example, `kind: Event` selects
 `trogonatlas.eventmodel.v1alpha1.Event`. Its embedded Schema uses
 `type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`.
 

@@ -133,7 +133,7 @@ fn text_format_is_still_the_default_and_is_not_a_json_document() {
     );
 }
 
-const NON_CANONICAL_EVENT: &str = "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: shop, name: order.placed}\nspec: {title: Order placed}\n";
+const NON_CANONICAL_EVENT: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: shop, name: order.placed}\nspec: {title: Order placed}\n";
 
 #[test]
 fn fmt_format_json_carries_the_canonical_text_in_data_not_on_raw_stdout() {

@@ -41,14 +41,14 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
 }
 
 const MANIFESTS: &str = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Enumeration
 metadata: { namespace: cli-enums, name: order-status }
 spec:
   title: Order status
   values: [open, closed]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: cli-enums, name: order }
 spec:
@@ -59,7 +59,7 @@ spec:
     - name: channel
       type: { enumeration: { values: [web, store] } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: cli-enums, name: checkout }
 spec:
@@ -142,7 +142,7 @@ async fn missing_enumeration_fails_cli_validate() {
     let path = dir.path().join("missing.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: { namespace: cli-enums-missing, name: order }
 spec:
@@ -151,7 +151,7 @@ spec:
     - name: status
       type: { enumeration: { ref: ghost } }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: cli-enums-missing, name: checkout }
 spec:

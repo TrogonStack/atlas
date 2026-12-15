@@ -2,7 +2,7 @@
 //
 // A document looks like:
 //
-//   apiVersion: atlas.trogonstack.com/v1alpha1
+//   apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 //   kind: CommandSlice
 //   metadata:
 //     namespace: shop
@@ -48,7 +48,48 @@ use crate::{
     tenant_types::{self, TypeScope},
 };
 
-pub const API_VERSION: &str = "atlas.trogonstack.com/v1alpha1";
+pub(crate) const EVENTMODEL_API_VERSION: &str = "eventmodel.atlas.trogonstack.com/v1alpha1";
+
+/// The public manifest group and version for a stored Atlas resource.
+pub fn api_version(kind: pb::EntityKind) -> Result<&'static str> {
+    use pb::EntityKind as K;
+    Ok(match kind {
+        K::Event
+        | K::Command
+        | K::ReadModel
+        | K::Processor
+        | K::Ui
+        | K::Persona
+        | K::Swimlane
+        | K::CommandSlice
+        | K::ReadModelSlice
+        | K::AutomationSlice
+        | K::UiSlice
+        | K::Storyboard
+        | K::EventModel
+        | K::Screen => EVENTMODEL_API_VERSION,
+        K::Component
+        | K::ExternalSystem
+        | K::Tracker
+        | K::ServiceLevelIndicator
+        | K::ServiceLevelObjective
+        | K::AlertPolicy
+        | K::AlertNotificationTarget
+        | K::Channel
+        | K::DataStore
+        | K::Specification
+        | K::DataProduct
+        | K::DesignGraph
+        | K::SystemGroup => "architecture.atlas.trogonstack.com/v1alpha1",
+        K::BoundedContext | K::Domain | K::Subdomain | K::Project | K::Term | K::Ambiguity => {
+            "strategic.atlas.trogonstack.com/v1alpha1"
+        }
+        K::Schema | K::TypeLibrary | K::Enumeration => "schema.atlas.trogonstack.com/v1alpha1",
+        K::Team | K::Person => "responsibility.atlas.trogonstack.com/v1alpha1",
+        K::Decision | K::Document => "decision.atlas.trogonstack.com/v1alpha1",
+        K::Unspecified => crate::invalid_input!("a manifest requires a concrete entity kind"),
+    })
+}
 
 pub(crate) const ID_MESSAGE: &str = "trogonatlas.type.v1alpha1.Id";
 const ENTITY_MESSAGE: &str = "trogonatlas.model.v1alpha1.Entity";
@@ -320,14 +361,16 @@ fn parse_document(value: Value, source: &str) -> Result<ManifestDocument> {
         }
     }
 
-    let api_version = str_field(&root, "apiVersion")?;
-    if api_version != API_VERSION {
-        crate::invalid_input!("unsupported apiVersion {api_version:?} (expected {API_VERSION:?})");
-    }
-
+    let version_label = str_field(&root, "apiVersion")?;
     let kind_str = str_field(&root, "kind")?;
     let kind = pb::canonical::parse_kind(&kind_str)
         .ok_or_else(|| invalid_input(format!("unknown kind {kind_str:?}")))?;
+    let expected = api_version(kind)?;
+    if version_label != expected {
+        crate::invalid_input!(
+            "unsupported apiVersion {version_label:?} for kind {kind_str:?} (expected {expected:?})"
+        );
+    }
 
     let Some(Value::Object(metadata)) = root.remove("metadata") else {
         crate::invalid_input!("metadata must be a mapping");
@@ -646,7 +689,7 @@ mod tests {
         let schema = crate::manifest_schema::generate().unwrap();
         let validator = jsonschema::validator_for(&schema).unwrap();
         let mut document = serde_json::json!({
-            "apiVersion": API_VERSION,
+            "apiVersion": api_version(pb::canonical::parse_kind(kind).unwrap()).unwrap(),
             "kind": kind,
             "metadata": {"namespace":"catalog","name":"choice","version":1},
             "spec": {}
@@ -711,7 +754,7 @@ mod tests {
     #[test]
     fn architecture_resources_roundtrip_exact_selectors_and_optional_claims() {
         let source = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Channel
 metadata: { namespace: shop, name: delivery, version: 2 }
 spec:
@@ -727,7 +770,7 @@ spec:
         id: {value: '01963410-1000-7000-8000-000000000002'}
       parameterValues: {region: west}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DataStore
 metadata: { namespace: shop, name: order-cache }
 spec:
@@ -797,7 +840,7 @@ spec:
     #[test]
     fn ui_failure_mode_roundtrips_through_an_atlas_manifest() {
         let source = r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Ui
 metadata: { namespace: shop, name: checkout }
 spec:
@@ -822,7 +865,7 @@ spec:
     #[test]
     fn parses_command_slice_with_shorthand_refs() {
         let m = one(r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata:
   namespace: shop
@@ -876,7 +919,7 @@ spec:
     #[test]
     fn scenario_string_ids_survive_normalization() {
         let m = one(r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: AutomationSlice
 metadata:
   namespace: shop
@@ -936,7 +979,7 @@ spec:
     #[test]
     fn event_model_members_accept_kind_aliases() {
         let m = one(r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata:
   namespace: shop
@@ -960,7 +1003,7 @@ spec:
     #[test]
     fn metadata_version_defaults_and_parses() {
         let m = one(r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: shop, name: order.placed, version: 3 }
 spec: { title: Order placed }
@@ -975,14 +1018,14 @@ spec: { title: Order placed }
     #[test]
     fn rejects_unknown_kind_and_top_level_keys() {
         let err = parse_str(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Widget\nmetadata: {namespace: a, name: b}\n",
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Widget\nmetadata: {namespace: a, name: b}\n",
             "t",
         )
         .unwrap_err();
         assert!(format!("{err:#}").contains("unknown kind"), "{err:#}");
 
         let err = parse_str(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nstatus: {}\n",
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nstatus: {}\n",
             "t",
         )
         .unwrap_err();
@@ -1005,7 +1048,7 @@ spec: { title: Order placed }
         );
 
         let err = parse_str(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\n",
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\n",
             "t",
         )
         .unwrap_err();
@@ -1015,7 +1058,7 @@ spec: { title: Order placed }
         );
 
         let err = parse_str(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nspec: {id: {slug: x}}\n",
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nspec: {id: {slug: x}}\n",
             "t",
         )
         .unwrap_err();
@@ -1028,7 +1071,7 @@ spec: { title: Order placed }
     #[test]
     fn rejects_unknown_spec_fields_via_transcoder() {
         let err = parse_str(
-            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nspec: {titel: typo}\n",
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\nspec: {titel: typo}\n",
             "t",
         )
         .unwrap_err();
@@ -1039,12 +1082,12 @@ spec: { title: Order placed }
     fn multi_document_files_parse_in_order() {
         let all = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: shop, name: a }
 spec: { title: A }
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Command
 metadata: { namespace: shop, name: b }
 spec: { title: B }
@@ -1076,7 +1119,7 @@ spec: { title: B }
     fn rejects_zero_version_in_id_shorthand() {
         let err = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: shop, name: place-order-slice }
 spec:
@@ -1097,7 +1140,7 @@ spec:
     fn rejects_zero_version_in_nested_id_object() {
         let err = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: shop, name: shop-model }
 spec:
@@ -1123,7 +1166,7 @@ spec:
     fn rejects_empty_slug_in_id_shorthand() {
         let err = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: CommandSlice
 metadata: { namespace: shop, name: place-order-slice }
 spec:
@@ -1144,7 +1187,7 @@ spec:
     fn rejects_empty_slug_in_nested_id_object() {
         let err = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: shop, name: shop-model }
 spec:
@@ -1166,7 +1209,7 @@ spec:
     #[test]
     fn accepts_entity_kind_prefix_as_manifest_kind() {
         let m = one(r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: ENTITY_KIND_EVENT
 metadata: { namespace: shop, name: order.placed }
 spec: { title: Order placed }
@@ -1179,7 +1222,7 @@ spec: { title: Order placed }
         // EntityRef.id is a real Id message; typo must not be silently dropped.
         let err = parse_str(
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: EventModel
 metadata: { namespace: shop, name: shop-model }
 spec:
@@ -1209,7 +1252,7 @@ spec:
         std::fs::write(
             &yaml_path,
             r"
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: shop, name: a }
 spec: { title: A }
@@ -1245,13 +1288,13 @@ spec: { title: A }
         )
     }
 
-    const BOARD_EVENT: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
+    const BOARD_EVENT: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: acme-checkout, name: order.placed }
 spec: { title: 'ends with </script>' }
 ";
 
-    const FOREIGN_EVENT: &str = "apiVersion: atlas.trogonstack.com/v1alpha1
+    const FOREIGN_EVENT: &str = "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata: { namespace: acme-payments, name: payment.captured }
 spec: { title: Payment captured }

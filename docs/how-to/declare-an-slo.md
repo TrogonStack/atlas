@@ -17,7 +17,7 @@ A `ServiceLevelIndicator` names a connection and a signal. A latency
 indicator on the command slice that handles `place-order`:
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ServiceLevelIndicator
 metadata:
   name: place-order-latency
@@ -38,7 +38,7 @@ A completion indicator over the journey from placing an order to
 confirming it, correlated on `order_id`:
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ServiceLevelIndicator
 metadata:
   name: order-confirmation-journey
@@ -70,7 +70,7 @@ a literal `s` suffix (`600s`, `0.300s`), never a shorthand like `10m`.
 A notification target names where an alert pages:
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: AlertNotificationTarget
 metadata:
   name: checkout-oncall
@@ -84,7 +84,7 @@ spec:
 An alert policy fires on a burn rate against that target:
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: AlertPolicy
 metadata:
   name: place-order-burn-rate
@@ -109,7 +109,7 @@ The objective ties an indicator to a service, a threshold, a target ratio,
 and the alert policy that watches it:
 
 ```yaml
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ServiceLevelObjective
 metadata:
   name: place-order-slo

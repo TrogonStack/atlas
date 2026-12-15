@@ -1,4 +1,4 @@
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: cart.item-added
@@ -24,7 +24,7 @@ spec:
       version: '1'
   title: Item added to cart
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.placed
@@ -56,7 +56,7 @@ spec:
       version: '1'
   title: Order placed
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
 metadata:
   name: order.paid

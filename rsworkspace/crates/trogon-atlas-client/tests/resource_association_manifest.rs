@@ -8,7 +8,7 @@ use trogon_atlas_proto as pb;
 fn product_manifest() -> serde_json::Value {
     let id = json!({"namespace": "contracts", "slug": "api", "version": "18446744073709551615"});
     json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "DataProduct",
         "metadata": {"namespace": "contracts", "name": "offering", "version": "18446744073709551615"},
         "spec": {
@@ -49,7 +49,7 @@ fn product_manifest() -> serde_json::Value {
 
 fn specification_manifest() -> serde_json::Value {
     json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Specification",
         "metadata": {"namespace": "contracts", "name": "contract", "version": "18446744073709551615"},
         "spec": {

@@ -46,7 +46,7 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-const CALLEE: &str = r"apiVersion: atlas.trogonstack.com/v1alpha1
+const CALLEE: &str = r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: callee}
 spec:
@@ -70,7 +70,7 @@ fn flow(ids: Option<(&str, &str)>) -> String {
         format!("  entrySteps: [{{value: {start}}}]\n")
     });
     format!(
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: topology-surfaces, name: flow}}
 spec:
@@ -273,12 +273,12 @@ fn authenticated_flow(ns: &str, title: &str, ids: Option<(&str, &str, &str)>) ->
         format!("  entrySteps: [{{value: {start}}}]\n")
     });
     format!(
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: callee}}
 spec:
@@ -286,7 +286,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{{title: {{value: Work}}}}]
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: flow}}
 spec:

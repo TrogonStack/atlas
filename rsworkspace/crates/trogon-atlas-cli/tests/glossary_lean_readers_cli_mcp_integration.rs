@@ -130,9 +130,13 @@ fn selection() -> Value {
 }
 
 fn apply(endpoint: &str, branch: Option<&str>, path: &Path, kind: &str, slug: &str, spec: &Value) {
+    let api_version = trogon_atlas_client::manifest::api_version(
+        trogon_atlas_proto::canonical::parse_kind(kind).unwrap(),
+    )
+    .unwrap();
     std::fs::write(
         path,
-        json!({"apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        json!({"apiVersion": api_version,
         "kind": kind, "metadata": {"namespace": NAMESPACE, "name": slug}, "spec": spec})
         .to_string(),
     )

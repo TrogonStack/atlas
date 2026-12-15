@@ -58,7 +58,7 @@ fn manifest() -> String {
     let decision = |name: &str, record: &str| {
         format!(
             r#"---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Decision
 metadata: {{namespace: log-surfaces, name: {name}}}
 spec:
@@ -76,7 +76,7 @@ spec:
         )
     };
     format!(
-        "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: log-surfaces, name: receipt}}\nspec: {{title: Receipt}}\n{}{}{}",
+        "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{namespace: log-surfaces, name: receipt}}\nspec: {{title: Receipt}}\n{}{}{}",
         decision("platform-9", "9"),
         decision("platform-10", "10"),
         decision("platform-0007", "0007"),

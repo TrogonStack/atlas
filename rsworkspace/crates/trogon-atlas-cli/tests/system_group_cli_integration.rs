@@ -48,12 +48,12 @@ async fn group_cli_authoring_export_reapply_and_exact_subject_queries() {
     let path = dir.path().join("groups.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: cli-groups, name: worker}
 spec: {title: Worker}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: cli-groups, name: platform}
 spec:
@@ -110,7 +110,7 @@ spec:
         .uid
         .clone();
     let subject = |value: &str| json!({"connection":{"owner":{"kind":"ENTITY_KIND_SYSTEM_GROUP","id":{"namespace":"cli-groups","slug":"platform","version":"1"}},"ownerUid":owner_uid,"id":{"value":value}}});
-    let team = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Team","metadata":{"namespace":"cli-groups","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
+    let team = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"cli-groups","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
     let team_path = dir.path().join("team.yaml");
     std::fs::write(&team_path, team.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", team_path.to_str().unwrap()]);
@@ -170,7 +170,7 @@ async fn group_cli_refuses_self_membership_and_unresolved_targets_without_writin
         std::fs::write(
             &path,
             format!(
-                "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{namespace: cli-refused, name: loop}}\nspec:\n  title: Loop\n  members:\n    - member: {{{member}}}\n"
+                "apiVersion: architecture.atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{namespace: cli-refused, name: loop}}\nspec:\n  title: Loop\n  members:\n    - member: {{{member}}}\n"
             ),
         )
         .unwrap();
@@ -196,12 +196,12 @@ async fn cli_integrated_topology_group_targets_keep_large_exact_versions() {
     let path = dir.path().join("integrated.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: cli-composed, name: platform, version: '18446744073709551615'}
 spec: {title: Platform, scope: SYSTEM_GROUP_SCOPE_INTERNAL}
 ---
-apiVersion: atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: cli-composed, name: graph, version: '9007199254740993'}
 spec:

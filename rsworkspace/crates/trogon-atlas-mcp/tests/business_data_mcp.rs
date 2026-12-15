@@ -365,7 +365,7 @@ async fn authenticated_mcp_absent_aggregate_reapply_isolates_versions() {
         .clone();
     strip_connection_ids(&mut stripped);
     let manifest = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": namespace, "name": "order"},
         "spec": {
