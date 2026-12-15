@@ -105,12 +105,17 @@ The coverage task clears only old profiles and keeps the workspace
 artifacts. Cargo rebuilds a changed crate on its own, and stale profiles
 cannot leak into the report. Both arms retain dependencies and workspace
 crates between runs. The dagger arm keeps them in the engine's persistent
-target volume. The baseline arm sets `cache-workspace-crates` on
-`Swatinem/rust-cache`, whose default drops workspace crates before saving,
-and `cache-on-failure`, so a failed test does not discard the build. Both
-arms build without debuginfo. With line tables, the baseline cache
-measured 14.6 GB compressed, over the 10 GB limit for one GitHub Actions
-cache entry, so it failed to save and every baseline run started cold.
+target volume. The baseline arm restores cargo home and its suite's target
+from the runner's sticky disks, per-node snapshots cloned with reflinks,
+so nothing is uploaded or downloaded. The first job for a key on a node
+starts empty and seeds the snapshot. Later jobs on that node, pull
+requests included, restore it without replacing it, and only
+default-branch jobs replace it. The step summary shows whether each disk
+was restored. GitHub Actions cache could not hold the baseline: the target
+with workspace crates was about 7 GB compressed per suite, and the
+repository's 10 GB cache was already full, so every save failed after a
+long upload. Both arms build without debuginfo, which keeps the target
+under the 20 GiB snapshot limit.
 
 Group fresh-cache runs separately from incremental runs after a Rust edit.
 Use fresh isolated caches for cold samples. Never clear a shared engine.

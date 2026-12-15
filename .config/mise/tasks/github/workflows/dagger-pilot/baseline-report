@@ -2,4 +2,11 @@
 #MISE description="Append baseline timings and test results to the step summary"
 set -euo pipefail
 
-python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" baseline "$PILOT_SUITE" >>"$GITHUB_STEP_SUMMARY"
+{
+  python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" baseline "$PILOT_SUITE"
+  if [[ -f $RUNNER_TEMP/sticky-disks.log ]]; then
+    sed 's/^/- /' "$RUNNER_TEMP/sticky-disks.log"
+  fi
+  # The hook skips committing a snapshot larger than 20 GiB.
+  echo "- Target size at the end of the job: $(du -sh "$MISE_PROJECT_ROOT/rsworkspace/target" 2>/dev/null | cut -f1)"
+} >>"$GITHUB_STEP_SUMMARY"

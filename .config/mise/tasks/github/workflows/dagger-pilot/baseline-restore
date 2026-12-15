@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Restore the baseline's cargo home and target from the node's sticky disks (reads PILOT_SUITE)"
+set -euo pipefail
+
+# The runner's sticky-disk hook clones the node's last snapshot of each
+# directory with reflinks, so nothing is uploaded or downloaded. The first
+# job for a key on a node starts empty and seeds the snapshot when it ends.
+hook=/opt/runner-hooks/sticky-disk
+restore() {
+  if [[ -x $hook ]]; then
+    "$hook" mount "$1" "$2"
+  else
+    mkdir -p "$2"
+    echo "sticky-disk: unavailable on this runner, $2 starts empty"
+  fi
+}
+{
+  restore "pilot-v1-cargo-home" "$CARGO_HOME"
+  restore "pilot-v1-target-$PILOT_SUITE" "$MISE_PROJECT_ROOT/rsworkspace/target"
+} | tee "$RUNNER_TEMP/sticky-disks.log"

@@ -30,7 +30,7 @@ jobs:
     env:
       PILOT_SUITE: ${{ matrix.suite }}
       CARGO_INCREMENTAL: "0"
-      # Without debuginfo the baseline cache can fit GitHub's 10 GB entry limit.
+      # Without debuginfo the target stays under the sticky disk's 20 GiB snapshot limit.
       CARGO_PROFILE_DEV_DEBUG: none
       CARGO_PROFILE_TEST_DEBUG: none
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -44,18 +44,11 @@ jobs:
           install: false
       - name: Start setup timer
         run: mise run github:workflows:dagger-pilot:start-timer
+      # Restore before installing so the cargo home snapshot keeps the tools too.
+      - name: Restore cargo home and target from the sticky disks
+        run: mise run github:workflows:dagger-pilot:baseline-restore
       - name: Install the Rust toolchain and test tools
         run: mise run github:workflows:dagger-pilot:baseline-install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: ${{ matrix.suite == 'coverage' && 'rsworkspace -> target/llvm-cov-target' || 'rsworkspace -> target' }}
-          prefix-key: pilot-v3-${{ matrix.suite }}
-          # Keep workspace crates too, matching the engine's persistent target volume.
-          # Bump the version when the cached build changes, since exact hits skip saving.
-          cache-workspace-crates: "true"
-          save-if: "true"
-          # A known-flaky test fails most runs; save anyway, as the engine volume does.
-          cache-on-failure: "true"
       - name: Run the workspace suite
         run: mise run github:workflows:dagger-pilot:baseline-run
       - name: Report timings and test results
