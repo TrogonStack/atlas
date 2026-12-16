@@ -41,13 +41,15 @@ permissions:
   contents: read
 
 jobs:
-  runs-on:
-    uses: ./.github/workflows/runs-on.yml
+  relay-hadolint:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
 
   hadolint:
     name: Hadolint
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-hadolint
+    runs-on: ${{ needs.relay-hadolint.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,10 +62,15 @@ jobs:
       - name: hadolint
         run: mise run github:workflows:infra:hadolint
 
+  relay-helm:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   helm:
     name: Helm
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-helm
+    runs-on: ${{ needs.relay-helm.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,10 +86,15 @@ jobs:
       - name: kubeconform
         run: mise run github:workflows:infra:kubeconform
 
+  relay-charts:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   charts:
     name: Charts
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-charts
+    runs-on: ${{ needs.relay-charts.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,10 +108,15 @@ jobs:
       - name: ct lint
         run: mise run github:workflows:infra:ct-lint
 
+  relay-docker:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   docker:
     name: Docker
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-docker
+    runs-on: ${{ needs.relay-docker.outputs.runner }}
     permissions:
       contents: read
       security-events: write
@@ -138,10 +155,15 @@ jobs:
         with:
           sarif_file: trivy-results
 
+  relay-trivy:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   trivy:
     name: Trivy
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-trivy
+    runs-on: ${{ needs.relay-trivy.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
