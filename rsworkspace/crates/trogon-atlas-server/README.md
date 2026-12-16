@@ -163,8 +163,8 @@ To exercise the actual handler twice against an isolated test store and
 report cold and cached latency, keep the key loaded and Docker running:
 
 ```sh
-mise exec -- cargo test -p trogon-atlas-server --test jev_handlers \
-  live_jev_semantic_mapping -- --ignored --nocapture
+mise exec -- cargo test -p trogon-atlas-server --test integration \
+  jev_handlers::live_jev_semantic_mapping -- --ignored --nocapture
 ```
 
 The ordinary tests mock Gateway and require no paid provider calls.

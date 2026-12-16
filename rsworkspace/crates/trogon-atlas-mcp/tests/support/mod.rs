@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used)]
+
 use trogon_atlas_client::client::{endpoint_for, ConnectOptions, Transport};
 use trogon_atlas_mcp::server::McpServer;
 

@@ -1,13 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ACME_TOKEN, ROOT_TOKEN};
 use tonic::{transport::Channel, Code, Status};
 use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 type Client = EventModelServiceClient<Channel>;
 struct Fixture {

@@ -264,8 +264,8 @@ Run the scenario against an isolated test store from the repository root.
 
 ```sh
 cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server \
-  --test type_library_entity \
-  term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_gates -- --exact
+  --test integration \
+  type_library_entity::term_binding_validation_uses_the_scoped_world_for_uncurated_terms_and_gates -- --exact
 ```
 
 ## Where the code lives

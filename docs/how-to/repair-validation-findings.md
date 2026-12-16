@@ -272,7 +272,7 @@ That check verifies manifest admissibility, not full scoped validation.
 
 When the seed itself is the thing to repair, edit the YAML, run
 `trogon-atlas fmt -w` on the touched files, and run
-`cargo test -p trogon-atlas-server --test example_manifests_validate`. That
+`cargo test -p trogon-atlas-server --test integration example_manifests_validate::`. That
 test applies the `acme` problem space and every example namespace to an
 ephemeral store and lists each warning or error by code and subject, so it
 doubles as the before and after record. Finish with

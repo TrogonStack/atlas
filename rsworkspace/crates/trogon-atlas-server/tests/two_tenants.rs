@@ -22,8 +22,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::{collections::BTreeSet, sync::Arc};
 
 use support::two_tenants::{
@@ -42,6 +40,8 @@ use trogon_atlas_server::{
     service::EventModelServiceImpl,
 };
 use trogon_atlas_store::Store;
+
+use crate::support;
 
 // ---------------------------------------------------------------------------
 // Coverage guard

@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "MCP tools over Streamable HTTP mapping each EventModelService RPC to an MCP tool."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 trogon-atlas-client = { workspace = true }
