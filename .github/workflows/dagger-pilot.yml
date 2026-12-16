@@ -59,7 +59,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run github:workflows:dagger-pilot:baseline-report
       # Runs after the report, which reads the test results from the target.
-      - name: Delete test binaries so the target snapshot fits
+      - name: Delete test binaries and profiles before the target snapshot
         if: ${{ always() }}
         env:
           JOB_STATUS: ${{ job.status }}

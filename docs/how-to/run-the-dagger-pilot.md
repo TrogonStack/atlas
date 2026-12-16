@@ -114,19 +114,16 @@ cloned with reflinks, so nothing is uploaded or downloaded. The first job
 for a key on a node starts empty and seeds the snapshot. Later jobs on
 that node restore it, and only default-branch jobs replace it, so a
 manual run on another branch never overwrites it. The step summary shows
-whether each disk was restored. A full target is about 33 GiB, 31 of it
-linked test binaries, and the hook skips any snapshot over 20 GiB
-without a message.
-The baseline therefore deletes the test binaries before the job ends,
-keeps the compiled dependencies and workspace libraries, and compiles and
-links every test target again on every run. Rustc keeps no intermediate
-output for a test target, so the binary is the only artifact to reuse.
+whether each disk was restored. Checkout gives every source file a new
+mtime, which Cargo reads as a change, so the workspace libraries rebuild
+on every run, and every test target that depends on one compiles and
+links again. The baseline therefore deletes the test binaries before the
+job ends and keeps the compiled dependencies, which leaves a snapshot
+under 2 GiB instead of about 3.4 GiB for the test suite and 9 GiB for
+coverage. The hook skips any snapshot over 20 GiB.
 That rebuild is a real cost of the baseline, not a measurement artifact.
-Checkout also gives every source file a new mtime, which Cargo reads as
-a change, so the workspace libraries rebuild too. That costs well under a
-minute next to the test targets, so the baseline accepts it. A cancelled
-job empties its target, and the hook skips an empty directory, so a
-partial target never seeds a node.
+A cancelled job empties its target, and the hook skips an empty
+directory, so a partial target never seeds a node.
 GitHub Actions cache could not hold the baseline either: the target was
 about 7 GB compressed per suite, and the repository's 10 GB cache was
 already full, so every save failed after a long upload.
