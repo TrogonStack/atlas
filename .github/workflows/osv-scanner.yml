@@ -17,9 +17,15 @@ permissions:
   contents: read
 
 jobs:
+  relay-scan:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   scan:
     name: Vulnerabilities
-    runs-on: ubuntu-latest
+    needs: relay-scan
+    runs-on: ${{ needs.relay-scan.outputs.runner }}
     permissions:
       contents: read
       security-events: write
