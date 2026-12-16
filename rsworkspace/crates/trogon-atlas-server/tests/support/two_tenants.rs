@@ -376,8 +376,8 @@ pub struct SpiceDbWorld {
 /// the tenants' *data* from each other; they do nothing to stop one test's
 /// writes from perturbing another's concurrently-evaluated checks. Holding
 /// this for a world's whole lifetime removes that interleaving instead of
-/// retrying around it.
-static SPICEDB_SERIALIZED: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// retrying around it. `spicedb_authorizer` takes this same lock.
+pub static SPICEDB_SERIALIZED: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// As [`world`], but authorized through a real SpiceDB rather than the
 /// token file's `parent` column alone. `tag` must be unique per test: the

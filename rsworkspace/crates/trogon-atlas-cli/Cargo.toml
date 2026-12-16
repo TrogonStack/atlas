@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "kubectl-style CLI (trogon-atlas): apply declarative YAML manifests of event-model entities to the trogon-atlas server."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [[bin]]
 name = "trogon-atlas"

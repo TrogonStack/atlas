@@ -1,14 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 // operation_id surface: the idempotency-key param on the mutating tools,
 // the get_operation tool, and operation_id showing up in a failed
 // mutation's error data. Same duplex-pipe harness as
 // tool_lifecycle_integration.rs / tool_surface_gap_coverage.rs: a fresh
 // server/client pair against a fresh in-process gRPC backend, driven by
 // rmcp::serve_client over tokio::io::duplex.
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -17,6 +14,8 @@ use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

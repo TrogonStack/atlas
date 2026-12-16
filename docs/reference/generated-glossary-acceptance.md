@@ -55,12 +55,12 @@ physical human review or subject-matter expertise.
 From the repository root, using the configured toolchain:
 
 ```sh
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-core --test glossary --test term_properties
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-core --test integration -- glossary:: term_properties::
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --lib term_property_tests
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test impact_classification
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test glossary_backend --test glossary_boundaries_backend --test glossary_lifecycle_acceptance --test glossary_missing_evidence_budget --test glossary_lean_and_code_backend
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-cli --test glossary_cli_integration --test glossary_history_cli_integration --test glossary_lean_readers_cli_mcp_integration --test glossary_customer_language_cli_integration
-mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-mcp --test glossary_mcp_integration --test term_property_bindings_mcp_integration --test glossary_scope_mcp_integration --test glossary_prompt --test glossary_lean_reader_metadata
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test integration impact_classification::
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-server --test integration -- glossary_backend:: glossary_boundaries_backend:: glossary_lifecycle_acceptance:: glossary_missing_evidence_budget:: glossary_lean_and_code_backend::
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-cli --test integration -- glossary_cli_integration:: glossary_history_cli_integration:: glossary_lean_readers_cli_mcp_integration:: glossary_customer_language_cli_integration::
+mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-mcp --test integration -- glossary_mcp_integration:: term_property_bindings_mcp_integration:: glossary_scope_mcp_integration:: glossary_prompt:: glossary_lean_reader_metadata::
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-client --lib manifest_schema::tests::committed_schema_file_matches_generator
 ```
 

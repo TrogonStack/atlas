@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "Compiles tenant-owned protobuf source text in memory and keeps the registry's type rules: package ownership, limits, and wire/JSON compatibility."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 trogon-atlas-proto = { workspace = true }

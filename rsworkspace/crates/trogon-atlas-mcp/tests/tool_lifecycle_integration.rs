@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 // Full MCP in-process transport round trips for the tools left uncovered by
 // mcp_integration.rs: export_namespace, apply_manifests
 // (dry_run), diff_manifests, validate_event_model, list_entities,
@@ -13,7 +11,6 @@ mod support;
 //
 // search_entities is intentionally skipped: it depends on the search index
 // build, which needs more setup than the other tools justify here.
-
 use std::sync::Arc;
 
 use prost::Message as _;
@@ -21,6 +18,8 @@ use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

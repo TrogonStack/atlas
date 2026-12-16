@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 // Full MCP in-process transport round trips for the tools still uncovered after
 // mcp_integration.rs and tool_lifecycle_integration.rs: get_server_info,
 // batch_get_entities, get_latest_version, get_supersession_chain,
@@ -19,7 +17,6 @@ mod support;
 //
 // search_entities is intentionally skipped: it depends on the search index
 // build, which needs more setup than the other tools justify here.
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -28,6 +25,8 @@ use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

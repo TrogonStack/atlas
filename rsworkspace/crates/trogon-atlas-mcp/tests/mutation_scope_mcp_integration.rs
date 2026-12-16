@@ -1,15 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 // Every mutating tool names the scope it wrote to, so a caller can tell a
 // branch write from a baseline write without exporting and diffing both.
-
 use std::sync::Arc;
 
 use tokio::net::TcpListener;
 use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -1,13 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use support::two_tenants::{authed, serve_with_registry, ROOT_TOKEN};
 use tonic::transport::Channel;
 use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
     pb::Id {

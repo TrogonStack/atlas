@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use support::two_tenants::{authed, register_ns, ACME_TOKEN, BETA_TOKEN, ROOT_TOKEN};
@@ -9,6 +7,8 @@ use tonic::transport::Channel;
 use trogon_atlas_core::refs::entity_kind;
 use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
 use trogon_atlas_store::{store::WriteContext, Store};
+
+use crate::support;
 
 const HIDDEN_DETAIL: &str = "hidden-validation-detail";
 

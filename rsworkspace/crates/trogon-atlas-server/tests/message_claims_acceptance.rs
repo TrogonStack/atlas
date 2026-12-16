@@ -1,13 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #[path = "support/observed_claim_store.rs"]
 mod observed_claim_store;
-mod support;
 use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::{transport::Channel, Code};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+
+use crate::support;
 type Client = pb::event_model_service_client::EventModelServiceClient<Channel>;
 fn id(namespace: &str, definition: &str) -> pb::Id {
     pb::Id {

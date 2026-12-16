@@ -3,12 +3,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::path::Path;
 
 use rmcp::ServiceExt as _;
 use serde_json::{json, Value};
+
+use crate::support;
 
 type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 
