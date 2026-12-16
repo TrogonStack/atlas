@@ -11,9 +11,12 @@ on:
 permissions:
   contents: read
 
+# A run waits for the one before it instead of cancelling it, so each push
+# that starts its jobs finishes them and yields a full pair to compare.
+# GitHub still drops a waiting run when a newer push queues behind it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -68,6 +71,9 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Both suites use the one engine, so they run one at a time to keep each
+      # suite's timing free of the other. The second suite waits about as long
+      # as the first runs; that wait is queue time, not Dagger time.
       max-parallel: 1
       matrix:
         suite: [test, coverage]
