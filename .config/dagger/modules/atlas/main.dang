@@ -14,7 +14,7 @@ type Atlas {
       .withExec(["bash", "/install.sh"], disableDaggerInDagger: true)
   }
 
-  let workspace(ws: Workspace!, sharing: CacheSharingMode!): Container! {
+  let workspace(ws: Workspace!): Container! {
     let source = ws.directory("/", include: [
       ".config/mise/tasks/pilot", "rsworkspace", "proto", "examples/manifests", "examples/specifications",
       "examples/glossary", "examples/mcp-client.json", "docs/reference/mcp-tools.md",
@@ -28,13 +28,12 @@ type Atlas {
       .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "none")
       .withMountedCache("/usr/local/cargo/registry", cacheVolume("atlas-registry"))
       .withMountedCache("/usr/local/cargo/git", cacheVolume("atlas-git"))
-      .withMountedCache("target", cacheVolume("atlas-target"), sharing: sharing)
+      .withMountedCache("target", cacheVolume("atlas-target"), sharing: CacheSharingMode.LOCKED)
   }
 
-  let nats(ws: Workspace!, name: String!, shard: String!, outage: Boolean! = false): Service! {
+  let nats(ws: Workspace!, name: String!, outage: Boolean! = false): Service! {
     let server = container.from("nats:2.10.14-alpine")
       .withEnvVariable("ATLAS_FIXTURE", name)
-      .withEnvVariable("ATLAS_PILOT_SHARD", shard)
       .withFile("/etc/atlas.conf", ws.file("/rsworkspace/crates/trogon-atlas-testsupport/nats-server.conf"))
       .withoutExposedPort(6222)
       .withoutExposedPort(8222)
@@ -47,13 +46,9 @@ type Atlas {
     }
   }
 
-  # Dagger shares services with identical definitions, so the shard variable
-  # gives each shard its own. Test groups serialize SpiceDB only inside one
-  # nextest process, and the shards are separate processes.
-  let suite(ws: Workspace!, nonce: String!, shard: String!, sharing: CacheSharingMode!): Container! {
+  let run(ws: Workspace!, task: String!, nonce: String!): Container! {
     let config = ws.file("/rsworkspace/crates/trogon-atlas-testsupport/nats-server.conf")
     let artifact = container.from("nats:2.15.2")
-      .withEnvVariable("ATLAS_PILOT_SHARD", shard)
       .withFile("/etc/atlas.conf", config)
       .withoutExposedPort(6222)
       .withoutExposedPort(8222)
@@ -62,7 +57,6 @@ type Atlas {
     let fixture = "trogon-atlas-test-password"
     let auth = artifact.asService(args: args + ["--user", "fixture", "--pass", fixture], useEntrypoint: true, disableDaggerInDagger: true)
     let spicedb = container.from("authzed/spicedb:v1.53.0")
-      .withEnvVariable("ATLAS_PILOT_SHARD", shard)
       .withExposedPort(50051)
       .asService(args: ["serve", "--grpc-preshared-key", "trogon-atlas-test-key", "--skip-release-check"], useEntrypoint: true, disableDaggerInDagger: true)
     let rustfs = container.from("rustfs/rustfs@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2")
@@ -71,11 +65,10 @@ type Atlas {
       .withEnvVariable("RUSTFS_ACCESS_KEY", "artifact-fixture-access")
       .withEnvVariable("RUSTFS_SECRET_KEY", "artifact-fixture-signing-key")
       .withEnvVariable("RUSTFS_CONSOLE_ENABLE", "false")
-      .withEnvVariable("ATLAS_PILOT_SHARD", shard)
       .asService(args: ["/data"], useEntrypoint: true, disableDaggerInDagger: true)
 
-    workspace(ws, sharing)
-      .withServiceBinding("nats", nats(ws, "shared", shard))
+    workspace(ws)
+      .withServiceBinding("nats", nats(ws, "shared"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_URL", "nats://nats:4222")
       .withServiceBinding("publication", artifact.asService(args: args, useEntrypoint: true, disableDaggerInDagger: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_PUBLICATION_URL", "nats://publication:4222")
@@ -85,52 +78,28 @@ type Atlas {
       .withEnvVariable("TROGON_ATLAS_TEST_SPICEDB_URL", "http://spicedb:50051")
       .withServiceBinding("rustfs", rustfs)
       .withEnvVariable("TROGON_ATLAS_TEST_RUSTFS_URL", "http://rustfs:9000")
-      .withServiceBinding("restart", nats(ws, "restart", shard))
+      .withServiceBinding("restart", nats(ws, "restart"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_RESTART_URL", "nats://restart:4222")
-      .withServiceBinding("decode", nats(ws, "decode", shard))
+      .withServiceBinding("decode", nats(ws, "decode"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_DECODE_URL", "nats://decode:4222")
-      .withServiceBinding("capacity", nats(ws, "capacity", shard))
+      .withServiceBinding("capacity", nats(ws, "capacity"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CAPACITY_URL", "nats://capacity:4222")
-      .withServiceBinding("catalog", nats(ws, "catalog", shard, outage: true))
+      .withServiceBinding("catalog", nats(ws, "catalog", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CATALOG_URL", "nats://catalog:4222")
-      .withServiceBinding("errors", nats(ws, "errors", shard, outage: true))
+      .withServiceBinding("errors", nats(ws, "errors", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_ERRORS_URL", "nats://errors:4222")
-      .withServiceBinding("topology", nats(ws, "topology", shard, outage: true))
+      .withServiceBinding("topology", nats(ws, "topology", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_TOPOLOGY_URL", "nats://topology:4222")
-      .withServiceBinding("claims", nats(ws, "claims", shard, outage: true))
+      .withServiceBinding("claims", nats(ws, "claims", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CLAIMS_URL", "nats://claims:4222")
       .withEnvVariable("ATLAS_PILOT_NONCE", nonce)
-  }
-
-  let run(ws: Workspace!, task: String!, nonce: String!): Container! {
-    suite(ws, nonce, "", CacheSharingMode.LOCKED)
       .withExec(["mise", "run", "pilot:" + task], disableDaggerInDagger: true)
-  }
-
-  # The shards share the target volume, and Cargo's own lock lets one of them
-  # build while the others wait. The exec records the exit code instead of
-  # failing, so every shard's log is exported.
-  let shard(ws: Workspace!, nonce: String!, index: Int!, count: Int!, threads: Int!): Directory! {
-    suite(ws, nonce, `${index}`, CacheSharingMode.SHARED)
-      .withEnvVariable("PILOT_PARTITION", `hash:${index}/${count}`)
-      .withEnvVariable("NEXTEST_TEST_THREADS", `${threads}`)
-      .withExec(["bash", "-c", 'mkdir -p /out; set -o pipefail; mise run pilot:test 2>&1 | tee /out/test.log; echo $? >/out/exit-code'], disableDaggerInDagger: true)
-      .directory("/out")
   }
 
   # Nothing in the exec inputs varies per run: identical source and an identical
   # nonce reuse the cached execution. A non-empty nonce forces a fresh one.
   test(ws: Workspace!, nonce: String! = ""): String! {
     run(ws, "test", nonce).stderr
-  }
-
-  # Splits the suite into count nextest partitions that run at once, each with
-  # its own services, and returns one directory per shard holding test.log
-  # and exit-code.
-  testShards(ws: Workspace!, nonce: String! = "", count: Int! = 2, threads: Int! = 3): Directory! {
-    [1, 2, 3, 4, 5, 6, 7, 8].filter { i => i <= count }.reduce(directory) { dir, i =>
-      dir.withDirectory(`shard-${i}`, shard(ws, nonce, i, count, threads))
-    }
   }
 
   coverage(ws: Workspace!, nonce: String! = ""): File! {

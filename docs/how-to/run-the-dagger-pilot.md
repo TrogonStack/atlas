@@ -82,36 +82,10 @@ instances, SpiceDB and RustFS. A smaller engine penalizes Dagger and a
 larger one favors it. The dagger matrix sets `max-parallel: 1` so the two
 suites never share the engine at once.
 
-## Shard the test suite
-
-The baseline splits the test suite into four nextest partitions, each on
-its own runner, as sharded CI would. Each shard builds the whole workspace
-from the shared target snapshot and runs a quarter of the tests. Set
-`PILOT_PARTITION` (for example `hash:1/4`) to run one shard of
-`mise run pilot:test` locally.
-
-The dagger arm runs `PILOT_SHARDS` partitions at once inside the one
-engine, each with `PILOT_SHARD_THREADS` test threads and its own services.
-
-```sh
-dagger -W .config api call -o shards test-shards --count 2 --threads 3 --nonce "$(date +%s)"
-```
-
-Each shard directory holds `test.log` and `exit-code`. The shards share
-the target volume, and Cargo's lock lets one build while the others wait.
-Each shard needs its own SpiceDB, because the `spicedb` test group
-serializes those tests only inside one nextest process. Inside one engine,
-shards share its CPUs, so they help only while the engine has idle cores.
-
-The compared interval for the sharded baseline is the slowest shard's. A
-shard reports the tests other shards own as skipped. The dagger summary
-merges its shards' results into one test inventory.
-
 ## Evaluate a run
 
-Compare the slowest **pilot / baseline (test hash:k/4)** shard with
-**pilot / dagger (test)**, and **pilot / baseline (coverage)** with
-**pilot / dagger (coverage)**, on the same revisions.
+Compare **pilot / baseline (test)** with **pilot / dagger (test)**, and the
+same for `coverage`, on the same revisions.
 Use the compared interval in each step summary for the decision. It runs
 from checkout to the end of the first suite run, so it leaves out the
 dagger job's cached rerun and the report step. Do not compare job
@@ -149,10 +123,10 @@ links every test target again on every run. Rustc keeps no intermediate
 output for a test target, so the binary is the only artifact to reuse.
 That rebuild is a real cost of the baseline, not a measurement artifact.
 Checkout also gives every source file a new mtime, which Cargo reads as
-a change. The job records the tracked files' blob IDs in the target, and
-the next restore gives every file with the same blob ID an old mtime, so
-only changed files rebuild. A cancelled job empties its target, and the
-hook skips an empty directory, so a partial target never seeds a node.
+a change, so the workspace libraries rebuild too. That costs well under a
+minute next to the test targets, so the baseline accepts it. A cancelled
+job empties its target, and the hook skips an empty directory, so a
+partial target never seeds a node.
 GitHub Actions cache could not hold the baseline either: the target was
 about 7 GB compressed per suite, and the repository's 10 GB cache was
 already full, so every save failed after a long upload.
