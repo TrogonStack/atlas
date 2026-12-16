@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-#MISE description="Delete linked test binaries so the target fits the sticky disk's snapshot limit"
+#MISE description="Delete test binaries and coverage profiles before the target snapshot"
 set -euo pipefail
 
-# The sticky-disk hook skips a snapshot over 20 GiB without a message. Linked
-# test binaries are about 31 of a full target's 33 GiB, and the compiled
-# dependencies are under 2 GiB, so the snapshot keeps the dependencies. Rustc
-# writes each test target straight to its binary, so the next run compiles
-# and links every test target again. Build scripts and proc-macro libraries stay,
-# because rebuilding either one rebuilds everything that depends on it.
+# With one integration test binary per crate, a full target is about 3.4 GiB
+# for the test suite and 9 GiB for coverage, so it fits the sticky disk's
+# 20 GiB snapshot limit either way. The test binaries are still deleted
+# because they are never reused: checkout gives every source file a new
+# mtime, so each workspace crate rebuilds, and every test target that depends
+# on one links again. Without them the snapshot is under 2 GiB. Build scripts
+# and proc-macro libraries stay, because rebuilding either one rebuilds
+# everything that depends on it.
 target=$MISE_PROJECT_ROOT/rsworkspace/target
 [[ -d $target ]] || exit 0
 # A cancelled job leaves a partial target. The hook skips an empty
