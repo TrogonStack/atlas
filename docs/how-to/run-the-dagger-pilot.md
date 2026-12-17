@@ -29,9 +29,9 @@ The coverage task removes stale profiles with
 artifacts and rebuilds every workspace crate on each run. Both arms use
 this task, so the comparison stays fair.
 
-Install Dagger CLI `v1.0.0-beta.32` and confirm the version and selected
-engine with `dagger version`. With no engine override the CLI starts the
-matching engine through Docker.
+Install the Dagger CLI pinned in `mise.toml` with `mise install http:dagger`,
+then confirm the version and selected engine with `dagger version`. With no
+engine override the CLI starts the matching engine through Docker.
 
 ```sh
 dagger -W .config api call test --nonce "$(date +%s)"

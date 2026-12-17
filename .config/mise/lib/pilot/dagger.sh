@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$MISE_PROJECT_ROOT"
 nonce="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 if [[ $PILOT_SUITE == coverage ]]; then
-  "$RUNNER_TEMP/dagger" -W .config api call --progress=plain \
+  dagger -W .config api call --progress=plain \
     -o rsworkspace/lcov.info coverage --nonce "$nonce"
 else
-  "$RUNNER_TEMP/dagger" -W .config api call --progress=plain test --nonce "$nonce"
+  dagger -W .config api call --progress=plain test --nonce "$nonce"
 fi

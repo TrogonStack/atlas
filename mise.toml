@@ -26,3 +26,17 @@ helm-ct = "3.15.0"
 kubeconform = "0.8.0"
 trivy = "0.75.0"
 yq = "4.53.6"
+
+# Dagger 1.0 betas ship only from dl.dagger.io, not as GitHub releases, so the
+# registry's aqua backend cannot install them. Checksums come from the
+# release's checksums.txt.
+[tools."http:dagger"]
+version = "1.0.0-beta.32"
+url = 'https://dl.dagger.io/dagger/releases/{{ version }}/dagger_v{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.tar.gz'
+bin = "dagger"
+
+[tools."http:dagger".platforms]
+linux-x64 = { checksum = "sha256:ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021" }
+linux-arm64 = { checksum = "sha256:0df8f23f40218a8b3f475a7c439af0e40dfe6cddbbb129b02e0b97e71408513d" }
+macos-x64 = { checksum = "sha256:247ddcfab6039516e82842a9672c72d1c26d0aaddf9997ad5f6fa0323eeb1c2c" }
+macos-arm64 = { checksum = "sha256:64e8673bad6ae20eea413f1ad5a19f4c048c2e99942afbe87fa27591b227deb6" }

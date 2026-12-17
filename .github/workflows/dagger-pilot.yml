@@ -90,7 +90,7 @@ jobs:
           install: false
       - name: Start setup timer
         run: mise run github:workflows:dagger-pilot:start-timer
-      - name: Install Dagger v1.0.0-beta.32
+      - name: Install the pinned Dagger CLI
         run: mise run github:workflows:dagger-pilot:dagger-install
       - name: Run the workspace suite
         env:
