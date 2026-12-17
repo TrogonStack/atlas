@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::{collections::HashSet, sync::Arc};
 
 use support::two_tenants::{
@@ -15,6 +13,8 @@ use trogon_atlas_server::{
     metrics::ServerMetrics,
     service::AtlasServiceImpl,
 };
+
+use crate::support;
 
 type Client = AtlasServiceClient<Channel>;
 

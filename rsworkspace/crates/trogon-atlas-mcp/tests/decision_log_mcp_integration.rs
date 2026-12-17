@@ -1,6 +1,4 @@
 #![allow(clippy::unwrap_used)]
-#[allow(clippy::expect_used)]
-mod support;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -10,6 +8,8 @@ use trogon_atlas_proto::{
     decision_log::decision_log_service_server::DecisionLogServiceServer,
 };
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+use crate::support;
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

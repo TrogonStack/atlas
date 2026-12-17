@@ -1,0 +1,3 @@
+[modules.atlas]
+source = "dagger/modules/atlas"
+main = true

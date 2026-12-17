@@ -19,6 +19,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "ne
 testcontainers = "0.27"
 testcontainers-modules = { version = "0.15", features = ["nats"] }
 libc = "0.2"
+uuid = { workspace = true }
 
 [lints]
 workspace = true

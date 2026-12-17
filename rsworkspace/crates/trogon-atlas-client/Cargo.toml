@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "Shared write-discipline semantics (manifest parsing, apply planning, export, legacy-annotation repair) for every surface that talks to the trogon-atlas gRPC service."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 trogon-atlas-proto = { workspace = true }

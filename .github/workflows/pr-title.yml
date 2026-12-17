@@ -7,9 +7,15 @@ on:
 permissions: {}
 
 jobs:
+  relay-lint-pr-title:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   lint-pr-title:
     name: Validate PR Title
-    runs-on: ubuntu-latest
+    needs: relay-lint-pr-title
+    runs-on: ${{ needs.relay-lint-pr-title.outputs.runner }}
     timeout-minutes: 5
     permissions:
       pull-requests: read

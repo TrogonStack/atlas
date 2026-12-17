@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use rmcp::ServiceExt;
@@ -9,6 +7,8 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+use crate::support;
 
 type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 

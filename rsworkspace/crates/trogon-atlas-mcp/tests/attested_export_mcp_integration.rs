@@ -9,8 +9,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use rmcp::ServiceExt as _;
@@ -21,6 +19,8 @@ use trogon_atlas_proto::{
     atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+use crate::support;
 
 type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 type McpService =

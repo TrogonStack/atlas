@@ -1,13 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::transport::Channel;
 use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+use crate::support;
 
 type Client = AtlasServiceClient<Channel>;
 

@@ -10,7 +10,7 @@ other contributors using this checkout.
 
 ```sh
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml \
-  -p trogon-atlas-server --test connected_architecture_fixture
+  -p trogon-atlas-server --test integration connected_architecture_fixture::
 ```
 
 This checks native selectors, reference discovery, source adoption, observation
@@ -23,8 +23,8 @@ In one terminal, start the bounded manual harness:
 
 ```sh
 mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml \
-  -p trogon-atlas-server --test connected_architecture_fixture \
-  serve_connected_architecture_fixture -- --ignored --exact --nocapture
+  -p trogon-atlas-server --test integration \
+  connected_architecture_fixture::serve_connected_architecture_fixture -- --ignored --exact --nocapture
 ```
 
 Wait for `READY`. Retain the reported namespace and endpoints; namespace IDs

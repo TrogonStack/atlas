@@ -3,13 +3,14 @@
 mod large_catalog;
 #[path = "support/observed_claim_store.rs"]
 mod observed_claim_store;
-mod support;
 use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::{transport::Channel, Code};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+use crate::support;
 type Client = pb::atlas_service_client::AtlasServiceClient<Channel>;
 fn id(namespace: &str, definition: &str) -> pb::Id {
     pb::Id {
@@ -1290,7 +1291,8 @@ async fn independent_domain_claim_rows_obey_exact_shared_discovery_row_boundary(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn decode_and_store_outages_remain_operational_errors_and_never_authorize_deletion() {
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_CLAIMS_URL").await;
     let config = trogon_atlas_store::NatsStoreConfig::new(
         &nats.url,
         trogon_atlas_store::StoreMetrics::default(),

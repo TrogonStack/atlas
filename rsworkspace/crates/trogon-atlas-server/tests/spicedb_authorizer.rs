@@ -55,7 +55,11 @@ static SCHEMA: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 /// the whole file still runs in a couple of seconds. Retrying the checks
 /// instead would have hidden exactly the regressions the file exists to
 /// catch.
-static SERIALIZED: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+///
+/// `two_tenants` takes the same lock. Both reach the one container behind
+/// `shared_spicedb()` from the same test binary, so a lock each would let
+/// their writes interleave whenever libtest runs them in one process.
+use crate::support::two_tenants::SPICEDB_SERIALIZED as SERIALIZED;
 
 impl World {
     /// A world whose checks are quorum reads.

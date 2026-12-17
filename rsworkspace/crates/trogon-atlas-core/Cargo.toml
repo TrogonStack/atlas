@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "Schema-derived helpers over trogon-atlas-proto types: reference extraction, graph-walking primitives, and other utilities every server / tool depends on."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 trogon-atlas-proto = { workspace = true }

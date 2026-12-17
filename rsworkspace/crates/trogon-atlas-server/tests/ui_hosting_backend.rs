@@ -1,7 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -17,6 +15,8 @@ use trogon_atlas_server::{
     service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, Store};
+
+use crate::support;
 
 type Client = AtlasServiceClient<Channel>;
 

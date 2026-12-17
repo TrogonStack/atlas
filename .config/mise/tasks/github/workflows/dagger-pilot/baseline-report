@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Append baseline timings and test results to the step summary"
+set -euo pipefail
+
+{
+  python3 "$MISE_PROJECT_ROOT/.config/mise/lib/pilot/summary.py" baseline "$PILOT_SUITE"
+  if [[ -f $RUNNER_TEMP/sticky-disks.log ]]; then
+    sed 's/^/- /' "$RUNNER_TEMP/sticky-disks.log"
+  fi
+} >>"$GITHUB_STEP_SUMMARY"

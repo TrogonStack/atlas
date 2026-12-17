@@ -106,7 +106,8 @@ impl Server {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn retained_artifact_survives_restart_with_lower_upload_and_decode_limits() {
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_RESTART_URL").await;
     let directory = tempfile::tempdir().unwrap();
     let (first, mut client) = Server::start(&nats.url, directory.path(), 8 * MIB, 12 * MIB).await;
     let namespace = client

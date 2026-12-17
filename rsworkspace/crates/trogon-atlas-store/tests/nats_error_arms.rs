@@ -144,7 +144,8 @@ async fn store_ops_map_to_backend_error_after_container_is_stopped() {
     // shared(), since stopping it would break every other test in the
     // binary. This is the only test in the workspace allowed to stop a
     // NATS container.
-    let dedicated = trogon_atlas_testsupport::TestNats::start().await;
+    let dedicated =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_ERRORS_URL").await;
     let mut config = NatsStoreConfig::new(&dedicated.url, StoreMetrics::default());
     config.bucket = "test-stop-bucket".into();
     config.branches_bucket = "test-stop-branches".into();

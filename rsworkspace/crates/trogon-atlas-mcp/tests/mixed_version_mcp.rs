@@ -1,13 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod support;
-
 // The MCP adapter must refuse a mutation tool before the mutation reaches a
 // server that cannot honor it, while reads keep working so an agent can
 // still inspect the server and see why.
-
 use trogon_atlas_proto as pb;
 use trogon_atlas_testsupport::discovery::{pre_revision_server_info, DiscoveryOnlyServer};
+
+use crate::support;
 
 type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 type McpServiceRunning =

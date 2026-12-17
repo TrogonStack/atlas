@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Run the pilot suite once with instrumentation and write LCOV"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/rsworkspace"
+echo "pilot: $(nproc) visible CPUs" >&2
+export NEXTEST_PROFILE=pilot NEXTEST_STATUS_LEVEL=all NEXTEST_FINAL_STATUS_LEVEL=none CARGO_TERM_COLOR=never
+# Keep workspace artifacts between runs; only stale profiles would skew results.
+cargo llvm-cov clean --profraw-only
+exec cargo llvm-cov nextest --no-clean --workspace --no-fail-fast --lcov --output-path lcov.info

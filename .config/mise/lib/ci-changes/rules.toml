@@ -10,7 +10,6 @@ reason = "changes how CI decides or runs jobs"
 all = true
 paths = [
   ".github/workflows/ci.yml",
-  ".github/workflows/runs-on.yml",
   ".config/mise/lib/ci-changes/",
   ".config/mise/tasks/github/workflows/ci/",
   "mise.toml",

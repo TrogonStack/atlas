@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run the Dagger pilot helper tests"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/.config/mise/lib/pilot"
+exec python3 -B -m unittest

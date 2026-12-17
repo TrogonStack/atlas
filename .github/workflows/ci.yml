@@ -26,12 +26,20 @@ env:
   MISE_EXEC_AUTO_INSTALL: "false"
 
 jobs:
-  runs-on:
-    uses: ./.github/workflows/runs-on.yml
+  # Each job asks RelayRunner for a runner through a relay of its own, so a job
+  # that would wait for a busy runner goes to the next free provider in the
+  # workspace's runner order. A relay finishes in about a second without a
+  # runner. Jobs cannot share one relay's output, and a gated job's relay
+  # carries the same condition so a skipped job never asks for a runner.
+  relay-changes:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
 
   changes:
     name: Changes
-    runs-on: ubuntu-latest
+    needs: relay-changes
+    runs-on: ${{ needs.relay-changes.outputs.runner }}
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.classify.outputs.rust }}
@@ -51,11 +59,19 @@ jobs:
         id: classify
         run: python3 .config/mise/lib/ci-changes/changes.py github
 
+  relay-rust:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+      cpus: 4
+
   rust:
     name: Rust
-    needs: [runs-on, changes]
+    needs: [relay-rust, changes]
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-rust.outputs.runner }}
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -97,11 +113,19 @@ jobs:
           TROGON_ATLAS_TEST_NATS_URL: ""
         run: mise run github:workflows:ci:rust-test
 
+  relay-rust-coverage:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+      cpus: 4
+
   rust-coverage:
     name: Coverage
-    needs: [runs-on, changes]
+    needs: [relay-rust-coverage, changes]
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-rust-coverage.outputs.runner }}
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -142,11 +166,18 @@ jobs:
           use_oidc: true
           fail_ci_if_error: false
 
-  deny:
-    name: Dependencies
+  relay-deny:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
+  deny:
+    name: Dependencies
+    needs: [relay-deny, changes]
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ${{ needs.relay-deny.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,11 +192,18 @@ jobs:
       - name: cargo deny
         run: mise run github:workflows:ci:rust-deny
 
+  relay-proto:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.proto != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   proto:
     name: Proto
-    needs: [runs-on, changes]
+    needs: [relay-proto, changes]
     if: ${{ !cancelled() && needs.changes.outputs.proto != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-proto.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,10 +231,15 @@ jobs:
           TROGON_ATLAS_PROTO_BASELINE_REF: origin/main
         run: mise run github:workflows:ci:proto-breaking
 
+  relay-semconv:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   semconv:
     name: Semantic conventions
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-semconv
+    runs-on: ${{ needs.relay-semconv.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,11 +257,18 @@ jobs:
       - name: generated code is up to date
         run: mise run github:workflows:ci:otel-generated
 
+  relay-workflows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   workflows:
     name: Workflows
-    needs: [runs-on, changes]
+    needs: [relay-workflows, changes]
     if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-workflows.outputs.runner }}
     permissions:
       contents: read
       security-events: write
@@ -251,11 +301,18 @@ jobs:
           sarif_file: zizmor-results.sarif
           category: zizmor
 
+  relay-studio:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   studio:
     name: Studio
-    needs: [runs-on, changes]
+    needs: [relay-studio, changes]
     if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-studio.outputs.runner }}
     permissions:
       contents: read
       id-token: write
@@ -295,11 +352,18 @@ jobs:
           use_oidc: true
           fail_ci_if_error: false
 
+  relay-studio-e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   studio-e2e:
     name: E2E
-    needs: [runs-on, changes]
+    needs: [relay-studio-e2e, changes]
     if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    runs-on: ${{ needs.relay-studio-e2e.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

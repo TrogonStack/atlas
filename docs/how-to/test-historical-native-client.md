@@ -36,7 +36,7 @@ trap 'git switch "$prepared_branch"' EXIT
   printf 'historical binary sha256: %s\n' "$ATLAS_HISTORICAL_SHA256"
   git switch "$prepared_branch"
   test "$(git rev-parse HEAD)" = "$prepared_sha"
-  mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-cli --test historical_native_compat -- --ignored --nocapture
+  mise exec -- cargo test --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-cli --test integration historical_native_compat:: -- --ignored --nocapture
 } > "$record" 2>&1
 rm "$ATLAS_HISTORICAL_CLI"
 trap - EXIT

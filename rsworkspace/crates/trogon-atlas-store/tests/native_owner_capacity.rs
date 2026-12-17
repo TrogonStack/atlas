@@ -70,7 +70,8 @@ fn resize(entity: &mut pb::Entity, target: usize) {
 
 #[tokio::test]
 async fn branch_publication_checks_complete_prepared_owner() {
-    let nats = trogon_atlas_testsupport::TestNats::start().await;
+    let nats =
+        trogon_atlas_testsupport::TestNats::dedicated("TROGON_ATLAS_TEST_NATS_CAPACITY_URL").await;
     let config = NatsStoreConfig::new(&nats.url, StoreMetrics::default());
     let js = async_nats::jetstream::new(async_nats::connect(&nats.url).await.unwrap());
     let store = NatsStore::connect_with(config.clone()).await.unwrap();

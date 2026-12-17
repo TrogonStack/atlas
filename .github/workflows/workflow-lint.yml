@@ -23,13 +23,15 @@ permissions:
   contents: read
 
 jobs:
-  runs-on:
-    uses: ./.github/workflows/runs-on.yml
+  relay-actionlint:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
 
   actionlint:
     name: actionlint
-    needs: runs-on
-    runs-on: ${{ needs.runs-on.outputs.runs-on }}
+    needs: relay-actionlint
+    runs-on: ${{ needs.relay-actionlint.outputs.runner }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

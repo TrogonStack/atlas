@@ -6,6 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 description = "Storage trait and NATS JetStream KV implementation for the Event Modeling service."
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 trogon-atlas-proto = { workspace = true }

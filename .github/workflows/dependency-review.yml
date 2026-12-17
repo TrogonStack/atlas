@@ -11,9 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  relay-dependency-review:
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    with:
+      os: linux
+
   dependency-review:
     name: Review
-    runs-on: ubuntu-latest
+    needs: relay-dependency-review
+    runs-on: ${{ needs.relay-dependency-review.outputs.runner }}
     permissions:
       contents: read
 

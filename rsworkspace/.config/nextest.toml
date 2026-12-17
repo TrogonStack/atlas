@@ -1,0 +1,32 @@
+# SpiceDB's in-memory store needs the same serialization across nextest
+# processes that the test modules enforce with their shared in-process mutex.
+# Each crate builds its integration tests as one `integration` binary, so a
+# former test binary is now a module and its tests carry its name as a prefix.
+[test-groups.spicedb]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary_id(trogon-atlas-server::integration) & (test(/^spicedb_authorizer::/) | (test(/^two_tenants::/) & test(_under_spicedb)))'
+test-group = "spicedb"
+
+# Preserve the memory bound enforced by SERIAL inside this module.
+[test-groups.artifact-download]
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'binary_id(trogon-atlas-server::integration) & test(/^artifact_download_budget::/)'
+test-group = "artifact-download"
+
+# These cases take HEAVY under libtest. Give each the runner while it
+# builds the 1,024-subject fixture and maintains the writer lease.
+[[profile.default.overrides]]
+filter = 'binary_id(trogon-atlas-server::integration) & (test(=design_topology_acceptance::subject_maximum_counts_toward_the_local_identity_ceiling_and_overflows_by_one) | test(=design_topology_acceptance::traversal_work_budget_charges_each_distinct_owner_once_and_exhausts_on_the_tenth))'
+threads-required = "num-test-threads"
+
+# The pilot shares services across processes. Stop a hung test after ten
+# minutes so it fails on its own instead of exhausting the job timeout.
+[profile.pilot]
+slow-timeout = { period = "60s", terminate-after = 10 }
+# Containers inside the Dagger engine cannot see its CPU limit and would
+# start one test per host core. Match the baseline runner's four cores.
+test-threads = 4
