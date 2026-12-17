@@ -83,6 +83,7 @@ paths = [
   ".config/mise/tasks/github/workflows/infra/",
   ".config/mise/tasks/github/workflows/gitleaks/",
   ".config/mise/tasks/github/workflows/osv-scanner/",
+  ".config/mise/tasks/github/workflows/fuzz/",
   ".config/mise/tasks/github/workflows/publish/",
   ".config/mise/tasks/github/workflows/release/",
   ".config/mise/tasks/github/workflows/release-charts/",

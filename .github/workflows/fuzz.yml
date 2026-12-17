@@ -37,9 +37,7 @@ jobs:
             rsworkspace/crates/trogon-atlas-server/fuzz
 
       - name: run fuzz targets briefly
-        env:
-          TROGON_ATLAS_FUZZ_SECONDS: "20"
-        run: mise run rust:fuzz
+        run: mise run github:workflows:fuzz:run
 
       - name: upload crashing inputs
         if: failure()

@@ -10,7 +10,6 @@ on:
       - .config/hadolint.yaml
       - .config/ct.yaml
       - .config/mise/tasks/github/workflows/infra/**
-      - .config/mise/tasks/github/actions/docker-buildx/**
       - .config/mise/tasks/github/actions/reclaim-disk/**
       - .github/actions/reclaim-disk/**
       - .config/mise/tasks/images/**
@@ -29,7 +28,6 @@ on:
       - .config/hadolint.yaml
       - .config/ct.yaml
       - .config/mise/tasks/github/workflows/infra/**
-      - .config/mise/tasks/github/actions/docker-buildx/**
       - .config/mise/tasks/github/actions/reclaim-disk/**
       - .github/actions/reclaim-disk/**
       - .config/mise/tasks/images/**
@@ -137,7 +135,7 @@ jobs:
         uses: ./.github/actions/reclaim-disk
 
       - name: Set up buildx
-        run: mise run github:actions:docker-buildx:setup
+        run: mise run github:workflows:infra:docker-buildx
 
       - name: Expose the Actions cache to buildx
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
