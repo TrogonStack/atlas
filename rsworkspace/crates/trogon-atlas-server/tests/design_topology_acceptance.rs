@@ -5,9 +5,6 @@
     clippy::too_many_lines
 )]
 
-#[path = "support/large_catalog.rs"]
-mod large_catalog;
-
 use std::{collections::BTreeSet, sync::Arc};
 
 use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
@@ -19,6 +16,8 @@ use trogon_atlas_server::{
     metrics::ServerMetrics,
     service::AtlasServiceImpl,
 };
+
+use crate::support::large_catalog;
 
 const ADMIN: &str = "catalog-admin";
 const READER: &str = "catalog-reader";

@@ -1,6 +1,4 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-#[path = "support/large_catalog.rs"]
-mod large_catalog;
 #[path = "support/observed_claim_store.rs"]
 mod observed_claim_store;
 use std::sync::Arc;
@@ -10,7 +8,7 @@ use tonic::{transport::Channel, Code};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-use crate::support;
+use crate::support::{self, large_catalog};
 type Client = pb::atlas_service_client::AtlasServiceClient<Channel>;
 fn id(namespace: &str, definition: &str) -> pb::Id {
     pb::Id {
