@@ -63,4 +63,21 @@ fi
 
 echo "publishing $name $CHART_VERSION" >&2
 helm package "$chart" --destination "$work" >/dev/null
-helm push "$work/$name-$CHART_VERSION.tgz" "$CHARTS_REGISTRY"
+
+# GHCR can answer "not found" when helm tags the manifest it just pushed by
+# digest, leaving an untagged version behind. Pushing again is safe: the blobs
+# and manifest are content addressed, so a retry only adds the missing tag.
+attempts=5
+delay=5
+for ((attempt = 1; ; attempt++)); do
+  if helm push "$work/$name-$CHART_VERSION.tgz" "$CHARTS_REGISTRY"; then
+    exit 0
+  fi
+  if ((attempt == attempts)); then
+    echo "failed to push $name $CHART_VERSION after $attempts attempts" >&2
+    exit 1
+  fi
+  echo "push of $name $CHART_VERSION failed (attempt $attempt/$attempts), retrying in ${delay}s" >&2
+  sleep "$delay"
+  delay=$((delay * 2))
+done
