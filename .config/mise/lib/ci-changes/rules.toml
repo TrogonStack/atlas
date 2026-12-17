@@ -12,6 +12,8 @@ paths = [
   ".github/workflows/ci.yml",
   ".config/mise/lib/ci-changes/",
   ".config/mise/tasks/github/workflows/ci/",
+  ".github/actions/reclaim-disk/",
+  ".config/mise/tasks/github/actions/reclaim-disk/",
   "mise.toml",
 ]
 
@@ -53,7 +55,7 @@ paths = ["tsworkspace/"]
 [[rules]]
 reason = "workflow definitions audited by zizmor"
 areas = ["workflows"]
-paths = [".github/workflows/", ".github/zizmor.yml"]
+paths = [".github/workflows/", ".github/actions/", ".github/zizmor.yml"]
 
 [[rules]]
 reason = "covered by other workflows or read by no CI job"
@@ -81,5 +83,10 @@ paths = [
   ".config/mise/tasks/github/workflows/infra/",
   ".config/mise/tasks/github/workflows/gitleaks/",
   ".config/mise/tasks/github/workflows/osv-scanner/",
+  ".config/mise/tasks/github/workflows/publish/",
+  ".config/mise/tasks/github/workflows/release/",
+  ".config/mise/tasks/github/workflows/release-charts/",
+  ".config/mise/tasks/github/actions/registry-login/",
+  ".config/mise/lib/charts/",
   ".github/dependabot.yml",
 ]

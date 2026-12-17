@@ -3,4 +3,4 @@
 set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT"
-exec zizmor .github/workflows
+exec zizmor .github/workflows .github/actions

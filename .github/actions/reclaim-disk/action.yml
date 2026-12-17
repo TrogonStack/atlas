@@ -1,0 +1,9 @@
+name: Reclaim runner disk
+description: Free disk space on a GitHub-hosted runner before large builds. Needs mise installed first.
+
+runs:
+  using: composite
+  steps:
+    - name: Reclaim runner disk
+      shell: bash
+      run: mise run github:actions:reclaim-disk:run

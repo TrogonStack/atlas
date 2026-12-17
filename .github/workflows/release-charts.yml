@@ -39,21 +39,15 @@ jobs:
         with:
           cache: false
 
-      - name: helm registry login
-        env:
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$REGISTRY_PASSWORD" | mise exec -- helm registry login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
-
-      - name: crane auth login
-        env:
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$REGISTRY_PASSWORD" | mise exec -- crane auth login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
+      - name: Registry login
+        uses: ./.github/actions/registry-login
+        with:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: release chart
         env:
           CHARTS_REGISTRY: oci://ghcr.io/trogonstack/charts/atlas
           IMAGES_REGISTRY: ghcr.io/trogonstack/images/atlas
           CHART: ${{ matrix.chart }}
-        run: mise run github:workflows:release:chart "$CHART"
+        run: mise run github:workflows:release-charts:chart "$CHART"

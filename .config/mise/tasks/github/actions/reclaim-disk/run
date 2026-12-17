@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Reclaim runner disk space before the Rust build"
+#MISE description="Reclaim runner disk space before large builds"
 set -euo pipefail
 
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \

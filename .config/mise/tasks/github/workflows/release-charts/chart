@@ -16,4 +16,6 @@ if ! lookup="$(crane manifest "$image" 2>&1 >/dev/null)"; then
   exit 1
 fi
 
-exec mise run github:workflows:publish:chart "$name"
+# shellcheck source=/dev/null # linted on its own as a *.sh file
+source "$MISE_PROJECT_ROOT/.config/mise/lib/charts/publish.sh"
+publish_chart "$name"

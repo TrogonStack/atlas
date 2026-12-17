@@ -1,0 +1,24 @@
+name: Registry login
+description: Log helm and crane into a container registry. Needs mise installed first.
+
+inputs:
+  registry:
+    description: Registry host
+    default: ghcr.io
+  username:
+    description: Registry username
+    required: true
+  password:
+    description: Registry password or token
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Log in
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        REGISTRY_USERNAME: ${{ inputs.username }}
+        REGISTRY_PASSWORD: ${{ inputs.password }}
+      run: mise run github:actions:registry-login:run

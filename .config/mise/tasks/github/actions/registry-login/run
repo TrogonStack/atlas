@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Log helm and crane into the container registry with the credentials in REGISTRY_USERNAME and REGISTRY_PASSWORD"
+set -euo pipefail
+
+: "${REGISTRY:?set REGISTRY, e.g. ghcr.io}"
+: "${REGISTRY_USERNAME:?set REGISTRY_USERNAME}"
+: "${REGISTRY_PASSWORD:?set REGISTRY_PASSWORD}"
+
+printf '%s' "$REGISTRY_PASSWORD" | helm registry login "$REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin
+printf '%s' "$REGISTRY_PASSWORD" | crane auth login "$REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin

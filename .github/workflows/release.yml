@@ -39,23 +39,18 @@ jobs:
         with:
           cache: false
 
-      - name: crane auth login
-        env:
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$REGISTRY_PASSWORD" | mise exec -- crane auth login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
+      - name: Registry login
+        uses: ./.github/actions/registry-login
+        with:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: release image
         env:
           IMAGES_REGISTRY: ghcr.io/trogonstack/images/atlas
           IMAGE: ${{ matrix.image }}
           TAG: ${{ github.ref_name }}
-        run: |
-          if [ "${TAG%@v*}" != "$IMAGE" ]; then
-            echo "skipping $IMAGE ($TAG releases ${TAG%@v*})" >&2
-            exit 0
-          fi
-          mise run github:workflows:release:image "$IMAGE" "${TAG##*@v}" "$(git rev-parse 'HEAD^{commit}')"
+        run: mise run github:workflows:release:image "$IMAGE" "$TAG"
 
   charts:
     name: Charts
