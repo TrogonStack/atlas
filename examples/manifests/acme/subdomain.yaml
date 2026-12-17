@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata:
   name: ordering
@@ -13,7 +13,7 @@ spec:
       version: '1'
   title: Ordering
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata:
   name: fulfillment
@@ -28,7 +28,7 @@ spec:
       version: '1'
   title: Fulfillment
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata:
   name: seller-reputation
@@ -43,7 +43,7 @@ spec:
       version: '1'
   title: Seller Reputation
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata:
   name: data-deletion
@@ -58,7 +58,7 @@ spec:
       version: '1'
   title: Data Deletion
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Subdomain
 metadata:
   name: wishlists

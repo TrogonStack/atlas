@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/analysis/v1alpha1/analysis.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+
+// ---------- Analysis (AI-driven) ---------------------------------------------
+//
+// These RPCs do NOT mutate the model. They are how the service answers
+// "where does this field come from?" and "is this model information-
+// complete?" -- questions that, if encoded structurally, would force humans
+// to author per-field mappings (i.e., code) inside the schema.
+//
+// The model stays purely descriptive: humans write entities, FieldSpec,
+// doc, slices, storyboards. The analysis side reads that description and
+// returns its best understanding, with a confidence score and a rationale
+// for every conclusion. Anything the AI cannot determine becomes a
+// CompletenessGap for human review -- never a required field the human has
+// to fill in just to make the schema validate.
+//
+// Caching: if a tool wants to remember an analysis result across calls, it
+// parks the result as a typed `Any` annotation in the parent entity's
+// metadata list. This is optional. Re-running the analysis is always
+// valid; the cache is a convenience.
+
+message InferDataFlowRequest {
+  trogonatlas.analysis.v1alpha1.AnalysisScope scope = 1;
+}
+
+message InferDataFlowResponse {
+  repeated trogonatlas.analysis.v1alpha1.InferredFieldMapping mappings = 1;
+  trogonatlas.analysis.v1alpha1.AnalysisProvenance provenance = 2;
+  // Stable reason codes when a preferred analyzer could not answer, including
+  // "jev_uncertain", "jev_timeout", or "llm_error". Multiple failed stages
+  // are comma-separated in attempt order. No provider error content is exposed.
+  string fallback_reason = 3;
+  // True when the server's entity load hit its cap, so entities beyond it
+  // were never examined. A short or empty list is then not complete.
+  bool snapshot_truncated = 4;
+}
+
+message CheckInformationCompletenessRequest {
+  trogonatlas.analysis.v1alpha1.AnalysisScope scope = 1;
+}
+
+message CheckInformationCompletenessResponse {
+  repeated trogonatlas.analysis.v1alpha1.CompletenessGap gaps = 1;
+  // Aggregate completeness for the scope. 1.0 means every downstream
+  // field has a traceable origin and every input is consumed; lower
+  // values indicate gaps proportional to their severity.
+  float overall_score = 2;
+  trogonatlas.analysis.v1alpha1.AnalysisProvenance provenance = 3;
+  // Non-empty only when the LLM path failed and the handler fell back to
+  // the deterministic engine. Contains a stable short reason code such as
+  // "llm_error" or "llm_timeout". The detailed error is kept server-side
+  // in logs and is never surfaced here.
+  string fallback_reason = 4;
+  // True when the server's entity load hit its cap, so entities beyond it
+  // were never examined. A short or empty list is then not complete.
+  bool snapshot_truncated = 5;
+}
+
+message DetectLatentTypeCouplingsRequest {
+  // Scope by Project.id, Domain.id or namespace. Exactly one must be set.
+  oneof scope {
+    trogonatlas.type.v1alpha1.Id project_id = 1;
+    trogonatlas.type.v1alpha1.Id domain_id = 2;
+    string namespace = 3;
+  }
+  // Minimum Jaccard score for KIND_PARTIAL_VALUE_SET_MATCH. 0 means the
+  // server default (0.8). Values outside (0, 1] are rejected.
+  float min_partial_similarity = 4;
+}
+
+message DetectLatentTypeCouplingsResponse {
+  repeated trogonatlas.analysis.v1alpha1.LatentTypeCoupling couplings = 1;
+  trogonatlas.analysis.v1alpha1.AnalysisProvenance provenance = 2;
+  // True when the server's entity load hit its cap, so entities beyond it
+  // were never examined. A short or empty list is then not complete.
+  bool snapshot_truncated = 3;
+}

@@ -8,7 +8,7 @@ spec:
   key:
   - cart_id
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: cart_id
       type:
@@ -39,7 +39,7 @@ spec:
   key:
   - order_id
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:

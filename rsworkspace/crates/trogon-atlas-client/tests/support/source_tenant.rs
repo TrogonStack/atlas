@@ -144,7 +144,7 @@ pub async fn prepare(endpoint: &str, token: &str, namespace: String) -> Value {
 
     types
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.PreviewSourceRunRequest",
+            "trogonatlas.api.v1alpha1.PreviewSourceRunRequest",
             &pb::PreviewSourceRunRequest {
                 registration_id: "surface-tenant-source".into(),
                 registration_revision,

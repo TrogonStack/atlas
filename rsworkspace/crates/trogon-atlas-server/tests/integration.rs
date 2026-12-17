@@ -93,6 +93,7 @@ mod namespace_deletion_writer_boundary;
 mod namespace_ownership;
 mod namespace_release_race;
 mod namespace_scope;
+mod namespace_service_parity;
 mod native_metadata_authz_backend;
 mod native_metadata_digest_backend;
 mod native_metadata_malformed_backend;

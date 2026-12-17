@@ -631,6 +631,12 @@ function refEdge(edge: unknown, refField: string): EdgeRef | undefined {
   };
 }
 
+const SCHEMA_TYPE = 'trogonatlas.schema.v1alpha1.Schema';
+
+function anyMessageName(typeUrl: string): string {
+  return typeUrl.slice(typeUrl.lastIndexOf('/') + 1);
+}
+
 /**
  * Reads the Any-wrapped Schema's FieldSpec list from `bodyObj.schema`.
  * Named user message types (non-Schema Anys) have no FieldSpec list.
@@ -640,10 +646,7 @@ function fieldsOf(bodyObj: Record<string, unknown>): FieldSpec[] {
   if (schema && typeof schema === 'object' && !Array.isArray(schema)) {
     const s = schema as Record<string, unknown>;
     const typeUrl = s['@type'];
-    const isSchema =
-      typeof typeUrl !== 'string' ||
-      typeUrl.endsWith('trogonatlas.eventmodel.v1alpha1.Schema') ||
-      typeUrl.endsWith('/Schema');
+    const isSchema = typeof typeUrl !== 'string' || anyMessageName(typeUrl) === SCHEMA_TYPE;
     if (isSchema && Array.isArray(s.fields)) return s.fields as FieldSpec[];
   }
   if (Array.isArray(bodyObj.fields)) return bodyObj.fields as FieldSpec[];
@@ -724,7 +727,7 @@ function examplePayload(p: unknown): Record<string, unknown> | undefined {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined;
   const o = p as Record<string, unknown>;
   const t = o['@type'];
-  if (typeof t === 'string' && t.endsWith('google.protobuf.Struct')) {
+  if (typeof t === 'string' && anyMessageName(t) === 'google.protobuf.Struct') {
     return o.value && typeof o.value === 'object' && !Array.isArray(o.value)
       ? (o.value as Record<string, unknown>)
       : undefined;

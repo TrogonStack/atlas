@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { validateCatalogRequest } from './decision-document-request.mjs';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const servicePath = path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto');
+const servicePath = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
 const root = new protobuf.Root();
 root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
 root.loadSync(servicePath);
@@ -13,12 +13,12 @@ const definitions = protoLoader.loadSync(servicePath, { keepCase: false, longs: 
 const id = { namespace: 'catalog', slug: 'checkout-flow', version: '9007199254740993' };
 const ref = { id };
 const subject = { entity: { kind: 'ENTITY_KIND_COMPONENT', id } };
-function type(rpc) { return root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`); }
+function type(rpc) { return root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`); }
 function roundTrip(rpc, input) {
   validateCatalogRequest(type(rpc), input);
-  const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+  const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
   const method = Object.values(service).find(item => item.path.endsWith(`/${rpc}`));
-  const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+  const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
   return codec.deserialize(method.requestSerialize(input));
 }
 describe('design topology actual serializer boundary', () => {
@@ -43,7 +43,7 @@ describe('design topology actual serializer boundary', () => {
 });
 
 it('preserves integrated SystemGroup topology and repeated Schema/DesignGraph members through actual service codecs', () => {
-  const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+  const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
   const method = (rpc) => Object.values(service).find((item) => item.path.endsWith(`/${rpc}`));
   const groupId = { ...id, slug: 'platform', version: '18446744073709551615' };
   const target = { systemGroup: { id: groupId } };
@@ -55,10 +55,10 @@ it('preserves integrated SystemGroup topology and repeated Schema/DesignGraph me
   ];
   for (const entity of [graph, { systemGroup: { id: groupId, title: 'Platform', scope: 'SYSTEM_GROUP_SCOPE_EXTERNAL', members } }, { domain: { id: groupId, members } }]) {
     const input = { entity };
-    const codec = definitions['trogonatlas.api.eventmodel.v1alpha1.PutEntityRequest'];
+    const codec = definitions['trogonatlas.api.v1alpha1.PutEntityRequest'];
     expect(codec.deserialize(method('PutEntity').requestSerialize(input))).toEqual(input);
   }
   const input = { entity: graph, targets: [{ target, state: 'CATALOG_RESOLUTION_STATE_RESOLVED', owner: { owner: { kind: 'ENTITY_KIND_SYSTEM_GROUP', id: groupId }, uid: 'native-group' } }] };
-  const codec = definitions['trogonatlas.api.eventmodel.v1alpha1.GetDesignGraphDetailResponse'];
+  const codec = definitions['trogonatlas.api.v1alpha1.GetDesignGraphDetailResponse'];
   expect(codec.deserialize(method('GetDesignGraphDetail').responseSerialize(input))).toEqual(input);
 });

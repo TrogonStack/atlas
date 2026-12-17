@@ -32,12 +32,12 @@ use support::two_tenants::{
 use tonic::{Code, Request};
 use trogon_atlas_core::OwnerId;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
     auth::{Principal, PrincipalKind, Role, TokenRegistry},
     metrics::ServerMetrics,
     scope::NamespaceScope,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::Store;
 
@@ -57,18 +57,15 @@ fn every_rpc_is_in_the_read_matrix_or_the_write_matrix() {
     let pool = DescriptorPool::decode(trogon_atlas_proto::FILE_DESCRIPTOR_SET)
         .expect("FILE_DESCRIPTOR_SET must be a valid FileDescriptorSet");
     let svc = pool
-        .get_service_by_name("trogonatlas.api.eventmodel.v1alpha1.EventModelService")
-        .expect("EventModelService must exist in the descriptor pool");
+        .get_service_by_name("trogonatlas.api.v1alpha1.AtlasService")
+        .expect("AtlasService must exist in the descriptor pool");
 
     let mut read_matrix: BTreeSet<String> = BTreeSet::new();
     let mut write_matrix: BTreeSet<String> = BTreeSet::new();
     let mut unclassified: Vec<String> = Vec::new();
 
     for method in svc.methods() {
-        let path = format!(
-            "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/{}",
-            method.name()
-        );
+        let path = format!("/trogonatlas.api.v1alpha1.AtlasService/{}", method.name());
         match trogon_atlas_server::auth::required_role(&path) {
             Some(Role::Reader) => {
                 read_matrix.insert(path);
@@ -120,7 +117,7 @@ parent = "acme"
 #[tokio::test(flavor = "multi_thread")]
 async fn move_namespace_refuses_a_bound_admin_even_injected_directly() {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
 
     let mut req = Request::new(pb::MoveNamespaceRequest {
         id: "whatever".into(),
@@ -328,9 +325,7 @@ async fn get_operation_does_not_leak_a_receipt_across_tenants() {
 /// acme's canary; see [`assert_no_leak`] for why `PermissionDenied` does not
 /// count as safe here.
 async fn sweep_read_matrix(
-    mut c: trogon_atlas_proto::event_model_service_client::EventModelServiceClient<
-        tonic::transport::Channel,
-    >,
+    mut c: trogon_atlas_proto::atlas_service_client::AtlasServiceClient<tonic::transport::Channel>,
     beta_token: &str,
     beta_ns: &str,
     acme_canary: &str,

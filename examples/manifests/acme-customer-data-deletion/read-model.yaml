@@ -6,10 +6,10 @@ metadata:
 spec:
   doc: 'Worker feed: deletion requests awaiting vendor dispatch.'
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder represented by this row (removed via projection delete when the deletion completes).
         erasure: ERASURE_PROJECTION_DELETE
       name: customer_id
@@ -52,10 +52,10 @@ metadata:
 spec:
   doc: 'Worker feed: delete the customer profile at Acme Analytics.'
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder represented by this row (removed via projection delete when the account is forgotten).
         erasure: ERASURE_PROJECTION_DELETE
       name: customer_id
@@ -95,10 +95,10 @@ metadata:
 spec:
   doc: 'Worker feed: delete the customer record at Acme CRM.'
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation
         doc: Identifies the account holder represented by this row (removed via projection delete when the account is forgotten).
         erasure: ERASURE_PROJECTION_DELETE
       name: customer_id

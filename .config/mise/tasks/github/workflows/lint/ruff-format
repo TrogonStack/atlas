@@ -3,4 +3,4 @@
 set -euo pipefail
 
 cd "$MISE_PROJECT_ROOT"
-exec ruff format --check .config/mise/lib
+exec ruff format --check .config/mise/lib .config/mise/tasks/proto/check-imports

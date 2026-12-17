@@ -34,7 +34,7 @@ fn responsibility_native_manifest_preserves_profile_presence_and_all_exact_selec
         spec.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
-        let raw = json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"catalog","name":"profile","version":1},"spec":spec});
+        let raw = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"catalog","name":"profile","version":1},"spec":spec});
         assert!(
             jsonschema::validator_for(&manifest_schema::generate().unwrap())
                 .unwrap()
@@ -54,7 +54,7 @@ fn responsibility_native_manifest_preserves_profile_presence_and_all_exact_selec
 
 #[test]
 fn responsibility_selector_requires_explicit_typed_alternative_in_parser_and_schema() {
-    let raw = json!({"apiVersion":manifest::API_VERSION,"kind":"Team","metadata":{"namespace":"catalog","name":"profile"},"spec":{"title":{"value":"Team"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_OWNER","subject":"selected@2"}]}});
+    let raw = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"catalog","name":"profile"},"spec":{"title":{"value":"Team"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_OWNER","subject":"selected@2"}]}});
     let error = manifest::parse_str(&raw.to_string(), "profile.yaml").unwrap_err();
     assert_eq!(
         Failure::classify(&error).category,

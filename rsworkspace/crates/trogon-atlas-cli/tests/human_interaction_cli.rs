@@ -25,12 +25,12 @@ use fixture::{ADMIN, BRANCH, HIDDEN, OWNER, READER, VERSION, WRITER};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_client::client::{connect, connect_with_options, ConnectOptions};
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn server() -> (String, String, tokio::task::JoinHandle<()>) {
@@ -44,17 +44,14 @@ async fn server() -> (String, String, tokio::task::JoinHandle<()>) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let secured = data_plane(
-        EventModelServiceServer::new(service),
-        BearerAuth::new(registry),
-    );
+    let secured = data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry));
     let task = tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(secured)

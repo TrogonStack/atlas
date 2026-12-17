@@ -8,17 +8,17 @@ use support::two_tenants::{
 };
 use tonic::{transport::Channel, Code};
 use trogon_atlas_core::{NamespaceId, OwnerId};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, Store};
 
 use crate::support;
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
     pb::Id {
@@ -73,7 +73,7 @@ fn hostings(value: &pb::Entity) -> &[pb::UiHosting] {
 
 async fn serve_with_store() -> (Client, Arc<trogon_atlas_store::NatsStore>) {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     (serve_with_registry(service, make_registry()).await, store)
 }
 async fn serve() -> Client {
@@ -1563,7 +1563,7 @@ impl NamespaceAuthorizer for HostingAuthorizer {
 async fn hosting_uses_reference_read_authority_without_granting_endpoint_writes_and_propagates_auth_failures(
 ) {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(HostingAuthorizer {
         inner: RegistryAuthorizer::new(service.directory(), store),
         readable: std::sync::Mutex::new(None),

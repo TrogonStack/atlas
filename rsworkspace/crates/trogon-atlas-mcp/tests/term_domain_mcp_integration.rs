@@ -2,8 +2,8 @@
 use std::sync::Arc;
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -11,8 +11,8 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -55,12 +55,12 @@ fn call_tool_result_text(result: &rmcp::model::CallToolResult) -> serde_json::Va
     serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {namespace: vocabulary, name: sales}
 spec: {title: Sales}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: {namespace: vocabulary, name: order}
 spec:
@@ -92,7 +92,15 @@ async fn term_domain_mcp_typed_query_roundtrip() {
 
 fn complete_model_manifest() -> String {
     let version = u64::MAX.to_string();
-    let native = |kind: &str, name: &str, version: &str, spec: serde_json::Value| serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"term-export","name":name,"version":version},"spec":spec});
+    let native = |kind: &str, name: &str, version: &str, spec: serde_json::Value| {
+        let entity_kind = trogon_atlas_proto::canonical::parse_kind(kind).unwrap();
+        serde_json::json!({
+            "apiVersion": trogon_atlas_client::manifest::api_version(entity_kind).unwrap(),
+            "kind": kind,
+            "metadata": {"namespace": "term-export", "name": name, "version": version},
+            "spec": spec
+        })
+    };
     let reference = |kind: &str, slug: &str| serde_json::json!({"kind":kind,"id":{"namespace":"term-export","slug":slug,"version":version}});
     [native("Domain", "domain", &version, serde_json::json!({"title":"Domain"})),
      native("Term", "declared", &version, serde_json::json!({"title":"Word","doc":"Exact definition","owningDomain":{"id":{"namespace":"term-export","slug":"domain","version":version}}})),
@@ -120,10 +128,9 @@ async fn native_tool(
 async fn mcp_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_max() {
     use trogon_atlas_proto as pb;
     let (client, running, endpoint) = start_mcp_client().await;
-    let mut authoritative =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint)
-            .await
-            .unwrap();
+    let mut authoritative = pb::atlas_service_client::AtlasServiceClient::connect(endpoint)
+        .await
+        .unwrap();
     native_tool(
         &client,
         "apply_manifests",
@@ -218,7 +225,7 @@ async fn mcp_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_
         serde_json::json!({"manifests_yaml":model.manifests}),
     )
     .await;
-    let changed = serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Term","metadata":{"namespace":"term-export","name":"declared","version":u64::MAX.to_string()},"spec":{"title":"Word","doc":"Exact definition"}});
+    let changed = serde_json::json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Term","metadata":{"namespace":"term-export","name":"declared","version":u64::MAX.to_string()},"spec":{"title":"Word","doc":"Exact definition"}});
     let changed_diff = native_tool(
         &client,
         "diff_manifests",

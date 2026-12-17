@@ -7,8 +7,8 @@ use tokio::sync::broadcast;
 use tonic::Request;
 use tonic_types::StatusExt;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{conv::reason, metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{conv::reason, metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{
     store::{
         BranchInfo, ChangeRecord, ChangeStreamStats, ListFilter, MutationOp, MutationOutcome,
@@ -26,7 +26,7 @@ fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     }
 }
 
-async fn channel_authority_fixture() -> (EventModelServiceImpl, pb::Specification, pb::ChannelRef) {
+async fn channel_authority_fixture() -> (AtlasServiceImpl, pb::Specification, pb::ChannelRef) {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
     let channel = pb::ChannelRef {
         id: Some(id("channel-authorities", "orders", 1)),
@@ -157,7 +157,7 @@ async fn channel_authority_fixture() -> (EventModelServiceImpl, pb::Specificatio
         .await
         .unwrap();
     (
-        EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap(),
+        AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap(),
         spec,
         channel,
     )
@@ -266,10 +266,10 @@ fn make_event(ns: &str, slug: &str, version: u64) -> pb::Entity {
     }
 }
 
-async fn svc() -> EventModelServiceImpl {
+async fn svc() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 fn catalog_decision(slug: &str, subjects: Vec<pb::CatalogSubject>) -> pb::Entity {
@@ -337,7 +337,7 @@ async fn catalog_entity_subject_does_not_read_unselected_library_dependencies() 
         )
         .await
         .unwrap();
-    let service = EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     let subject = pb::CatalogSubject {
@@ -388,7 +388,7 @@ async fn catalog_batch_charges_work_before_any_subject_hydration() {
         id("catalog-exact", "subject-999", 1),
         Arc::new(std::sync::atomic::AtomicBool::new(true)),
     ));
-    let service = EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     let subjects: Vec<_> = (0..1_000)
@@ -501,7 +501,7 @@ async fn validate_project_namespace_scope_covers_only_that_namespace() {
     assert_eq!(validated, ["vp-ns-a/checkout", "vp-ns-a/refunds"]);
 }
 
-async fn put_entity(svc: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put_entity(svc: &AtlasServiceImpl, entity: pb::Entity) {
     svc.put_entity(Request::new(pb::PutEntityRequest {
         operation_id: String::new(),
         entity: Some(entity),
@@ -514,7 +514,7 @@ async fn put_entity(svc: &EventModelServiceImpl, entity: pb::Entity) {
     .unwrap();
 }
 
-async fn seed_confused_context(svc: &EventModelServiceImpl, ns: &str) {
+async fn seed_confused_context(svc: &AtlasServiceImpl, ns: &str) {
     let domain_id = id(ns, "retail", 1);
     put_entity(
         svc,
@@ -1786,7 +1786,7 @@ async fn delete_by_query_happy_path_deletes_matching_entities() {
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_by_query_batch_store_error_returns_internal() {
     let store = Arc::new(FailingBatchStore::new().await);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
 
     for slug in ["a", "b"] {
         store
@@ -1849,7 +1849,7 @@ async fn batch_mutate_partial_apply_is_unavailable_and_names_the_journal() {
         })
         .await,
     );
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
 
     let err = svc
         .batch_mutate(Request::new(pb::BatchMutateRequest {
@@ -1877,7 +1877,7 @@ async fn batch_mutate_failure_issue_does_not_leak_backend_detail() {
         })
         .await,
     );
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
 
     let resp = svc
         .batch_mutate(Request::new(pb::BatchMutateRequest {
@@ -3337,7 +3337,7 @@ fn command_with_fields(ns: &str, slug: &str, fields: Vec<pb::FieldSpec>) -> pb::
     }
 }
 
-async fn put_created(svc: &EventModelServiceImpl, entity: pb::Entity) {
+async fn put_created(svc: &AtlasServiceImpl, entity: pb::Entity) {
     svc.put_entity(Request::new(pb::PutEntityRequest {
         operation_id: String::new(),
         entity: Some(entity),
@@ -4481,7 +4481,7 @@ impl trogon_atlas_server::llm::LlmClient for AlwaysFailingLlmClient {
     }
 }
 
-async fn svc_with_failing_llm(error_msg: &str) -> EventModelServiceImpl {
+async fn svc_with_failing_llm(error_msg: &str) -> AtlasServiceImpl {
     use trogon_atlas_server::llm_analysis::LlmAnalyzer;
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
@@ -4489,7 +4489,7 @@ async fn svc_with_failing_llm(error_msg: &str) -> EventModelServiceImpl {
         message: error_msg.to_owned(),
     });
     let analyzer = Arc::new(LlmAnalyzer::new(client, ServerMetrics::default()));
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_llm_analyzer(analyzer)
 }
@@ -4786,7 +4786,7 @@ async fn author_from_metadata_prefers_principal_over_spoofed_header() {
 
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
 
     // Build a request that spoofs the author name via header but also
     // carries a verified Principal in extensions.
@@ -5041,9 +5041,8 @@ async fn owner_reverse_index_does_not_cache_scan_invalidated_by_concurrent_write
     let gate = Arc::new(ResourceScanGate::default());
     let mut backend = FailingBatchStore::new().await;
     backend.resource_scan_gate = Some(gate.clone());
-    let service = Arc::new(
-        EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap(),
-    );
+    let service =
+        Arc::new(AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap());
     let namespace = service
         .register_namespace(Request::new(pb::RegisterNamespaceRequest {
             name: "commerce".into(),
@@ -5147,8 +5146,7 @@ async fn batch_delete_checks_all_targets_in_one_reference_scan() {
             .await
             .unwrap();
     }
-    let service =
-        EventModelServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(backend.clone(), ServerMetrics::default()).unwrap();
     for validate_only in [true, false] {
         backend
             .reference_scans
@@ -5230,7 +5228,7 @@ async fn responsibility_root_closure_propagates_dependency_read_failures() {
         let target = id("closure-errors", "dependency", 1);
         let mut backend = FailingBatchStore::with_failure(failure).await;
         backend.get_failure = Some((target.clone(), armed.clone()));
-        let service = EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
+        let service = AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(0);
         service
@@ -5291,7 +5289,7 @@ async fn responsibility_root_closure_propagates_dependency_read_failures() {
 async fn retarget_references_rejects_incomplete_resource_scan_before_preview_or_apply() {
     let backend = FailingBatchStore::new().await;
     let overflow = backend.resource_scan_overflow.clone();
-    let service = EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
+    let service = AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(0);
     for slug in ["original", "replacement"] {
@@ -5355,7 +5353,7 @@ async fn term_public_faults_preserve_operational_errors_and_never_publish() {
     backend.term_read_fault = fault.clone();
     let store = Arc::new(backend);
     let directory = Arc::new(NamespaceDirectory::new());
-    let implementation = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+    let implementation = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(10_000)
         .with_authorizer(Arc::new(RegistryAuthorizer::new(
@@ -5380,7 +5378,7 @@ tokens=["term-fault-writer"]
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let grpc = trogon_atlas_server::mcp::data_plane(
-        pb::event_model_service_server::EventModelServiceServer::new(implementation),
+        pb::atlas_service_server::AtlasServiceServer::new(implementation),
         BearerAuth::new(Arc::new(registry)),
     );
     let running = tokio::spawn(async move {
@@ -5390,11 +5388,10 @@ tokens=["term-fault-writer"]
             .await
             .unwrap();
     });
-    let mut client = pb::event_model_service_client::EventModelServiceClient::connect(format!(
-        "http://{address}"
-    ))
-    .await
-    .unwrap();
+    let mut client =
+        pb::atlas_service_client::AtlasServiceClient::connect(format!("http://{address}"))
+            .await
+            .unwrap();
     fn authenticated<T>(value: T, token: &str) -> Request<T> {
         let mut r = Request::new(value);
         r.metadata_mut()
@@ -5659,7 +5656,7 @@ async fn system_structure_propagates_dependency_read_failures_without_publishing
         let mut backend = FailingBatchStore::with_failure(failure).await;
         backend.fail_batches = false;
         backend.get_failure = Some((id(NS, "worker", 1), armed.clone()));
-        let service = EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
+        let service = AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(0);
         let put = |entity: pb::Entity| {
@@ -5826,7 +5823,7 @@ fn human_connection(owner: &pb::Entity, path: &str) -> pb::ConnectionRef {
 }
 
 async fn seed_human_interaction(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
 ) -> (pb::InspectHumanInteractionRequest, pb::Entity, String) {
     const NS: &str = "human-handler";
     for kind in [
@@ -5961,8 +5958,7 @@ async fn human_inspection_propagates_dependency_failures_and_hosting_writes_publ
             backend.fail_batches = false;
             backend.get_failure = Some((id("human-handler", slug, 1), armed.clone()));
             let service =
-                EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
-                    .unwrap();
+                AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
             let (request, _, _) = seed_human_interaction(&service).await;
             let before = service
                 .inspect_human_interaction(Request::new(request.clone()))
@@ -6103,8 +6099,7 @@ async fn human_inspection_reports_undecodable_stored_rows_as_data_loss_never_abs
             backend.fail_batches = false;
             backend.get_rewrite = Some((id("human-handler", slug, 1), armed.clone(), rewrite));
             let service =
-                EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
-                    .unwrap();
+                AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
             let (request, _, _) = seed_human_interaction(&service).await;
             let before = service
                 .inspect_human_interaction(Request::new(request.clone()))
@@ -6157,8 +6152,7 @@ async fn human_inspection_reports_store_timeouts_as_rpc_errors_never_absence_or_
             backend.fail_batches = false;
             backend.get_failure = Some((id("human-handler", slug, 1), armed.clone()));
             let service =
-                EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default())
-                    .unwrap();
+                AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
             let (request, _, _) = seed_human_interaction(&service).await;
             let before = service
                 .inspect_human_interaction(Request::new(request.clone()))
@@ -6185,28 +6179,25 @@ async fn human_inspection_reports_store_timeouts_as_rpc_errors_never_absence_or_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn human_inspection_deadline_expiry_is_an_rpc_error_never_absence_or_an_empty_path() {
-    use pb::{
-        event_model_service_client::EventModelServiceClient,
-        event_model_service_server::EventModelServiceServer,
-    };
+    use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
     for slug in HUMAN_ROWS {
         let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut backend = FailingBatchStore::new().await;
         backend.fail_batches = false;
         backend.get_hang = Some((id("human-handler", slug, 1), armed.clone()));
         let service =
-            EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
+            AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap();
         let (request, _, _) = seed_human_interaction(&service).await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
             tonic::transport::Server::builder()
-                .add_service(EventModelServiceServer::new(service))
+                .add_service(AtlasServiceServer::new(service))
                 .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
                 .await
                 .unwrap();
         });
-        let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+        let mut client = AtlasServiceClient::connect(format!("http://{address}"))
             .await
             .unwrap();
         let with_deadline = |millis: u64| {
@@ -6261,9 +6252,8 @@ async fn human_inspection_reads_each_row_once_and_preserves_one_slice_version_un
     backend.fail_batches = false;
     backend.human_read_probe = Some(probe.clone());
     let raw_store = backend.inner.clone();
-    let service = Arc::new(
-        EventModelServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap(),
-    );
+    let service =
+        Arc::new(AtlasServiceImpl::try_new(Arc::new(backend), ServerMetrics::default()).unwrap());
     let (request, slice, etag) = seed_human_interaction(&service).await;
     probe.active.store(true, Ordering::SeqCst);
     probe.armed.store(true, Ordering::SeqCst);
@@ -6407,7 +6397,7 @@ async fn protection_failing_store() -> Arc<FailingBatchStore> {
 #[tokio::test(flavor = "multi_thread")]
 async fn put_entity_retry_finishes_a_protection_the_first_attempt_could_not_record() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let request = || protecting_put("protect-retry-put", "placed", "op-protect-retry-put");
 
     svc.put_entity(as_protecting_admin(request()))
@@ -6431,7 +6421,7 @@ async fn put_entity_retry_finishes_a_protection_the_first_attempt_could_not_reco
 
 #[tokio::test(flavor = "multi_thread")]
 async fn put_entity_that_only_adds_protection_is_not_a_no_op() {
-    let svc = EventModelServiceImpl::try_new(
+    let svc = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -6459,7 +6449,7 @@ async fn put_entity_that_only_adds_protection_is_not_a_no_op() {
 #[tokio::test(flavor = "multi_thread")]
 async fn batch_mutate_retry_finishes_a_protection_the_first_attempt_could_not_record() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let request = || pb::BatchMutateRequest {
         operation_id: "op-protect-retry-batch".into(),
         ops: vec![pb::BatchMutateOp {
@@ -6495,7 +6485,7 @@ async fn batch_mutate_retry_finishes_protections_after_some_already_landed() {
     store
         .protection_passes
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-batch";
     let request = || pb::BatchMutateRequest {
         operation_id: "op-protect-resume-batch".into(),
@@ -6549,7 +6539,7 @@ async fn batch_mutate_retry_finishes_protections_after_some_already_landed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn batch_mutate_retry_finishes_protections_on_unchanged_content_whose_changeset_was_lost() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-unchanged";
     for slug in ["placed", "shipped"] {
         svc.put_entity(as_protecting_admin(pb::PutEntityRequest {
@@ -6619,7 +6609,7 @@ fn batch_with_moved_sibling(ns: &str, operation_id: &str, force: bool) -> pb::Ba
 
 async fn protect_one_then_move_a_sibling(
     store: &Arc<FailingBatchStore>,
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     ns: &str,
     request: pb::BatchMutateRequest,
 ) -> String {
@@ -6652,7 +6642,7 @@ async fn batch_mutate_retry_does_not_rewrite_an_identity_it_protected_once_a_sib
     store
         .protection_passes
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-forced";
     let request = || batch_with_moved_sibling(ns, "op-protect-resume-forced", true);
     let protected_etag = protect_one_then_move_a_sibling(&store, &svc, ns, request()).await;
@@ -6676,7 +6666,7 @@ async fn batch_mutate_retry_finishes_when_a_sibling_moved_and_the_protected_cont
     store
         .protection_passes
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-moved";
     let request = || batch_with_moved_sibling(ns, "op-protect-resume-moved", false);
     let protected_etag = protect_one_then_move_a_sibling(&store, &svc, ns, request()).await;
@@ -6705,7 +6695,7 @@ async fn batch_mutate_retry_does_not_create_again_what_it_created_once_a_sibling
     store
         .protection_passes
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-created";
     let request = || {
         let mut request = batch_with_moved_sibling(ns, "op-protect-resume-created", false);
@@ -6742,7 +6732,7 @@ async fn put_entity_retry_finishes_a_protecting_create_whose_changeset_append_wa
     store
         .changeset_append_failures
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-lost-create";
     let request = || pb::PutEntityRequest {
         create_only: true,
@@ -6766,7 +6756,7 @@ async fn batch_mutate_retry_finishes_a_protecting_create_whose_changeset_append_
     store
         .changeset_append_failures
         .store(1, std::sync::atomic::Ordering::SeqCst);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-lost-batch-create";
     let request = || pb::BatchMutateRequest {
         operation_id: "op-protect-lost-batch-create".into(),
@@ -6799,7 +6789,7 @@ async fn batch_mutate_retry_finishes_a_protecting_create_whose_changeset_append_
 #[tokio::test(flavor = "multi_thread")]
 async fn put_entity_retry_finishes_a_protecting_create_whose_content_already_landed() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-retry-create";
     let request = || pb::PutEntityRequest {
         create_only: true,
@@ -6834,7 +6824,7 @@ async fn put_entity_retry_finishes_a_protecting_create_whose_content_already_lan
 #[tokio::test(flavor = "multi_thread")]
 async fn put_entity_retry_finishes_a_protecting_if_match_whose_content_already_landed() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-retry-if-match";
     let seeded = svc
         .put_entity(Request::new(pb::PutEntityRequest {
@@ -6868,7 +6858,7 @@ async fn put_entity_retry_finishes_a_protecting_if_match_whose_content_already_l
 #[tokio::test(flavor = "multi_thread")]
 async fn put_entity_retry_still_refuses_a_create_whose_content_moved_after_it_landed() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-retry-create-moved";
     let request = || pb::PutEntityRequest {
         create_only: true,
@@ -6900,7 +6890,7 @@ async fn put_entity_retry_still_refuses_a_create_whose_content_moved_after_it_la
 #[tokio::test(flavor = "multi_thread")]
 async fn batch_mutate_retry_finishes_a_protecting_create_whose_content_already_landed() {
     let store = protection_failing_store().await;
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-retry-batch-create";
     let request = || pb::BatchMutateRequest {
         operation_id: "op-protect-retry-batch-create".into(),
@@ -6947,7 +6937,7 @@ async fn protect_entity_refuses_an_identity_deleted_after_its_existence_check() 
     let armed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     backend.delete_on_get = Some((id("protect-race-delete", "placed", 1), armed.clone()));
     let store = Arc::new(backend);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     svc.put_entity(Request::new(pb::PutEntityRequest {
         entity: Some(make_event("protect-race-delete", "placed", 1)),
         ..protecting_put("protect-race-delete", "placed", "")
@@ -6972,7 +6962,7 @@ async fn protect_entity_refuses_an_identity_deleted_after_its_existence_check() 
 
 #[tokio::test(flavor = "multi_thread")]
 async fn replaying_a_protecting_write_returns_its_receipt_instead_of_meeting_its_own_protection() {
-    let svc = EventModelServiceImpl::try_new(
+    let svc = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -7028,7 +7018,7 @@ async fn put_entity_confirms_a_protection_whose_registry_write_landed_but_report
         .unconfirmed_protections
         .store(1, std::sync::atomic::Ordering::SeqCst);
     let store = Arc::new(store);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
 
     let put = svc
         .put_entity(as_protecting_admin(protecting_put(
@@ -7054,7 +7044,7 @@ async fn put_entity_retry_resumes_a_protection_the_first_attempt_could_not_confi
         .unconfirmed_protections_unreadable
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let store = Arc::new(store);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-put";
     let request = || pb::PutEntityRequest {
         create_only: true,
@@ -7107,7 +7097,7 @@ async fn batch_mutate_retry_that_only_confirms_landed_protections_names_a_stored
         .unconfirmed_protections_unreadable
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let store = Arc::new(store);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-resume-batch-landed";
     let request = || pb::BatchMutateRequest {
         operation_id: "op-protect-resume-batch-landed".into(),
@@ -7149,7 +7139,7 @@ async fn batch_mutate_retry_that_only_confirms_landed_protections_names_a_stored
 
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_entity_refused_by_protection_can_retry_its_operation_id_once_lifted() {
-    let svc = EventModelServiceImpl::try_new(
+    let svc = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -7195,7 +7185,7 @@ async fn revert_refused_by_a_protection_landing_mid_request_can_retry_once_lifte
     let mut store = FailingBatchStore::new().await;
     store.fail_batches = false;
     let store = Arc::new(store);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let ns = "protect-revert-retry";
     let created = svc
         .put_entity(Request::new(pb::PutEntityRequest {
@@ -7260,7 +7250,7 @@ async fn replaying_a_protecting_write_whose_changeset_was_lost_returns_its_recei
     let mut store = FailingBatchStore::new().await;
     store.fail_batches = false;
     let store = Arc::new(store);
-    let svc = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
 
     store
         .changeset_append_failures

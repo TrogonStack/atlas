@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata:
   name: acme-wishlist

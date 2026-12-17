@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const protoLoader = require('@grpc/proto-loader');
 const version = '9007199254740993';
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), {
+const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), {
   keepCase: false,
   longs: String,
   enums: String,
@@ -19,7 +19,7 @@ const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/e
   oneofs: false,
   includeDirs: [protoRoot],
 });
-const entityCodec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+const entityCodec = definitions['trogonatlas.model.v1alpha1.Entity'];
 
 function throughBridge(input) {
   return entityCodec.deserialize(entityCodec.serialize(input));

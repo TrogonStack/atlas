@@ -12,11 +12,11 @@ use async_trait::async_trait;
 use prost::Message as _;
 use tonic::{Code, Request, Status};
 use trogon_atlas_core::{NamespaceId, OwnerId, WriterRole};
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
 use trogon_atlas_server::{
     metrics::ServerMetrics,
     ownership::{Lens, NamespaceAuthorizer, RegistryAuthorizer, Visibility, WriteVerdict},
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NamespaceRecord, NatsStore, Store};
 
@@ -62,8 +62,8 @@ impl NamespaceAuthorizer for ObservedRelease {
     }
 }
 
-fn observed_service(store: Arc<NatsStore>) -> (EventModelServiceImpl, Arc<ObservedRelease>) {
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+fn observed_service(store: Arc<NatsStore>) -> (AtlasServiceImpl, Arc<ObservedRelease>) {
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = Arc::new(ObservedRelease {
         registry: RegistryAuthorizer::new(service.directory(), store),
         releases: AtomicUsize::new(0),
@@ -71,7 +71,7 @@ fn observed_service(store: Arc<NatsStore>) -> (EventModelServiceImpl, Arc<Observ
     (service.with_authorizer(authorizer.clone()), authorizer)
 }
 
-async fn register(service: &EventModelServiceImpl, name: &str) -> String {
+async fn register(service: &AtlasServiceImpl, name: &str) -> String {
     service
         .register_namespace(Request::new(pb::RegisterNamespaceRequest {
             name: name.into(),
@@ -100,7 +100,7 @@ async fn a_non_writer_refuses_deletion_before_revoking_grants() {
     let nats = trogon_atlas_testsupport::shared().await;
     let config = nats.store_config();
     let writer = Arc::new(NatsStore::connect_with(config.clone()).await.unwrap());
-    let service = EventModelServiceImpl::try_new(writer.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(writer.clone(), ServerMetrics::default()).unwrap();
     let namespace = register(&service, "reader-delete").await;
     let id = NamespaceId::parse(&namespace).unwrap();
     let original = writer.get_namespace(&id).await.unwrap().unwrap();
@@ -134,7 +134,7 @@ async fn a_promoted_writer_refreshes_cached_emptiness_before_deletion() {
     let writer = Arc::new(NatsStore::connect_with(config.clone()).await.unwrap());
     let original_epoch = writer.writer_status().epoch;
     let writer_service =
-        EventModelServiceImpl::try_new(writer.clone(), ServerMetrics::default()).unwrap();
+        AtlasServiceImpl::try_new(writer.clone(), ServerMetrics::default()).unwrap();
     let namespace = register(&writer_service, "promoted-delete").await;
     let id = NamespaceId::parse(&namespace).unwrap();
     let original = writer.get_namespace(&id).await.unwrap().unwrap();

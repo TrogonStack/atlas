@@ -78,7 +78,7 @@ Then check the key from outside:
 
 ```sh
 grpcurl -H "authorization: Bearer $(cat /run/secrets/acme.key)" \
-  server:50069 trogonatlas.api.eventmodel.v1alpha1.EventModelService/ListNamespaces
+  server:50069 trogonatlas.api.v1alpha1.AtlasService/ListNamespaces
 ```
 
 An empty list is the correct answer for a brand new tenant, and it is not the

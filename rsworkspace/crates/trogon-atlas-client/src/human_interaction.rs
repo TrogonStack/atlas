@@ -17,7 +17,7 @@ pub async fn inspect_human_interaction(
         .into_inner();
     TranscodePool::builtin()?
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.InspectHumanInteractionResponse",
+            "trogonatlas.api.v1alpha1.InspectHumanInteractionResponse",
             &response,
         )
         .context("encode InspectHumanInteraction response")

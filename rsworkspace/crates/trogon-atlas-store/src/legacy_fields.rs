@@ -21,7 +21,10 @@ use prost_types::Any;
 use trogon_atlas_core::schema::{pack_fields, schema_fields};
 use trogon_atlas_proto::{entity, BranchDelta, Entity, FieldSpec};
 
-use super::{kv_entry_timeout, live_entry, write_schema_marker, KvStore, NatsStore, KV_OP_TIMEOUT};
+use super::{
+    check_schema_marker, kv_entry_timeout, live_entry, KvStore, NatsStore, KV_OP_TIMEOUT,
+    SCHEMA_VERSION_KEY,
+};
 use crate::{
     error::{StoreError, StoreResult},
     key::parse_entity_key,
@@ -329,19 +332,17 @@ impl NatsStore {
     /// entities and branch deltas. Idempotent: a second run finds nothing
     /// to rewrite. Meant to run with no server writing to the store.
     ///
-    /// An apply that leaves no image in the retired layout stamps the
-    /// store's schema marker, which is what lets a server open it again.
+    /// Refuses any store whose marker is not the current layout marker.
+    /// Pre-split markers are left untouched so a later seed cannot be
+    /// confused with rewritten historical rows.
     pub async fn migrate_legacy_fields(
         &self,
         mode: MigrationMode,
         conflicts: ConflictResolution,
     ) -> StoreResult<LegacyFieldsReport> {
         self.source_guarded(async {
-            let report = migrate_legacy_rows(&self.kv, &self.branches_kv, mode, conflicts).await?;
-            if mode == MigrationMode::Apply && report.remaining() == 0 {
-                write_schema_marker(&self.kv).await?;
-            }
-            Ok(report)
+            check_schema_marker(kv_entry_timeout(&self.kv, SCHEMA_VERSION_KEY.to_string()).await?)?;
+            migrate_legacy_rows(&self.kv, &self.branches_kv, mode, conflicts).await
         })
         .await
     }

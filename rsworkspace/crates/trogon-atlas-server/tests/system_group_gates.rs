@@ -6,11 +6,11 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use tokio::sync::{broadcast, Notify};
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{
     store::{
         BranchInfo, ChangeRecord, ChangeStreamStats, ListFilter, MutationOp, MutationOutcome,
@@ -528,8 +528,8 @@ fn members_of(owner: &pb::Entity) -> &[pb::SystemGroupMembership] {
     &value.members
 }
 
-fn service_over(store: Arc<dyn Store>) -> Arc<EventModelServiceImpl> {
-    Arc::new(EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap())
+fn service_over(store: Arc<dyn Store>) -> Arc<AtlasServiceImpl> {
+    Arc::new(AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap())
 }
 
 async fn shared_store() -> Arc<NatsStore> {
@@ -537,7 +537,7 @@ async fn shared_store() -> Arc<NatsStore> {
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     etag: &str,
 ) -> Result<pb::PutEntityResponse, tonic::Status> {
@@ -551,7 +551,7 @@ async fn put(
         .map(tonic::Response::into_inner)
 }
 
-async fn read(service: &EventModelServiceImpl, slug: &str) -> pb::GetEntityResponse {
+async fn read(service: &AtlasServiceImpl, slug: &str) -> pb::GetEntityResponse {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::SystemGroup as i32,
@@ -563,7 +563,7 @@ async fn read(service: &EventModelServiceImpl, slug: &str) -> pb::GetEntityRespo
 }
 
 async fn incoming_from(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
 ) -> Vec<String> {

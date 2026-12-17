@@ -246,6 +246,16 @@ fn coverage_reports_what_no_case_walked() {
 }
 
 #[test]
+fn walk_rejects_the_catalog_specification_group() {
+    let doc = inline("  steps: []\n").replace("eventmodel.atlas.", "architecture.atlas.");
+    let err = walk::parse_cases(&doc, "inline").unwrap_err();
+    assert!(
+        format!("{err:#}").contains("eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{err:#}"
+    );
+}
+
+#[test]
 fn case_documents_must_be_specifications() {
     let err = walk::parse_cases(
         "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Command\nmetadata: {namespace: a, name: b}\nspec: {}\n",
@@ -422,7 +432,7 @@ fn schema(fields: &[&str]) -> String {
         .map(|f| format!("{{name: {f}, type: {{string: {{}}}}}}"))
         .collect();
     format!(
-        "  schema: {{'@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema, fields: [{}]}}\n",
+        "  schema: {{'@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema, fields: [{}]}}\n",
         fields.join(", ")
     )
 }
@@ -967,7 +977,7 @@ fn stamped_event(derived_doc: &str) -> String {
         "Event",
         "review.stamped",
         &format!(
-            "  schema: {{'@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema, fields: [{{name: review_id, type: {{string: {{}}}}}}, {{name: stamped_at, type: {{string: {{}}}}, metadata: [{{'@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation, doc: '{derived_doc}', kind: KIND_TIMESTAMP}}]}}]}}\n"
+            "  schema: {{'@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema, fields: [{{name: review_id, type: {{string: {{}}}}}}, {{name: stamped_at, type: {{string: {{}}}}, metadata: [{{'@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation, doc: '{derived_doc}', kind: KIND_TIMESTAMP}}]}}]}}\n"
         ),
     )
 }

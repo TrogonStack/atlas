@@ -5,12 +5,12 @@ use std::{path::Path, process::Command, sync::Arc};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_client::client::Client;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const TOKEN: &str = "glossary-history-public-fixture";
@@ -25,7 +25,7 @@ async fn serve() -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -35,7 +35,7 @@ async fn serve() -> String {
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(data_plane(
-                EventModelServiceServer::new(service),
+                AtlasServiceServer::new(service),
                 BearerAuth::new(registry),
             ))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
@@ -77,8 +77,11 @@ fn reference(slug: &str) -> Value {
 }
 
 fn manifest(kind: &str, slug: &str, spec: &Value) -> Value {
+    let api_version =
+        trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+            .unwrap();
     json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": api_version,
         "kind": kind, "metadata": {"namespace": NAMESPACE, "name": slug}, "spec": spec
     })
 }

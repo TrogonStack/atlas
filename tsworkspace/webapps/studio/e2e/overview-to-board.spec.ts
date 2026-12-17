@@ -26,7 +26,12 @@ const EVENT_MODEL_FIXTURE = {
   ],
 };
 
-const INFO_FIXTURE = { schemaVersion: 'v1', serverVersion: 'test' };
+const INFO_FIXTURE = {
+  schemaVersion: 'trogonatlas.api.v1alpha1',
+  serverVersion: 'test',
+  contractRevision: 35,
+  minClientContractRevision: 35,
+};
 const NAMESPACES_FIXTURE = { namespaces: ['shop'] };
 const MODEL_FIXTURE = { entities: [] };
 

@@ -19,20 +19,20 @@ test('live update subscriptions stay healthy across tabs and leader closure', as
     Object.defineProperty(crypto, 'randomUUID', { value: () => '00000000-0000-4000-8000-000000000001' });
   });
   await first.goto(liveUrl);
-  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('live');
+  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('Connected');
   await first.waitForTimeout(3000);
   expect(protocolErrors).toEqual([]);
-  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('live');
+  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('Connected');
 
   const second = await context.newPage();
   await second.addInitScript(() => {
     Object.defineProperty(crypto, 'randomUUID', { value: () => '00000000-0000-4000-8000-000000000002' });
   });
   await second.goto(first.url());
-  await expect(second.getByRole('status', { name: 'Live updates' })).toHaveText('live');
-  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('live');
+  await expect(second.getByRole('status', { name: 'Live updates' })).toHaveText('Connected');
+  await expect(first.getByRole('status', { name: 'Live updates' })).toHaveText('Connected');
   await first.close();
   await second.waitForTimeout(4000);
-  await expect(second.getByRole('status', { name: 'Live updates' })).toHaveText('live');
+  await expect(second.getByRole('status', { name: 'Live updates' })).toHaveText('Connected');
   expect(protocolErrors).toEqual([]);
 });

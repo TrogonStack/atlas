@@ -11,15 +11,14 @@ use tonic_health::pb::{
     health_check_response::ServingStatus, health_client::HealthClient, HealthCheckRequest,
 };
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{BearerAuth, RegistryFile, TokenRegistry},
     health::{Health, StoreStatus, LIVENESS_PATH, READINESS_PATH},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const READER_TOKEN: &str = "health-reader-aaaa";
@@ -42,8 +41,8 @@ struct HealthHttp {
 impl HealthHttp {
     async fn start() -> Self {
         let store = trogon_atlas_testsupport::shared().await.store().await;
-        let service = EventModelServiceServer::new(
-            EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
+        let service = AtlasServiceServer::new(
+            AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
         );
         let data_plane = data_plane(service, BearerAuth::new(authenticated_registry()));
         let health = Health::new().await;
@@ -262,7 +261,7 @@ async fn only_the_probe_names_are_registered() {
     let http = HealthHttp::start().await;
     let status = HealthClient::new(http.channel().await)
         .check(HealthCheckRequest {
-            service: "trogonatlas.api.eventmodel.v1alpha1.EventModelService".to_owned(),
+            service: "trogonatlas.api.v1alpha1.AtlasService".to_owned(),
         })
         .await
         .unwrap_err();
@@ -276,7 +275,7 @@ async fn probes_need_no_bearer_token_while_the_data_plane_does() {
     http.health.set_store(StoreStatus::Reachable).await;
 
     http.assert_agree(true, true).await;
-    let refused = EventModelServiceClient::new(http.channel().await)
+    let refused = AtlasServiceClient::new(http.channel().await)
         .list_entities(trogon_atlas_proto::ListEntitiesRequest::default())
         .await
         .unwrap_err();

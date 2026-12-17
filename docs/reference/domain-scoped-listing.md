@@ -1,7 +1,7 @@
 # Domain-scoped listing
 
 `ListEntitiesByDomain` lists native entities through their declared strategic
-references. Its [request](../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto)
+references. Its [request](../../proto/trogonatlas/api/v1alpha1/service.proto)
 selects a Domain ID, optional entity kinds, pagination and
 `latest_versions_only`. This is a query over the existing strategic model,
 not a new system-membership or authorization mechanism.

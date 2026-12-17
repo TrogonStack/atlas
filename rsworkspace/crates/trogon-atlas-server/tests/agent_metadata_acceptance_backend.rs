@@ -13,10 +13,7 @@
 
 use std::sync::Arc;
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use prost::Message;
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
@@ -24,18 +21,18 @@ use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "metadata-acceptance-admin";
 const WRITER: &str = "metadata-acceptance-writer";
-const AGENT: &str = "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation";
+const AGENT: &str = "type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation";
 const LIFECYCLE: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.LifecycleAnnotation";
 const BADGES: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.BadgesAnnotation";
 const GROUPS: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
 const NOTE: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.NoteAnnotation";
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 struct World {
     client: Client,
@@ -67,7 +64,7 @@ tokens = ["{WRITER}"]
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -75,7 +72,7 @@ tokens = ["{WRITER}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {
@@ -528,7 +525,7 @@ async fn nested_field_and_scenario_scope_is_refused_by_the_public_put() {
             id: Some(id(&ns, slug)),
             title: slug.into(),
             schema: Some(any(
-                "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema",
+                "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema",
                 pb::Schema {
                     fields: vec![pb::FieldSpec {
                         name: "field".into(),

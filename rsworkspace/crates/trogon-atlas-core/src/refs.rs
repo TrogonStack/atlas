@@ -1103,7 +1103,7 @@ fn collect_field_refs(
     }
 }
 
-/// Unpack Decision #33 `schema` Any when it carries `trogonatlas.eventmodel.v1alpha1.Schema`
+/// Unpack Decision #33 `schema` Any when it carries `trogonatlas.schema.v1alpha1.Schema`
 /// and emit TypeRefs from its fields (paths prefixed `schema.fields[...]`).
 fn collect_schema_any_field_refs(schema: Option<&prost_types::Any>, out: &mut Vec<OutboundRef>) {
     use prost::Message as _;
@@ -1122,7 +1122,7 @@ fn collect_schema_any_field_refs(schema: Option<&prost_types::Any>, out: &mut Ve
 }
 
 /// Retarget TypeRefs inside a Decision #33 `schema` Any when it carries
-/// `trogonatlas.eventmodel.v1alpha1.Schema`. Paths are recorded as `schema.fields[...]`.
+/// `trogonatlas.schema.v1alpha1.Schema`. Paths are recorded as `schema.fields[...]`.
 fn retarget_schema_any_field_refs(
     schema: Option<&mut prost_types::Any>,
     from_kind: EntityKind,
@@ -4377,7 +4377,7 @@ mod tests {
         let entity = make_entity(entity::Kind::Event(Event {
             id: Some(id("ns", "order.placed")),
             schema: Some(prost_types::Any {
-                type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema".into(),
+                type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema".into(),
                 value: schema.encode_to_vec(),
             }),
             ..Default::default()

@@ -5,12 +5,12 @@ use std::{future::Future, sync::Arc};
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::{transport::Channel, Code, Status};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::{NatsStore, Store};
 
 use crate::support;
 
-type Client = pb::event_model_service_client::EventModelServiceClient<Channel>;
+type Client = pb::atlas_service_client::AtlasServiceClient<Channel>;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Variant {
@@ -74,8 +74,7 @@ struct Fixture {
 impl Fixture {
     async fn new() -> Self {
         let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-        let service =
-            EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+        let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
         let mut client = serve_with_registry(service, make_registry()).await;
         let namespace = client
             .register_namespace(authed(

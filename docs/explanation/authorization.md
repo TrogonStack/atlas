@@ -182,9 +182,9 @@ qualified gRPC method path to the role it requires:
 ```rust
 fn required_role(grpc_path: &str) -> Option<Role> {
     Some(match grpc_path {
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/GetEntity"     => Role::Reader,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity"     => Role::Writer,
-        "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/DeleteByQuery" => Role::Admin,
+        "/trogonatlas.api.v1alpha1.AtlasService/GetEntity"     => Role::Reader,
+        "/trogonatlas.api.v1alpha1.AtlasService/PutEntity"     => Role::Writer,
+        "/trogonatlas.api.v1alpha1.AtlasService/DeleteByQuery" => Role::Admin,
         // ... every RPC, exhaustively
         _ => return None, // unknown method: request is rejected
     })

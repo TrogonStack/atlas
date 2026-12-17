@@ -5,26 +5,26 @@ use std::{sync::Arc, time::Duration};
 use serde_json::{json, Value};
 use tonic::Request;
 use trogon_atlas_core::transcode::TranscodePool;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const TOKEN: &str = "human-interaction-reader";
 const INERT: &str = "<script>window.__hostingUnsafe = true</script>\nNative review";
 
 struct Built {
-    service: EventModelServiceImpl,
+    service: AtlasServiceImpl,
     receipt: Value,
 }
 
-async fn put(service: &EventModelServiceImpl, value: Value) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, value: Value) -> pb::Entity {
     let entity = TranscodePool::builtin()
         .unwrap()
-        .message_from_json_value("trogonatlas.eventmodel.v1alpha1.Entity", &value)
+        .message_from_json_value("trogonatlas.model.v1alpha1.Entity", &value)
         .unwrap();
     service
         .put_entity(Request::new(pb::PutEntityRequest {
@@ -53,7 +53,7 @@ fn selected(entity: &pb::Entity, path: &str) -> Value {
     TranscodePool::builtin()
         .unwrap()
         .message_json_value(
-            "trogonatlas.eventmodel.v1alpha1.ConnectionRef",
+            "trogonatlas.identity.v1alpha1.ConnectionRef",
             &pb::ConnectionRef {
                 owner: Some(reference(entity)),
                 owner_uid: uid(entity).into(),
@@ -67,7 +67,7 @@ fn selected(entity: &pb::Entity, path: &str) -> Value {
 
 async fn build() -> Built {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let namespace = service
         .register_namespace(Request::new(pb::RegisterNamespaceRequest {
             name: "human-browser".into(),
@@ -207,7 +207,7 @@ async fn human_interaction_fixture_keeps_persisted_selectors() {
     let request = TranscodePool::builtin()
         .unwrap()
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.InspectHumanInteractionRequest",
+            "trogonatlas.api.v1alpha1.InspectHumanInteractionRequest",
             &input,
         )
         .unwrap();
@@ -239,7 +239,7 @@ async fn serve_human_interaction_fixture() {
         .unwrap();
     receipt["grpc"] = json!(format!("http://{}", listener.local_addr().unwrap()));
     let grpc = data_plane(
-        pb::event_model_service_server::EventModelServiceServer::new(service),
+        pb::atlas_service_server::AtlasServiceServer::new(service),
         BearerAuth::new(registry),
     );
     let server = tokio::spawn(async move {

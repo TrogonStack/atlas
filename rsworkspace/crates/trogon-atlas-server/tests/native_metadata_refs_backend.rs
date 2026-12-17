@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const GROUPS: &str = "type.googleapis.com/trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
 
@@ -76,8 +76,8 @@ fn event(slug: &str, targets: &[&str]) -> pb::Entity {
     }
 }
 
-async fn service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -86,7 +86,7 @@ async fn service() -> EventModelServiceImpl {
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
     if_match: &str,
 ) -> Result<pb::PutEntityResponse, tonic::Status> {
@@ -100,7 +100,7 @@ async fn put(
         .map(tonic::Response::into_inner)
 }
 
-async fn get(service: &EventModelServiceImpl, slug: &str) -> Option<pb::GetEntityResponse> {
+async fn get(service: &AtlasServiceImpl, slug: &str) -> Option<pb::GetEntityResponse> {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Component as i32,
@@ -111,7 +111,7 @@ async fn get(service: &EventModelServiceImpl, slug: &str) -> Option<pb::GetEntit
         .map(tonic::Response::into_inner)
 }
 
-async fn incoming(service: &EventModelServiceImpl, slug: &str) -> Vec<pb::Reference> {
+async fn incoming(service: &AtlasServiceImpl, slug: &str) -> Vec<pb::Reference> {
     service
         .get_incoming_references(Request::new(pb::GetReferencesRequest {
             kind: pb::EntityKind::Component as i32,

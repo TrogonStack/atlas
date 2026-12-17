@@ -5,14 +5,26 @@ mod generated;
 
 pub use generated::trogonatlas::{
     adr::v1alpha1::*,
+    analysis::v1alpha1::*,
     annotation::v1alpha1::*,
-    api::{adr::v1alpha1 as decision_log, eventmodel::v1alpha1::*},
+    api::{adr::v1alpha1 as decision_log, v1alpha1::*},
+    architecture::v1alpha1::*,
+    attestation::v1alpha1::*,
     catalog::v1alpha1::*,
+    decision::v1alpha1::*,
     eventmodel::v1alpha1::*,
+    graph::v1alpha1::*,
+    identity::v1alpha1::*,
+    model::v1alpha1::*,
     r#type::v1alpha1::*,
+    responsibility::v1alpha1::*,
+    schema::v1alpha1::*,
+    source::v1alpha1::*,
+    strategic::v1alpha1::*,
+    validation::v1alpha1::*,
 };
 
-pub const SCHEMA_VERSION: &str = "trogonatlas.eventmodel.v1alpha1";
+pub const SCHEMA_VERSION: &str = "trogonatlas.api.v1alpha1";
 
 impl ExploreVocabulariesRequest {
     pub fn validate_size(&self) -> Result<(), String> {
@@ -46,15 +58,15 @@ impl AutomationScenario {
 /// Wire contract revision this build speaks, advertised by the server as
 /// `GetServerInfoResponse.contract_revision` and checked by clients before
 /// mutating. See `docs/explanation/wire-compatibility.md` for when it changes.
-pub const CONTRACT_REVISION: u32 = 34;
+pub const CONTRACT_REVISION: u32 = 35;
 
 /// Oldest server contract revision clients built from this tree mutate
 /// against.
-pub const MIN_SERVER_CONTRACT_REVISION: u32 = 34;
+pub const MIN_SERVER_CONTRACT_REVISION: u32 = 35;
 
 /// Oldest client contract revision a server built from this tree accepts
 /// mutations from.
-pub const MIN_CLIENT_CONTRACT_REVISION: u32 = 34;
+pub const MIN_CLIENT_CONTRACT_REVISION: u32 = 35;
 
 /// Serialized `FileDescriptorSet` for the schema, for reflection-based
 /// tooling (textproto/JSON transcoding).
@@ -469,5 +481,366 @@ mod tests {
             assert!(!s.is_empty(), "kind_short returned empty for {k:?}");
             assert_ne!(s, "unspecified", "ALL_KINDS must not contain Unspecified");
         }
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::expect_used,
+    reason = "missing descriptors must fail the contract tests"
+)]
+mod namespace_contract {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use prost::Message;
+    use prost_types::{
+        DescriptorProto, EnumDescriptorProto, FileDescriptorProto, FileDescriptorSet,
+        MethodDescriptorProto, ServiceDescriptorProto,
+    };
+
+    use super::{
+        atlas_service_client, atlas_service_server, decision_log, CONTRACT_REVISION,
+        FILE_DESCRIPTOR_SET, MIN_CLIENT_CONTRACT_REVISION, MIN_SERVER_CONTRACT_REVISION,
+        SCHEMA_VERSION,
+    };
+
+    fn descriptor_set() -> FileDescriptorSet {
+        FileDescriptorSet::decode(FILE_DESCRIPTOR_SET).expect("FILE_DESCRIPTOR_SET must decode")
+    }
+
+    fn collect_messages(
+        package: &str,
+        prefix: &str,
+        messages: &[DescriptorProto],
+        names: &mut BTreeSet<String>,
+        by_name: &mut BTreeMap<String, DescriptorProto>,
+    ) {
+        for message in messages {
+            let name = message.name.as_deref().expect("message name");
+            let full = if prefix.is_empty() {
+                format!("{package}.{name}")
+            } else {
+                format!("{prefix}.{name}")
+            };
+            names.insert(full.clone());
+            by_name.insert(full.clone(), message.clone());
+            for nested_enum in &message.enum_type {
+                collect_enum(&full, nested_enum, names);
+            }
+            collect_messages(package, &full, &message.nested_type, names, by_name);
+        }
+    }
+
+    fn collect_enum(prefix: &str, enumeration: &EnumDescriptorProto, names: &mut BTreeSet<String>) {
+        let name = enumeration.name.as_deref().expect("enum name");
+        names.insert(format!("{prefix}.{name}"));
+    }
+
+    fn collect_service(
+        package: &str,
+        service: &ServiceDescriptorProto,
+        names: &mut BTreeSet<String>,
+        methods: &mut BTreeMap<String, MethodDescriptorProto>,
+    ) {
+        let service_name = service.name.as_deref().expect("service name");
+        let full = format!("{package}.{service_name}");
+        names.insert(full.clone());
+        for method in &service.method {
+            let method_name = method.name.as_deref().expect("method name");
+            methods.insert(format!("{full}.{method_name}"), method.clone());
+        }
+    }
+
+    struct Index {
+        names: BTreeSet<String>,
+        messages: BTreeMap<String, DescriptorProto>,
+        methods: BTreeMap<String, MethodDescriptorProto>,
+        packages: BTreeSet<String>,
+        files: Vec<FileDescriptorProto>,
+    }
+
+    fn index() -> Index {
+        let set = descriptor_set();
+        let mut names = BTreeSet::new();
+        let mut messages = BTreeMap::new();
+        let mut methods = BTreeMap::new();
+        let mut packages = BTreeSet::new();
+        for file in &set.file {
+            let package = file.package.clone().unwrap_or_default();
+            if !package.is_empty() {
+                packages.insert(package.clone());
+            }
+            collect_messages(&package, "", &file.message_type, &mut names, &mut messages);
+            for enumeration in &file.enum_type {
+                collect_enum(&package, enumeration, &mut names);
+            }
+            for service in &file.service {
+                collect_service(&package, service, &mut names, &mut methods);
+            }
+        }
+        Index {
+            names,
+            messages,
+            methods,
+            packages,
+            files: set.file,
+        }
+    }
+
+    #[test]
+    fn moved_and_retained_symbols_resolve_from_the_descriptor_pool() {
+        let index = index();
+        for name in [
+            "trogonatlas.model.v1alpha1.Entity",
+            "trogonatlas.identity.v1alpha1.EntityKind",
+            "trogonatlas.schema.v1alpha1.Schema",
+            "trogonatlas.eventmodel.v1alpha1.Event",
+            "trogonatlas.strategic.v1alpha1.Term",
+            "trogonatlas.architecture.v1alpha1.Channel",
+            "trogonatlas.responsibility.v1alpha1.Team",
+            "trogonatlas.decision.v1alpha1.Decision",
+        ] {
+            assert!(
+                index.names.contains(name),
+                "expected descriptor symbol {name}"
+            );
+        }
+        for name in [
+            "trogonatlas.eventmodel.v1alpha1.Entity",
+            "trogonatlas.eventmodel.v1alpha1.EntityKind",
+            "trogonatlas.eventmodel.v1alpha1.Schema",
+            "trogonatlas.eventmodel.v1alpha1.Term",
+            "trogonatlas.eventmodel.v1alpha1.Channel",
+            "trogonatlas.eventmodel.v1alpha1.Team",
+            "trogonatlas.eventmodel.v1alpha1.Decision",
+            "trogonatlas.api.eventmodel.v1alpha1.EventModelService",
+        ] {
+            assert!(
+                !index.names.contains(name),
+                "old moved descriptor symbol {name} must be absent"
+            );
+        }
+        assert!(
+            !index
+                .packages
+                .contains("trogonatlas.api.eventmodel.v1alpha1"),
+            "old api.eventmodel package must be absent"
+        );
+    }
+
+    #[test]
+    fn independent_records_have_one_domain_owner() {
+        let index = index();
+        for (area, name) in [
+            ("analysis", "InferredFieldMapping"),
+            ("attestation", "AttestedModelBundle"),
+            ("attestation", "SkippedEntity"),
+            ("catalog", "Artifact"),
+            ("catalog", "CatalogCheckedScope"),
+            ("eventmodel", "FailureModeAnnotation"),
+            ("graph", "Reference"),
+            ("source", "ReconciliationRun"),
+            ("source", "SourceCommitMarker"),
+            ("source", "SourceRunPlan"),
+            ("validation", "ValidationIssue"),
+            ("validation", "ValidationRuleCatalog"),
+        ] {
+            let owners: Vec<_> = index
+                .files
+                .iter()
+                .filter(|file| {
+                    file.message_type
+                        .iter()
+                        .any(|message| message.name() == name)
+                })
+                .map(FileDescriptorProto::package)
+                .collect();
+            assert_eq!(owners, [format!("trogonatlas.{area}.v1alpha1")], "{name}");
+        }
+    }
+
+    #[test]
+    fn any_payloads_and_identity_selectors_exist_once() {
+        let index = index();
+        for name in [
+            "google.protobuf.Struct",
+            "google.protobuf.Value",
+            "google.protobuf.ListValue",
+            "trogonatlas.schema.v1alpha1.DerivedFieldAnnotation",
+            "trogonatlas.schema.v1alpha1.PersonalDataAnnotation",
+            "trogonatlas.schema.v1alpha1.DomainTagAnnotation",
+            "trogonatlas.architecture.v1alpha1.AgentAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.OrphanAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.MixedSurfaceAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.SharedConsumersAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.Uuidv5IdentityAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.PinnedRefAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.InvariantAnnotation",
+            "trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation",
+            "trogonatlas.identity.v1alpha1.LocalValueId",
+            "trogonatlas.identity.v1alpha1.SubjectAssociation",
+            "trogonatlas.identity.v1alpha1.MediaType",
+        ] {
+            let count = index
+                .files
+                .iter()
+                .flat_map(|file| {
+                    file.message_type
+                        .iter()
+                        .map(move |message| (file.package.as_deref().unwrap_or(""), message))
+                })
+                .filter(|(package, message)| {
+                    format!("{package}.{}", message.name.as_deref().unwrap_or("")) == name
+                })
+                .count();
+            assert_eq!(count, 1, "{name} must exist exactly once");
+        }
+    }
+
+    #[test]
+    fn entity_union_keeps_baseline_tags_including_system_meta() {
+        let index = index();
+        let entity = index
+            .messages
+            .get("trogonatlas.model.v1alpha1.Entity")
+            .expect("model Entity");
+        let tags: BTreeMap<i32, String> = entity
+            .field
+            .iter()
+            .map(|field| {
+                (
+                    field.number.expect("field number"),
+                    field.name.clone().expect("field name"),
+                )
+            })
+            .collect();
+        let expected = [
+            (1, "event"),
+            (2, "command"),
+            (3, "read_model"),
+            (4, "processor"),
+            (5, "ui"),
+            (6, "persona"),
+            (7, "swimlane"),
+            (8, "command_slice"),
+            (9, "read_model_slice"),
+            (10, "automation_slice"),
+            (11, "storyboard"),
+            (12, "event_model"),
+            (13, "component"),
+            (14, "external_system"),
+            (15, "tracker"),
+            (16, "bounded_context"),
+            (17, "domain"),
+            (18, "subdomain"),
+            (19, "schema"),
+            (20, "project"),
+            (21, "screen"),
+            (22, "term"),
+            (23, "ambiguity"),
+            (24, "ui_slice"),
+            (25, "service_level_indicator"),
+            (26, "service_level_objective"),
+            (27, "alert_policy"),
+            (28, "alert_notification_target"),
+            (29, "system"),
+            (30, "type_library"),
+            (31, "channel"),
+            (32, "data_store"),
+            (33, "specification"),
+            (34, "data_product"),
+            (35, "team"),
+            (36, "person"),
+            (37, "decision"),
+            (38, "document"),
+            (39, "design_graph"),
+            (40, "system_group"),
+            (41, "enumeration"),
+        ];
+        assert_eq!(tags.len(), expected.len(), "Entity field count drifted");
+        for (number, name) in expected {
+            assert_eq!(
+                tags.get(&number).map(String::as_str),
+                Some(name),
+                "Entity tag {number} drifted"
+            );
+        }
+    }
+
+    #[test]
+    fn atlas_service_replaces_event_model_service_and_keeps_rpc_shapes() {
+        let index = index();
+        assert!(index
+            .names
+            .contains("trogonatlas.api.v1alpha1.AtlasService"));
+        assert!(!index
+            .names
+            .contains("trogonatlas.api.v1alpha1.EventModelService"));
+        assert!(index
+            .names
+            .contains("trogonatlas.api.adr.v1alpha1.DecisionLogService"));
+
+        let stream = index
+            .methods
+            .get("trogonatlas.api.v1alpha1.AtlasService.StreamChanges")
+            .expect("StreamChanges");
+        assert_eq!(stream.server_streaming, Some(true));
+        assert_ne!(stream.client_streaming, Some(true));
+        assert_eq!(
+            stream.output_type.as_deref(),
+            Some(".trogonatlas.catalog.v1alpha1.ChangeEvent")
+        );
+
+        let validate = index
+            .methods
+            .get("trogonatlas.api.v1alpha1.AtlasService.ValidateEventModel")
+            .expect("ValidateEventModel remains an Event Modeling operation");
+        assert_eq!(
+            validate.input_type.as_deref(),
+            Some(".trogonatlas.api.v1alpha1.ValidateEventModelRequest")
+        );
+
+        for method in [
+            "ListDecisionLogs",
+            "ListDecisionRecords",
+            "GetDecisionRecord",
+        ] {
+            assert!(
+                index.methods.contains_key(&format!(
+                    "trogonatlas.api.adr.v1alpha1.DecisionLogService.{method}"
+                )),
+                "DecisionLogService.{method} must remain"
+            );
+        }
+
+        let atlas_methods = index
+            .methods
+            .keys()
+            .filter(|name| name.starts_with("trogonatlas.api.v1alpha1.AtlasService."))
+            .count();
+        assert_eq!(atlas_methods, 121, "AtlasService method count drifted");
+    }
+
+    #[test]
+    fn crate_identity_and_generated_service_modules_match_the_new_contract() {
+        assert_eq!(SCHEMA_VERSION, "trogonatlas.api.v1alpha1");
+        assert_eq!(CONTRACT_REVISION, 35);
+        assert_eq!(MIN_SERVER_CONTRACT_REVISION, 35);
+        assert_eq!(MIN_CLIENT_CONTRACT_REVISION, 35);
+        let _: Option<atlas_service_client::AtlasServiceClient<()>> = None;
+        let _: Option<decision_log::decision_log_service_client::DecisionLogServiceClient<()>> =
+            None;
+        fn assert_atlas_server_module() {
+            let _ = std::any::type_name::<atlas_service_server::AtlasServiceServer<()>>();
+        }
+        fn assert_decision_log_server_module() {
+            let _ = std::any::type_name::<
+                decision_log::decision_log_service_server::DecisionLogServiceServer<()>,
+            >();
+        }
+        let _ = (
+            assert_atlas_server_module,
+            assert_decision_log_server_module,
+        );
     }
 }

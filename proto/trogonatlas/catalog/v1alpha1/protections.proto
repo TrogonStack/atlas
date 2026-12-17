@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trogonatlas.catalog.v1alpha1;
 
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
 
 // ---------- Entity protection registry ---------------------------------------
 //
@@ -17,7 +17,7 @@ import "trogonatlas/eventmodel/v1alpha1/identity.proto";
 // `ENTITY_PROTECTED`, or with `PROTECTION_STATE_UNKNOWN` when the row cannot
 // be read. See docs/explanation/entity-protection.md.
 message EntityProtection {
-  trogonatlas.eventmodel.v1alpha1.EntityKind kind = 1;
+  trogonatlas.identity.v1alpha1.EntityKind kind = 1;
   string namespace = 2;
   string slug = 3;
   // Why the identity is protected, as the admin stated it.
@@ -45,7 +45,7 @@ enum ProtectionState {
 
 // An identity whose protection state could not be read.
 message EntityProtectionUnknown {
-  trogonatlas.eventmodel.v1alpha1.EntityKind kind = 1;
+  trogonatlas.identity.v1alpha1.EntityKind kind = 1;
   string namespace = 2;
   string slug = 3;
   // Why the state is unknown, for an operator.

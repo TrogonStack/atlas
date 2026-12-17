@@ -28,9 +28,11 @@ them, or only the change feed, does not bring the deployment back.
 | `KV_trogon-atlas-changesets` | NATS | Yes. Changeset log that revert and history read. |
 | `KV_trogon-atlas-branches` | NATS | Yes. Branches and their pending changes. |
 | `KV_trogon-atlas-namespaces` | NATS | Yes. Namespace registry: names, minted `ns_...` ids, owning parent. |
+| `KV_trogon-atlas-namespaces-protections` | NATS | Yes. Entity protection rules for registered namespaces. |
+| `KV_trogon-atlas-batches-sources` | NATS | Yes. Source control documents and immutable content chunks. |
 | `KV_trogon-atlas-batches` | NATS | Yes. Journal of baseline batches that have not finished. Empty when no batch is running and none needs recovery; an entry in it is what tells the server how to finish or undo an interrupted batch. |
 | `KV_trogon-atlas-operations` | NATS | No. Idempotency claims for `operation_id` retries. The changeset, not the receipt, is the source of truth; losing this bucket only costs a future retry a fresh claim instead of a replay. |
-| `KV_trogon-atlas-writer-lease` | NATS | No. Single row naming the current writer lease holder and its epoch (see `docs/explanation/single-writer.md`). Losing it only costs a fresh lease race on restore; no entity data lives here. |
+| `KV_trogon-atlas-writer-lease` | NATS | Yes. Stores immutable artifact publication receipts alongside the writer lease and epoch (see `docs/explanation/single-writer.md`). |
 | `TROGON_ATLAS_CHANGES` | NATS | Yes. Change feed; resume cursors are its sequence numbers. |
 | SpiceDB `namespace#viewer` / `namespace#editor` shares, `organization#parent` | SpiceDB (`spicedb-data` volume) | Yes. Nothing else records them. |
 | SpiceDB `namespace#parent`, `organization#member` | SpiceDB | No. The server re-writes them at startup from the namespace registry and the token file. |
@@ -60,6 +62,7 @@ backup=./backup-$(date +%Y%m%d%H%M)
 nats stream ls --names   # must list exactly the streams in the table above
 for s in TROGON_ATLAS_CHANGES KV_trogon-atlas-entities KV_trogon-atlas-revisions \
          KV_trogon-atlas-changesets KV_trogon-atlas-branches KV_trogon-atlas-namespaces \
+         KV_trogon-atlas-namespaces-protections KV_trogon-atlas-batches-sources \
          KV_trogon-atlas-batches KV_trogon-atlas-operations KV_trogon-atlas-writer-lease; do
   nats stream backup "$s" "$backup/nats/$s"
 done

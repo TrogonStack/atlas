@@ -6,7 +6,7 @@ use trogon_atlas_core::transcode::TranscodePool;
 use trogon_atlas_proto as pb;
 
 fn raw(kind: &str, relationships: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"architecture","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","relationships":relationships}})
+    json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"architecture","name":"checkout","version":"18446744073709551615"},"spec":{"title":"Checkout","relationships":relationships}})
 }
 fn declarations() -> serde_json::Value {
     json!([
@@ -88,7 +88,7 @@ fn architectural_subject_requests_preserve_full_connection_ref_and_reject_coerci
         assert_eq!(
             types
                 .message_json_value(
-                    "trogonatlas.api.eventmodel.v1alpha1.ListSubjectAssignmentsRequest",
+                    "trogonatlas.api.v1alpha1.ListSubjectAssignmentsRequest",
                     &request
                 )
                 .unwrap(),
@@ -110,13 +110,13 @@ fn architectural_subject_requests_preserve_full_connection_ref_and_reject_coerci
 #[test]
 fn generic_description_retains_incoming_parallel_declaration_provenance() {
     let types = TranscodePool::builtin().unwrap();
-    let entity: pb::Entity = types.message_from_json_value("trogonatlas.eventmodel.v1alpha1.Entity", &json!({"externalSystem":{"id":{"namespace":"architecture","slug":"provider","version":"9007199254740993"},"title":"Provider"}})).unwrap();
+    let entity: pb::Entity = types.message_from_json_value("trogonatlas.model.v1alpha1.Entity", &json!({"externalSystem":{"id":{"namespace":"architecture","slug":"provider","version":"9007199254740993"},"title":"Provider"}})).unwrap();
     let references: Vec<_> = ["01930000-0000-7000-8000-000000000001", "01930000-0000-7000-8000-000000000002"].iter().enumerate().map(|(index, value)| json!({"from":{"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"architecture","slug":"checkout","version":"18446744073709551615"}},"fromUid":"opaque-owner-UID","fromField":format!("relationships[{index}].target.external_system"),"to":{"kind":"ENTITY_KIND_EXTERNAL_SYSTEM","id":{"namespace":"architecture","slug":"provider","version":"9007199254740993"}},"connectionId":{"value":value}})).collect();
     let typed = references
         .iter()
         .map(|value| {
             types
-                .message_from_json_value("trogonatlas.api.eventmodel.v1alpha1.Reference", value)
+                .message_from_json_value("trogonatlas.graph.v1alpha1.Reference", value)
                 .unwrap()
         })
         .collect::<Vec<pb::Reference>>();

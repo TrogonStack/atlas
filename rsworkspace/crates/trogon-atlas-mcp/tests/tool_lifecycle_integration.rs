@@ -16,8 +16,8 @@ use std::sync::Arc;
 use prost::Message as _;
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -25,8 +25,8 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -414,14 +414,12 @@ spec: { title: Order placed }
     let export_body = call_tool_result_text(&export_result);
     let files = export_body["files"].as_object().unwrap();
     assert!(files.contains_key("event.yaml"), "{:?}", files.keys());
+    let event = files["event.yaml"].as_str().unwrap();
     assert!(
-        files["event.yaml"]
-            .as_str()
-            .unwrap()
-            .contains("order.placed"),
-        "{:?}",
-        files["event.yaml"]
+        event.contains("apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{event}"
     );
+    assert!(event.contains("order.placed"), "{event}");
     assert!(
         export_body["skipped"].as_array().unwrap().is_empty(),
         "{export_body:?}"
@@ -707,7 +705,7 @@ async fn mcp_apply_manifests_dry_run_returns_strategic_findings_as_objects() {
 
     let manifest_yaml = format!(
         r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec: {{ title: Shop }}
@@ -755,19 +753,46 @@ async fn dry_run_apply(
         .await
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn mcp_get_entity_schema_returns_a_schema_skeleton_and_rules_for_the_kind() {
-    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
-
+async fn entity_schema(client: &McpClient, kind: &str) -> serde_json::Value {
     let result = client
         .call_tool(
             rmcp::model::CallToolRequestParams::new("get_entity_schema")
-                .with_arguments(args_obj(&[("kind", serde_json::json!("event"))])),
+                .with_arguments(args_obj(&[("kind", serde_json::json!(kind))])),
         )
         .await
         .unwrap();
     assert!(!result.is_error.unwrap_or(false), "{result:?}");
-    let body = call_tool_result_text(&result);
+    call_tool_result_text(&result)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_get_entity_schema_agrees_on_the_manifest_group_for_each_kind() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+    for (kind, group) in [
+        ("read_model", "eventmodel"),
+        ("specification", "architecture"),
+        ("domain", "strategic"),
+        ("team", "responsibility"),
+        ("decision", "decision"),
+        ("schema", "schema"),
+    ] {
+        let body = entity_schema(&client, kind).await;
+        let version = format!("{group}.atlas.trogonstack.com/v1alpha1");
+        assert_eq!(body["api_version"], version, "{kind}");
+        assert_eq!(body["skeleton"]["apiVersion"], version, "{kind}");
+        assert_eq!(
+            body["schema"]["properties"]["apiVersion"]["const"], version,
+            "{kind}"
+        );
+    }
+    client.cancel().await.unwrap();
+    mcp_service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_get_entity_schema_returns_a_schema_skeleton_and_rules_for_the_kind() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+    let body = entity_schema(&client, "event").await;
 
     assert_eq!(body["kind"], "event");
     assert_eq!(
@@ -829,6 +854,19 @@ async fn mcp_get_entity_schema_returns_a_schema_skeleton_and_rules_for_the_kind(
     filled["metadata"]["name"] = serde_json::json!("order.placed");
     let applied = dry_run_apply(&client, &filled).await.unwrap();
     assert!(!applied.is_error.unwrap_or(false), "{applied:?}");
+
+    filled["apiVersion"] = serde_json::json!("schema.atlas.trogonstack.com/v1alpha1");
+    let error = dry_run_apply(&client, &filled).await.unwrap_err();
+    let rmcp::ServiceError::McpError(error) = error else {
+        panic!("expected invalid parameters, got {error:?}");
+    };
+    assert_eq!(error.code, rmcp::model::ErrorCode::INVALID_PARAMS);
+    assert!(
+        error
+            .message
+            .contains("eventmodel.atlas.trogonstack.com/v1alpha1"),
+        "{error:?}"
+    );
 
     let unknown = client
         .call_tool(

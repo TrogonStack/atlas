@@ -73,7 +73,7 @@ describe('TopBar', () => {
   });
 
   it('keeps schema version metadata out of the model header', () => {
-    const schemaVersion = 'trogonatlas.eventmodel.v1alpha1';
+    const schemaVersion = 'trogonatlas.api.v1alpha1';
     render(<TopBar realtime={{ state: 'offline' }} onRefresh={vi.fn()} info={{ schemaVersion }} />);
     expect(screen.queryByText(schemaVersion)).toBeNull();
   });

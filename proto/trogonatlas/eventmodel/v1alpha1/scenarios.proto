@@ -3,9 +3,11 @@ syntax = "proto3";
 package trogonatlas.eventmodel.v1alpha1;
 
 import "google/protobuf/any.proto";
+// Scenario examples pack Struct in Any. Reflection needs the descriptor even
+// though no field references Struct directly.
 import "google/protobuf/struct.proto";
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
-import "trogonatlas/eventmodel/v1alpha1/fields.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+
 // Concrete instance of a typed payload, used in Given / When / Then sections
 // and in storyboard traces.
 //
@@ -24,17 +26,17 @@ import "trogonatlas/eventmodel/v1alpha1/fields.proto";
 // Any.type_url; Struct payloads graduate to generated messages without any
 // schema change here.
 message EventExample {
-  EventRef event = 1;
+  trogonatlas.identity.v1alpha1.EventRef event = 1;
   google.protobuf.Any payload = 2;
 }
 
 message CommandExample {
-  CommandRef command = 1;
+  trogonatlas.identity.v1alpha1.CommandRef command = 1;
   google.protobuf.Any payload = 2;
 }
 
 message ReadModelExample {
-  ReadModelRef read_model = 1;
+  trogonatlas.identity.v1alpha1.ReadModelRef read_model = 1;
   google.protobuf.Any payload = 2;
 }
 
@@ -120,4 +122,3 @@ message AutomationScenario {
   // Each entry is an Any whose type_url identifies the annotation's schema.
   repeated google.protobuf.Any metadata = 7;
 }
-

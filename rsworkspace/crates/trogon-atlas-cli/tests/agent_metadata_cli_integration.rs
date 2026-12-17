@@ -3,18 +3,17 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -38,8 +37,8 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
 use serde_json::json;
 fn fixture() -> serde_json::Value {
     let target = json!({"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"catalog","slug":"target","version":"18446744073709551615"}});
-    let raw = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
-        {"@type":"type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation","model":{"version":{"value":"opaque preview"}},"tools":[{"name":{"value":"lookup"},"type":{"value":"manual"},"description":{"value":"Inert description"},"icon":{"value":"unknown:token"},"url":{"value":"https://example.test/tool"}},{"name":{"value":"lookup"},"type":{"value":"other"}}]},
+    let raw = json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"catalog","name":"agent","version":"9007199254740993"},"spec":{"title":"Agent","metadata":[
+        {"@type":"type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation","model":{"version":{"value":"opaque preview"}},"tools":[{"name":{"value":"lookup"},"type":{"value":"manual"},"description":{"value":"Inert description"},"icon":{"value":"unknown:token"},"url":{"value":"https://example.test/tool"}},{"name":{"value":"lookup"},"type":{"value":"other"}}]},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.LifecycleAnnotation","status":"draft","draft":{"message":{"value":"Review required"}}},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.BadgesAnnotation","badges":[{"content":{"value":"Preview"},"backgroundColor":{"value":"#aAbBcC"},"textColor":{"value":"#FFFFFF"}}]},
         {"@type":"type.googleapis.com/trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation","groups":[{"groupId":{"value":"10000000-0000-4000-8000-000000000001"},"displayLimit":{"value":1},"sidebar":false,"items":[{"connectionId":{"value":"10000000-0000-4000-8000-000000000002"},"target":target},{"connectionId":{"value":"10000000-0000-4000-8000-000000000003"},"target":target}]}]}
@@ -52,7 +51,7 @@ async fn native_metadata_cli_apply_get_and_same_store_reapply() {
     let endpoint = start_server().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.yaml");
-    let target = serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Component","metadata":{"namespace":"catalog","name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
+    let target = serde_json::json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":"Component","metadata":{"namespace":"catalog","name":"target","version":"18446744073709551615"},"spec":{"title":"Target"}});
     std::fs::write(&path, target.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", path.to_str().unwrap()]);
     std::fs::write(&path, fixture().to_string()).unwrap();
@@ -233,7 +232,11 @@ async fn native_metadata_invalid_admission_is_atomic() {
         );
     }
     for kind in ["Event", "Processor", "ExternalSystem"] {
-        let invalid = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"catalog","name":"invalid-owner"},"spec":{"title":"Invalid","metadata":[valid["spec"]["metadata"][0].clone()]}});
+        let api_version = trogon_atlas_client::manifest::api_version(
+            trogon_atlas_proto::canonical::parse_kind(kind).unwrap(),
+        )
+        .unwrap();
+        let invalid = json!({"apiVersion":api_version,"kind":kind,"metadata":{"namespace":"catalog","name":"invalid-owner"},"spec":{"title":"Invalid","metadata":[valid["spec"]["metadata"][0].clone()]}});
         std::fs::write(&path, invalid.to_string()).unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"))
             .args([
@@ -259,7 +262,7 @@ async fn native_metadata_tenant_descriptors_follow_branch_context() {
     cli(&endpoint, &["branch", "create", "metadata-types"]);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tenant.yaml");
-    let library = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"TypeLibrary","metadata":{"namespace":"catalog","name":"catalog.notes"},"spec":{"title":"Notes","files":[{"path":"catalog/notes.proto","content":"syntax = \"proto3\"; package catalog.notes; message Note { string text = 1; }"}]}});
+    let library = json!({"apiVersion":"schema.atlas.trogonstack.com/v1alpha1","kind":"TypeLibrary","metadata":{"namespace":"catalog","name":"catalog.notes"},"spec":{"title":"Notes","files":[{"path":"catalog/notes.proto","content":"syntax = \"proto3\"; package catalog.notes; message Note { string text = 1; }"}]}});
     let mut owner = fixture();
     owner["spec"]["metadata"].as_array_mut().unwrap().pop();
     owner["spec"]["metadata"].as_array_mut().unwrap().push(
@@ -405,7 +408,6 @@ async fn native_metadata_branch_isolation_and_noop() {
 
 fn record_manifests(decision_name: &str, record_id: &str) -> Vec<serde_json::Value> {
     use std::fmt::Write as _;
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let content = "# Record\n";
     let mut digest = String::new();
     for byte in <sha2::Sha256 as sha2::Digest>::digest(content.as_bytes()) {
@@ -414,9 +416,9 @@ fn record_manifests(decision_name: &str, record_id: &str) -> Vec<serde_json::Val
     let subjects = json!([{"subject":{"entity":{"kind":"read_model","id":"catalog/receipt@1"}}}]);
     let document_id = json!({"id":{"namespace":"catalog","slug":"platform-0007","version":"1"}});
     vec![
-        json!({"apiVersion":api,"kind":"ReadModel","metadata":{"namespace":"catalog","name":"receipt","version":1},"spec":{"title":"Receipt"}}),
-        json!({"apiVersion":api,"kind":"Document","metadata":{"namespace":"catalog","name":"platform-0007","version":1},"spec":{"title":{"value":"Record"},"subjects":subjects,"retained":{"mediaType":{"value":"text/markdown"},"content":content,"digest":{"sha256":digest}}}}),
-        json!({"apiVersion":api,"kind":"Decision","metadata":{"namespace":"catalog","name":decision_name,"version":1},"spec":{
+        json!({"apiVersion":"eventmodel.atlas.trogonstack.com/v1alpha1","kind":"ReadModel","metadata":{"namespace":"catalog","name":"receipt","version":1},"spec":{"title":"Receipt"}}),
+        json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Document","metadata":{"namespace":"catalog","name":"platform-0007","version":1},"spec":{"title":{"value":"Record"},"subjects":subjects,"retained":{"mediaType":{"value":"text/markdown"},"content":content,"digest":{"sha256":digest}}}}),
+        json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":"Decision","metadata":{"namespace":"catalog","name":decision_name,"version":1},"spec":{
             "title":{"value":"Adopt the log"},"subjects":subjects,"status":"DECISION_STATUS_PROPOSED",
             "context":{"value":"Question"},"rationale":{"value":"Rationale"},
             "options":[{"optionId":{"value":"20000000-0000-4000-8000-000000000001"},"title":{"value":"Only"},"description":{"value":"The option"}}],
@@ -476,11 +478,10 @@ async fn record_profile_cli_apply_get_export_and_duplicate_identity_refusal() {
 }
 
 fn participant_manifests() -> Vec<serde_json::Value> {
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let mut values = vec![
-        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":"catalog","name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
-        json!({"apiVersion":api,"kind":"Person","metadata":{"namespace":"catalog","name":"grace","version":1},"spec":{"title":{"value":"Grace"}}}),
-        json!({"apiVersion":api,"kind":"Team","metadata":{"namespace":"catalog","name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
+        json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Person","metadata":{"namespace":"catalog","name":"ada","version":1},"spec":{"title":{"value":"Ada"}}}),
+        json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Person","metadata":{"namespace":"catalog","name":"grace","version":1},"spec":{"title":{"value":"Grace"}}}),
+        json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"catalog","name":"platform","version":1},"spec":{"title":{"value":"Platform"}}}),
     ];
     let mut records = record_manifests("platform-0007", "0007");
     records[2]["spec"]["metadata"][0]["participants"] = json!([

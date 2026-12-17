@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use tonic::Status;
 
 use super::{
-    entity_id, entity_kind, pb, store_err, EventModelServiceImpl, Lens, StoredEntity, Visibility,
+    entity_id, entity_kind, pb, store_err, AtlasServiceImpl, Lens, StoredEntity, Visibility,
 };
 use crate::decision_document_resources::{self as resources, CatalogBudget};
 
@@ -172,7 +172,7 @@ impl CatalogQuery {
     }
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn catalog_query(
         &self,
         branch: Option<&str>,
@@ -1078,7 +1078,7 @@ impl EventModelServiceImpl {
     }
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn decision_amendments(
         &self,
         req: pb::ListDecisionAmendmentsRequest,
@@ -1320,9 +1320,9 @@ mod tests {
     use std::sync::Arc;
 
     use tonic::{Code, Request};
-    use trogon_atlas_proto::event_model_service_server::EventModelService;
+    use trogon_atlas_proto::atlas_service_server::AtlasService;
 
-    use super::{pb, EventModelServiceImpl};
+    use super::{pb, AtlasServiceImpl};
     use crate::metrics::ServerMetrics;
 
     #[tokio::test]
@@ -1332,8 +1332,7 @@ mod tests {
             .await
             .unwrap();
         let service =
-            EventModelServiceImpl::try_new(Arc::new(store.clone()), ServerMetrics::default())
-                .unwrap();
+            AtlasServiceImpl::try_new(Arc::new(store.clone()), ServerMetrics::default()).unwrap();
         let document = pb::DocumentSelection {
             selection: Some(pb::document_selection::Selection::Document(
                 pb::DocumentRef {

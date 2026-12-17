@@ -9,15 +9,15 @@ use trogon_atlas_core::schema;
 use trogon_atlas_proto as pb;
 
 use super::{
-    bounded_output, core, exact, hex, invalid, term, uid, AuthoredDate, Budget,
-    EventModelServiceImpl, Status, StoredEntity, Visibility,
+    bounded_output, core, exact, hex, invalid, term, uid, AtlasServiceImpl, AuthoredDate, Budget,
+    Status, StoredEntity, Visibility,
 };
 use crate::graph::{checked_refs, SLICE_KINDS};
 
 const MAX_REFERENCES: usize = 25_000;
 
 struct ModelRead<'a> {
-    service: &'a EventModelServiceImpl,
+    service: &'a AtlasServiceImpl,
     branch: Option<&'a str>,
     visibility: &'a Visibility,
     rows: HashMap<pb::EntityKey, Option<StoredEntity>>,
@@ -276,7 +276,7 @@ fn entity_title(kind: &pb::entity::Kind) -> &str {
     }
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     async fn glossary_model_fields<'a>(
         &self,
         kind: &'a pb::entity::Kind,

@@ -5,18 +5,17 @@ use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_core::document_catalog_context::bytes_content_digest;
 use trogon_atlas_proto::{
-    self as pb, event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    self as pb, atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "document-context-admin";
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn request<T>(body: T, branch: Option<&str>) -> Request<T> {
     let mut req = Request::new(body);
@@ -43,7 +42,7 @@ tokens = ["{ADMIN}"]
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         std::sync::Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -51,7 +50,7 @@ tokens = ["{ADMIN}"]
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(std::sync::Arc::new(registry)),
     );
     tokio::spawn(async move {
@@ -273,7 +272,7 @@ async fn composed_native_graph_preserves_store_and_manifest_identity() {
         purpose: Some(pb::DocumentPurpose::General as i32),
         metadata: vec![prost_types::Any {
             type_url:
-                "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DocumentCollectionAnnotation"
+                "type.googleapis.com/trogonatlas.decision.v1alpha1.DocumentCollectionAnnotation"
                     .into(),
             value: pb::DocumentCollectionAnnotation {
                 category: Some(pb::CatalogTitle {
@@ -410,7 +409,8 @@ async fn composed_native_graph_preserves_store_and_manifest_identity() {
     let mut agent = graph[component_index].clone();
     if let Some(pb::entity::Kind::Component(value)) = &mut agent.kind {
         value.metadata.push(prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation".into(),
+            type_url: "type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation"
+                .into(),
             value: pb::AgentAnnotation {
                 model: Some(pb::AgentModel {
                     name: Some(pb::ModelName {

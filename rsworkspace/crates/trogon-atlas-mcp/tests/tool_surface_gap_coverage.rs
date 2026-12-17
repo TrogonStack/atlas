@@ -23,8 +23,8 @@ use base64::Engine as _;
 use prost::Message as _;
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -32,8 +32,8 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -1192,12 +1192,11 @@ async fn mcp_delete_by_query_dry_run_then_real() {
 #[tokio::test(flavor = "multi_thread")]
 async fn mcp_get_snapshot_id_detects_change() {
     let (client, mcp_service, grpc_endpoint) = start_mcp_client().await;
-    let mut grpc =
-        trogon_atlas_proto::event_model_service_client::EventModelServiceClient::connect(
-            grpc_endpoint.clone(),
-        )
-        .await
-        .unwrap();
+    let mut grpc = trogon_atlas_proto::atlas_service_client::AtlasServiceClient::connect(
+        grpc_endpoint.clone(),
+    )
+    .await
+    .unwrap();
     let ns = "mcp-snapid";
 
     let snapshot = |args: Vec<(&'static str, serde_json::Value)>| {
@@ -1245,12 +1244,11 @@ async fn mcp_get_snapshot_id_detects_change() {
 #[tokio::test(flavor = "multi_thread")]
 async fn mcp_get_backing_report_binds_snapshot_and_reports_unbacked() {
     let (client, mcp_service, grpc_endpoint) = start_mcp_client().await;
-    let mut grpc =
-        trogon_atlas_proto::event_model_service_client::EventModelServiceClient::connect(
-            grpc_endpoint.clone(),
-        )
-        .await
-        .unwrap();
+    let mut grpc = trogon_atlas_proto::atlas_service_client::AtlasServiceClient::connect(
+        grpc_endpoint.clone(),
+    )
+    .await
+    .unwrap();
     let ns = "mcp-backing";
     grpc.put_entity(put_req(event_entity(ns, "bare", 1, "Bare"), true))
         .await

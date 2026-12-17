@@ -108,7 +108,7 @@ adds.
 
 - Every event needs a `swimlane` that exists (`EVENT_NO_SWIMLANE`, Error).
 - Declare fields in `schema`, an Any with `'@type':
-  type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema`
+  type.googleapis.com/trogonatlas.schema.v1alpha1.Schema`
   (`SCHEMA_TYPE_URL_EMPTY`, Error).
 - Every command field must appear on an emitted event or in the lane's
   `state` (`COMMAND_FIELD_NEVER_RECORDED`, Warning).

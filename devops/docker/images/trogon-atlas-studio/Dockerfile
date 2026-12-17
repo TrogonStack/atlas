@@ -36,20 +36,17 @@ RUN pnpm --filter trogon-atlas-studio run build \
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 WORKDIR /app
 RUN apk upgrade --no-cache \
- && addgroup -g 101 -S studio && adduser -S -u 100 -G studio studio \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/shared ./shared
-# Canonical protos come from a bind mount of the repository's proto/ tree so
-# the image never embeds a stale copy. event_model.proto transitively imports
-# the sibling files, so the whole schema set ships together.
+# Copy the entire proto tree, including metadata loaded separately for Any.
 RUN --mount=type=bind,source=proto,target=/mnt/proto \
     mkdir -p /app/proto && cp -r /mnt/proto/. /app/proto/
-USER 100:101
-ENV PROTO_PATH=/app/proto/trogonatlas/api/eventmodel/v1alpha1/service.proto \
+USER 1000:1000
+ENV PROTO_PATH=/app/proto/trogonatlas/api/v1alpha1/service.proto \
     HOST=0.0.0.0 \
     PORT=80
 EXPOSE 80

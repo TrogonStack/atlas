@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package trogonatlas.catalog.v1alpha1;
+
+message Artifact {
+  string namespace = 1;
+  string artifact_id = 2;
+  string filename = 3;
+  string media_type = 4;
+  uint64 size = 5;
+  string sha256 = 6;
+  reserved 7;
+  reserved "content_url";
+}

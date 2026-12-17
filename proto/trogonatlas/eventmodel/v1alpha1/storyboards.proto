@@ -3,15 +3,10 @@ syntax = "proto3";
 package trogonatlas.eventmodel.v1alpha1;
 
 import "google/protobuf/any.proto";
-import "trogonatlas/type/v1alpha1/id.proto";
 import "trogonatlas/eventmodel/v1alpha1/edges.proto";
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
-import "trogonatlas/eventmodel/v1alpha1/moments.proto";
-import "trogonatlas/eventmodel/v1alpha1/slices.proto";
 import "trogonatlas/eventmodel/v1alpha1/scenarios.proto";
-message StoryboardRef {
-  trogonatlas.type.v1alpha1.Id id = 1;
-}
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
 
 // Where a storyboard begins. Always a ReadModel being observed, plus the
 // observer doing the observing. This is the universal trigger shape:
@@ -47,13 +42,13 @@ message StoryboardEntry {
 // them). Storyboards stay pure narrative.
 message StoryboardOutcome {
   repeated EventEdge events = 1;
-  UIEdge ui = 2;                // optional: UI shown after the events land
+  UIEdge ui = 2; // optional: UI shown after the events land
 }
 
 // One step in a trace, pinned to a slice in the storyboard, with concrete
 // data appropriate to that slice's kind.
 message TraceStep {
-  SliceRef slice = 1;
+  trogonatlas.identity.v1alpha1.SliceRef slice = 1;
   oneof execution {
     CommandStepExec command = 2;
     ReadModelStepExec read_model = 3;
@@ -114,7 +109,7 @@ message Storyboard {
   string doc = 3;
   StoryboardEntry entry = 4;
   StoryboardOutcome outcome = 5;
-  repeated SliceRef slices = 6; // ordered
+  repeated trogonatlas.identity.v1alpha1.SliceRef slices = 6; // ordered
   repeated StoryboardTrace traces = 7;
   repeated google.protobuf.Any metadata = 8;
   trogonatlas.type.v1alpha1.Id supersedes = 9;
@@ -141,8 +136,7 @@ message EventModel {
   string doc = 3;
   // The entities that belong to this model. Tools filter by EntityKind
   // when they need the per-kind view ("show me the events").
-  repeated EntityRef members = 4;
+  repeated trogonatlas.identity.v1alpha1.EntityRef members = 4;
   repeated google.protobuf.Any metadata = 5;
   trogonatlas.type.v1alpha1.Id supersedes = 6;
 }
-

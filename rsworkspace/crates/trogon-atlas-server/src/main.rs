@@ -9,7 +9,7 @@ use trogon_atlas_core::{
     WriterRole,
 };
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
+use trogon_atlas_proto::atlas_service_server::AtlasService;
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     git_mirror::{GitMirror, MirrorAuthor},
@@ -387,9 +387,9 @@ enum Cmd {
     /// Accepts prost-encoded `.binpb` fixtures.
     ///
     /// Encode a textproto fixture first via:
-    ///   protoc --encode=trogonatlas.api.eventmodel.v1alpha1.BatchMutateRequest \
+    ///   protoc --encode=trogonatlas.api.v1alpha1.BatchMutateRequest \
     ///     -I proto \
-    ///     proto/trogonatlas/api/eventmodel/v1alpha1/service.proto \
+    ///     proto/trogonatlas/api/v1alpha1/service.proto \
     ///     < fixture.textproto > fixture.binpb
     Seed {
         /// Path to the prost-encoded `BatchMutateRequest` (.binpb).
@@ -457,9 +457,9 @@ enum Cmd {
     /// it would change unless `--apply` is given, and exits non-zero while
     /// an entity carries both and they disagree.
     ///
-    /// A server refuses to open the store until an `--apply` run leaves no
-    /// row in the retired layout. Idempotent. Run it with no server writing
-    /// to the store.
+    /// Works only on a store that already carries the current layout marker.
+    /// Pre-split stores are refused and must be replaced with a fresh seed.
+    /// Idempotent. Run it with no server writing to the store.
     MigrateLegacyFields {
         /// Write the changes instead of only reporting them.
         #[arg(long)]
@@ -703,7 +703,7 @@ async fn run(
             args.namespace_registry_reload_interval,
         ),
     );
-    let mut svc = trogon_atlas_server::service::EventModelServiceImpl::try_new_with_directory(
+    let mut svc = trogon_atlas_server::service::AtlasServiceImpl::try_new_with_directory(
         store.clone(),
         directory,
         server_metrics.clone(),
@@ -997,8 +997,8 @@ async fn run(
         );
     }
 
-    type ServiceServer = trogon_atlas_proto::event_model_service_server::EventModelServiceServer<
-        trogon_atlas_server::service::EventModelServiceImpl,
+    type ServiceServer = trogon_atlas_proto::atlas_service_server::AtlasServiceServer<
+        trogon_atlas_server::service::AtlasServiceImpl,
     >;
     // One handler backs both gRPC services, so a decision log read sees
     // exactly the store, authorizer and caches the data plane sees.
@@ -1138,7 +1138,7 @@ async fn run(
     // OUTSIDE the auth stack so probes (kubelet, kube-proxy, GCP HC, etc.)
     // can reach it without holding a bearer token. It exposes only
     // readiness and liveness -- no entity data -- so the bypass is
-    // intentional and bounded. Anything touching the EventModelService data
+    // intentional and bounded. Anything touching the AtlasService data
     // plane must stay inside `data_plane`.
     let mut routes = tonic::service::Routes::builder();
     routes.add_service(health.grpc_service());
@@ -1699,10 +1699,10 @@ async fn run_migrate_legacy_fields(
             println!("dry run: nothing written; pass --apply to write");
         }
         (MigrationMode::Apply, 0) => {
-            println!("store marked migrated; servers can open it");
+            println!("no retired field lists remain");
         }
         (MigrationMode::Apply, _) => {
-            println!("store not marked migrated; servers still refuse to open it");
+            println!("retired field lists remain unresolved");
         }
     }
     anyhow::ensure!(
@@ -1825,7 +1825,7 @@ async fn run_seed(fixture: PathBuf, store: Arc<dyn Store>, metrics: ServerMetric
     let request = trogon_atlas_server::fixtures::decode_batch_mutate_fixture(&fixture, &bytes)?;
     let op_count = request.ops.len();
 
-    let svc = trogon_atlas_server::service::EventModelServiceImpl::try_new(store.clone(), metrics)
+    let svc = trogon_atlas_server::service::AtlasServiceImpl::try_new(store.clone(), metrics)
         .context("constructing event modeling service for seed")?;
     let response = svc
         .batch_mutate(tonic::Request::new(request))

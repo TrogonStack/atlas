@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: Add a product to the shopper's cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: cart_id
       type:
@@ -32,7 +32,7 @@ metadata:
 spec:
   doc: Place an order from the shopper's cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -47,7 +47,7 @@ spec:
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the order is recorded
         kind: KIND_TIMESTAMP
       name: placed_at
@@ -68,7 +68,7 @@ metadata:
 spec:
   doc: Worker-issued. Records that Acme Payments captured the order's payment.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -80,7 +80,7 @@ spec:
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the worker records the outcome
         kind: KIND_TIMESTAMP
       name: paid_at

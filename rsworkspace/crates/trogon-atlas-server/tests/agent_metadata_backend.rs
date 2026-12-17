@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use prost::Message;
 use tonic::Request;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn assert_metadata_rejected(entity: pb::Entity) -> Result<(), Box<dyn std::error::Error>> {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )?;
@@ -48,7 +48,7 @@ async fn agent_annotation_rejects_a_behavioral_owner_without_publication(
             }),
             title: "Agent on event".into(),
             metadata: vec![prost_types::Any {
-                type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation"
+                type_url: "type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation"
                     .into(),
                 value: Vec::new(),
             }],
@@ -124,7 +124,7 @@ fn boundary(slug: &str, external: bool, status: Option<&str>) -> pb::Entity {
 #[tokio::test]
 async fn lifecycle_filters_include_implementation_and_external_boundaries(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )?;

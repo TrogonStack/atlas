@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package trogonatlas.catalog.v1alpha1;
+
+import "trogonatlas/decision/v1alpha1/decision_document.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/selectors.proto";
+import "trogonatlas/type/v1alpha1/connection_id.proto";
+
+enum CatalogResolutionState {
+  CATALOG_RESOLUTION_STATE_UNSPECIFIED = 0;
+  CATALOG_RESOLUTION_STATE_RESOLVED = 1;
+  CATALOG_RESOLUTION_STATE_UNAVAILABLE = 2;
+  CATALOG_RESOLUTION_STATE_UNRESOLVED = 3;
+}
+message CatalogQueryFailure {
+  string field = 1;
+  trogonatlas.type.v1alpha1.ConnectionId connection_id = 2;
+  int32 code = 3;
+  string message = 4;
+}
+message CatalogCheckedOwner {
+  trogonatlas.identity.v1alpha1.EntityRef owner = 1;
+  string uid = 2;
+  string etag = 3;
+}
+// Explicitly bounds the owner inventory returned with a Document page.
+// The enclosing revision still fingerprints the complete authorized scan.
+message CatalogPageReceipt {
+  uint64 checked_owner_count = 1;
+  uint64 total_declarations = 2;
+  uint64 start_offset = 3;
+  uint64 end_offset = 4;
+}
+message CatalogCheckedScope {
+  optional string branch = 1;
+  repeated string authorized_namespaces = 2;
+  string revision = 3;
+  repeated CatalogCheckedOwner visited = 4;
+  repeated trogonatlas.identity.v1alpha1.CatalogSubject visited_subjects = 5;
+  repeated trogonatlas.decision.v1alpha1.DocumentSelection visited_documents = 6;
+  // Present only for paginated incoming Document declarations. visited then
+  // contains the selected owner and this page's declaring owners, not all
+  // checked owners. Absent retains the full checked inventory contract.
+  CatalogPageReceipt page_receipt = 7;
+}
+message CatalogDeclaration {
+  CatalogCheckedOwner owner = 1;
+  string field = 2;
+  CatalogResolutionState state = 3;
+  oneof declaration {
+    trogonatlas.identity.v1alpha1.SubjectAssociation subject = 4;
+    trogonatlas.decision.v1alpha1.DecisionReplacement replacement = 5;
+    trogonatlas.decision.v1alpha1.RelatedDecision related = 6;
+    trogonatlas.decision.v1alpha1.SupportingDocument supporting = 7;
+    trogonatlas.decision.v1alpha1.DocumentNavigation navigation = 8;
+    trogonatlas.decision.v1alpha1.DecisionMaker maker = 9;
+    trogonatlas.decision.v1alpha1.DecisionAmendment amendment = 10;
+    trogonatlas.decision.v1alpha1.RelatedContent related_content = 11;
+  }
+}

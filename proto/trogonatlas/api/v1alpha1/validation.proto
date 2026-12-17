@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/eventmodel/v1alpha1/storyboards.proto";
+import "trogonatlas/type/v1alpha1/id.proto";
+import "trogonatlas/validation/v1alpha1/validation.proto";
+
+message ValidateEventModelRequest {
+  // Either validate an in-memory model (supplied here) or validate a stored
+  // one by Id. Exactly one of the two should be set.
+  trogonatlas.eventmodel.v1alpha1.EventModel event_model = 1;
+  trogonatlas.type.v1alpha1.Id event_model_id = 2;
+}
+
+message ValidateEventModelResponse {
+  repeated trogonatlas.validation.v1alpha1.ValidationIssue issues = 1;
+  // Suites that ran for this call, plus whether the snapshot was truncated.
+  // Absent or empty coverage must not be treated as "everything was checked".
+  trogonatlas.validation.v1alpha1.ValidationCoverage coverage = 2;
+}
+
+message ListValidationRulesRequest {}
+
+message ListValidationRulesResponse {
+  repeated trogonatlas.validation.v1alpha1.ValidationRule rules = 1;
+}
+
+// Validate every EventModel in a project, a domain or a namespace in one
+// pass, instead of N round trips through ValidateEventModel. The
+// validator already has the full entity store in memory per call;
+// looping per-model is pure waste.
+message ValidateProjectRequest {
+  // Scope by Project.id (if your store carries Projects), by Domain.id
+  // (legacy) or by namespace. Exactly one must be set.
+  oneof scope {
+    trogonatlas.type.v1alpha1.Id project_id = 1;
+    trogonatlas.type.v1alpha1.Id domain_id = 2;
+    // Every EventModel whose id carries this namespace, whether or not a
+    // Domain claims it.
+    string namespace = 3;
+  }
+}
+
+message ValidateProjectResponse {
+  message ModelReport {
+    trogonatlas.type.v1alpha1.Id event_model_id = 1;
+    repeated trogonatlas.validation.v1alpha1.ValidationIssue issues = 2;
+  }
+  repeated ModelReport reports = 1;
+  // Aggregate counts across all reports -- quick "is the project healthy"
+  // glance without summing on the client.
+  int32 total_errors = 2;
+  int32 total_warnings = 3;
+  int32 total_info = 4;
+  // Suites that ran for this call, plus whether the snapshot was truncated.
+  trogonatlas.validation.v1alpha1.ValidationCoverage coverage = 5;
+}

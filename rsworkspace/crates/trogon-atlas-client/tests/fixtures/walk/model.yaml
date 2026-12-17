@@ -35,7 +35,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -60,7 +60,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -85,7 +85,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -107,7 +107,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -129,7 +129,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -151,7 +151,7 @@ metadata:
   namespace: walk-reviews
 spec:
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:
@@ -172,7 +172,7 @@ spec:
   key:
   - review_id
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: review_id
       type:

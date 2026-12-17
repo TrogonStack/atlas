@@ -17,14 +17,13 @@ use tonic::{
 use tonic_types::StatusExt;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     conv::reason,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const READER: &str = "ep-reader-token";
@@ -32,7 +31,7 @@ const WRITER: &str = "ep-writer-token";
 const ADMIN: &str = "ep-admin-token";
 const ADMIN_NAME: &str = "ep-admin";
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn registry() -> TokenRegistry {
     let toml = format!(
@@ -54,11 +53,11 @@ tokens = ["{ADMIN}"]
     TokenRegistry::from_file_contents(file).unwrap()
 }
 
-async fn serve(svc: EventModelServiceImpl, auth: Option<TokenRegistry>) -> Client {
+async fn serve(svc: AtlasServiceImpl, auth: Option<TokenRegistry>) -> Client {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let incoming = tokio_stream::wrappers::TcpListenerStream::new(listener);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     match auth {
         Some(registry) => {
             let plane = InterceptedService::new(
@@ -83,14 +82,14 @@ async fn serve(svc: EventModelServiceImpl, auth: Option<TokenRegistry>) -> Clien
             });
         }
     }
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
 async fn start() -> Client {
@@ -1030,7 +1029,7 @@ async fn protect_and_lift_find_an_identity_past_the_namespace_listing_cap() {
             .unwrap();
     }
     let mut c = serve(
-        EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap(),
+        AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap(),
         Some(registry()),
     )
     .await;
@@ -1114,7 +1113,7 @@ async fn an_unreadable_protection_row_fails_closed_until_an_admin_lifts_it() {
     let store = Box::pin(trogon_atlas_store::NatsStore::connect_with(config))
         .await
         .unwrap();
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let mut c = serve(svc, Some(registry())).await;
 
     seed(&mut c, event("ep-unknown", "placed", 1, "Placed")).await;
@@ -1266,7 +1265,7 @@ async fn leave_put_pending(
         operation_id,
         "PutEntity",
         None,
-        "trogonatlas.api.eventmodel.v1alpha1.PutEntityRequest",
+        "trogonatlas.api.v1alpha1.PutEntityRequest",
         &digest_req,
     )
     .unwrap();
@@ -1305,7 +1304,7 @@ async fn operation_status(c: &mut Client, operation_id: &str) -> i32 {
 async fn a_put_left_pending_by_a_crash_cannot_be_resumed_by_its_operation_id() {
     let store: Arc<dyn trogon_atlas_store::Store> =
         Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::clone(&store), ServerMetrics::default()).unwrap();
     let mut c = serve(svc, Some(registry())).await;
 
     // Content landed, the protection did not: the id is stuck in progress,

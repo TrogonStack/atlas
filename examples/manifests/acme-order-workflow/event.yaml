@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: The shopper placed the order.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -26,7 +26,7 @@ metadata:
 spec:
   doc: Tax for the order was calculated.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -46,7 +46,7 @@ metadata:
 spec:
   doc: The payment for the order was captured.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -66,7 +66,7 @@ metadata:
 spec:
   doc: The payment for the order was declined.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -86,7 +86,7 @@ metadata:
 spec:
   doc: The order was handed to the carrier.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -106,7 +106,7 @@ metadata:
 spec:
   doc: The order was cancelled after a failed step.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:

@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer, BackingIncompleteReason as Reason,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
+    BackingIncompleteReason as Reason,
 };
 use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
@@ -12,12 +12,12 @@ use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "backing-admin";
 const LIMITED: &str = "backing-limited";
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
     let mut req = Request::new(body);
@@ -49,14 +49,14 @@ tokens = ["{LIMITED}"]
         .unwrap(),
     )
     .unwrap();
-    let mut service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let mut service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     if let Some(cap) = cap {
         service = service.with_snapshot_cap(cap);
     }
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

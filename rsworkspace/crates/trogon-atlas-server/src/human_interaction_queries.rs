@@ -6,7 +6,7 @@ use tonic::{Code, Status};
 use trogon_atlas_core::connections::{self, ConnectionOccurrence};
 
 use super::{
-    entity_id, entity_kind, pb, store_err, EventModelServiceImpl, Lens, StoredEntity, Visibility,
+    entity_id, entity_kind, pb, store_err, AtlasServiceImpl, Lens, StoredEntity, Visibility,
 };
 use crate::decision_document_resources::CatalogBudget;
 
@@ -137,7 +137,7 @@ impl Inspection {
     }
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     async fn interaction_read(
         &self,
         query: &mut Inspection,

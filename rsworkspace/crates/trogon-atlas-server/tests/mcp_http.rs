@@ -27,13 +27,13 @@ use trogon_atlas_mcp::{
     prompts::TASK_PROMPTS,
     server::{McpServer, ToolRole, PROFILE_META_KEY, TOOL_POLICIES},
 };
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     auth::{BearerAuth, RegistryFile, TokenRegistry},
     health::{Health, StoreStatus},
     mcp::{data_plane, mcp_router, AllowedHosts, MCP_PATH},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -90,8 +90,8 @@ impl McpHttp {
         profile: Option<ToolProfile>,
     ) -> Self {
         let store = trogon_atlas_testsupport::shared().await.store().await;
-        let service = EventModelServiceServer::new(
-            EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
+        let service = AtlasServiceServer::new(
+            AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
         );
         let data_plane = data_plane(service, BearerAuth::new(registry));
         let health = Health::new().await;

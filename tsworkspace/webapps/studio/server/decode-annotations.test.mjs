@@ -2,10 +2,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import protobuf from 'protobufjs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { defaultServiceProtoPath, resolveProtoLayout } from './proto-paths.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const protoRoot = path.resolve(here, '..', '..', '..', '..', 'proto');
-const PKG = 'trogonatlas.eventmodel.v1alpha1';
+const layout = resolveProtoLayout(defaultServiceProtoPath(here));
+const SCHEMA = 'trogonatlas.schema.v1alpha1';
+const ARCHITECTURE = 'trogonatlas.architecture.v1alpha1';
+const EVENTMODEL = 'trogonatlas.eventmodel.v1alpha1';
+const DECISION = 'trogonatlas.decision.v1alpha1';
 
 let decodeAnnotations;
 let root;
@@ -14,24 +18,35 @@ beforeAll(async () => {
   process.env.NODE_ENV = 'test';
   ({ decodeAnnotations } = await import('./index.mjs'));
   root = new protobuf.Root();
-  root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
-  await root.load([
-    path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'),
-    path.join(protoRoot, 'trogonatlas/annotation/v1alpha1/annotations.proto'),
-    path.join(protoRoot, 'trogonatlas/adr/v1alpha1/record.proto'),
-  ]);
+  root.resolvePath = (_origin, target) => path.resolve(layout.protoRoot, target);
+  await root.load(layout.protobufJsFiles);
 });
 
 function encode(name, payload) {
-  const type = root.lookupType(name.includes('.') ? name : `${PKG}.${name}`);
+  const type = root.lookupType(name);
   return Buffer.from(type.encode(type.fromObject(payload)).finish());
 }
 
 describe('decodeAnnotations', () => {
+  it('decodes a scenario payload whose Struct descriptor is only used through Any', () => {
+    const typeUrl = 'type.googleapis.com/google.protobuf.Struct';
+    const value = encode('google.protobuf.Struct', {
+      fields: {
+        status: { stringValue: 'approved' },
+        scores: { listValue: { values: [{ numberValue: 0 }, { nullValue: 0 }] } },
+      },
+    });
+    const example = decodeAnnotations({ payload: { typeUrl, value } });
+    expect(example.payload).toEqual({
+      '@type': typeUrl,
+      value: { status: 'approved', scores: [0, null] },
+    });
+  });
+
   it('preserves packed native metadata, optional presence, ordered identities and uint64 versions', () => {
     const generic = 'trogonatlas.annotation.v1alpha1';
     const payloads = [
-      [`${PKG}.AgentAnnotation`, {
+      [`${ARCHITECTURE}.AgentAnnotation`, {
         model: { provider: { value: 'Example' }, version: { value: 'opaque-version' } },
         tools: [{ name: { value: 'lookup' }, type: { value: 'http' }, description: { value: 'Lookup' } }],
       }],
@@ -47,7 +62,7 @@ describe('decodeAnnotations', () => {
         })),
       }] }],
     ];
-    const component = root.lookupType(`${PKG}.Component`);
+    const component = root.lookupType(`${ARCHITECTURE}.Component`);
     const bytes = component.encode(component.fromObject({
       id: { namespace: 'metadata', slug: 'worker', version: '1' },
       title: 'Worker',
@@ -103,7 +118,7 @@ describe('decodeAnnotations', () => {
   });
 
   it.each([
-    `${PKG}.AgentAnnotation`,
+    `${ARCHITECTURE}.AgentAnnotation`,
     'trogonatlas.annotation.v1alpha1.LifecycleAnnotation',
     'trogonatlas.annotation.v1alpha1.BadgesAnnotation',
     'trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation',
@@ -114,25 +129,75 @@ describe('decodeAnnotations', () => {
     expect(decoded.value).toBeUndefined();
   });
 
+  it('round-trips a UI failure mode through Entity metadata', () => {
+    const name = `${EVENTMODEL}.FailureModeAnnotation`;
+    const typeUrl = `type.googleapis.com/${name}`;
+    const failure = {
+      trigger: 'network disconnect',
+      behavior: 'shows a banner and freezes the last good render',
+      recovery: 'auto-reconnect with backoff',
+    };
+    const entity = root.lookupType('trogonatlas.model.v1alpha1.Entity');
+    const record = entity.fromObject({
+      ui: {
+        id: { namespace: 'orders', slug: 'order-status', version: '1' },
+        metadata: [{ type_url: typeUrl, value: encode(name, failure) }],
+      },
+    });
+    const bytes = entity.encode(record).finish();
+    const decoded = decodeAnnotations(entity.toObject(entity.decode(bytes), { longs: String }));
+    expect(decoded.ui.metadata).toEqual([{ '@type': typeUrl, ...failure }]);
+  });
+
+  it('leaves failure mode bytes opaque under the schema package', () => {
+    const typeUrl = `type.googleapis.com/${SCHEMA}.FailureModeAnnotation`;
+    const value = encode(`${EVENTMODEL}.FailureModeAnnotation`, { trigger: 'timeout', behavior: 'show a retry link' });
+    expect(decodeAnnotations([{ typeUrl, value }])).toEqual([{ typeUrl, value }]);
+  });
+
   it('decodes Any annotations nested inside an Any-wrapped schema', () => {
-    const annotation = encode('PersonalDataAnnotation', { doc: 'customer email' });
-    const schema = encode('Schema', {
+    const annotation = encode(`${SCHEMA}.PersonalDataAnnotation`, { doc: 'customer email' });
+    const schema = encode(`${SCHEMA}.Schema`, {
       title: 'Customer',
       fields: [
         {
           name: 'customer_id',
-          metadata: [{ type_url: `type.googleapis.com/${PKG}.PersonalDataAnnotation`, value: annotation }],
+          metadata: [{ type_url: `type.googleapis.com/${SCHEMA}.PersonalDataAnnotation`, value: annotation }],
         },
       ],
     });
 
     const [decoded] = decodeAnnotations([
-      { event: { schema: { typeUrl: `type.googleapis.com/${PKG}.Schema`, value: schema } } },
+      { event: { schema: { typeUrl: `type.googleapis.com/${SCHEMA}.Schema`, value: schema } } },
     ]);
 
     expect(decoded.event.schema.fields[0].metadata[0]).toMatchObject({
-      '@type': `type.googleapis.com/${PKG}.PersonalDataAnnotation`,
+      '@type': `type.googleapis.com/${SCHEMA}.PersonalDataAnnotation`,
       doc: 'customer email',
     });
+  });
+
+  it('decodes a DocumentCollectionAnnotation with the decision type URL', () => {
+    const name = `${DECISION}.DocumentCollectionAnnotation`;
+    const payload = { category: { value: 'Guides' }, description: { value: 'Retained collection' } };
+    const typeUrl = `type.googleapis.com/${name}`;
+    const [decoded] = decodeAnnotations([{ typeUrl, value: encode(name, payload) }]);
+    expect(decoded).toMatchObject({
+      '@type': typeUrl,
+      category: { value: 'Guides' },
+      description: { value: 'Retained collection' },
+    });
+  });
+
+  it.each([
+    `type.googleapis.com/${EVENTMODEL}.AgentAnnotation`,
+    `type.googleapis.com/${EVENTMODEL}.Schema`,
+    'type.googleapis.com/acme.v1.AgentAnnotation',
+    `type.googleapis.com/not.${ARCHITECTURE}.AgentAnnotation`,
+  ])('does not treat unknown or misleading type URL %s as a native annotation', (typeUrl) => {
+    const [decoded] = decodeAnnotations([{ typeUrl, value: Buffer.from([0x0a, 0x01, 0x61]) }]);
+    expect(decoded['@decodeError']).toBeUndefined();
+    expect(decoded.model).toBeUndefined();
+    expect(decoded.typeUrl ?? decoded['@type']).toBe(typeUrl);
   });
 });

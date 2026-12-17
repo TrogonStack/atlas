@@ -1497,7 +1497,7 @@ pub struct WriterStatus {
 }
 
 /// Status of one claim on an `operation_id`. Mirrors
-/// `trogonatlas.api.eventmodel.v1alpha1.OperationStatus` minus `UNSPECIFIED`/`UNKNOWN`, which are
+/// `trogonatlas.api.v1alpha1.OperationStatus` minus `UNSPECIFIED`/`UNKNOWN`, which are
 /// server-level concepts (no record found at all) rather than states a
 /// claim is ever stored in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

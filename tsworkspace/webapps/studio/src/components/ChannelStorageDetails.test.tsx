@@ -288,11 +288,14 @@ it.each([
   expect(screen.queryByRole('heading', { name: 'Selected associations in the loaded model' })).toBeNull();
 });
 
-const protoSources = import.meta.glob('../../../../../proto/trogonatlas/{eventmodel,type}/v1alpha1/*.proto', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
+const protoSources = import.meta.glob(
+  '../../../../../proto/trogonatlas/{model,identity,schema,eventmodel,architecture,strategic,responsibility,decision,type}/v1alpha1/*.proto',
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+) as Record<string, string>;
 const wireRoot = new protobuf.Root();
 for (const wellKnown of ['any', 'duration', 'struct'])
   wireRoot.addJSON(
@@ -301,7 +304,7 @@ for (const wellKnown of ['any', 'duration', 'struct'])
   );
 for (const source of Object.values(protoSources)) protobuf.parse(source, wireRoot);
 wireRoot.resolveAll();
-const entityType = wireRoot.lookupType('trogonatlas.eventmodel.v1alpha1.Entity');
+const entityType = wireRoot.lookupType('trogonatlas.model.v1alpha1.Entity');
 
 function wireEntity(payload: Record<string, unknown>) {
   const packed = entityType.encode(entityType.fromObject(payload)).finish();

@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package trogonatlas.analysis.v1alpha1;
+
+import "trogonatlas/identity/v1alpha1/identity.proto";
+
+// What to analyze. Exactly one of the scope fields must be set.
+message AnalysisScope {
+  oneof scope {
+    trogonatlas.identity.v1alpha1.EntityRef slice = 1;
+    trogonatlas.identity.v1alpha1.EntityRef storyboard = 2;
+    trogonatlas.identity.v1alpha1.EntityRef event_model = 3;
+  }
+}
+
+// Origin classifications the inference engine can assign when a value
+// doesn't come from another field. Parallels what a human would write in
+// a sticky's narrative when explaining "where does this come from?"
+enum InferredOrigin {
+  INFERRED_ORIGIN_UNSPECIFIED = 0;
+  INFERRED_ORIGIN_USER_INPUT = 1; // persona typed/picked it in a UI
+  INFERRED_ORIGIN_GENERATED = 2; // server-assigned (uuid, autoincrement)
+  INFERRED_ORIGIN_CLOCK = 3; // current time at execution
+  INFERRED_ORIGIN_CONSTANT = 4; // literal baked into the slice
+  INFERRED_ORIGIN_DERIVED = 5; // computed from other fields; rationale explains
+  INFERRED_ORIGIN_PASS_THROUGH = 6; // whole upstream payload copied as-is
+  INFERRED_ORIGIN_AGGREGATED = 7; // sum/count/group over a collection
+  INFERRED_ORIGIN_OPAQUE = 8; // vendor blob; structure not modeled
+  INFERRED_ORIGIN_UNKNOWN = 9; // engine could not determine; needs human input
+}
+
+// A point-source citation: an upstream entity + a path inside its FieldSpec.
+message InferredFieldSource {
+  trogonatlas.identity.v1alpha1.EntityRef from_entity = 1;
+  string field_path = 2; // e.g. "line_items[].sku"
+}
+
+// The engine's best understanding of where one downstream field's value
+// comes from. Either traceable to an upstream field, or classified as
+// having a non-field origin. confidence and rationale let humans decide
+// whether to trust it or pin a correction in metadata.
+message InferredFieldMapping {
+  trogonatlas.identity.v1alpha1.EntityRef target_entity = 1;
+  string target_field = 2; // path inside target_entity's FieldSpec
+
+  oneof source {
+    InferredFieldSource from_field = 3;
+    InferredOrigin origin = 4;
+  }
+  float confidence = 5; // 0.0 - 1.0
+  string rationale = 6; // why the engine reached this conclusion
+}
+
+// LLM covers learned inference, including typed evaluation models. Callers
+// need this distinction because provider failures can use deterministic results.
+enum AnalysisProvenance {
+  ANALYSIS_PROVENANCE_UNSPECIFIED = 0;
+  ANALYSIS_PROVENANCE_DETERMINISTIC = 1;
+  ANALYSIS_PROVENANCE_LLM = 2;
+}
+
+// A field-flow information-completeness problem the engine surfaced.
+// Trigger-story authoring invariants, such as missing or ambiguous command
+// issuers, are reported as ValidationIssue entries instead.
+message CompletenessGap {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_MISSING_SOURCE = 1; // output field has no traceable upstream source
+    KIND_AMBIGUOUS_SOURCE = 2; // multiple plausible sources, engine can't pick
+    KIND_DANGLING_INPUT = 3; // input field is never consumed downstream
+    KIND_NAME_MISMATCH = 4; // probable rename across stickies (e.g. customer_id vs buyer_id)
+    KIND_SHAPE_MISMATCH = 5; // upstream and downstream shapes incompatible
+    KIND_UNDECLARED_FIELDS = 6; // entity used in flow has empty FieldSpec
+  }
+  Kind kind = 1;
+  trogonatlas.identity.v1alpha1.EntityRef entity = 2;
+  string field_path = 3;
+  string explanation = 4;
+  float confidence = 5;
+}
+
+// Undeclared conceptual links between fields that share an inline enum
+// value set or a DomainTagAnnotation, without a named Schema, SchemaRef
+// or Enumeration reuse. Non-blocking analysis: never folded into
+// ValidateProject error counts.
+message LatentTypeCoupling {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Identical EnumType.values on unlinked fields spanning more than
+    // one top-level entity.
+    KIND_EXACT_VALUE_SET_MATCH = 1;
+    // High Jaccard similarity between distinct inline value sets.
+    KIND_PARTIAL_VALUE_SET_MATCH = 2;
+    // Same DomainTagAnnotation tag. Informational: the author already
+    // recorded the shared concept.
+    KIND_DOMAIN_TAG_MATCH = 3;
+  }
+  Kind kind = 1;
+  // members[i] owns member_field_paths[i].
+  repeated trogonatlas.identity.v1alpha1.EntityRef members = 2;
+  repeated string member_field_paths = 3;
+  // 1.0 for an exact value-set or domain-tag match; Jaccard score
+  // otherwise.
+  float similarity = 4;
+  string explanation = 5;
+  float confidence = 6;
+  AnalysisProvenance provenance = 7;
+}

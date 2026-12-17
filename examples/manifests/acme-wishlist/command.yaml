@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: A shopper saves a product to their wishlist.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: shopper_id
       type:
@@ -15,7 +15,7 @@ spec:
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the item is added
         kind: KIND_TIMESTAMP
       name: added_at

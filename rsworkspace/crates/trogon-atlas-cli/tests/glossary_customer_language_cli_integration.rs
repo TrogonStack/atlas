@@ -4,12 +4,12 @@ use std::{path::Path, process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const TOKEN: &str = "customer-language-synthetic-reviewer";
@@ -26,7 +26,7 @@ async fn serve() -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -36,7 +36,7 @@ async fn serve() -> String {
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(data_plane(
-                EventModelServiceServer::new(service),
+                AtlasServiceServer::new(service),
                 BearerAuth::new(registry),
             ))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
@@ -128,7 +128,7 @@ fn glossary_entry(source: &Value, audience: &str, quote: &str, policy: &Value) -
 
 fn author(endpoint: &str, path: &Path, namespace: &str, slug: &str, spec: &Value) -> Value {
     let manifest = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": "Term",
+        "apiVersion": "strategic.atlas.trogonstack.com/v1alpha1", "kind": "Term",
         "metadata": {"namespace": namespace, "name": slug}, "spec": spec
     });
     std::fs::write(path, manifest.to_string()).unwrap();

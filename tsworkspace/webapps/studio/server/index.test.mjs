@@ -145,11 +145,9 @@ vi.mock('@grpc/grpc-js', async (importOriginal) => {
     loadPackageDefinition: () => ({
       trogonatlas: {
         api: {
-          eventmodel: {
-            v1alpha1: {
-              EventModelService: function () {
-                return fakeClient;
-              },
+          v1alpha1: {
+            AtlasService: function () {
+              return fakeClient;
             },
           },
         },
@@ -171,7 +169,7 @@ vi.mock('protobufjs', async (importOriginal) => {
   const protoRoot = nativePath.resolve(nativePath.dirname(nativeUrl.fileURLToPath(import.meta.url)), '../../../../proto');
   const responsibilityRoot = new actual.Root();
   responsibilityRoot.resolvePath = (_origin, target) => nativePath.resolve(protoRoot, target);
-  responsibilityRoot.loadSync(nativePath.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'));
+  responsibilityRoot.loadSync(nativePath.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'));
   const fakeEntityKindValues = {
     ENTITY_KIND_UNSPECIFIED: 0, ENTITY_KIND_EVENT: 1, ENTITY_KIND_COMMAND: 2,
     ENTITY_KIND_READ_MODEL: 3, ENTITY_KIND_PROCESSOR: 4, ENTITY_KIND_UI: 5,
@@ -193,7 +191,7 @@ vi.mock('protobufjs', async (importOriginal) => {
       return { decode: () => ({}), toObject: () => ({}) };
     },
     lookupEnum: (name) => {
-      if (name === 'trogonatlas.eventmodel.v1alpha1.EntityKind') {
+      if (name === 'trogonatlas.identity.v1alpha1.EntityKind') {
         return { values: fakeEntityKindValues };
       }
       throw new Error(`enum not found: ${name}`);
@@ -2582,9 +2580,9 @@ describe('responsibility strict production serializer boundary', () => {
   it.each(invalid)('rejects %s before permissive production serialization', async (_label, route, rpc, input) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const protoRoot = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find((value) => value.path.endsWith(`/${rpc}`));
-    const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith(`/${rpc}`));
+    const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
     const serialize = vi.fn((req, _meta, _opts, cb) => {
       try { cb(null, { received: codec.deserialize(method.requestSerialize(req)) }); }
       catch (error) { cb(error); }
@@ -2610,9 +2608,9 @@ describe('responsibility strict production serializer boundary', () => {
   ])('preserves valid %s through the actual gateway and production serializer', async (route, rpc, input, expected) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const protoRoot = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find((value) => value.path.endsWith(`/${rpc}`));
-    const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith(`/${rpc}`));
+    const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
     const invoke = vi.fn((req, _meta, _opts, cb) => cb(null, { received: codec.deserialize(method.requestSerialize(req)) }));
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = invoke;
@@ -2664,9 +2662,9 @@ describe('catalog strict gateway serializer boundary', () => {
   ])('preserves valid %s through HTTP and real serializer', async (route, rpc, input) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const protoRoot = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find(value => value.path.endsWith(`/${rpc}`));
-    const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find(value => value.path.endsWith(`/${rpc}`));
+    const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
     const invoke = vi.fn((req, meta, _opts, cb) => cb(null, { received: codec.deserialize(method.requestSerialize(req)), branch: meta.get('x-trogon-atlas-branch')[0], incomplete: true, failures: [{ code: 14, message: 'Unavailable' }] }));
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = invoke;
@@ -2696,9 +2694,9 @@ describe('source read-only gateway', () => {
   ])('forwards %s through the actual protobuf serializer and caller branch', async (route, rpc, input) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const root = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [root] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find(value => value.path.endsWith(`/${rpc}`));
-    const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [root] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find(value => value.path.endsWith(`/${rpc}`));
+    const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = vi.fn((req, meta, _opts, cb) => cb(null, { received: codec.deserialize(method.requestSerialize(req)), branch: meta.get('x-trogon-atlas-branch')[0], incomplete: true, nextPageToken: 'more' }));
     try {
@@ -2737,8 +2735,8 @@ describe('design topology gateway response codec', () => {
   const loadCodec = async (rpc) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const protoRoot = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find((value) => value.path.endsWith(`/${rpc}`));
+    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith(`/${rpc}`));
     return (message) => method.responseDeserialize(method.responseSerialize(message));
   };
   it.each([
@@ -2831,9 +2829,9 @@ describe('native human interaction gateway', () => {
   it('forwards only the supplied tuple with auth/branch and preserves checked response through real codecs', async () => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const root = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [root] });
-    const method = Object.values(definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService']).find((value) => value.path.endsWith('/InspectHumanInteraction'));
-    const reqCodec = definitions['trogonatlas.api.eventmodel.v1alpha1.InspectHumanInteractionRequest'];
+    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [root] });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith('/InspectHumanInteraction'));
+    const reqCodec = definitions['trogonatlas.api.v1alpha1.InspectHumanInteractionRequest'];
     const output = {
       request: input, state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
       consistency: 'HUMAN_INTERACTION_CONSISTENCY_PER_OWNER_CHECKED_READ_SET',

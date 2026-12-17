@@ -14,7 +14,7 @@ use crate::{business_data, schema, transcode::TranscodePool};
 
 pub const MAX_PROPERTIES: usize = 64;
 
-const FIELD_SPEC_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.FieldSpec";
+const FIELD_SPEC_MESSAGE: &str = "trogonatlas.schema.v1alpha1.FieldSpec";
 const FIELD_SHAPE_DOMAIN: &[u8] = b"atlas.glossary.term.property.field_shape.v1\0";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

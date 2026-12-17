@@ -7,7 +7,7 @@ use trogon_atlas_core::{channel_links, storage_claims, transcode::TranscodePool}
 const MAX: &str = "18446744073709551615";
 
 fn envelope(kind: &str, spec: &Value) -> Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"association","name":"subject","version":MAX},"spec":spec})
+    json!({"apiVersion":"architecture.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"association","name":"subject","version":MAX},"spec":spec})
 }
 
 fn links() -> Value {

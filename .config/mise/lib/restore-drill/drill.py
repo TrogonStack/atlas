@@ -11,7 +11,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-SERVICE = "trogonatlas.api.eventmodel.v1alpha1.EventModelService"
+SERVICE = "trogonatlas.api.v1alpha1.AtlasService"
+# Any payloads are outside the service's import graph.
+ANY_PROTOS = (
+    "trogonatlas/annotation/v1alpha1/annotations.proto",
+    "trogonatlas/adr/v1alpha1/record.proto",
+    "trogonatlas/schema/v1alpha1/annotations.proto",
+    "trogonatlas/architecture/v1alpha1/annotations.proto",
+    "trogonatlas/eventmodel/v1alpha1/annotations.proto",
+)
 PAGE = 500
 BRANCH = "drill-pending"
 SCOPED_PRINCIPALS = ("acme-agent", "globex-agent", "partner-reader")
@@ -34,6 +42,12 @@ def token(principal):
     ]
 
 
+def require_decoded_any(obj):
+    if "@error" in obj and "@type" in obj:
+        raise ValueError(f"grpcurl could not decode {obj['@type']}")
+    return obj
+
+
 def call(method, principal, body=None):
     cmd = [
         "grpcurl",
@@ -43,20 +57,28 @@ def call(method, principal, body=None):
         "-import-path",
         os.environ["TROGON_ATLAS_DRILL_PROTO_DIR"],
         "-proto",
-        "trogonatlas/api/eventmodel/v1alpha1/service.proto",
+        "trogonatlas/api/v1alpha1/service.proto",
+        *(arg for proto in ANY_PROTOS for arg in ("-proto", proto)),
+        "-expand-headers",
         "-H",
-        f"authorization: Bearer {token(principal)}",
+        "authorization: Bearer ${TROGON_ATLAS_DRILL_BEARER}",
         "-d",
         "@",
         os.environ["TROGON_ATLAS_DRILL_ADDR"],
         f"{SERVICE}/{method}",
     ]
     done = subprocess.run(
-        cmd, input=json.dumps(body or {}), capture_output=True, text=True
+        cmd,
+        input=json.dumps(body or {}),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "TROGON_ATLAS_DRILL_BEARER": token(principal)},
     )
     if done.returncode != 0:
         raise RpcError(method, done.stdout + done.stderr)
-    return json.loads(done.stdout) if done.stdout.strip() else {}
+    if not done.stdout.strip():
+        return {}
+    return json.loads(done.stdout, object_hook=require_decoded_any)
 
 
 def paged(

@@ -3,18 +3,17 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -44,12 +43,12 @@ async fn architectural_cli_authoring_export_reapply_and_exact_subject_queries() 
     let path = dir.path().join("architecture.yaml");
     std::fs::write(
         &path,
-        r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+        r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ExternalSystem
 metadata: {namespace: cli-architecture, name: provider, version: 9007199254740993}
 spec: {title: Provider}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: cli-architecture, name: checkout}
 spec:
@@ -77,10 +76,9 @@ spec:
         .collect();
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
-    let mut native =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut native = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let response = native
         .get_entity(pb::GetEntityRequest {
             kind: pb::EntityKind::Component as i32,
@@ -103,7 +101,7 @@ spec:
         .uid
         .clone();
     let subject = |value: &str| json!({"connection":{"owner":{"kind":"ENTITY_KIND_COMPONENT","id":{"namespace":"cli-architecture","slug":"checkout","version":"1"}},"ownerUid":owner_uid,"id":{"value":value}}});
-    let team = json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Team","metadata":{"namespace":"cli-architecture","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
+    let team = json!({"apiVersion":"responsibility.atlas.trogonstack.com/v1alpha1","kind":"Team","metadata":{"namespace":"cli-architecture","name":"team"},"spec":{"title":{"value":"Operators"},"responsibilities":[{"kind":"RESPONSIBILITY_KIND_CONTACT","subject":subject(&ids[0])}]}});
     let team_path = dir.path().join("team.yaml");
     std::fs::write(&team_path, team.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", team_path.to_str().unwrap()]);

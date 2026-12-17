@@ -52,7 +52,7 @@ impl OwnedValue {
 fn native(
     entity: &Entity,
 ) -> Result<(DynamicMessage, FieldDescriptor, DynamicMessage), SourceError> {
-    let descriptor = transcode::message_descriptor("trogonatlas.eventmodel.v1alpha1.Entity")
+    let descriptor = transcode::message_descriptor("trogonatlas.model.v1alpha1.Entity")
         .map_err(|_| SourceError::NativeValue)?;
     let wrapper = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| SourceError::NativeValue)?;
@@ -77,10 +77,10 @@ fn list_nonempty(value: &DynamicMessage, name: &str) -> bool {
 
 fn native_authoring_content(value: &DynamicMessage) -> bool {
     match value.descriptor().full_name() {
-        "trogonatlas.eventmodel.v1alpha1.DataProduct" => {
+        "trogonatlas.architecture.v1alpha1.DataProduct" => {
             list_nonempty(value, "resource_associations")
         }
-        "trogonatlas.eventmodel.v1alpha1.Specification" => {
+        "trogonatlas.architecture.v1alpha1.Specification" => {
             list_nonempty(value, "message_channels")
                 || value
                     .get_field_by_name("messages")
@@ -117,17 +117,17 @@ fn native_authoring_content(value: &DynamicMessage) -> bool {
 /// Collections that only native authoring may hold, so a source can neither supply nor clear them.
 fn native_collections(owner: &str) -> &'static [&'static str] {
     match owner {
-        "trogonatlas.eventmodel.v1alpha1.Component" => &[
+        "trogonatlas.architecture.v1alpha1.Component" => &[
             "relationships",
             "communications",
             "storage_claims",
             "ui_hostings",
         ],
-        "trogonatlas.eventmodel.v1alpha1.ExternalSystem" => {
+        "trogonatlas.architecture.v1alpha1.ExternalSystem" => {
             &["relationships", "communications", "storage_claims"]
         }
-        "trogonatlas.eventmodel.v1alpha1.Channel" => &["links"],
-        "trogonatlas.eventmodel.v1alpha1.DataProduct" => &["storage_claims"],
+        "trogonatlas.architecture.v1alpha1.Channel" => &["links"],
+        "trogonatlas.architecture.v1alpha1.DataProduct" => &["storage_claims"],
         _ => &[],
     }
 }
@@ -137,7 +137,7 @@ fn unit_fields(
 ) -> Result<Vec<FieldDescriptor>, SourceError> {
     let descriptor = value.descriptor();
     if unit == OwnershipUnit::WholeOwner
-        && descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.Decision"
+        && descriptor.full_name() == "trogonatlas.decision.v1alpha1.Decision"
         && ["authored_on", "decided_on", "decision_makers", "amends"]
             .iter()
             .any(|name| value.has_field_by_name(name))
@@ -168,7 +168,7 @@ fn unit_fields(
     {
         return Err(SourceError::UnsupportedUnit);
     }
-    if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.Document"
+    if descriptor.full_name() == "trogonatlas.decision.v1alpha1.Document"
         && match unit {
             OwnershipUnit::WholeOwner => {
                 crate::document_catalog_context::dynamic_has_native_extensions(value)
@@ -189,8 +189,8 @@ fn unit_fields(
     }
     if matches!(
         descriptor.full_name(),
-        "trogonatlas.eventmodel.v1alpha1.Component"
-            | "trogonatlas.eventmodel.v1alpha1.ExternalSystem"
+        "trogonatlas.architecture.v1alpha1.Component"
+            | "trogonatlas.architecture.v1alpha1.ExternalSystem"
     ) && unit == OwnershipUnit::Field(SourceOwnedField::Relationships)
     {
         return Err(SourceError::UnsupportedUnit);
@@ -209,7 +209,7 @@ fn unit_fields(
         return Err(SourceError::UnsupportedUnit);
     }
     if unit == OwnershipUnit::WholeOwner
-        && descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.Term"
+        && descriptor.full_name() == "trogonatlas.strategic.v1alpha1.Term"
         && [
             "owning_domain",
             "glossary",
@@ -229,7 +229,7 @@ fn unit_fields(
     if unit == OwnershipUnit::WholeOwner && native_authoring_content(value) {
         return Err(SourceError::UnsupportedUnit);
     }
-    if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.DesignGraph" {
+    if descriptor.full_name() == "trogonatlas.architecture.v1alpha1.DesignGraph" {
         if matches!(
             unit,
             OwnershipUnit::Field(SourceOwnedField::Steps | SourceOwnedField::EntrySteps)
@@ -248,7 +248,7 @@ fn unit_fields(
             return Err(SourceError::UnsupportedUnit);
         }
     }
-    if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.Schema"
+    if descriptor.full_name() == "trogonatlas.schema.v1alpha1.Schema"
         && unit == OwnershipUnit::WholeOwner
     {
         let aggregate = descriptor
@@ -265,16 +265,15 @@ fn unit_fields(
             return Err(SourceError::UnsupportedUnit);
         }
     }
-    let (native_units, native_collections): (&[SourceOwnedField], &[&str]) = match descriptor
-        .full_name()
-    {
-        "trogonatlas.eventmodel.v1alpha1.SystemGroup" => (
-            &[SourceOwnedField::Members, SourceOwnedField::Relationships],
-            &["members", "relationships", "actors"],
-        ),
-        "trogonatlas.eventmodel.v1alpha1.Domain" => (&[SourceOwnedField::Members], &["members"]),
-        _ => (&[], &[]),
-    };
+    let (native_units, native_collections): (&[SourceOwnedField], &[&str]) =
+        match descriptor.full_name() {
+            "trogonatlas.architecture.v1alpha1.SystemGroup" => (
+                &[SourceOwnedField::Members, SourceOwnedField::Relationships],
+                &["members", "relationships", "actors"],
+            ),
+            "trogonatlas.strategic.v1alpha1.Domain" => (&[SourceOwnedField::Members], &["members"]),
+            _ => (&[], &[]),
+        };
     if matches!(unit, OwnershipUnit::Field(field) if native_units.contains(&field))
         || (unit == OwnershipUnit::WholeOwner
             && native_collections.iter().any(|name| {

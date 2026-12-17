@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: A shopper added a product to their cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: cart_id
       type:
@@ -32,7 +32,7 @@ metadata:
 spec:
   doc: A shopper placed an order from their cart.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -64,7 +64,7 @@ metadata:
 spec:
   doc: Acme Payments captured the order's payment.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:

@@ -126,9 +126,7 @@ async fn legacy_glossary_servers_can_serve_only_unfiltered_lists() {
         .await;
         assert_eq!(
             server.calls_other_than_discovery(),
-            vec![format!(
-                "/trogonatlas.api.eventmodel.v1alpha1.EventModelService/{rpc}"
-            )]
+            vec![format!("/trogonatlas.api.v1alpha1.AtlasService/{rpc}")]
         );
     }
 }
@@ -245,6 +243,38 @@ async fn diff_still_reads_a_server_that_predates_state_preconditions() {
     );
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities".to_string()]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apply_refuses_retired_schema_label_before_sending_a_mutation() {
+    let mut info = current_server_info();
+    info.schema_version = "trogonatlas.eventmodel.v1alpha1".into();
+    let server = DiscoveryOnlyServer::start(info).await.unwrap();
+    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "apply must fail: {stderr}");
+    assert!(
+        stderr.contains("trogonatlas.eventmodel.v1alpha1") || stderr.contains("schema"),
+        "refusal must name the schema mismatch: {stderr}"
+    );
+    assert!(!server.calls().is_empty(), "discovery did not run");
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apply_refuses_missing_discovery_without_writes() {
+    let server = DiscoveryOnlyServer::start_without_discovery()
+        .await
+        .unwrap();
+    let out = trogon_atlas(&server.endpoint, &["apply"]).await;
+    assert!(!out.status.success(), "apply should fail without discovery");
+    let seen = server.calls();
+    assert!(!seen.is_empty(), "the client must attempt discovery");
+    assert!(
+        seen.iter()
+            .all(|path| path == "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo"),
+        "unexpected RPCs during discovery refusal: {seen:?}"
     );
 }

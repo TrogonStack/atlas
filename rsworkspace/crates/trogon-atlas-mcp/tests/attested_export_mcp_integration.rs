@@ -16,10 +16,9 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -29,8 +28,7 @@ type McpService =
 
 async fn start_server(snapshot_cap: Option<usize>) -> String {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     if let Some(cap) = snapshot_cap {
         svc = svc.with_snapshot_cap(cap);
     }
@@ -38,7 +36,7 @@ async fn start_server(snapshot_cap: Option<usize>) -> String {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(svc))
+            .add_service(AtlasServiceServer::new(svc))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -65,7 +63,7 @@ fn id(ns: &str, slug: &str) -> pb::Id {
 }
 
 async fn put(grpc_endpoint: &str, entity: pb::Entity) {
-    EventModelServiceClient::connect(grpc_endpoint.to_string())
+    AtlasServiceClient::connect(grpc_endpoint.to_string())
         .await
         .unwrap()
         .put_entity(pb::PutEntityRequest {

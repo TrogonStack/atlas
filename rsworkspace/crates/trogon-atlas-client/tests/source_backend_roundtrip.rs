@@ -8,16 +8,16 @@ use trogon_atlas_client::{client, source_integration as source};
 use trogon_atlas_core::source_bundle::{validate_bundle, SuppliedFile};
 use trogon_atlas_proto::{
     self as pb,
-    event_model_service_server::{EventModelService, EventModelServiceServer},
+    atlas_service_server::{AtlasService, AtlasServiceServer},
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 async fn server() -> String {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -39,7 +39,7 @@ async fn server() -> String {
         "reader": {"role":"reader", "tokens":["source-reader"], "parent":"source-owner"},
         "hidden": {"role":"reader", "tokens":["source-hidden"], "parent":"other-owner"}
     }})).unwrap()).unwrap();
-    let grpc = EventModelServiceServer::new(service)
+    let grpc = AtlasServiceServer::new(service)
         .max_decoding_message_size(source::MAX_SOURCE_MESSAGE_BYTES)
         .max_encoding_message_size(source::MAX_SOURCE_MESSAGE_BYTES);
     let secured = tonic::service::interceptor::InterceptedService::new(
@@ -558,7 +558,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
         .unwrap();
     let typed_operations: pb::ListSourceRunOperationsResponse = types
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.ListSourceRunOperationsResponse",
+            "trogonatlas.api.v1alpha1.ListSourceRunOperationsResponse",
             &operations,
         )
         .unwrap();
@@ -601,7 +601,7 @@ async fn connected_source_tenant_any_survives_mapping_and_operation_json_roundtr
         .unwrap();
     let typed_mapping: pb::GetSourceMappingResponse = types
         .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetSourceMappingResponse",
+            "trogonatlas.api.v1alpha1.GetSourceMappingResponse",
             &mapping,
         )
         .unwrap();

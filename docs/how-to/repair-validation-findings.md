@@ -234,7 +234,7 @@ errors and `isError` before reading that envelope.
 The JSON response helper can fall back to `binpb_base64` if reflection
 rendering fails. Decode binary responses using the matching RPC response
 descriptor from the
-[canonical schema](../../proto/trogonatlas/api/eventmodel/v1alpha1/service.proto), rather
+[canonical schema](../../proto/trogonatlas/api/v1alpha1/service.proto), rather
 than guessing success from the presence of an envelope. For example, with
 `@grpc/proto-loader`, the service method's `responseDeserialize` decodes
 `BatchMutateResponse`; do not assume a message descriptor has a

@@ -44,14 +44,13 @@ fn transfer_client(client: &Client) -> Client {
 }
 
 fn json<M: prost::Message>(name: &str, message: &M) -> Result<Value> {
-    Ok(TranscodePool::builtin()?.message_json_value(
-        &format!("trogonatlas.api.eventmodel.v1alpha1.{name}"),
-        message,
-    )?)
+    Ok(TranscodePool::builtin()?
+        .message_json_value(&format!("trogonatlas.api.v1alpha1.{name}"), message)?)
 }
 
 pub fn artifact_json(artifact: &pb::Artifact) -> Result<Value> {
-    json("Artifact", artifact)
+    Ok(TranscodePool::builtin()?
+        .message_json_value("trogonatlas.catalog.v1alpha1.Artifact", artifact)?)
 }
 
 pub async fn get_artifact_storage_info(
@@ -328,7 +327,7 @@ mod tests {
             "operation already in progress",
             ErrorDetails::with_error_info(
                 "OPERATION_IN_PROGRESS",
-                "trogonatlas.api.eventmodel.v1alpha1",
+                "trogonatlas.api.v1alpha1",
                 HashMap::from([("journal".to_owned(), "recovery-journal".to_owned())]),
             ),
         );
@@ -357,6 +356,14 @@ mod tests {
             sha256: sha256_hex(content),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn artifact_metadata_uses_the_catalog_descriptor() {
+        let metadata = artifact(b"abc");
+        let json = artifact_json(&metadata).unwrap();
+        assert_eq!(json["size"], "3");
+        assert_eq!(json["sha256"], metadata.sha256);
     }
 
     #[test]

@@ -11,17 +11,17 @@ use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_proto::{
     self as pb,
+    atlas_service_client::AtlasServiceClient,
+    atlas_service_server::AtlasServiceServer,
     decision_log::{
         self as api, decision_log_service_client::DecisionLogServiceClient,
         decision_log_service_server::DecisionLogServiceServer,
     },
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{Store, WriteContext};
 
@@ -31,7 +31,7 @@ const LIMITED: &str = "log-limited";
 const RECORD: &str = "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation";
 const NS: &str = "adr";
 
-type Events = EventModelServiceClient<Channel>;
+type Events = AtlasServiceClient<Channel>;
 type Logs = DecisionLogServiceClient<Channel>;
 
 fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
@@ -55,7 +55,7 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
     let service = Arc::new(
-        EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default())
+        AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(0),
     );
@@ -83,7 +83,7 @@ tokens = ["{LIMITED}"]
     let events = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::from_arc(service.clone())),
+            .service(AtlasServiceServer::from_arc(service.clone())),
         auth.clone(),
     );
     let logs = InterceptedService::new(
@@ -1683,7 +1683,7 @@ async fn a_caller_without_any_role_is_refused_on_every_decision_log_rpc() {
     fx.record(&spec("one", "platform", "0001")).await;
 
     let service = Arc::new(
-        EventModelServiceImpl::try_new(fx.store.clone(), ServerMetrics::default())
+        AtlasServiceImpl::try_new(fx.store.clone(), ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(0),
     );

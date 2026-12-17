@@ -6,7 +6,7 @@ metadata:
 spec:
   doc: Worker-issued. Records that Acme Shipping Carrier confirmed delivery.
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - name: order_id
       type:
@@ -18,7 +18,7 @@ spec:
       type:
         uuid: {}
     - metadata:
-      - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation
+      - '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation
         doc: now() when the worker records the outcome
         kind: KIND_TIMESTAMP
       name: fulfilled_at

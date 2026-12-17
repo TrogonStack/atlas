@@ -381,6 +381,29 @@ mod tests {
     }
 
     #[test]
+    fn schema_version_is_the_api_package() {
+        assert_eq!(pb::SCHEMA_VERSION, "trogonatlas.api.v1alpha1");
+        assert_eq!(pb::CONTRACT_REVISION, 35);
+        assert_eq!(pb::MIN_SERVER_CONTRACT_REVISION, 35);
+        assert_eq!(pb::MIN_CLIENT_CONTRACT_REVISION, 35);
+    }
+
+    #[test]
+    fn retired_eventmodel_schema_label_is_refused() {
+        let info = pb::GetServerInfoResponse {
+            schema_version: "trogonatlas.eventmodel.v1alpha1".into(),
+            ..current_server()
+        };
+        let err = check(&info, MutationIntent::default()).unwrap_err();
+        assert!(matches!(
+            err,
+            CompatibilityError::SchemaMismatch { ref server, .. }
+                if server == "trogonatlas.eventmodel.v1alpha1"
+        ));
+        assert!(err.to_string().contains("trogonatlas.eventmodel.v1alpha1"));
+    }
+
+    #[test]
     fn revision_20_refuses_an_older_writer_before_mutation() {
         const {
             assert!(pb::CONTRACT_REVISION >= 20);

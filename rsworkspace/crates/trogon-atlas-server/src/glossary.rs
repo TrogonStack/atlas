@@ -19,7 +19,7 @@ use trogon_atlas_core::{
 use trogon_atlas_store::store::BranchLandOp;
 
 use super::{
-    pb, store_err, EventModelServiceImpl, ListFilter, OpMetaLike, Status, StoredEntity, Visibility,
+    pb, store_err, AtlasServiceImpl, ListFilter, OpMetaLike, Status, StoredEntity, Visibility,
 };
 
 const MAX_ROWS: usize = 5_000;
@@ -224,10 +224,7 @@ fn bounded_output_with_pool<M: Message>(
         ));
     }
     let value = pool
-        .message_json_value(
-            &format!("trogonatlas.api.eventmodel.v1alpha1.{name}"),
-            &message,
-        )
+        .message_json_value(&format!("trogonatlas.api.v1alpha1.{name}"), &message)
         .map_err(|_| Status::internal("glossary response cannot be represented losslessly"))?;
     let json = serde_json::to_vec(&value)
         .map_err(|_| Status::internal("glossary response cannot be encoded"))?;
@@ -249,7 +246,7 @@ fn exact(id: Option<&pb::Id>) -> Result<&pb::Id, Status> {
     Ok(id)
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     async fn glossary_pool(
         &self,
         namespace: &str,
@@ -1025,7 +1022,7 @@ impl EventModelServiceImpl {
         &self,
         request: Request<pb::ReviewGlossaryTermRequest>,
     ) -> Result<Response<pb::GetGlossaryTermResponse>, Status> {
-        use pb::event_model_service_server::EventModelService;
+        use pb::atlas_service_server::AtlasService;
         let principal = Self::principal_from_metadata(&request)
             .ok_or_else(|| Status::permission_denied("authenticated user review is required"))?;
         if principal.is_anonymous || principal.kind != crate::auth::PrincipalKind::User {

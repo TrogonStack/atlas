@@ -1,4 +1,4 @@
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata:
   name: carrier-dispatch-module

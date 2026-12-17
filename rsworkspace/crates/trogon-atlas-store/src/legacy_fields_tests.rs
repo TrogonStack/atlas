@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use async_nats::jetstream::kv::Operation;
 use bytes::Bytes;
 use prost::Message as _;
 use trogon_atlas_core::{
@@ -18,7 +19,10 @@ use crate::{
     error::StoreError,
     key::{branch_delta_key, entity_key},
     metrics::StoreMetrics,
-    nats::{NatsStore, NatsStoreConfig, StoreOpenMode, SCHEMA_VERSION_KEY, STORE_SCHEMA_MARKER},
+    nats::{
+        NatsStore, NatsStoreConfig, StoreOpenMode, LEGACY_FIELDS_MARKER,
+        PRE_SPLIT_STORE_SCHEMA_MARKER, SCHEMA_VERSION_KEY, STORE_SCHEMA_MARKER,
+    },
     StoreResult,
 };
 
@@ -67,17 +71,17 @@ async fn mark_legacy(store: &NatsStore) {
         .kv
         .put(
             SCHEMA_VERSION_KEY,
-            Bytes::from_static(trogon_atlas_proto::SCHEMA_VERSION.as_bytes()),
+            Bytes::from_static(LEGACY_FIELDS_MARKER.as_bytes()),
         )
         .await
         .unwrap();
 }
 
-fn unmigrated_rows(result: StoreResult<NatsStore>) -> usize {
+fn schema_mismatch(result: StoreResult<NatsStore>) -> StoreError {
     match result {
-        Err(StoreError::LegacyFieldsUnmigrated { rows }) => rows,
-        Err(other) => panic!("expected LegacyFieldsUnmigrated, got {other}"),
-        Ok(_) => panic!("expected LegacyFieldsUnmigrated, the store opened"),
+        Err(error @ StoreError::SchemaMismatch { .. }) => error,
+        Err(other) => panic!("expected SchemaMismatch, got {other}"),
+        Ok(_) => panic!("expected SchemaMismatch, the store opened"),
     }
 }
 
@@ -353,10 +357,56 @@ async fn fresh_store_is_stamped_without_migration() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_unchanged_by_field_repair() {
+    let store = isolated_store().await;
+    let before = raw(&store, SCHEMA_VERSION_KEY).await;
+    store
+        .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
+        .await
+        .unwrap();
+    assert_eq!(raw(&store, SCHEMA_VERSION_KEY).await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_never_created_by_a_migration_preview() {
+    let mut config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    config.bucket.push_str("-empty");
+    schema_mismatch(
+        reopen(
+            &config,
+            WriterRole::Reader,
+            StoreOpenMode::MigrateLegacyFields,
+        )
+        .await,
+    );
+    let baseline = store.js.get_key_value(&config.bucket).await.unwrap();
+    assert!(baseline.entry(SCHEMA_VERSION_KEY).await.unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn layout_marker_is_never_inferred_from_an_empty_baseline_with_branch_data() {
+    let mut config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    let key = branch_delta_key("feature", EntityKind::Event, &id("placed"));
+    let mut delta = Vec::new();
+    let legacy = legacy_event_bytes(&event("placed", None), &[named("order_id")]);
+    prost::encoding::bytes::encode(3, &legacy, &mut delta);
+    let revision = store.branches_kv.put(&key, delta.into()).await.unwrap();
+    config.bucket.push_str("-empty");
+
+    schema_mismatch(reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await);
+    let baseline = store.js.get_key_value(&config.bucket).await.unwrap();
+    assert!(baseline.entry(SCHEMA_VERSION_KEY).await.unwrap().is_none());
+    let row = store.branches_kv.entry(&key).await.unwrap().unwrap();
+    assert_eq!(row.revision, revision);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn legacy_store_with_retired_rows_is_refused_for_every_role() {
     let config = isolated_config().await;
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
-    put_raw(
+    let (key, before) = put_raw(
         &store,
         "placed",
         legacy_event_bytes(&event("placed", None), &[named("order_id")]),
@@ -366,24 +416,36 @@ async fn legacy_store_with_retired_rows_is_refused_for_every_role() {
 
     let writer = reopen(&config, WriterRole::Writer, StoreOpenMode::Serve).await;
     let reader = reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await;
+    let migrator = reopen(
+        &config,
+        WriterRole::Writer,
+        StoreOpenMode::MigrateLegacyFields,
+    )
+    .await;
 
-    let Err(error) = writer else {
-        panic!("a writer must not open an unmigrated store");
-    };
+    let error = schema_mismatch(writer);
+    assert!(error.to_string().contains(LEGACY_FIELDS_MARKER), "{error}");
+    schema_mismatch(reader);
+    schema_mismatch(migrator);
+    assert_eq!(marker(&store).await, LEGACY_FIELDS_MARKER);
+    assert_eq!(raw(&store, &key).await.1, before);
+    let migrate_err = store
+        .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
+        .await
+        .unwrap_err();
     assert!(
-        error.to_string().contains("migrate-legacy-fields --apply"),
-        "{error}"
+        matches!(migrate_err, StoreError::SchemaMismatch { .. }),
+        "{migrate_err}"
     );
-    assert_eq!(unmigrated_rows(Err(error)), 1);
-    assert_eq!(unmigrated_rows(reader), 1);
-    assert_eq!(marker(&store).await, trogon_atlas_proto::SCHEMA_VERSION);
+    assert_eq!(marker(&store).await, LEGACY_FIELDS_MARKER);
+    assert_eq!(raw(&store, &key).await.1, before);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn apply_marks_the_store_and_lets_servers_open_it() {
+async fn pre_split_markers_are_not_relabeled_by_legacy_fields_migration() {
     let config = isolated_config().await;
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
-    put_raw(
+    let (key, before) = put_raw(
         &store,
         "placed",
         legacy_event_bytes(&event("placed", None), &[named("order_id")]),
@@ -391,21 +453,70 @@ async fn apply_marks_the_store_and_lets_servers_open_it() {
     .await;
     mark_legacy(&store).await;
 
-    let migrator = reopen(
-        &config,
-        WriterRole::Reader,
-        StoreOpenMode::MigrateLegacyFields,
-    )
-    .await
-    .expect("the migrate command must open a legacy store");
-    let dry = migrator
-        .migrate_legacy_fields(MigrationMode::DryRun, ConflictResolution::Refuse)
+    schema_mismatch(
+        reopen(
+            &config,
+            WriterRole::Reader,
+            StoreOpenMode::MigrateLegacyFields,
+        )
+        .await,
+    );
+    let err = store
+        .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, StoreError::SchemaMismatch { .. }), "{err}");
+    assert_eq!(marker(&store).await, LEGACY_FIELDS_MARKER);
+    assert_eq!(raw(&store, &key).await.1, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pre_split_current_marker_is_refused_without_rewriting_rows() {
+    let config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    let payload = Entity {
+        kind: Some(entity::Kind::Event(event(
+            "shipped",
+            Some(vec![named("carrier")]),
+        ))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let (key, before) = put_raw(&store, "shipped", payload).await;
+    store
+        .kv
+        .put(
+            SCHEMA_VERSION_KEY,
+            Bytes::from_static(PRE_SPLIT_STORE_SCHEMA_MARKER.as_bytes()),
+        )
         .await
         .unwrap();
-    assert_eq!(dry.remaining(), 1);
-    assert_eq!(marker(&store).await, trogon_atlas_proto::SCHEMA_VERSION);
 
-    let applied = migrator
+    schema_mismatch(reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await);
+    schema_mismatch(
+        reopen(
+            &config,
+            WriterRole::Writer,
+            StoreOpenMode::MigrateLegacyFields,
+        )
+        .await,
+    );
+    assert_eq!(marker(&store).await, PRE_SPLIT_STORE_SCHEMA_MARKER);
+    assert_eq!(raw(&store, &key).await.1, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn current_store_reopens_and_legacy_fields_rows_can_still_be_rewritten() {
+    let config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    let (key, _) = put_raw(
+        &store,
+        "placed",
+        legacy_event_bytes(&event("placed", None), &[named("order_id")]),
+    )
+    .await;
+
+    let applied = store
         .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
         .await
         .unwrap();
@@ -413,47 +524,15 @@ async fn apply_marks_the_store_and_lets_servers_open_it() {
     assert_eq!(marker(&store).await, STORE_SCHEMA_MARKER);
     reopen(&config, WriterRole::Reader, StoreOpenMode::Serve)
         .await
-        .expect("a migrated store must open");
-
-    let rerun = migrator
-        .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
-        .await
-        .unwrap();
-    assert!(rerun.findings.is_empty(), "{:?}", rerun.findings);
-    assert_eq!(marker(&store).await, STORE_SCHEMA_MARKER);
+        .expect("a current-layout store must reopen");
+    let (bytes, _) = raw(&store, &key).await;
+    assert_eq!(legacy_fields_of(&bytes), Vec::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn legacy_store_without_retired_rows_is_stamped_on_open() {
-    let config = isolated_config().await;
-    let store = NatsStore::connect_with(config.clone()).await.unwrap();
-    put_raw(
-        &store,
-        "shipped",
-        Entity {
-            kind: Some(entity::Kind::Event(event(
-                "shipped",
-                Some(vec![named("carrier")]),
-            ))),
-            ..Default::default()
-        }
-        .encode_to_vec(),
-    )
-    .await;
-    mark_legacy(&store).await;
-
-    reopen(&config, WriterRole::Reader, StoreOpenMode::Serve)
-        .await
-        .expect("a store with no retired rows must open");
-
-    assert_eq!(marker(&store).await, STORE_SCHEMA_MARKER);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn conflicts_keep_the_store_refused_until_schema_is_chosen() {
-    let config = isolated_config().await;
-    let store = NatsStore::connect_with(config.clone()).await.unwrap();
-    let (key, _) = put_raw(
+async fn conflicts_on_a_current_store_stay_until_schema_is_chosen() {
+    let store = isolated_store().await;
+    let (key, before) = put_raw(
         &store,
         "refunded",
         legacy_event_bytes(
@@ -462,18 +541,14 @@ async fn conflicts_keep_the_store_refused_until_schema_is_chosen() {
         ),
     )
     .await;
-    mark_legacy(&store).await;
 
     let refused = store
         .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::Refuse)
         .await
         .unwrap();
     assert_eq!(refused.unresolved_conflicts(), 1);
-    assert_eq!(marker(&store).await, trogon_atlas_proto::SCHEMA_VERSION);
-    assert_eq!(
-        unmigrated_rows(reopen(&config, WriterRole::Reader, StoreOpenMode::Serve).await),
-        1
-    );
+    assert_eq!(marker(&store).await, STORE_SCHEMA_MARKER);
+    assert_eq!(raw(&store, &key).await.1, before);
 
     let kept = store
         .migrate_legacy_fields(MigrationMode::Apply, ConflictResolution::KeepSchema)
@@ -487,4 +562,43 @@ async fn conflicts_keep_the_store_refused_until_schema_is_chosen() {
         entity_fields(&Entity::decode(bytes).unwrap()),
         vec![named("reason")]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_and_absent_markers_are_refused_without_stamping() {
+    let config = isolated_config().await;
+    let store = NatsStore::connect_with(config.clone()).await.unwrap();
+    let payload = Entity {
+        kind: Some(entity::Kind::Event(event("kept", Some(vec![named("id")])))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let (key, before) = put_raw(&store, "kept", payload).await;
+
+    store
+        .kv
+        .put(SCHEMA_VERSION_KEY, Bytes::from_static(b"unknown-layout"))
+        .await
+        .unwrap();
+    schema_mismatch(reopen(&config, WriterRole::Writer, StoreOpenMode::Serve).await);
+    assert_eq!(marker(&store).await, "unknown-layout");
+    assert_eq!(raw(&store, &key).await.1, before);
+
+    store.kv.delete(SCHEMA_VERSION_KEY).await.unwrap();
+    schema_mismatch(reopen(&config, WriterRole::Writer, StoreOpenMode::Serve).await);
+    let absent = store.kv.entry(SCHEMA_VERSION_KEY).await.unwrap();
+    assert!(
+        absent
+            .as_ref()
+            .is_none_or(|entry| entry.operation != Operation::Put || entry.value.is_empty()),
+        "refusing an unmarked populated store must not stamp a live marker: {absent:?}"
+    );
+    assert_eq!(raw(&store, &key).await.1, before);
+}
+
+#[test]
+fn storage_marker_is_independent_of_the_api_schema_label() {
+    assert_ne!(STORE_SCHEMA_MARKER, trogon_atlas_proto::SCHEMA_VERSION);
+    assert_ne!(LEGACY_FIELDS_MARKER, STORE_SCHEMA_MARKER);
+    assert_eq!(LEGACY_FIELDS_MARKER, "trogonatlas.eventmodel.v1alpha1");
 }

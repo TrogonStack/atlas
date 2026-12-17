@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tonic::Request;
@@ -16,12 +16,12 @@ use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
 struct Fixture {
-    service: EventModelServiceImpl,
+    service: AtlasServiceImpl,
     namespace: String,
     expected: HashMap<pb::EntityKey, pb::Entity>,
 }
@@ -260,7 +260,7 @@ async fn composed_architecture_preserves_exact_selectors_through_source_apply_an
 }
 
 async fn exercise() -> Fixture {
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -1190,7 +1190,7 @@ async fn serve_connected_architecture_fixture() {
         .get(&pb::EntityKey::new(pb::EntityKind::ReadModel, &receipt_id))
         .unwrap()
         .clone();
-    let service = pb::event_model_service_server::EventModelServiceServer::new(fixture.service)
+    let service = pb::atlas_service_server::AtlasServiceServer::new(fixture.service)
         .max_decoding_message_size(36 * 1024 * 1024)
         .max_encoding_message_size(36 * 1024 * 1024);
     let grpc = data_plane(service.clone(), BearerAuth::new(registry.clone()));
@@ -1237,7 +1237,7 @@ async fn serve_connected_architecture_fixture() {
     );
     let startup = tokio::time::timeout_at(deadline, async {
         let mut client =
-            pb::event_model_service_client::EventModelServiceClient::connect(grpc_endpoint.clone())
+            pb::atlas_service_client::AtlasServiceClient::connect(grpc_endpoint.clone())
                 .await
                 .map_err(|error| format!("fixture connection failed: {error}"))?;
         let stored = client

@@ -4,10 +4,10 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto::{
+    atlas_service_server::AtlasServiceServer,
     decision_log::decision_log_service_server::DecisionLogServiceServer,
-    event_model_service_server::EventModelServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -15,12 +15,11 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = Arc::new(
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap(),
-    );
+    let svc =
+        Arc::new(AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap());
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::from_arc(svc.clone()))
+            .add_service(AtlasServiceServer::from_arc(svc.clone()))
             .add_service(DecisionLogServiceServer::from_arc(svc))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
@@ -59,7 +58,7 @@ fn manifest() -> String {
     let decision = |name: &str, record: &str| {
         format!(
             r#"---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: decision.atlas.trogonstack.com/v1alpha1
 kind: Decision
 metadata: {{namespace: log-surfaces, name: {name}}}
 spec:

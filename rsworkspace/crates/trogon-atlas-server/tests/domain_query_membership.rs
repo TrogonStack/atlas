@@ -7,20 +7,20 @@ use support::two_tenants::{
 };
 use tonic::transport::Channel;
 use trogon_atlas_core::refs::{entity_id, entity_kind};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
 use trogon_atlas_server::{
     auth::{RegistryFile, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 use crate::support;
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 async fn client() -> Client {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let registry: RegistryFile = toml::from_str(&format!(
         r#"
 [principals.acme]

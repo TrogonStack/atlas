@@ -221,13 +221,15 @@ services:
     environment:
       TROGON_ATLAS_GRPC: http://trogon-atlas-server:50069
       TROGON_ATLAS_AUTH_TOKEN: ${TROGON_ATLAS_AUTH_TOKEN:-}
-      # service.proto defines EventModelService; event_model.proto alone does not.
-      PROTO_PATH: /app/proto/trogonatlas/api/eventmodel/v1alpha1/service.proto
+      # service.proto defines AtlasService; entity.proto alone does not.
+      PROTO_PATH: /app/proto/trogonatlas/api/v1alpha1/service.proto
     volumes:
       - ../../../../tsworkspace:/app
       - /app/node_modules
       - /app/webapps/studio/node_modules
       - ../../../../proto:/app/proto:ro
+      # Codec tests resolve the proto tree as a sibling of the workspace at /app.
+      - ../../../../proto:/proto:ro
     ports:
       - "127.0.0.1:8788:80"
     networks:

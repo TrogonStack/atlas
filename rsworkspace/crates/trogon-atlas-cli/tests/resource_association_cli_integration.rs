@@ -4,18 +4,17 @@ use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -107,7 +106,7 @@ kind: Command
 metadata: {{namespace: {ns}, name: place}}
 spec: {{title: Place}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: Schema
 metadata: {{namespace: {ns}, name: shape}}
 spec: {{title: Shape}}
@@ -122,17 +121,17 @@ kind: Processor
 metadata: {{namespace: {ns}, name: worker}}
 spec: {{title: Worker}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: ExternalSystem
 metadata: {{namespace: {ns}, name: partner}}
 spec: {{title: Partner}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DataStore
 metadata: {{namespace: {ns}, name: cache}}
 spec:
@@ -177,7 +176,7 @@ spec:
     });
     let channel = |name: &str| {
         serde_json::json!({
-            "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1",
+            "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
             "kind": "Channel",
             "metadata": {"namespace": ns, "name": name},
             "spec": {
@@ -209,7 +208,7 @@ spec:
     let digest = trogon_atlas_core::specification::content_digest(content).sha256;
     let environment = "a".repeat(64);
     let specification = serde_json::json!({
-        "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Specification",
         "metadata": {"namespace": ns, "name": "contract"},
         "spec": {
@@ -312,7 +311,7 @@ spec:
     );
 
     let product = serde_json::json!({
-        "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1",
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "DataProduct",
         "metadata": {"namespace": ns, "name": "offering"},
         "spec": {

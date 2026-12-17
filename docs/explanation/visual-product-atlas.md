@@ -40,7 +40,7 @@ separate authentication requirement.
 | --- | --- |
 | [Screen and UI](../../proto/trogonatlas/eventmodel/v1alpha1/moments.proto) | Screen describes page composition and a route; UI is a behavioral moment. Neither establishes a captured state catalog. |
 | [Connection identity](../reference/connection-identity.md) | Exact owner, owner incarnation and occurrence ID select the interaction being documented. Equal endpoints do not select the same occurrence. |
-| [Catalog subjects](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto) | Typed selections connect documentation to entities, connections, contract members and ports. |
+| [Catalog subjects](../../proto/trogonatlas/decision/v1alpha1/decision_document.proto) | Typed selections connect documentation to entities, connections, contract members and ports. |
 | [DesignGraph](../reference/design-topology-contracts.md) | Authored steps, labeled transitions, branches, subflows and repeated occurrences provide flow topology. A visual-state target still needs implementation. |
 | [Studio Screens](../../tsworkspace/webapps/studio/src/components/canvas/ScreensBoard.tsx) | Existing Journey and Sitemap projections provide schematic inspection. They do not establish screenshot-backed page/state coverage. |
 | [Artifact service](../how-to/manage-artifacts.md) | NATS Object Store or S3-compatible storage, verified byte transfer and immutable artifact identities are implemented. Typed attachments, raster verification, capture freshness and Studio image delivery remain separate work. |

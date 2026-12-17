@@ -3,12 +3,12 @@ syntax = "proto3";
 package trogonatlas.catalog.v1alpha1;
 
 import "trogonatlas/catalog/v1alpha1/changesets.proto";
-import "trogonatlas/eventmodel/v1alpha1/event_model.proto";
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/model/v1alpha1/entity.proto";
 
 // A branch is a small server-side overlay of copy-on-write deltas over the
 // baseline store (see docs/explanation/branching.md). See
-// trogonatlas.api.eventmodel.v1alpha1 CreateBranchRequest / ListBranchesRequest /
+// trogonatlas.api.v1alpha1 CreateBranchRequest / ListBranchesRequest /
 // DeleteBranchRequest for the lifecycle RPCs that manage this record.
 message BranchInfo {
   string name = 1;
@@ -40,11 +40,11 @@ message BranchInfo {
 message BranchDelta {
   // The baseline entity as it existed the first time this key was touched
   // on the branch. Absent when baseline did not have this key yet.
-  trogonatlas.eventmodel.v1alpha1.Entity base = 1;
+  trogonatlas.model.v1alpha1.Entity base = 1;
   string base_etag = 2;
   // The branch's current value for this key. Ignored when `tombstone` is
   // true.
-  trogonatlas.eventmodel.v1alpha1.Entity ours = 3;
+  trogonatlas.model.v1alpha1.Entity ours = 3;
   // True when this delta represents a delete: the key is hidden on this
   // branch regardless of what baseline holds.
   bool tombstone = 4;
@@ -52,7 +52,7 @@ message BranchDelta {
 
 // One entry in a branch's diff against baseline: one (kind, id) key touched
 // by the branch's deltas, classified against the current baseline. See
-// trogonatlas.api.eventmodel.v1alpha1 DiffBranchRequest / MergeBranchRequest /
+// trogonatlas.api.v1alpha1 DiffBranchRequest / MergeBranchRequest /
 // UpdateBranchRequest / ResolveBranchEntryRequest for the RPCs that produce
 // and act on this entry; docs/explanation/branching.md, "Merge conflicts",
 // has the full semantics.
@@ -83,23 +83,23 @@ message BranchDiffEntry {
     // edit.
     STATUS_CONFLICT_DELETE_EDIT = 7;
   }
-  trogonatlas.eventmodel.v1alpha1.EntityRef ref = 1;
+  trogonatlas.identity.v1alpha1.EntityRef ref = 1;
   Status status = 2;
   // The entity as it existed when this key was first touched on the
   // branch. Absent when the branch created the key (no prior baseline).
-  trogonatlas.eventmodel.v1alpha1.Entity base = 3;
+  trogonatlas.model.v1alpha1.Entity base = 3;
   // Etag of `base` at capture time. Empty when `base` is absent.
   string base_etag = 4;
   // The branch's current value for this key. Absent when `status` is
   // STATUS_DELETED or STATUS_CONFLICT_EDIT_DELETE (the branch tombstones
   // the key).
-  trogonatlas.eventmodel.v1alpha1.Entity ours = 5;
+  trogonatlas.model.v1alpha1.Entity ours = 5;
   // The current baseline value for this key. Absent when baseline does
   // not have the key: STATUS_ADDED, STATUS_CONVERGED after the branch
   // created and then deleted a key baseline never had, STATUS_CONVERGED
   // after both sides deleted the key, or STATUS_CONFLICT_DELETE_EDIT
   // after baseline deleted it since `base`.
-  trogonatlas.eventmodel.v1alpha1.Entity theirs = 6;
+  trogonatlas.model.v1alpha1.Entity theirs = 6;
   // Canonical-JSON field paths that differ between `ours` and `theirs`.
   // Populated only for STATUS_CONFLICT_EDIT_EDIT; empty otherwise.
   repeated string conflict_field_paths = 7;
@@ -114,7 +114,7 @@ message BranchDiffEntry {
   // lands it only under `auto_merge`, and ResolveBranchEntry writes it into
   // the branch only under RESOLUTION_TAKE_MERGED. An entry carrying it is
   // still a conflict until someone opts in.
-  trogonatlas.eventmodel.v1alpha1.Entity auto_merged = 8;
+  trogonatlas.model.v1alpha1.Entity auto_merged = 8;
   // The revisions this entry was classified from. Pass it back as
   // ResolveBranchEntryRequest.expected_state so the resolution is refused if
   // any side moved after it was inspected.

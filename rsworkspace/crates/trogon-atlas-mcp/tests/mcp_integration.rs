@@ -29,10 +29,9 @@ use tonic::Code;
 use trogon_atlas_mcp::error::classify_status;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -40,8 +39,8 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -52,8 +51,8 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-async fn grpc_client(endpoint: &str) -> EventModelServiceClient<tonic::transport::Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn grpc_client(endpoint: &str) -> AtlasServiceClient<tonic::transport::Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -2288,8 +2287,10 @@ async fn message_claims_mcp_native_authoring_preserves_every_leaf_through_export
     let ns = "mcp-message-claims";
     let spec_version = "9007199254740993";
     let channel_version = "18446744073709551615";
-    let api = trogon_atlas_client::manifest::API_VERSION;
     let manifest = |kind: &str, name: &str, version: Option<&str>, spec: Value| {
+        let api =
+            trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+                .unwrap();
         let mut metadata = json!({"namespace": ns, "name": name});
         if let Some(version) = version {
             metadata["version"] = json!(version);
@@ -3105,7 +3106,7 @@ metadata: { namespace: mcp-walk, name: thing.happened }
 spec:
   title: Thing happened
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - { name: thing_id, type: { string: {} } }
     - { name: size, type: { int: {} } }
@@ -3116,7 +3117,7 @@ metadata: { namespace: mcp-walk, name: do-thing }
 spec:
   title: Do thing
   schema:
-    '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema
+    '@type': type.googleapis.com/trogonatlas.schema.v1alpha1.Schema
     fields:
     - { name: thing_id, type: { string: {} } }
 ---

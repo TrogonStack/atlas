@@ -4,13 +4,13 @@ use std::{collections::HashSet, sync::Arc};
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ACME_TOKEN, BETA_TOKEN};
 use tonic::{transport::Channel, Code};
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 use trogon_atlas_store::Store;
 
 use crate::support;
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 fn entity(kind: pb::entity::Kind) -> pb::Entity {
     pb::Entity {
         kind: Some(kind),
@@ -103,7 +103,7 @@ async fn authenticated_group_domain_and_topology_keep_exact_repeated_members_and
 }
 async fn composed() {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let ns = register(&mut client, ACME_TOKEN, "integrated-groups").await;
     let hidden_ns = register(&mut client, BETA_TOKEN, "hidden-groups").await;
@@ -511,7 +511,7 @@ async fn capacity_case() {
     use trogon_atlas_store::{error::StoreError, store::WriteContext};
     const CEILING: usize = 1_048_576;
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let ns = register(&mut client, ACME_TOKEN, "prepared-capacity").await;
     put(

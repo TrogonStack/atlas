@@ -12,9 +12,9 @@
 use std::{collections::HashMap, sync::Arc};
 
 use tonic::Request;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelService};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasService};
 
-use super::EventModelServiceImpl;
+use super::AtlasServiceImpl;
 use crate::metrics::ServerMetrics;
 
 fn id(slug: &str) -> pb::Id {
@@ -51,12 +51,12 @@ fn schema_of(entity: &pb::Entity) -> &pb::Schema {
     }
 }
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap()
 }
 
-async fn put(service: &EventModelServiceImpl, entity: pb::Entity) -> pb::Entity {
+async fn put(service: &AtlasServiceImpl, entity: pb::Entity) -> pb::Entity {
     service
         .put_entity(Request::new(pb::PutEntityRequest {
             entity: Some(entity),
@@ -86,7 +86,7 @@ fn reference(connection_id: Option<pb::ConnectionId>) -> pb::Reference {
 }
 
 async fn status_for(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     connection_id: Option<pb::ConnectionId>,
     owners: Option<&HashMap<pb::EntityKey, pb::Entity>>,
 ) -> Option<i32> {

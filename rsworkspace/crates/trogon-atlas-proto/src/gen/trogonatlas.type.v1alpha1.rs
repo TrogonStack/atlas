@@ -75,6 +75,9 @@ pub struct Id {
     #[prost(uint64, tag="3")]
     pub version: u64,
 }
+/// An exact Gregorian date in YYYY-MM-DD form, with a valid year, month
+/// and day. google.type.Date also permits partial dates, which Atlas
+/// cannot use for ordering, deadlines or effective date comparisons.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CalendarDate {
     #[prost(string, tag="1")]

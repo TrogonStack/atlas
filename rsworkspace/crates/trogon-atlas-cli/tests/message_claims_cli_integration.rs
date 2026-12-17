@@ -4,12 +4,12 @@ use std::{path::Path, process::Command, sync::Arc};
 
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::data_plane,
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 
 const ADMIN: &str = "claims-cli-admin";
@@ -28,17 +28,14 @@ async fn server() -> (String, String) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let secured = data_plane(
-        EventModelServiceServer::new(service),
-        BearerAuth::new(registry),
-    );
+    let secured = data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry));
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(secured)
@@ -94,7 +91,10 @@ fn manifest(kind: &str, ns: &str, name: &str, version: Option<&str>, spec: Value
     if let Some(version) = version {
         metadata["version"] = json!(version);
     }
-    let mut document = json!({"apiVersion": trogon_atlas_client::manifest::API_VERSION, "kind": kind, "metadata": metadata});
+    let api_version =
+        trogon_atlas_client::manifest::api_version(pb::canonical::parse_kind(kind).unwrap())
+            .unwrap();
+    let mut document = json!({"apiVersion": api_version, "kind": kind, "metadata": metadata});
     document["spec"] = spec;
     document
 }
@@ -707,7 +707,7 @@ impl Fixture {
 fn claims_json(claims: &pb::MessageClaims) -> Value {
     trogon_atlas_core::transcode::TranscodePool::builtin()
         .unwrap()
-        .message_json_value("trogonatlas.eventmodel.v1alpha1.MessageClaims", claims)
+        .message_json_value("trogonatlas.architecture.v1alpha1.MessageClaims", claims)
         .unwrap()
 }
 

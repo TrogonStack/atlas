@@ -8,7 +8,7 @@ use trogon_atlas_proto as pb;
 #[test]
 fn enumeration_manifest_preserves_values_and_validates_against_committed_schema() {
     let raw = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Enumeration",
         "metadata": {"namespace": "shop", "name": "order-status"},
         "spec": {
@@ -40,7 +40,7 @@ fn enumeration_manifest_preserves_values_and_validates_against_committed_schema(
 #[test]
 fn enum_ref_manifest_is_an_outbound_enumeration_edge() {
     let raw = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "shop", "name": "order"},
         "spec": {"fields": [{
@@ -72,7 +72,7 @@ fn enum_ref_manifest_is_an_outbound_enumeration_edge() {
 #[test]
 fn inline_enum_manifest_keeps_values() {
     let raw = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "shop", "name": "order"},
         "spec": {

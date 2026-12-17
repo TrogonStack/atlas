@@ -4,8 +4,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     pb::Id {
@@ -45,11 +45,11 @@ fn load_manifests() -> Vec<pb::Entity> {
     .collect()
 }
 
-async fn seed_entities(entities: Vec<pb::Entity>) -> EventModelServiceImpl {
+async fn seed_entities(entities: Vec<pb::Entity>) -> AtlasServiceImpl {
     let ops: Vec<pb::BatchMutateOp> = entities.into_iter().map(put).collect();
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let resp = svc
         .batch_mutate(Request::new(pb::BatchMutateRequest {
             operation_id: String::new(),
@@ -68,11 +68,11 @@ async fn seed_entities(entities: Vec<pb::Entity>) -> EventModelServiceImpl {
     svc
 }
 
-async fn seed_service() -> EventModelServiceImpl {
+async fn seed_service() -> AtlasServiceImpl {
     seed_entities(load_manifests()).await
 }
 
-async fn validate(svc: &EventModelServiceImpl) -> Vec<pb::ValidationIssue> {
+async fn validate(svc: &AtlasServiceImpl) -> Vec<pb::ValidationIssue> {
     svc.validate_event_model(Request::new(pb::ValidateEventModelRequest {
         event_model: None,
         event_model_id: Some(id(
@@ -88,7 +88,7 @@ async fn validate(svc: &EventModelServiceImpl) -> Vec<pb::ValidationIssue> {
 }
 
 const PERSONAL_DATA_TYPE_URL: &str =
-    "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation";
+    "type.googleapis.com/trogonatlas.schema.v1alpha1.PersonalDataAnnotation";
 
 fn edit_fields(entity: &mut pb::Entity, edit: impl FnOnce(&mut Vec<pb::FieldSpec>)) {
     let schema = match entity.kind.as_mut().expect("entity should carry a kind") {
@@ -112,7 +112,7 @@ fn personal_data_any(field: &mut pb::FieldSpec) -> &mut prost_types::Any {
         .iter_mut()
         .find(|a| {
             a.type_url
-                .ends_with("trogonatlas.eventmodel.v1alpha1.PersonalDataAnnotation")
+                .ends_with("trogonatlas.schema.v1alpha1.PersonalDataAnnotation")
         })
         .expect("field should carry a PersonalDataAnnotation")
 }

@@ -6,19 +6,18 @@ use tokio::net::TcpListener;
 use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request};
 use trogon_atlas_core::document_catalog_context::{bytes_content_digest, MAX_RETAINED_BYTES};
 use trogon_atlas_proto::{
-    self as pb, event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    self as pb, atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::{NatsStore, Store};
 
 const ADMIN: &str = "catalog-boundary-admin";
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn request<T>(body: T) -> Request<T> {
     let mut req = Request::new(body);
@@ -42,11 +41,11 @@ tokens = ["{ADMIN}"]
     )
     .unwrap();
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let grpc = InterceptedService::new(
         tower::ServiceBuilder::new()
             .layer(AuthzLayer)
-            .service(EventModelServiceServer::new(service)),
+            .service(AtlasServiceServer::new(service)),
         BearerAuth::new(Arc::new(registry)),
     );
     tokio::spawn(async move {

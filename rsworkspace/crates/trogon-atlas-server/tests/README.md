@@ -1,6 +1,6 @@
 # Integration tests
 
-Every test in this directory backs `EventModelServiceImpl` with an
+Every test in this directory backs `AtlasServiceImpl` with an
 ephemeral NATS JetStream instance via `trogon-atlas-testsupport`. The
 exceptions are noted below.
 
@@ -15,6 +15,7 @@ exceptions are noted below.
 | `stream_changes.rs`               | Streaming change-feed RPC                   | none          |
 | `llm_http.rs`                     | Anthropic HTTP client (success / 429 / 5xx) | `wiremock` (dev-dep) |
 | `otlp_metrics.rs`                 | RPC and cache metrics, in-memory exporter   | none          |
+| `namespace_service_parity.rs`     | AtlasService method-to-role parity          | regenerated descriptors |
 
 ## NATS-backed tests
 

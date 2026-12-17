@@ -14,8 +14,9 @@ pub const READER: &str = "hosting-client-reader";
 pub const HIDDEN: &str = "hosting-client-hidden";
 
 pub fn manifest(namespace: &str, kind: &str, name: &str, spec: &Value) -> String {
+    let kind_id = pb::canonical::parse_kind(kind).unwrap();
     json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": trogon_atlas_client::manifest::api_version(kind_id).unwrap(),
         "kind": kind,
         "metadata": {"namespace": namespace, "name": name, "version": VERSION},
         "spec": spec
@@ -128,7 +129,7 @@ pub async fn selections(
     let pool = TranscodePool::builtin().unwrap();
     let encode = |request: &pb::InspectHumanInteractionRequest| {
         pool.message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.InspectHumanInteractionRequest",
+            "trogonatlas.api.v1alpha1.InspectHumanInteractionRequest",
             request,
         )
         .unwrap()

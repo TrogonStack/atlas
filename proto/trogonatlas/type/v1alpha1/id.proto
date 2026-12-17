@@ -67,6 +67,6 @@ package trogonatlas.type.v1alpha1;
 //      at a root version with `supersedes` unset.
 message Id {
   string namespace = 1; // free-form disambiguator, owner's choice
-  string slug = 2;      // e.g. "order.placed"
-  uint64 version = 3;   // breaking-change counter, monotonic
+  string slug = 2; // e.g. "order.placed"
+  uint64 version = 3; // breaking-change counter, monotonic
 }

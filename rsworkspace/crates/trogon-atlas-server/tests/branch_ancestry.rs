@@ -13,17 +13,16 @@ use tokio::net::TcpListener;
 use tonic::{metadata::MetadataValue, transport::Channel};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -34,9 +33,9 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-async fn client() -> EventModelServiceClient<Channel> {
+async fn client() -> AtlasServiceClient<Channel> {
     let endpoint = start_server().await;
-    EventModelServiceClient::connect(endpoint).await.unwrap()
+    AtlasServiceClient::connect(endpoint).await.unwrap()
 }
 
 fn event(slug: &str, title: &str) -> pb::Entity {
@@ -74,11 +73,11 @@ fn on_branch<T>(body: T, branch: &str) -> tonic::Request<T> {
     req
 }
 
-async fn put(c: &mut EventModelServiceClient<Channel>, slug: &str, title: &str) {
+async fn put(c: &mut AtlasServiceClient<Channel>, slug: &str, title: &str) {
     c.put_entity(put_req(event(slug, title))).await.unwrap();
 }
 
-async fn create_branch(c: &mut EventModelServiceClient<Channel>, name: &str) -> pb::BranchInfo {
+async fn create_branch(c: &mut AtlasServiceClient<Channel>, name: &str) -> pb::BranchInfo {
     c.create_branch(pb::CreateBranchRequest {
         name: name.into(),
         doc: String::new(),
@@ -90,7 +89,7 @@ async fn create_branch(c: &mut EventModelServiceClient<Channel>, name: &str) -> 
     .unwrap()
 }
 
-async fn diff(c: &mut EventModelServiceClient<Channel>, name: &str) -> pb::DiffBranchResponse {
+async fn diff(c: &mut AtlasServiceClient<Channel>, name: &str) -> pb::DiffBranchResponse {
     c.diff_branch(pb::DiffBranchRequest { name: name.into() })
         .await
         .unwrap()

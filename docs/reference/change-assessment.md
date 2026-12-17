@@ -1,7 +1,7 @@
 # Change assessment
 
 Wire contract for
-[`ChangeAssessment`](../../proto/trogonatlas/api/eventmodel/v1alpha1/validation.proto).
+[`ChangeAssessment`](../../proto/trogonatlas/validation/v1alpha1/validation.proto).
 For the reasoning behind it, see the
 [change assessment explanation](../explanation/change-assessment.md).
 

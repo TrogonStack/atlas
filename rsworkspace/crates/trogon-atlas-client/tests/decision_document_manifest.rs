@@ -14,7 +14,7 @@ fn subjects() -> serde_json::Value {
     ])
 }
 fn manifest(kind: &str, spec: &serde_json::Value) -> serde_json::Value {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"catalog","name":"note","version":2},"spec":spec})
+    json!({"apiVersion":"decision.atlas.trogonstack.com/v1alpha1","kind":kind,"metadata":{"namespace":"catalog","name":"note","version":2},"spec":spec})
 }
 #[test]
 fn native_catalog_manifests_preserve_bytes_pins_local_ids_and_authored_order() {
@@ -73,7 +73,7 @@ fn native_query_json_retains_full_selection_and_optional_filter_presence() {
     let value = TranscodePool::builtin()
         .unwrap()
         .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.GetDocumentDetailRequest",
+            "trogonatlas.api.v1alpha1.GetDocumentDetailRequest",
             &request,
         )
         .unwrap();
@@ -107,12 +107,9 @@ fn generic_description_preserves_catalog_association_provenance_and_nested_pins(
     let types = TranscodePool::builtin().unwrap();
     let reference_json = json!({"from":{"kind":"ENTITY_KIND_DECISION","id":{"namespace":"catalog","slug":"choice","version":"1"}},"fromUid":"owner-incarnation","fromField":"documents","to":{"kind":"ENTITY_KIND_DOCUMENT","id":{"namespace":"catalog","slug":"note","version":"2"}},"connectionId":{"value":"support-occurrence"},"documentSelection":{"anchor":{"document":{"id":{"namespace":"catalog","slug":"note","version":"2"}},"ownerUid":"document-incarnation","anchorId":{"value":"anchor-b"},"expectedDigest":{"sha256":"e".repeat(64)}}}});
     let reference: pb::Reference = types
-        .message_from_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.Reference",
-            &reference_json,
-        )
+        .message_from_json_value("trogonatlas.graph.v1alpha1.Reference", &reference_json)
         .unwrap();
-    let decision: pb::Entity = types.message_from_json_value("trogonatlas.eventmodel.v1alpha1.Entity",&json!({"decision":{"id":{"namespace":"catalog","slug":"choice","version":"1"},"title":{"value":"Choice"}}})).unwrap();
+    let decision: pb::Entity = types.message_from_json_value("trogonatlas.model.v1alpha1.Entity",&json!({"decision":{"id":{"namespace":"catalog","slug":"choice","version":"1"},"title":{"value":"Choice"}}})).unwrap();
     let description =
         trogon_atlas_client::view::describe(&decision, &types, &[reference], &[]).unwrap();
     let rendered = serde_json::to_value(description).unwrap();
@@ -130,7 +127,7 @@ fn description_preserves_document_text_and_binary_content_metadata() {
     ] {
         let entity: pb::Entity = types
             .message_from_json_value(
-                "trogonatlas.eventmodel.v1alpha1.Entity",
+                "trogonatlas.model.v1alpha1.Entity",
                 &json!({"document":{
                     "id":{"namespace":"catalog","slug":"note","version":"9007199254740993"},
                     "filename":{"value":"note.txt"},
@@ -175,7 +172,7 @@ fn description_preserves_document_filename_without_inventing_content_metadata() 
         document["filename"] = json!({"value":"note.txt"});
         let entity: pb::Entity = types
             .message_from_json_value(
-                "trogonatlas.eventmodel.v1alpha1.Entity",
+                "trogonatlas.model.v1alpha1.Entity",
                 &json!({"document":document}),
             )
             .unwrap();
@@ -196,7 +193,7 @@ fn description_preserves_document_filename_without_inventing_content_metadata() 
     ] {
         let entity: pb::Entity = types
             .message_from_json_value(
-                "trogonatlas.eventmodel.v1alpha1.Entity",
+                "trogonatlas.model.v1alpha1.Entity",
                 &json!({"document":document}),
             )
             .unwrap();
@@ -262,10 +259,7 @@ fn typed_delete_report_distinguishes_incomplete_empty_reporting_from_complete_ab
     assert!(decoded.referrers_incomplete);
     let json = TranscodePool::builtin()
         .unwrap()
-        .message_json_value(
-            "trogonatlas.api.eventmodel.v1alpha1.DeleteEntityResponse",
-            &decoded,
-        )
+        .message_json_value("trogonatlas.api.v1alpha1.DeleteEntityResponse", &decoded)
         .unwrap();
     assert_eq!(json["referrersIncomplete"], true);
 }

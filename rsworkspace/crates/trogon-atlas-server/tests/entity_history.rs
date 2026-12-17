@@ -15,10 +15,9 @@ use tonic::{metadata::MetadataValue, transport::Channel};
 use trogon_atlas_core::timestamp::{format_utc, TimestampPrecision};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     start_server_with_cap(None).await
@@ -28,12 +27,11 @@ async fn start_server_with_cap(snapshot_cap: Option<usize>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let mut svc =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let mut svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     if let Some(cap) = snapshot_cap {
         svc = svc.with_snapshot_cap(cap);
     }
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -44,8 +42,8 @@ async fn start_server_with_cap(snapshot_cap: Option<usize>) -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -116,7 +114,7 @@ fn on_branch<T>(mut req: tonic::Request<T>, branch: &str) -> tonic::Request<T> {
 }
 
 async fn history(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     ns: &str,
     slug: &str,
 ) -> Vec<pb::EntityRevision> {
@@ -132,7 +130,7 @@ async fn history(
 }
 
 async fn branch_history(
-    c: &mut EventModelServiceClient<Channel>,
+    c: &mut AtlasServiceClient<Channel>,
     branch: &str,
     ns: &str,
     slug: &str,
@@ -151,11 +149,7 @@ async fn branch_history(
     .revisions
 }
 
-async fn stored_title(
-    c: &mut EventModelServiceClient<Channel>,
-    ns: &str,
-    slug: &str,
-) -> Option<String> {
+async fn stored_title(c: &mut AtlasServiceClient<Channel>, ns: &str, slug: &str) -> Option<String> {
     match c
         .get_entity(pb::GetEntityRequest {
             kind: pb::EntityKind::Event as i32,
@@ -675,7 +669,7 @@ fn as_of_req(ns: &str, slug: &str, changeset: &str) -> pb::GetEventModelProjecti
     }
 }
 
-async fn newest_changeset(c: &mut EventModelServiceClient<Channel>) -> String {
+async fn newest_changeset(c: &mut AtlasServiceClient<Channel>) -> String {
     c.list_changesets(pb::ListChangesetsRequest {
         page_token: String::new(),
         page_size: 1,

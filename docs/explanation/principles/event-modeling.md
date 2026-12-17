@@ -28,7 +28,7 @@ Schemas declare shapes, and entity references preserve exact
 breaking-change versions so contracts can evolve without silently
 retargeting consumers. New layers should remain connected to these
 identities and primitives rather than introduce a competing behavioral
-language. See the [modeling contract](../../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto),
+language. See the [modeling contract](../../../proto/trogonatlas/model/v1alpha1/entity.proto),
 [slice grammar](../../../proto/trogonatlas/eventmodel/v1alpha1/slices.proto),
 [translation guides](../translation-layers.md), and
 [reliability overlays](../reliability-overlays.md).

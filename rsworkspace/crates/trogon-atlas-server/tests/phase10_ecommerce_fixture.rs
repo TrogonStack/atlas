@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn id(ns: &str, slug: &str, version: u64) -> pb::Id {
     pb::Id {
@@ -44,8 +44,7 @@ fn derived_field(name: &str, kind: pb::field_type::Kind, doc: &str) -> pb::Field
         kind: 0,
     };
     let any = prost_types::Any {
-        type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
-            .into(),
+        type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation".into(),
         value: annotation.encode_to_vec(),
     };
     pb::FieldSpec {
@@ -805,10 +804,10 @@ fn ecommerce_ops() -> Vec<pb::BatchMutateOp> {
     ops
 }
 
-async fn seed_service() -> EventModelServiceImpl {
+async fn seed_service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let resp = svc
         .batch_mutate(Request::new(pb::BatchMutateRequest {
             operation_id: String::new(),

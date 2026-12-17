@@ -9,7 +9,8 @@ import { createServer } from 'vite';
 const NAMESPACE = 'adr';
 const LOG = 'platform';
 const OPTION_ID = '0198c0de-0000-7000-8000-000000000001';
-const API_VERSION = 'eventmodel.atlas.trogonstack.com/v1alpha1';
+const DECISION_API_VERSION = 'decision.atlas.trogonstack.com/v1alpha1';
+const EVENTMODEL_API_VERSION = 'eventmodel.atlas.trogonstack.com/v1alpha1';
 const SOURCE_TEXT = [
   '# Source heading',
   '',
@@ -48,7 +49,7 @@ const ref = (slug: string) => ({ id: { namespace: NAMESPACE, slug, version: '1' 
 
 function record(slug: string, recordId: string, status: string, extra: Record<string, unknown>, annotation = {}) {
   return {
-    apiVersion: API_VERSION,
+    apiVersion: DECISION_API_VERSION,
     kind: 'Decision',
     metadata: { namespace: NAMESPACE, name: slug },
     spec: {
@@ -76,13 +77,13 @@ function manifests() {
   const digest = createHash('sha256').update(SOURCE_TEXT).digest('hex');
   return [
     {
-      apiVersion: API_VERSION,
+      apiVersion: EVENTMODEL_API_VERSION,
       kind: 'Event',
       metadata: { namespace: NAMESPACE, name: 'receipt' },
       spec: { title: 'Receipt' },
     },
     {
-      apiVersion: API_VERSION,
+      apiVersion: DECISION_API_VERSION,
       kind: 'Document',
       metadata: { namespace: NAMESPACE, name: 'source-0007' },
       spec: {
@@ -92,7 +93,7 @@ function manifests() {
       },
     },
     {
-      apiVersion: API_VERSION,
+      apiVersion: DECISION_API_VERSION,
       kind: 'Document',
       metadata: { namespace: NAMESPACE, name: 'support-0007' },
       spec: {
@@ -117,7 +118,7 @@ function manifests() {
     ),
     record('platform-0008', '0008', 'DECISION_STATUS_PROPOSED', {}),
     {
-      apiVersion: API_VERSION,
+      apiVersion: EVENTMODEL_API_VERSION,
       kind: 'EventModel',
       metadata: { namespace: NAMESPACE, name: 'platform' },
       spec: {

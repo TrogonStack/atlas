@@ -19,7 +19,7 @@ use trogon_atlas_proto as pb;
 
 use crate::{
     client::Client,
-    manifest::{is_ref_like, shorthand_ref_field, API_VERSION, ID_MESSAGE},
+    manifest::{api_version, is_ref_like, shorthand_ref_field, ID_MESSAGE},
     tenant_types::{self, TypeScope},
 };
 
@@ -90,7 +90,10 @@ pub(crate) fn entity_to_manifest(
     }
 
     let mut doc = Map::new();
-    doc.insert("apiVersion".into(), Value::String(API_VERSION.into()));
+    doc.insert(
+        "apiVersion".into(),
+        Value::String(api_version(kind)?.into()),
+    );
     doc.insert("kind".into(), Value::String(manifest_kind(kind)));
     doc.insert("metadata".into(), Value::Object(metadata));
     doc.insert("spec".into(), spec);

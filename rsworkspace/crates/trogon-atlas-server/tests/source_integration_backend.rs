@@ -2,16 +2,13 @@
 
 use std::{future::Future, sync::Arc};
 
-use pb::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
-};
+use pb::{atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer};
 use tonic::{transport::Channel, Code, Request};
 use trogon_atlas_proto as pb;
 use trogon_atlas_server::{
     auth::{BearerAuth, RegistryFile, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
 };
 use trogon_atlas_store::NatsStore;
 
@@ -20,9 +17,9 @@ const READER: &str = "source-reader-token-bbbbbbbb";
 const WRITER: &str = "source-writer-token-cccccccc";
 const SCOPED: &str = "source-scoped-token-dddddddd";
 struct Server {
-    client: EventModelServiceClient<Channel>,
+    client: AtlasServiceClient<Channel>,
     task: tokio::task::JoinHandle<()>,
-    service: Arc<EventModelServiceImpl>,
+    service: Arc<AtlasServiceImpl>,
 }
 impl Drop for Server {
     fn drop(&mut self) {
@@ -56,14 +53,14 @@ tokens=["{SCOPED}"]
         ))
         .unwrap();
         let mut implementation =
-            EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+            AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
                 .unwrap()
                 .with_snapshot_cap(0);
         if let Some(mirror) = mirror {
             implementation = implementation.with_git_mirror(mirror);
         }
         let implementation = Arc::new(implementation);
-        let grpc = EventModelServiceServer::from_arc(implementation.clone())
+        let grpc = AtlasServiceServer::from_arc(implementation.clone())
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024);
         let service = trogon_atlas_server::mcp::data_plane(
@@ -81,7 +78,7 @@ tokens=["{SCOPED}"]
                 .await
                 .unwrap();
         });
-        let client = EventModelServiceClient::connect(format!("http://{addr}"))
+        let client = AtlasServiceClient::connect(format!("http://{addr}"))
             .await
             .unwrap()
             .max_decoding_message_size(36 * 1024 * 1024)
@@ -106,11 +103,7 @@ fn req<T>(token: &str, value: T, branch: Option<&str>) -> Request<T> {
     }
     request
 }
-async fn namespace(
-    client: &mut EventModelServiceClient<Channel>,
-    name: &str,
-    parent: &str,
-) -> String {
+async fn namespace(client: &mut AtlasServiceClient<Channel>, name: &str, parent: &str) -> String {
     client
         .register_namespace(req(
             ADMIN,
@@ -128,7 +121,7 @@ async fn namespace(
         .id
 }
 async fn registration(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     id: &str,
     namespace: &str,
     budgets: Option<pb::SourceRunBudgets>,
@@ -192,7 +185,7 @@ struct Seed {
     namespace: String,
 }
 fn seed<'a>(
-    client: &'a mut EventModelServiceClient<Channel>,
+    client: &'a mut AtlasServiceClient<Channel>,
     branch: Option<&'a str>,
     fields: Vec<pb::SourceOwnedField>,
 ) -> impl Future<Output = Seed> + 'a {
@@ -301,7 +294,7 @@ fn seed<'a>(
 }
 
 async fn preview(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     seed: &Seed,
     id: &str,
     value: pb::Entity,
@@ -330,7 +323,7 @@ async fn preview(
         .unwrap()
 }
 async fn get_native(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     seed: &Seed,
     branch: Option<&str>,
 ) -> pb::GetEntityResponse {
@@ -475,7 +468,7 @@ async fn stale_preview_refusal_has_a_definitive_recoverable_noncommit_outcome() 
 }
 
 async fn accept(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     registration: &pb::SourceRegistration,
     version: &str,
     extra: bool,
@@ -508,7 +501,7 @@ async fn accept(
         .unwrap()
 }
 async fn apply(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     run: &pb::ReconciliationRun,
 ) -> pb::ReconciliationRun {
     client
@@ -533,7 +526,7 @@ async fn apply(
         .unwrap()
 }
 async fn reports(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     run: &pb::ReconciliationRun,
     page_size: u32,
 ) -> (Vec<pb::SourceRunResult>, pb::SourceFidelityReport) {
@@ -2659,7 +2652,7 @@ mod delayed_preview_store {
 }
 
 fn expiring_seed(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     whole_owner: bool,
 ) -> impl Future<Output = Seed> + '_ {
     Box::pin(async move {
@@ -3936,7 +3929,7 @@ async fn overlay_test_store() -> NatsStore {
         .expect("isolated overlay test backend must connect")
 }
 fn checked_overlay_mapping<'a>(
-    client: &'a mut EventModelServiceClient<Channel>,
+    client: &'a mut AtlasServiceClient<Channel>,
     registration: &'a pb::SourceRegistration,
     selection: pb::SourceSelection,
     native: &'a pb::PutEntityResponse,
@@ -3983,7 +3976,7 @@ fn checked_overlay_mapping<'a>(
     })
 }
 async fn checked_overlay_entry(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     token: &str,
     registration: &pb::SourceRegistration,
     snapshot: &pb::SourceSnapshot,
@@ -4952,7 +4945,7 @@ async fn source_apply_preserves_concurrent_recovery_settlement() {
         run_id: run.id.clone(),
         if_match: current.revision,
     };
-    use pb::event_model_service_server::EventModelService;
+    use pb::atlas_service_server::AtlasService;
     let mut recover_request = req(ADMIN, recover_request, None);
     recover_request
         .extensions_mut()
@@ -5702,7 +5695,7 @@ fn native_additions(label: &str, target: &pb::Id) -> (bool, prost_types::Any) {
         "agent" => (
             false,
             native_any(
-                "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+                "trogonatlas.architecture.v1alpha1.AgentAnnotation",
                 Vec::new(),
             ),
         ),
@@ -6659,7 +6652,7 @@ async fn decision_source_title_update_preserves_local_dates_makers_and_amendment
     let key = |slug: &str| serde_json::json!({"namespace":namespace,"slug":slug,"version":"1"});
     let decode = |value: serde_json::Value| {
         trogon_atlas_core::transcode::message_from_json_value::<pb::Entity>(
-            "trogonatlas.eventmodel.v1alpha1.Entity",
+            "trogonatlas.model.v1alpha1.Entity",
             &value,
         )
         .unwrap()
@@ -6902,6 +6895,7 @@ async fn message_claims_source_rpc_isolation_covers_every_owner_and_supported_po
         let values = descriptors
             .file
             .into_iter()
+            .filter(|file| file.package() == "trogonatlas.source.v1alpha1")
             .flat_map(|f| f.enum_type)
             .find(|e| e.name.as_deref() == Some("SourceOwnedField"))
             .unwrap()
@@ -7471,7 +7465,7 @@ fn curated_clear_members(entity: &mut pb::Entity) {
 }
 
 async fn curated_get(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     kind: pb::EntityKind,
     owner: &pb::Id,
 ) -> Result<pb::GetEntityResponse, tonic::Status> {
@@ -7488,7 +7482,7 @@ async fn curated_get(
         .map(tonic::Response::into_inner)
 }
 
-async fn curated_put(client: &mut EventModelServiceClient<Channel>, entity: pb::Entity) {
+async fn curated_put(client: &mut AtlasServiceClient<Channel>, entity: pb::Entity) {
     client
         .put_entity(req(
             ADMIN,
@@ -7503,7 +7497,7 @@ async fn curated_put(client: &mut EventModelServiceClient<Channel>, entity: pb::
 }
 
 async fn curated_mapping(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     registration: &pb::SourceRegistration,
     mapping: &str,
 ) -> pb::SourceMapping {
@@ -7524,7 +7518,7 @@ async fn curated_mapping(
 }
 
 async fn curated_preview(
-    client: &mut EventModelServiceClient<Channel>,
+    client: &mut AtlasServiceClient<Channel>,
     registration: &pb::SourceRegistration,
     run_id: &str,
     version: &str,

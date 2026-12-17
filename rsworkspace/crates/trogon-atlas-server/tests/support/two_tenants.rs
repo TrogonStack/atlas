@@ -28,13 +28,12 @@ use tonic::{
 use trogon_atlas_authzed::{PresharedKey, SpiceDbConfig};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
     auth::{AuthzLayer, BearerAuth, TokenRegistry},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     spicedb::{Freshness, SpiceDbAuthorizer},
 };
 use trogon_atlas_store::Store;
@@ -106,12 +105,12 @@ parent = "gamma"
 /// Serve a pre-built service behind `BearerAuth` with the given registry,
 /// the way production wires it, and hand back a connected client.
 pub async fn serve_with_registry(
-    svc: EventModelServiceImpl,
+    svc: AtlasServiceImpl,
     registry: TokenRegistry,
-) -> EventModelServiceClient<Channel> {
+) -> AtlasServiceClient<Channel> {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     let auth = BearerAuth::new(Arc::new(registry));
     let data_plane = InterceptedService::new(
         tower::ServiceBuilder::new().layer(AuthzLayer).service(grpc),
@@ -124,16 +123,16 @@ pub async fn serve_with_registry(
             .await
             .unwrap();
     });
-    EventModelServiceClient::connect(format!("http://{addr}"))
+    AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap()
 }
 
 /// A server over a fresh, isolated store under the default token-registry
 /// authorizer: acme and beta tokens bound by `parent` alone.
-pub async fn client() -> EventModelServiceClient<Channel> {
+pub async fn client() -> AtlasServiceClient<Channel> {
     let store: Arc<dyn Store> = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let svc = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     serve_with_registry(svc, make_registry()).await
 }
 
@@ -158,7 +157,7 @@ pub fn authed_branch<T>(body: T, token: &str, branch: &str) -> tonic::Request<T>
 /// Claim `NS` for `token`'s owner and return the minted namespace id.
 /// Called once per tenant so both can hold a namespace literally named
 /// [`NS`] at the same time, each with its own id.
-pub async fn register_ns(c: &mut EventModelServiceClient<Channel>, token: &str) -> String {
+pub async fn register_ns(c: &mut AtlasServiceClient<Channel>, token: &str) -> String {
     c.register_namespace(authed(
         pb::RegisterNamespaceRequest {
             name: NS.into(),
@@ -282,11 +281,7 @@ pub fn eref(ns: &str, kind: pb::EntityKind, slug: &str) -> pb::EntityRef {
 /// Register `NS` for `token`'s owner and write its full graph (event ->
 /// slice -> storyboard -> event model) under that minted id, with this
 /// tenant's own canary baked into every title. Returns the minted id.
-pub async fn write_world(
-    c: &mut EventModelServiceClient<Channel>,
-    token: &str,
-    owner: &str,
-) -> String {
+pub async fn write_world(c: &mut AtlasServiceClient<Channel>, token: &str, owner: &str) -> String {
     let ns = register_ns(c, token).await;
     let mark = canary(owner);
     c.put_entity(authed(put_req(event_entity(&ns, EVENT_SLUG, &mark)), token))
@@ -316,7 +311,7 @@ pub async fn write_world(
 /// Both tenants' identically-named, identically-shaped graphs, each under
 /// its own minted id and its own canary.
 pub struct World {
-    pub client: EventModelServiceClient<Channel>,
+    pub client: AtlasServiceClient<Channel>,
     pub acme_ns: String,
     pub beta_ns: String,
 }
@@ -338,7 +333,7 @@ pub async fn world() -> World {
 
 /// Branch metadata is not partitioned by owner, so only the unbound `root`
 /// principal may create one; see [`ROOT_TOKEN`].
-pub async fn create_branch(c: &mut EventModelServiceClient<Channel>, name: &str) {
+pub async fn create_branch(c: &mut AtlasServiceClient<Channel>, name: &str) {
     c.create_branch(authed(
         pb::CreateBranchRequest {
             name: name.into(),
@@ -356,7 +351,7 @@ pub async fn create_branch(c: &mut EventModelServiceClient<Channel>, name: &str)
 /// membership established by `reconcile` the same way a deployment's
 /// periodic sync would.
 pub struct SpiceDbWorld {
-    pub client: EventModelServiceClient<Channel>,
+    pub client: AtlasServiceClient<Channel>,
     pub acme_token: String,
     pub beta_token: String,
     pub acme_ns: String,
@@ -398,8 +393,7 @@ pub async fn spicedb_world(tag: &str) -> SpiceDbWorld {
     // service just registered and stays stuck at `Unclaimed`, which sends
     // every write back through claim-on-first-write for a name that is
     // already somebody else's.
-    let svc_shell =
-        EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let svc_shell = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let authorizer = SpiceDbAuthorizer::new(
         &config,
         svc_shell.directory(),

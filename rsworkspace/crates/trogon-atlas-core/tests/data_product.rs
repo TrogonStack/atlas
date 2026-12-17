@@ -274,7 +274,7 @@ fn repeated_occurrences_reorder_rename_and_native_export_preserve_identity_and_p
     assert_eq!(product(&edited), product(&reordered));
     let json = trogon_atlas_core::transcode::entity_json_value(&edited).unwrap();
     let roundtrip = trogon_atlas_core::transcode::message_from_json::<Entity>(
-        "trogonatlas.eventmodel.v1alpha1.Entity",
+        "trogonatlas.model.v1alpha1.Entity",
         &json.to_string(),
     )
     .unwrap();

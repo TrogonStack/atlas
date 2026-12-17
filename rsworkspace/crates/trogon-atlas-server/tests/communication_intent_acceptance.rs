@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::transport::Channel;
-use trogon_atlas_proto::{self as pb, event_model_service_client::EventModelServiceClient};
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::{self as pb, atlas_service_client::AtlasServiceClient};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
-type Client = EventModelServiceClient<Channel>;
+type Client = AtlasServiceClient<Channel>;
 
 fn entity(kind: pb::entity::Kind) -> pb::Entity {
     pb::Entity {
@@ -110,7 +110,7 @@ async fn assert_subject(
 #[tokio::test(flavor = "multi_thread")]
 async fn communication_subjects_keep_exact_message_and_parallel_provenance() {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
         .register_namespace(authed(

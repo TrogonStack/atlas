@@ -1,7 +1,7 @@
 # Specification and API contracts
 
 Status: native schema, backend, CLI/MCP and Studio review support are
-implemented. The [protobuf contract](../../proto/trogonatlas/eventmodel/v1alpha1/specification.proto)
+implemented. The [protobuf contract](../../proto/trogonatlas/architecture/v1alpha1/specification.proto)
 defines the wire representation. The [acceptance reference](specification-and-api-acceptance.md)
 links executable coverage and distinguishes it from deployment evidence.
 

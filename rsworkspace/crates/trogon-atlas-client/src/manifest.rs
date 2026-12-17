@@ -48,11 +48,52 @@ use crate::{
     tenant_types::{self, TypeScope},
 };
 
-pub const API_VERSION: &str = "eventmodel.atlas.trogonstack.com/v1alpha1";
+pub(crate) const EVENTMODEL_API_VERSION: &str = "eventmodel.atlas.trogonstack.com/v1alpha1";
+
+/// The public manifest group and version for a stored Atlas resource.
+pub fn api_version(kind: pb::EntityKind) -> Result<&'static str> {
+    use pb::EntityKind as K;
+    Ok(match kind {
+        K::Event
+        | K::Command
+        | K::ReadModel
+        | K::Processor
+        | K::Ui
+        | K::Persona
+        | K::Swimlane
+        | K::CommandSlice
+        | K::ReadModelSlice
+        | K::AutomationSlice
+        | K::UiSlice
+        | K::Storyboard
+        | K::EventModel
+        | K::Screen => EVENTMODEL_API_VERSION,
+        K::Component
+        | K::ExternalSystem
+        | K::Tracker
+        | K::ServiceLevelIndicator
+        | K::ServiceLevelObjective
+        | K::AlertPolicy
+        | K::AlertNotificationTarget
+        | K::Channel
+        | K::DataStore
+        | K::Specification
+        | K::DataProduct
+        | K::DesignGraph
+        | K::SystemGroup => "architecture.atlas.trogonstack.com/v1alpha1",
+        K::BoundedContext | K::Domain | K::Subdomain | K::Project | K::Term | K::Ambiguity => {
+            "strategic.atlas.trogonstack.com/v1alpha1"
+        }
+        K::Schema | K::TypeLibrary | K::Enumeration => "schema.atlas.trogonstack.com/v1alpha1",
+        K::Team | K::Person => "responsibility.atlas.trogonstack.com/v1alpha1",
+        K::Decision | K::Document => "decision.atlas.trogonstack.com/v1alpha1",
+        K::Unspecified => crate::invalid_input!("a manifest requires a concrete entity kind"),
+    })
+}
 
 pub(crate) const ID_MESSAGE: &str = "trogonatlas.type.v1alpha1.Id";
-const ENTITY_MESSAGE: &str = "trogonatlas.eventmodel.v1alpha1.Entity";
-pub(crate) const ENTITY_KIND_ENUM: &str = "trogonatlas.eventmodel.v1alpha1.EntityKind";
+const ENTITY_MESSAGE: &str = "trogonatlas.model.v1alpha1.Entity";
+pub(crate) const ENTITY_KIND_ENUM: &str = "trogonatlas.identity.v1alpha1.EntityKind";
 
 /// One parsed manifest document, ready to apply.
 #[derive(Debug, Clone)]
@@ -320,14 +361,16 @@ fn parse_document(value: Value, source: &str) -> Result<ManifestDocument> {
         }
     }
 
-    let api_version = str_field(&root, "apiVersion")?;
-    if api_version != API_VERSION {
-        crate::invalid_input!("unsupported apiVersion {api_version:?} (expected {API_VERSION:?})");
-    }
-
+    let version_label = str_field(&root, "apiVersion")?;
     let kind_str = str_field(&root, "kind")?;
     let kind = pb::canonical::parse_kind(&kind_str)
         .ok_or_else(|| invalid_input(format!("unknown kind {kind_str:?}")))?;
+    let expected = api_version(kind)?;
+    if version_label != expected {
+        crate::invalid_input!(
+            "unsupported apiVersion {version_label:?} for kind {kind_str:?} (expected {expected:?})"
+        );
+    }
 
     let Some(Value::Object(metadata)) = root.remove("metadata") else {
         crate::invalid_input!("metadata must be a mapping");
@@ -426,7 +469,7 @@ fn str_field(map: &Map<String, Value>, key: &str) -> Result<String> {
 /// (EventRef, CommandRef, ..., and EntityRef which adds a `kind` field).
 pub(crate) fn is_ref_like(md: &MessageDescriptor) -> bool {
     // An EntityRef without its kind names no exact target.
-    if md.full_name() == "trogonatlas.eventmodel.v1alpha1.EntityRef" {
+    if md.full_name() == "trogonatlas.identity.v1alpha1.EntityRef" {
         return false;
     }
     md.get_field_by_name("id").is_some_and(|f| match f.kind() {
@@ -442,20 +485,20 @@ pub(crate) fn shorthand_ref_field(
 ) -> Option<prost_reflect::FieldDescriptor> {
     if matches!(
         md.full_name(),
-        "trogonatlas.eventmodel.v1alpha1.ArchitecturalEndpoint"
-            | "trogonatlas.eventmodel.v1alpha1.SystemGroupMember"
-            | "trogonatlas.eventmodel.v1alpha1.DomainMember"
-            | "trogonatlas.eventmodel.v1alpha1.SystemActorTarget"
-            | "trogonatlas.eventmodel.v1alpha1.ContractMemberRef"
-            | "trogonatlas.eventmodel.v1alpha1.ChannelAccess"
-            | "trogonatlas.eventmodel.v1alpha1.StoreAccess"
-            | "trogonatlas.eventmodel.v1alpha1.ConnectionRef"
-            | "trogonatlas.eventmodel.v1alpha1.ResponsibilitySubject"
-            | "trogonatlas.eventmodel.v1alpha1.CatalogSubject"
-            | "trogonatlas.eventmodel.v1alpha1.DocumentSelection"
-            | "trogonatlas.eventmodel.v1alpha1.TopologyStepTarget"
-            | "trogonatlas.eventmodel.v1alpha1.DecisionMaker"
-            | "trogonatlas.eventmodel.v1alpha1.UiHosting"
+        "trogonatlas.architecture.v1alpha1.ArchitecturalEndpoint"
+            | "trogonatlas.architecture.v1alpha1.SystemGroupMember"
+            | "trogonatlas.architecture.v1alpha1.DomainMember"
+            | "trogonatlas.architecture.v1alpha1.SystemActorTarget"
+            | "trogonatlas.identity.v1alpha1.ContractMemberRef"
+            | "trogonatlas.architecture.v1alpha1.ChannelAccess"
+            | "trogonatlas.architecture.v1alpha1.StoreAccess"
+            | "trogonatlas.identity.v1alpha1.ConnectionRef"
+            | "trogonatlas.identity.v1alpha1.ResponsibilitySubject"
+            | "trogonatlas.identity.v1alpha1.CatalogSubject"
+            | "trogonatlas.decision.v1alpha1.DocumentSelection"
+            | "trogonatlas.architecture.v1alpha1.TopologyStepTarget"
+            | "trogonatlas.decision.v1alpha1.DecisionMaker"
+            | "trogonatlas.architecture.v1alpha1.UiHosting"
     ) {
         return None;
     }
@@ -572,7 +615,7 @@ fn normalize_message(value: &mut Value, desc: &MessageDescriptor, default_ns: &s
     let Value::Object(map) = value else {
         return Ok(());
     };
-    if desc.full_name() == "trogonatlas.eventmodel.v1alpha1.ClaimFieldSelector"
+    if desc.full_name() == "trogonatlas.architecture.v1alpha1.ClaimFieldSelector"
         && !map.contains_key("path")
         && !map.contains_key("opaque")
     {
@@ -646,7 +689,7 @@ mod tests {
         let schema = crate::manifest_schema::generate().unwrap();
         let validator = jsonschema::validator_for(&schema).unwrap();
         let mut document = serde_json::json!({
-            "apiVersion": API_VERSION,
+            "apiVersion": api_version(pb::canonical::parse_kind(kind).unwrap()).unwrap(),
             "kind": kind,
             "metadata": {"namespace":"catalog","name":"choice","version":1},
             "spec": {}
@@ -711,7 +754,7 @@ mod tests {
     #[test]
     fn architecture_resources_roundtrip_exact_selectors_and_optional_claims() {
         let source = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Channel
 metadata: { namespace: shop, name: delivery, version: 2 }
 spec:
@@ -727,7 +770,7 @@ spec:
         id: {value: '01963410-1000-7000-8000-000000000002'}
       parameterValues: {region: west}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DataStore
 metadata: { namespace: shop, name: order-cache }
 spec:
@@ -792,6 +835,31 @@ spec:
                 .unwrap();
             assert_eq!(exported.entity, resource.entity);
         }
+    }
+
+    #[test]
+    fn ui_failure_mode_roundtrips_through_an_atlas_manifest() {
+        let source = r"
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Ui
+metadata: { namespace: shop, name: checkout }
+spec:
+  title: Checkout
+  metadata:
+    - '@type': type.googleapis.com/trogonatlas.eventmodel.v1alpha1.FailureModeAnnotation
+      trigger: Connection lost
+      behavior: Keep the cart visible
+      recovery: Retry on reconnect
+";
+        let ui = one(source);
+        let types = TranscodePool::builtin().unwrap();
+        let exported =
+            crate::export::render_board(std::slice::from_ref(&ui.entity), &[], &types).unwrap();
+        assert_eq!(exported.skipped, [] as [pb::SkippedEntity; 0]);
+        let original: Value = serde_norway::from_str(source).unwrap();
+        let rendered: Value = serde_norway::from_str(&exported.manifests).unwrap();
+        assert_eq!(rendered["spec"]["metadata"], original["spec"]["metadata"]);
+        assert_eq!(one(&exported.manifests).entity, ui.entity);
     }
 
     #[test]
@@ -971,6 +1039,16 @@ spec: { title: Order placed }
     fn rejects_wrong_api_version_and_spec_id() {
         let err = parse_str(
             "apiVersion: v1\nkind: Event\nmetadata: {namespace: a, name: b}\n",
+            "t",
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("unsupported apiVersion"),
+            "{err:#}"
+        );
+
+        let err = parse_str(
+            "apiVersion: atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {namespace: a, name: b}\n",
             "t",
         )
         .unwrap_err();

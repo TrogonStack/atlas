@@ -229,8 +229,7 @@ async fn exact_and_derived_fields_never_call_gateway() {
     fields_mut(&mut event(&mut entities).schema)[0].name = "buyer_id".into();
     let mut generated = field("created_at");
     generated.metadata.push(prost_types::Any {
-        type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
-            .into(),
+        type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation".into(),
         value: Vec::new(),
     });
     fields_mut(&mut event(&mut entities).schema).push(generated);
@@ -402,7 +401,7 @@ async fn changed_derived_annotation_invalidates_cached_mappings() {
     fields_mut(&mut event(&mut entities).schema)[1]
         .metadata
         .push(prost_types::Any {
-            type_url: "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.DerivedFieldAnnotation"
+            type_url: "type.googleapis.com/trogonatlas.schema.v1alpha1.DerivedFieldAnnotation"
                 .into(),
             value: Vec::new(),
         });
@@ -536,7 +535,7 @@ async fn unsupported_or_malformed_schema_never_claims_empty_success() {
     for (type_url, value) in [
         ("type.googleapis.com/example.Custom", Vec::new()),
         (
-            "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema",
+            "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema",
             vec![0xff],
         ),
     ] {

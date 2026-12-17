@@ -4,7 +4,7 @@ use tonic::Code;
 use trogon_atlas_store::store::BranchLandOp;
 
 use super::{
-    entity_id, entity_kind, pb, store_err, validation, EventModelServiceImpl, Lens, OpMetaLike,
+    entity_id, entity_kind, pb, store_err, validation, AtlasServiceImpl, Lens, OpMetaLike,
     ReferenceIndexPurpose, Status, StoredEntity, Visibility,
 };
 
@@ -245,7 +245,7 @@ fn is_catalog(entity: &pb::Entity) -> bool {
     )
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn validate_native_resolution(
         &self,
         branch: &str,
@@ -2061,7 +2061,7 @@ mod specification_validation_tests {
 
     use tonic::{Code, Request};
     use tonic_types::StatusExt;
-    use trogon_atlas_proto::event_model_service_server::EventModelService;
+    use trogon_atlas_proto::atlas_service_server::AtlasService;
     use trogon_atlas_store::WriteContext;
     use trogon_atlas_types::CompileRunner;
 
@@ -2076,14 +2076,13 @@ mod specification_validation_tests {
         }
     }
 
-    async fn fixture() -> EventModelServiceImpl {
+    async fn fixture() -> AtlasServiceImpl {
         let nats = trogon_atlas_testsupport::shared().await;
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap()
+        AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
     }
 
     async fn library(
-        service: &EventModelServiceImpl,
+        service: &AtlasServiceImpl,
         id: pb::Id,
         source: &str,
         dependencies: Vec<pb::TypeLibraryRef>,
@@ -2114,7 +2113,7 @@ mod specification_validation_tests {
 
     const VALID: &str = "syntax = \"proto3\"; package orders.v1; message Order {}";
 
-    async fn selection(service: &EventModelServiceImpl, slug: &str, id: pb::Id, message: &str) {
+    async fn selection(service: &AtlasServiceImpl, slug: &str, id: pb::Id, message: &str) {
         service
             .put_entity(Request::new(pb::PutEntityRequest {
                 entity: Some(pb::Entity {
@@ -2154,7 +2153,7 @@ mod specification_validation_tests {
     }
 
     async fn validate(
-        service: &EventModelServiceImpl,
+        service: &AtlasServiceImpl,
     ) -> Result<tonic::Response<pb::ValidateProjectResponse>, Status> {
         service
             .validate_project(Request::new(pb::ValidateProjectRequest {

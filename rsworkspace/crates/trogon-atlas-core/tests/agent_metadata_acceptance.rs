@@ -15,7 +15,7 @@ use trogon_atlas_proto::{
     ResourceGroupItem, ResourceGroupsAnnotation, Schema, ToolKindText, ToolName,
 };
 
-const AGENT: &str = "trogonatlas.eventmodel.v1alpha1.AgentAnnotation";
+const AGENT: &str = "trogonatlas.architecture.v1alpha1.AgentAnnotation";
 const LIFECYCLE: &str = "trogonatlas.annotation.v1alpha1.LifecycleAnnotation";
 const BADGES: &str = "trogonatlas.annotation.v1alpha1.BadgesAnnotation";
 const GROUPS: &str = "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
@@ -128,7 +128,7 @@ fn partial_models_roundtrip_exactly_through_wire_and_json() {
         validate(&owner).unwrap();
         let json = transcode::entity_to_json(&owner).unwrap();
         let decoded: Entity =
-            transcode::message_from_json("trogonatlas.eventmodel.v1alpha1.Entity", &json).unwrap();
+            transcode::message_from_json("trogonatlas.model.v1alpha1.Entity", &json).unwrap();
         let Some(entity::Kind::Component(back)) = &decoded.kind else {
             panic!("component")
         };
@@ -183,7 +183,7 @@ fn proposed_annotations_are_refused_below_top_level_native_metadata() {
         let event = Entity {
             kind: Some(entity::Kind::Event(Event {
                 schema: Some(any(
-                    "trogonatlas.eventmodel.v1alpha1.Schema",
+                    "trogonatlas.schema.v1alpha1.Schema",
                     schema.encode_to_vec(),
                 )),
                 ..Default::default()

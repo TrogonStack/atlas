@@ -4,10 +4,9 @@ use std::sync::Arc;
 
 use tokio::net::TcpListener;
 use trogon_atlas_proto::{
-    self as pb, event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    self as pb, atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 fn pointer(provider: &str, key: &str) -> pb::ExternalDirectoryPointer {
     pb::ExternalDirectoryPointer {
@@ -27,16 +26,15 @@ async fn assert_pointer_diff(
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
     });
-    let mut client = EventModelServiceClient::connect(format!("http://{addr}"))
+    let mut client = AtlasServiceClient::connect(format!("http://{addr}"))
         .await
         .unwrap();
     let id = |version| pb::Id {

@@ -8,12 +8,12 @@ use trogon_atlas_proto::Entity;
 #[error("invalid metadata at {0}")]
 pub struct MetadataError(pub String);
 
-pub const AGENT: &str = "trogonatlas.eventmodel.v1alpha1.AgentAnnotation";
+pub const AGENT: &str = "trogonatlas.architecture.v1alpha1.AgentAnnotation";
 pub const LIFECYCLE: &str = "trogonatlas.annotation.v1alpha1.LifecycleAnnotation";
 pub const BADGES: &str = "trogonatlas.annotation.v1alpha1.BadgesAnnotation";
 pub const GROUPS: &str = "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation";
 pub const RECORD: &str = "trogonatlas.adr.v1alpha1.RecordAnnotation";
-const SCHEMA: &str = "trogonatlas.eventmodel.v1alpha1.Schema";
+const SCHEMA: &str = "trogonatlas.schema.v1alpha1.Schema";
 
 pub fn known_type(url: &str) -> Option<&str> {
     let name = url.rsplit('/').next()?;
@@ -23,7 +23,7 @@ pub fn known_type(url: &str) -> Option<&str> {
 }
 
 pub fn validate(entity: &Entity) -> Result<(), MetadataError> {
-    let descriptor = crate::transcode::message_descriptor("trogonatlas.eventmodel.v1alpha1.Entity")
+    let descriptor = crate::transcode::message_descriptor("trogonatlas.model.v1alpha1.Entity")
         .map_err(|_| MetadataError("entity".into()))?;
     let message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
@@ -475,7 +475,7 @@ fn map_payloads<M: Message + Default>(
         }
         Ok(())
     }
-    let descriptor = crate::transcode::message_descriptor("trogonatlas.eventmodel.v1alpha1.Entity")
+    let descriptor = crate::transcode::message_descriptor("trogonatlas.model.v1alpha1.Entity")
         .map_err(|_| MetadataError("entity".into()))?;
     let mut message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;
@@ -659,7 +659,7 @@ pub fn is_native_addition(any: &prost_types::Any) -> Result<bool, MetadataError>
 }
 
 pub fn has_native_additions(entity: &Entity) -> Result<bool, MetadataError> {
-    let descriptor = crate::transcode::message_descriptor("trogonatlas.eventmodel.v1alpha1.Entity")
+    let descriptor = crate::transcode::message_descriptor("trogonatlas.model.v1alpha1.Entity")
         .map_err(|_| MetadataError("entity".into()))?;
     let message = DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|_| MetadataError("entity".into()))?;

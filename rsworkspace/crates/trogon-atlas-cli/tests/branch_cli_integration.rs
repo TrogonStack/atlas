@@ -11,15 +11,15 @@ use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -265,7 +265,7 @@ async fn trogon_atlas_branch_merge_dry_run_invalid_reports_counts_and_findings()
     std::fs::write(
         &manifest_path,
         r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: { namespace: cli-inv-ns, name: ghost-term }
 spec:
@@ -451,7 +451,7 @@ async fn trogon_atlas_apply_exits_zero_when_only_strategic_errors_ride_a_landed_
         &manifest_path,
         format!(
             r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec:
@@ -500,12 +500,12 @@ async fn trogon_atlas_branch_merge_applied_prints_and_returns_strategic_findings
         &manifest_path,
         format!(
             r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: BoundedContext
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec: {{ title: Shop }}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {{ namespace: {ns}, name: {ns} }}
 spec: {{ title: Shop }}

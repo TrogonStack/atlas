@@ -1,9 +1,9 @@
 # Attested bundle format
 
-The `AttestedModelBundle` message, defined in
-[`validation_attestation.proto`](../../proto/trogonatlas/api/eventmodel/v1alpha1/validation_attestation.proto),
-as `ExportAttestedModel` returns it and `trogon-atlas export-attested`
-saves it. Why the format looks this way is in
+The CLI saves the [`AttestedModelBundle`](../../proto/trogonatlas/attestation/v1alpha1/bundle.proto)
+that [`ExportAttestedModel`](../../proto/trogonatlas/api/v1alpha1/validation_attestation.proto)
+returns. An offline reader can load `trogonatlas.attestation.v1alpha1.AttestedModelBundle`
+without the service definitions. For the design rationale, see
 [attested export](../explanation/attested-export.md).
 
 ## Format identifiers
@@ -81,7 +81,7 @@ tag ends with a NUL byte.
 | --- | --- | --- |
 | `bundle_digest` under `v1` | `trogonatlas.attested-model.bundle.v1` | The bundle with `bundle_digest` set to empty and no `signature`. |
 | `bundle_digest` under `v2` | `trogonatlas.attested-model.bundle.v2` | The bundle with `bundle_digest` set to empty and no `signature`. |
-| `validation.rule_catalog.digest` | `trogonatlas.validation.rule-catalog.v1` | A `ListValidationRulesResponse` holding the catalogue. |
+| `validation.rule_catalog.digest` | `trogonatlas.validation.rule-catalog.v1` | A [`ValidationRuleCatalog`](../../proto/trogonatlas/validation/v1alpha1/validation.proto) containing the same ordered rules as `ListValidationRulesResponse`. |
 | `state.closure_id`, `state.snapshot_id` | as for `GetSnapshotId` | See [snapshot identity](../explanation/snapshot-identity.md). |
 
 Canonical JSON is the message's proto3 JSON, with default-valued fields

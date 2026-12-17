@@ -1,6 +1,6 @@
 # Event Model Studio
 
-A visual board for the `trogonatlas.eventmodel.v1alpha1` service: the classic
+A visual board for `trogonatlas.api.v1alpha1.AtlasService`: the classic
 Event Modeling layout (personas and wireframes on top, the
 command/read-model timeline in the middle, one event-stream lane per
 swimlane below), rendered live from the gRPC store.
@@ -48,7 +48,7 @@ snapshots do not include the 3D views.
 
 The browser cannot speak tonic gRPC, so `server/index.mjs` is a thin Node
 bridge: it loads the canonical proto directly from
-`../../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto` with `@grpc/grpc-js` and exposes
+`../../../proto/trogonatlas/api/v1alpha1/service.proto` with `@grpc/grpc-js` and exposes
 JSON endpoints over `/api/`. Every route is read-only: Studio is an
 observation surface, and agents make every change through the CLI or MCP.
 The bridge forwards only read RPCs. It should hold a `reader` key so the

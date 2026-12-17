@@ -7,7 +7,7 @@ correct. For why the report is shaped this way, see
 [backing evidence](../explanation/backing-evidence.md).
 
 The request and response messages live in
-[`backing.proto`](../../proto/trogonatlas/api/eventmodel/v1alpha1/backing.proto).
+[`backing.proto`](../../proto/trogonatlas/api/v1alpha1/backing.proto).
 The RPC needs the Reader role.
 
 ## Request

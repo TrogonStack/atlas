@@ -4,8 +4,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use tonic::Request;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelService;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasService;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const PROBLEM_SPACE: &str = "acme";
 
@@ -38,7 +38,7 @@ fn put(entity: pb::Entity) -> pb::BatchMutateOp {
     }
 }
 
-async fn seed_all_examples() -> EventModelServiceImpl {
+async fn seed_all_examples() -> AtlasServiceImpl {
     let paths: Vec<PathBuf> = std::iter::once(PROBLEM_SPACE)
         .chain(NAMESPACES.iter().map(|(ns, _)| *ns))
         .map(|ns| manifests_dir().join(ns))
@@ -50,7 +50,7 @@ async fn seed_all_examples() -> EventModelServiceImpl {
         .collect();
     let nats = trogon_atlas_testsupport::shared().await;
     let store = nats.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let resp = svc
         .batch_mutate(Request::new(pb::BatchMutateRequest {
             operation_id: String::new(),

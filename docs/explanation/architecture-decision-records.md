@@ -88,20 +88,18 @@ Out of scope:
 
 ## Package boundary
 
-New record types live in their own protobuf packages:
+A Decision belongs to `trogonatlas.decision.v1alpha1`. It carries the
+record profile in `metadata` as a `google.protobuf.Any` value. This keeps
+the profile optional and lets the general model evolve independently.
 
-| Package | Holds | May import |
+| Package | Owns | Direct Atlas dependencies |
 | --- | --- | --- |
-| `trogonatlas.adr.v1alpha1` | The record profile and its value types, including its own digest value. | `trogonatlas.type.v1alpha1` and the existing exact reference types in `identity.proto`. |
-| `trogonatlas.api.adr.v1alpha1` | The decision log query service and its messages. | The record package, `type` and existing reference and status types. |
+| `trogonatlas.adr.v1alpha1` | Record metadata, including its own digest type | `type`, `identity` |
+| `trogonatlas.api.adr.v1alpha1` | Decision log queries and their messages | `type`, `identity`, `adr`, `decision`, `model`, `api` |
 
-No message, enum or RPC is added to `trogonatlas.eventmodel.v1alpha1` or to
-`trogonatlas.api.eventmodel.v1alpha1`. Imports point one way: the adr packages
-import eventmodel reference types, as the shared
-`trogonatlas.annotation.v1alpha1` package does, and no eventmodel proto
-imports an adr proto. The `proto:check-imports` task fails CI when one does. A Decision carries the profile
-the way it carries any typed metadata, as a `google.protobuf.Any` value in
-`metadata`.
+The [package boundaries](wire-compatibility.md#protobuf-package-ownership)
+keep imports pointing from the profile to the shared model. The
+`proto:check-imports` task enforces them in CI.
 
 Keeping the profile outside the entity union leaves entity kinds and the
 existing Decision fields unchanged. Decision logs are not Event Modeling
@@ -369,19 +367,17 @@ the decision and the reason for it.
 - **Decision log as a resource.** A log stays a name. When a log needs a title
   and an owner, the planned shape is an adr package annotation on a Document
   that serves as the log's index. Reason: a new entity kind would have to join
-  the eventmodel `Entity` union, and the adr packages add nothing to
-  eventmodel.
+  the shared `model.Entity` union and require general clients to understand
+  the profile.
 - **Source runs.** Deferred until a reviewer edit made in Atlas is first lost
   on a re-plan. Source runs would need field ownership units for the Decision
   catalog context fields and a per-annotation metadata ownership selector,
   both general and free of adr imports. Reason: the mapping file already
   carries reviewer input across re-plans, and the ownership work is general
   catalog work that one profile should not shape.
-- **Package boundary.** `trogonatlas.adr.v1alpha1` may import the eventmodel
-  reference types in `identity.proto`. Eventmodel packages never import adr
-  packages, and the `proto:check-imports` task fails CI when one does. Reason:
-  the profile builds on the general model, and the reverse import would make
-  the general model depend on one profile.
+- **Package boundary.** The record profile imports exact references from
+  `trogonatlas.identity.v1alpha1`. General model packages cannot import the
+  profile. This keeps new record conventions local to the decision log.
 - **Symlinked sources.** The planner skips symbolic links and lists each one
   in the report. Reason: following a link could pull a file from outside the
   named paths into a plan, and a silent skip would hide a missing record.

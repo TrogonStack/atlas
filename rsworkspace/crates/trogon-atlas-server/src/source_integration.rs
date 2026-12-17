@@ -15,7 +15,7 @@ use trogon_atlas_store::{
     StoreError,
 };
 
-use super::{entity_id, entity_kind, store_err, EventModelServiceImpl, Visibility, WriteTargets};
+use super::{entity_id, entity_kind, store_err, AtlasServiceImpl, Visibility, WriteTargets};
 
 #[derive(Clone, PartialEq, Message)]
 struct SourceState {
@@ -320,27 +320,27 @@ fn expire(state: &mut SourceState) {
 }
 impl Context {
     fn new<T>(request: &Request<T>, role: crate::auth::Role) -> Result<Self, Status> {
-        let principal = EventModelServiceImpl::principal_from_metadata(request);
+        let principal = AtlasServiceImpl::principal_from_metadata(request);
         if principal.as_ref().is_some_and(|p| p.role < role) {
             return Err(Status::permission_denied("source capability denied"));
         }
-        let branch = EventModelServiceImpl::branch_from_metadata(request)?;
+        let branch = AtlasServiceImpl::branch_from_metadata(request)?;
         if branch
             .as_deref()
-            .is_some_and(|b| !EventModelServiceImpl::branch_visible(principal.as_ref(), b))
+            .is_some_and(|b| !AtlasServiceImpl::branch_visible(principal.as_ref(), b))
         {
             return Err(missing());
         }
         Ok(Self {
             principal,
-            vis: EventModelServiceImpl::visibility_of(request),
+            vis: AtlasServiceImpl::visibility_of(request),
             branch,
             metadata: request.metadata().clone(),
         })
     }
     async fn authorize(
         &self,
-        service: &EventModelServiceImpl,
+        service: &AtlasServiceImpl,
         registration: &pb::SourceRegistration,
         write: bool,
     ) -> Result<(), Status> {
@@ -370,7 +370,7 @@ impl Context {
     }
 }
 async fn load(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     id: &str,
     write: bool,
@@ -397,7 +397,7 @@ async fn load(
 /// without the caller's visibility: a namespace another owner's source targets
 /// is in use whether or not this caller can see that source.
 pub(super) async fn registration_naming(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     namespace: &str,
 ) -> Result<Option<String>, Status> {
     let mut cursor = None;
@@ -428,7 +428,7 @@ pub(super) async fn registration_naming(
         }
     }
 }
-async fn save(service: &EventModelServiceImpl, doc: &mut Document) -> Result<(), Status> {
+async fn save(service: &AtlasServiceImpl, doc: &mut Document) -> Result<(), Status> {
     expire(&mut doc.state);
     let limit = registration(&doc.state)
         .or_else(|_| doc.state.registration.as_ref().ok_or_else(missing))?
@@ -451,7 +451,7 @@ async fn save(service: &EventModelServiceImpl, doc: &mut Document) -> Result<(),
     Ok(())
 }
 async fn existing_namespace(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     namespace: &str,
 ) -> Result<(), Status> {
@@ -468,7 +468,7 @@ async fn existing_namespace(
     service.require_visible(&ctx.vis, namespace).await
 }
 async fn validate_registration(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     value: &mut pb::SourceRegistration,
 ) -> Result<(), Status> {
@@ -511,7 +511,7 @@ async fn validate_registration(
     Ok(())
 }
 pub(super) async fn create_source_registration(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::CreateSourceRegistrationRequest>,
 ) -> Result<Response<pb::CreateSourceRegistrationResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Admin)?;
@@ -554,7 +554,7 @@ pub(super) async fn create_source_registration(
     }))
 }
 pub(super) async fn update_source_registration(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::UpdateSourceRegistrationRequest>,
 ) -> Result<Response<pb::UpdateSourceRegistrationResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Admin)?;
@@ -579,7 +579,7 @@ pub(super) async fn update_source_registration(
     }))
 }
 pub(super) async fn get_source_registration(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::GetSourceRegistrationRequest>,
 ) -> Result<Response<pb::GetSourceRegistrationResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -635,7 +635,7 @@ fn page<T: Clone + Message>(
     ))
 }
 pub(super) async fn list_source_registrations(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceRegistrationsRequest>,
 ) -> Result<Response<pb::ListSourceRegistrationsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -697,7 +697,7 @@ pub(super) async fn list_source_registrations(
     }))
 }
 pub(super) async fn delete_source_registration(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::DeleteSourceRegistrationRequest>,
 ) -> Result<Response<pb::DeleteSourceRegistrationResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Admin)?;
@@ -737,7 +737,7 @@ fn validated(snapshot: &pb::SourceSnapshot) -> Result<bundle::ValidatedBundle, S
     bundle::validate_bundle(&snapshot.inventory_bytes, &files).map_err(|_| invalid())
 }
 pub(super) async fn accept_source_snapshot(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::AcceptSourceSnapshotRequest>,
 ) -> Result<Response<pb::AcceptSourceSnapshotResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
@@ -852,7 +852,7 @@ pub(super) async fn accept_source_snapshot(
     }))
 }
 pub(super) async fn get_source_snapshot(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::GetSourceSnapshotRequest>,
 ) -> Result<Response<pb::GetSourceSnapshotResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -873,7 +873,7 @@ pub(super) async fn get_source_snapshot(
     }))
 }
 pub(super) async fn list_source_snapshots(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceSnapshotsRequest>,
 ) -> Result<Response<pb::ListSourceSnapshotsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -1158,7 +1158,7 @@ fn observed(
     }
 }
 async fn checked_selection(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     selection: &pb::SourceSelection,
 ) -> Result<trogon_atlas_store::StoredEntity, Status> {
@@ -1178,7 +1178,7 @@ async fn checked_selection(
     Ok(current)
 }
 async fn ownership_available(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     proposed: &pb::SourceMapping,
     own_registration: &str,
 ) -> Result<(), Status> {
@@ -1253,7 +1253,7 @@ async fn ownership_available(
     Ok(())
 }
 async fn prepare_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     registration: &pb::SourceRegistration,
     value: &mut pb::SourceMapping,
@@ -1350,7 +1350,7 @@ async fn prepare_mapping(
     Ok(())
 }
 pub(super) async fn create_source_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::CreateSourceMappingRequest>,
 ) -> Result<Response<pb::CreateSourceMappingResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
@@ -1398,7 +1398,7 @@ pub(super) async fn create_source_mapping(
     }))
 }
 pub(super) async fn update_source_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::UpdateSourceMappingRequest>,
 ) -> Result<Response<pb::UpdateSourceMappingResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
@@ -1439,7 +1439,7 @@ pub(super) async fn update_source_mapping(
     }))
 }
 async fn visible_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     value: &pb::SourceMapping,
 ) -> Result<(), Status> {
@@ -1452,7 +1452,7 @@ async fn visible_mapping(
         .await
 }
 pub(super) async fn get_source_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::GetSourceMappingRequest>,
 ) -> Result<Response<pb::GetSourceMappingResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -1470,7 +1470,7 @@ pub(super) async fn get_source_mapping(
     }))
 }
 pub(super) async fn list_source_mappings(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceMappingsRequest>,
 ) -> Result<Response<pb::ListSourceMappingsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -1503,7 +1503,7 @@ pub(super) async fn list_source_mappings(
     }))
 }
 pub(super) async fn delete_source_mapping(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::DeleteSourceMappingRequest>,
 ) -> Result<Response<pb::DeleteSourceMappingResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
@@ -1574,7 +1574,7 @@ enum OverlaySelection {
     Unavailable,
 }
 async fn overlay_selection(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     selection: &pb::SourceSelection,
 ) -> Result<OverlaySelection, Status> {
@@ -1614,7 +1614,7 @@ async fn overlay_selection(
     }
 }
 async fn overlay_entries(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     state: &SourceState,
     snapshot: &pb::SourceSnapshot,
@@ -1681,7 +1681,7 @@ async fn overlay_entries(
     Ok(entries)
 }
 pub(super) async fn get_source_overlay(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::GetSourceOverlayRequest>,
 ) -> Result<Response<pb::GetSourceOverlayResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -1821,7 +1821,7 @@ fn canonical_entries<M: Message>(
     trogon_atlas_core::operation_id::operation_digest(name, branch, &json).map_err(|_| invalid())
 }
 async fn native_json<M: Message>(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     name: &str,
     message: &M,
@@ -1843,7 +1843,7 @@ async fn native_json<M: Message>(
     }
 }
 async fn request_digest(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     request: &pb::PreviewSourceRunRequest,
 ) -> Result<String, Status> {
@@ -1856,7 +1856,7 @@ async fn request_digest(
             native_json(
                 service,
                 ctx,
-                "trogonatlas.api.eventmodel.v1alpha1.SourceNativePayload",
+                "trogonatlas.source.v1alpha1.SourceNativePayload",
                 payload,
                 Some(entity),
             )
@@ -1864,7 +1864,7 @@ async fn request_digest(
         );
     }
     canonical_entries(
-        "trogonatlas.api.eventmodel.v1alpha1.PreviewSourceRunRequest",
+        "trogonatlas.api.v1alpha1.PreviewSourceRunRequest",
         &stripped,
         "native_payloads",
         entries,
@@ -1872,7 +1872,7 @@ async fn request_digest(
     )
 }
 async fn plan_digest(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     plan: &pb::SourceRunPlan,
 ) -> Result<String, Status> {
@@ -1891,7 +1891,7 @@ async fn plan_digest(
             native_json(
                 service,
                 ctx,
-                "trogonatlas.api.eventmodel.v1alpha1.SourceNativeOperation",
+                "trogonatlas.source.v1alpha1.SourceNativeOperation",
                 operation,
                 entity,
             )
@@ -1899,7 +1899,7 @@ async fn plan_digest(
         );
     }
     canonical_entries(
-        "trogonatlas.api.eventmodel.v1alpha1.SourceRunPlan",
+        "trogonatlas.source.v1alpha1.SourceRunPlan",
         &stripped,
         "operations",
         entries,
@@ -1922,7 +1922,7 @@ impl From<core::SourceError> for ContextualMergeError {
     }
 }
 pub(super) async fn preview_source_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::PreviewSourceRunRequest>,
 ) -> Result<Response<pb::PreviewSourceRunResponse>, Status> {
     let started = tokio::time::Instant::now();
@@ -1935,11 +1935,11 @@ pub(super) async fn preview_source_run(
     .map_err(|_| Status::deadline_exceeded("source attempt deadline exceeded"))?
 }
 async fn preview_source_run_attempt(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::PreviewSourceRunRequest>,
     started: tokio::time::Instant,
 ) -> Result<Response<pb::PreviewSourceRunResponse>, Status> {
-    use pb::event_model_service_server::EventModelService;
+    use pb::atlas_service_server::AtlasService;
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
     let req = request.into_inner();
     token(&req.run_id)?;
@@ -2648,7 +2648,7 @@ async fn preview_source_run_attempt(
     .map_err(|_| Status::deadline_exceeded("source attempt deadline exceeded"))?
 }
 async fn authorize_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     run: &pb::ReconciliationRun,
 ) -> Result<(), Status> {
@@ -2668,7 +2668,7 @@ async fn authorize_run(
     Ok(())
 }
 async fn authorize_apply(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     ctx: &Context,
     registration: &pb::SourceRegistration,
     run: &pb::ReconciliationRun,
@@ -2726,7 +2726,7 @@ fn transition(state: &mut SourceState, index: usize) -> Result<(), Status> {
     Ok(())
 }
 async fn settle(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     doc: &mut Document,
     index: usize,
     outcome: SourcePublicationOutcome,
@@ -2937,7 +2937,7 @@ fn live_publication_bases(state: &SourceState, index: usize) -> Result<(), Statu
     Ok(())
 }
 pub(super) async fn apply_source_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ApplySourceRunRequest>,
 ) -> Result<Response<pb::ApplySourceRunResponse>, Status> {
     let started = tokio::time::Instant::now();
@@ -2950,11 +2950,11 @@ pub(super) async fn apply_source_run(
     .map_err(|_| Status::deadline_exceeded("source attempt deadline exceeded"))?
 }
 async fn apply_source_run_attempt(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ApplySourceRunRequest>,
     started: tokio::time::Instant,
 ) -> Result<Response<pb::ApplySourceRunResponse>, Status> {
-    use pb::event_model_service_server::EventModelService;
+    use pb::atlas_service_server::AtlasService;
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
     let req = request.into_inner();
     let lock = service.lock_mutations().await;
@@ -3164,7 +3164,7 @@ async fn apply_source_run_attempt(
     }).await.map_err(|_|Status::deadline_exceeded("source attempt deadline exceeded"))?
 }
 pub(super) async fn recover_source_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::RecoverSourceRunRequest>,
 ) -> Result<Response<pb::RecoverSourceRunResponse>, Status> {
     let started = tokio::time::Instant::now();
@@ -3177,7 +3177,7 @@ pub(super) async fn recover_source_run(
     .map_err(|_| Status::deadline_exceeded("source attempt deadline exceeded"))?
 }
 async fn recover_source_run_attempt(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::RecoverSourceRunRequest>,
     started: tokio::time::Instant,
 ) -> Result<Response<pb::RecoverSourceRunResponse>, Status> {
@@ -3254,7 +3254,7 @@ async fn settle_unpublished_intent(
     }
 }
 pub(super) async fn cancel_source_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::CancelSourceRunRequest>,
 ) -> Result<Response<pb::CancelSourceRunResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Writer)?;
@@ -3323,7 +3323,7 @@ pub(super) async fn cancel_source_run(
     }))
 }
 pub(super) async fn get_source_run(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::GetSourceRunRequest>,
 ) -> Result<Response<pb::GetSourceRunResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -3339,7 +3339,7 @@ pub(super) async fn get_source_run(
     }))
 }
 pub(super) async fn list_source_runs(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceRunsRequest>,
 ) -> Result<Response<pb::ListSourceRunsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -3384,7 +3384,7 @@ fn next_run_cursor(cursor: String, run: &pb::ReconciliationRun) -> String {
     }
 }
 pub(super) async fn list_source_run_operations(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceRunOperationsRequest>,
 ) -> Result<Response<pb::ListSourceRunOperationsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;
@@ -3443,7 +3443,7 @@ pub(super) async fn list_source_run_operations(
     }))
 }
 pub(super) async fn list_source_run_results(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     request: Request<pb::ListSourceRunResultsRequest>,
 ) -> Result<Response<pb::ListSourceRunResultsResponse>, Status> {
     let ctx = Context::new(&request, crate::auth::Role::Reader)?;

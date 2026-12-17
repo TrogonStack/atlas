@@ -5,7 +5,7 @@ import { validateResponsibilityRequest } from './responsibility-request.mjs';
 import { describe, expect, it } from 'vitest';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'), {
+const definitions = protoLoader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), {
   keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot],
 });
 const id = { namespace: 'catalog', slug: 'service', version: '9007199254740993' };
@@ -17,17 +17,17 @@ const subjects = [
   { port: { product: ref, ownerUid: 'product-owner', direction: 'DATA_PORT_DIRECTION_OUTPUT', portId: { value: 'output-b' } } },
 ];
 function roundTrip(name, value) {
-  const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${name}`];
+  const codec = definitions[`trogonatlas.api.v1alpha1.${name}`];
   return codec.deserialize(codec.serialize(value));
 }
 describe('responsibility production wire contract', () => {
   it('exposes Team/Person envelopes and the native read RPCs', () => {
-    const codec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+    const codec = definitions['trogonatlas.model.v1alpha1.Entity'];
     for (const kind of ['team', 'person']) {
       const entity = { [kind]: { id, title: { value: 'Directory profile' }, responsibilities: [{ connectionId: { value: 'assignment-a' }, kind: 'RESPONSIBILITY_KIND_STEWARD', subject: subjects[3] }] } };
       expect(codec.deserialize(codec.serialize(entity))).toEqual(entity);
     }
-    const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+    const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
     for (const rpc of ['ListSubjectAssignments', 'ListAssigneeResponsibilities', 'ListTeamMembers', 'ListPersonTeams', 'GetTeamContacts']) {
       expect(Object.values(service).some((method) => method.path.endsWith(`/${rpc}`))).toBe(true);
     }
@@ -63,7 +63,7 @@ describe('responsibility production wire contract', () => {
 describe('strict responsibility requests before production encoding', () => {
   const root = new protobuf.Root();
   root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
-  root.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'));
+  root.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'));
   it.each([
     ['ListSubjectAssignments', { subject: subjects[0], kind: 'RESPONSIBILITY_KIND_OWNER' }, { subject: subjects[0], kind: 'RESPONSIBILITY_KIND_OWNER' }],
     ['ListSubjectAssignments', { subject: { entity: { kind: 1, id } }, kind: 4 }, { subject: { entity: { kind: 'ENTITY_KIND_EVENT', id } }, kind: 'RESPONSIBILITY_KIND_CONTACT' }],
@@ -77,11 +77,11 @@ describe('strict responsibility requests before production encoding', () => {
     ['GetTeamContacts', { team: ref }, { team: ref }],
   ])('preserves legitimate %s values and authored presence', (rpc, input, expected) => {
     const original = structuredClone(input);
-    const type = root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`);
+    const type = root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`);
     validateResponsibilityRequest(type, input);
-    const service = definitions['trogonatlas.api.eventmodel.v1alpha1.EventModelService'];
+    const service = definitions['trogonatlas.api.v1alpha1.AtlasService'];
     const method = Object.values(service).find((value) => value.path.endsWith(`/${rpc}`));
-    const codec = definitions[`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`];
+    const codec = definitions[`trogonatlas.api.v1alpha1.${rpc}Request`];
     expect(codec.deserialize(method.requestSerialize(input))).toEqual(expected);
     expect(input).toEqual(original);
   });
@@ -95,7 +95,7 @@ describe('strict responsibility requests before production encoding', () => {
     ['ListSubjectAssignments', { subject: { connection: { owner: subjects[0].entity, ownerUid: 'uid', id: { value: 2 } } } }],
     ['ListSubjectAssignments', { subject: { member: { ...subjects[2].member, expected_digest: { sha256: 'a'.repeat(64) } } } }],
   ])('refuses malformed %s before it can lose presence or change meaning', (rpc, input) => {
-    const type = root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`);
+    const type = root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`);
     expect(() => validateResponsibilityRequest(type, input)).toThrow(/expected|unknown/);
   });
 });
@@ -103,18 +103,18 @@ describe('strict responsibility requests before production encoding', () => {
 describe('architectural declaration connection subjects at the read-only gateway', () => {
   const root = new protobuf.Root();
   root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
-  root.loadSync(path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto'));
+  root.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'));
   for (const kind of ['ENTITY_KIND_COMPONENT', 'ENTITY_KIND_EXTERNAL_SYSTEM']) {
     const subject = { connection: { owner: { kind, id }, ownerUid: 'opaque-owner-UID', id: { value: 'occurrence-b' } } };
     it(`preserves ${kind} full selector through existing read codecs`, () => {
       for (const rpc of ['ListSubjectAssignments', 'ListSubjectDecisions', 'ListSubjectDocuments']) {
-        const type = root.lookupType(`trogonatlas.api.eventmodel.v1alpha1.${rpc}Request`);
+        const type = root.lookupType(`trogonatlas.api.v1alpha1.${rpc}Request`);
         validateResponsibilityRequest(type, { subject });
         expect(roundTrip(`${rpc}Request`, { subject })).toEqual({ subject });
       }
     });
     it(`rejects coercion and extra fields before ${kind} encoding`, () => {
-      const type = root.lookupType('trogonatlas.api.eventmodel.v1alpha1.ListSubjectAssignmentsRequest');
+      const type = root.lookupType('trogonatlas.api.v1alpha1.ListSubjectAssignmentsRequest');
       for (const connection of [
         { ...subject.connection, ownerUid: false },
         { ...subject.connection, id: { value: 3 } },
@@ -124,14 +124,14 @@ describe('architectural declaration connection subjects at the read-only gateway
     });
   }
   it('preserves parallel declarations in real Component and ExternalSystem codecs', () => {
-    const codec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+    const codec = definitions['trogonatlas.model.v1alpha1.Entity'];
     for (const kind of ['component', 'externalSystem']) {
       const entity = { [kind]: { id, title: 'Boundary', relationships: ['a', 'b'].map((value) => ({ connectionId: { value }, target: { externalSystem: { id } }, label: { value: 'submits orders' }, doc: { value: 'Cafe\u0301\r\n<script>inert()</script>' } })) }, system: { uid: 'owner-incarnation' } };
       expect(codec.deserialize(codec.serialize(entity))).toEqual(entity);
     }
   });
   it('preserves communications, optional condition presence and exact message identities in native codecs', () => {
-    const codec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+    const codec = definitions['trogonatlas.model.v1alpha1.Entity'];
     for (const kind of ['component', 'externalSystem']) {
       const communication = (value, direction) => ({ connectionId: { value }, direction, peer: { externalSystem: { id } }, message: { specification: { id }, ownerUid: 'spec-incarnation', kind: 'CONTRACT_MEMBER_KIND_MESSAGE', memberId: { value: 'message-member' } }, label: { value: 'Order hint' } });
       const send = { ...communication('send', 'COMMUNICATION_DIRECTION_SEND'), condition: { value: 'Cafe\u0301\r\n<script>inert()</script>' } };

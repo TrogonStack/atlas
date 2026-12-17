@@ -5,9 +5,9 @@ import { expect, it } from 'vitest';
 import { buildModel } from '../src/lib/model.ts';
 
 const protoRoot = path.resolve(import.meta.dirname, '../../../../proto');
-const servicePath = path.join(protoRoot, 'trogonatlas/api/eventmodel/v1alpha1/service.proto');
+const servicePath = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
 const definitions = protoLoader.loadSync(servicePath, { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-const entityCodec = definitions['trogonatlas.eventmodel.v1alpha1.Entity'];
+const entityCodec = definitions['trogonatlas.model.v1alpha1.Entity'];
 const id = { namespace: 'catalog', slug: 'order', version: '18446744073709551615' };
 const property = { segments: [{ name: 'id', repeated: false }] };
 
@@ -32,11 +32,11 @@ it('keeps graph step tags and checked business status distinct in the actual Ref
   const root = new protobuf.Root();
   root.resolvePath = (_origin, target) => path.resolve(protoRoot, target);
   root.loadSync(servicePath);
-  const descriptor = root.lookupType('trogonatlas.api.eventmodel.v1alpha1.Reference');
+  const descriptor = root.lookupType('trogonatlas.graph.v1alpha1.Reference');
   expect(descriptor.fields.stepId.id).toBe(10);
   expect(descriptor.fields.targetStepId.id).toBe(11);
   expect(descriptor.fields.businessPropertyStatus.id).toBe(12);
-  const codec = definitions['trogonatlas.api.eventmodel.v1alpha1.Reference'];
+  const codec = definitions['trogonatlas.graph.v1alpha1.Reference'];
   const reference = { from: { kind: 'ENTITY_KIND_SCHEMA', id }, to: { kind: 'ENTITY_KIND_SCHEMA', id }, fromField: 'property_relationships[0].target_entity', fromUid: 'schema-incarnation', connectionId: { value: 'relationship' }, stepId: { value: 'step' }, targetStepId: { value: 'next-step' }, businessPropertyStatus: 'BUSINESS_PROPERTY_REFERENCE_STATUS_PROPERTY_RESOLVED' };
   expect(codec.deserialize(codec.serialize(reference))).toEqual(reference);
 });

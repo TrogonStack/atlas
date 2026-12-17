@@ -10,17 +10,16 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
-    event_model_service_client::EventModelServiceClient,
-    event_model_service_server::EventModelServiceServer,
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -31,8 +30,8 @@ async fn start_server() -> String {
     format!("http://{addr}")
 }
 
-async fn client(endpoint: &str) -> EventModelServiceClient<tonic::transport::Channel> {
-    EventModelServiceClient::connect(endpoint.to_string())
+async fn client(endpoint: &str) -> AtlasServiceClient<tonic::transport::Channel> {
+    AtlasServiceClient::connect(endpoint.to_string())
         .await
         .unwrap()
 }
@@ -64,7 +63,7 @@ fn put_req(entity: pb::Entity, force: bool) -> pb::PutEntityRequest {
 }
 
 /// Current change-feed cursor (opaque resume token).
-async fn change_cursor(c: &mut EventModelServiceClient<tonic::transport::Channel>) -> String {
+async fn change_cursor(c: &mut AtlasServiceClient<tonic::transport::Channel>) -> String {
     c.list_changes(pb::ListChangesRequest {
         since_token: String::new(),
         page_size: 1,
@@ -80,7 +79,7 @@ async fn change_cursor(c: &mut EventModelServiceClient<tonic::transport::Channel
 /// ephemeral store is shared across parallel tests, so assertions must be
 /// namespace-scoped, never global-sequence arithmetic.
 async fn changes_in_ns(
-    c: &mut EventModelServiceClient<tonic::transport::Channel>,
+    c: &mut AtlasServiceClient<tonic::transport::Channel>,
     since: &str,
     ns: &str,
 ) -> usize {

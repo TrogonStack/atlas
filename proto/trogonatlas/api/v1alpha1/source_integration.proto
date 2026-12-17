@@ -1,0 +1,201 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/source/v1alpha1/source_integration.proto";
+
+message CreateSourceRegistrationRequest {
+  trogonatlas.source.v1alpha1.SourceRegistration registration = 1;
+}
+message CreateSourceRegistrationResponse {
+  trogonatlas.source.v1alpha1.SourceRegistration registration = 1;
+}
+message UpdateSourceRegistrationRequest {
+  trogonatlas.source.v1alpha1.SourceRegistration registration = 1;
+  string if_match = 2;
+}
+message UpdateSourceRegistrationResponse {
+  trogonatlas.source.v1alpha1.SourceRegistration registration = 1;
+}
+message GetSourceRegistrationRequest {
+  string registration_id = 1;
+}
+message GetSourceRegistrationResponse {
+  trogonatlas.source.v1alpha1.SourceRegistration registration = 1;
+}
+message ListSourceRegistrationsRequest {
+  string administration_namespace = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+message ListSourceRegistrationsResponse {
+  repeated trogonatlas.source.v1alpha1.SourceRegistration registrations = 1;
+  string next_page_token = 2;
+}
+message DeleteSourceRegistrationRequest {
+  string registration_id = 1;
+  string if_match = 2;
+}
+message DeleteSourceRegistrationResponse {}
+message AcceptSourceSnapshotRequest {
+  string registration_id = 1;
+  string registration_revision = 2;
+  bytes inventory_bytes = 3;
+  repeated trogonatlas.source.v1alpha1.SourceFile files = 4;
+}
+message AcceptSourceSnapshotResponse {
+  trogonatlas.source.v1alpha1.SourceSnapshot snapshot = 1;
+}
+message GetSourceSnapshotRequest {
+  string registration_id = 1;
+  string snapshot_id = 2;
+  bool include_bytes = 3;
+}
+message GetSourceSnapshotResponse {
+  trogonatlas.source.v1alpha1.SourceSnapshot snapshot = 1;
+}
+message ListSourceSnapshotsRequest {
+  string registration_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+message ListSourceSnapshotsResponse {
+  repeated trogonatlas.source.v1alpha1.SourceSnapshot snapshots = 1;
+  string next_page_token = 2;
+}
+message CreateSourceMappingRequest {
+  trogonatlas.source.v1alpha1.SourceMapping mapping = 1;
+  string registration_revision = 2;
+}
+message CreateSourceMappingResponse {
+  trogonatlas.source.v1alpha1.SourceMapping mapping = 1;
+}
+message UpdateSourceMappingRequest {
+  trogonatlas.source.v1alpha1.SourceMapping mapping = 1;
+  string if_match = 2;
+  string registration_revision = 3;
+}
+message UpdateSourceMappingResponse {
+  trogonatlas.source.v1alpha1.SourceMapping mapping = 1;
+}
+message GetSourceMappingRequest {
+  string registration_id = 1;
+  string mapping_id = 2;
+}
+message GetSourceMappingResponse {
+  trogonatlas.source.v1alpha1.SourceMapping mapping = 1;
+}
+message ListSourceMappingsRequest {
+  string registration_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+message ListSourceMappingsResponse {
+  repeated trogonatlas.source.v1alpha1.SourceMapping mappings = 1;
+  string next_page_token = 2;
+}
+message DeleteSourceMappingRequest {
+  string registration_id = 1;
+  string mapping_id = 2;
+  string if_match = 3;
+  string registration_revision = 4;
+}
+message DeleteSourceMappingResponse {}
+message GetSourceOverlayRequest {
+  string registration_id = 1;
+  string snapshot_id = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+message GetSourceOverlayResponse {
+  trogonatlas.source.v1alpha1.SourceOverlay overlay = 1;
+  string next_page_token = 2;
+}
+message PreviewSourceRunRequest {
+  string registration_id = 1;
+  string registration_revision = 2;
+  string snapshot_id = 3;
+  string run_id = 4;
+  repeated trogonatlas.source.v1alpha1.SourceNativePayload native_payloads = 5;
+  trogonatlas.source.v1alpha1.SourceCompletenessDecision completeness = 6;
+  bool overlay_only = 7;
+}
+message PreviewSourceRunResponse {
+  trogonatlas.source.v1alpha1.ReconciliationRun run = 1;
+}
+message ApplySourceRunRequest {
+  string registration_id = 1;
+  string run_id = 2;
+  string if_match = 3;
+  string preview_digest = 4;
+}
+message ApplySourceRunResponse {
+  trogonatlas.source.v1alpha1.ReconciliationRun run = 1;
+}
+message CancelSourceRunRequest {
+  string registration_id = 1;
+  string run_id = 2;
+  string if_match = 3;
+}
+message CancelSourceRunResponse {
+  trogonatlas.source.v1alpha1.ReconciliationRun run = 1;
+}
+message GetSourceRunRequest {
+  string registration_id = 1;
+  string run_id = 2;
+}
+message GetSourceRunResponse {
+  trogonatlas.source.v1alpha1.ReconciliationRun run = 1;
+}
+message ListSourceRunsRequest {
+  string registration_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+message ListSourceRunsResponse {
+  repeated trogonatlas.source.v1alpha1.ReconciliationRun runs = 1;
+  string next_page_token = 2;
+}
+message RecoverSourceRunRequest {
+  string registration_id = 1;
+  string run_id = 2;
+  string if_match = 3;
+}
+message RecoverSourceRunResponse {
+  trogonatlas.source.v1alpha1.ReconciliationRun run = 1;
+}
+
+message ListSourceRunResultsRequest {
+  string registration_id = 1;
+  string run_id = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+message ListSourceRunResultsResponse {
+  repeated trogonatlas.source.v1alpha1.SourceRunResult results = 1;
+  trogonatlas.source.v1alpha1.SourceFidelityReport fidelity = 2;
+  string next_page_token = 3;
+  bool incomplete = 4;
+  string run_revision = 5;
+  string preview_digest = 6;
+}
+message SourceRunOperationEntry {
+  oneof entry {
+    trogonatlas.source.v1alpha1.SourceNativeOperation operation = 1;
+    trogonatlas.source.v1alpha1.SourceNativeGuard native_guard = 2;
+    trogonatlas.source.v1alpha1.SourceMappingGuard mapping_guard = 3;
+  }
+}
+message ListSourceRunOperationsRequest {
+  string registration_id = 1;
+  string run_id = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+message ListSourceRunOperationsResponse {
+  repeated SourceRunOperationEntry entries = 1;
+  string next_page_token = 2;
+  string run_revision = 3;
+  string preview_digest = 4;
+  bool incomplete = 5;
+}

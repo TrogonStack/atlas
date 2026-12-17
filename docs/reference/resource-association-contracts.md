@@ -42,12 +42,12 @@ remain distinct from runtime behavior and from final checklist closure.
 
 | Claim | Location |
 | --- | --- |
-| Communication declaration fields and required peer | [infrastructure.proto](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto) |
-| Channel has `bindings` and `broker` only; no link or route field | [architecture.proto](../../proto/trogonatlas/eventmodel/v1alpha1/architecture.proto) |
-| DataStore capability fields and `attachments` only | [architecture.proto](../../proto/trogonatlas/eventmodel/v1alpha1/architecture.proto) |
-| SchemaBinding has role, type and doc; no environment or default | [specification.proto](../../proto/trogonatlas/eventmodel/v1alpha1/specification.proto) |
-| Input selection alternatives are ReadModel and Event; output selection is ReadModel only | [data_product.proto](../../proto/trogonatlas/eventmodel/v1alpha1/data_product.proto) |
-| Domain carries no message, channel or storage field | [strategic.proto](../../proto/trogonatlas/eventmodel/v1alpha1/strategic.proto) |
+| Communication declaration fields and required peer | [infrastructure.proto](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto) |
+| Channel has `bindings` and `broker` only; no link or route field | [architecture.proto](../../proto/trogonatlas/architecture/v1alpha1/architecture.proto) |
+| DataStore capability fields and `attachments` only | [architecture.proto](../../proto/trogonatlas/architecture/v1alpha1/architecture.proto) |
+| SchemaBinding has role, type and doc; no environment or default | [specification.proto](../../proto/trogonatlas/architecture/v1alpha1/specification.proto) |
+| Input selection alternatives are ReadModel and Event; output selection is ReadModel only | [data_product.proto](../../proto/trogonatlas/architecture/v1alpha1/data_product.proto) |
+| Domain carries no message, channel or storage field | [strategic.proto](../../proto/trogonatlas/strategic/v1alpha1/strategic.proto) |
 | Channel outbound references cover `broker` and `bindings[i].observation.owner` only | [refs.rs](../../rsworkspace/crates/trogon-atlas-core/src/refs.rs) |
 | DataProduct references cover inputs, outputs, contract and access paths | [data_product_refs.rs](../../rsworkspace/crates/trogon-atlas-core/src/data_product_refs.rs) |
 | Admission filters Component and ExternalSystem references to the `relationships[` and `communications[` prefixes | [architecture_admission.rs](../../rsworkspace/crates/trogon-atlas-server/src/architecture_admission.rs) |

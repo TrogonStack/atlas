@@ -10,7 +10,7 @@ cancellation when payment fails.
 ## Why there is no process-manager kind
 
 A process manager reads events and decides which automation runs next. The
-design rules in `proto/trogonatlas/eventmodel/v1alpha1/event_model.proto`
+design rules in `proto/trogonatlas/model/v1alpha1/entity.proto`
 already place that job:
 
 - Decision 10: "Storyboard entry = ReadModel + Observer." An automation

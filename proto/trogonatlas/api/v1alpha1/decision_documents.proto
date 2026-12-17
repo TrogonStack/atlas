@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/catalog/v1alpha1/queries.proto";
+import "trogonatlas/decision/v1alpha1/decision_document.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/identity/v1alpha1/selectors.proto";
+import "trogonatlas/model/v1alpha1/entity.proto";
+
+message ListSubjectDecisionsRequest {
+  trogonatlas.identity.v1alpha1.CatalogSubject subject = 1;
+  optional trogonatlas.decision.v1alpha1.DecisionStatus status = 2;
+}
+message ListSubjectDecisionsResponse {
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
+  bool incomplete = 3;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 4;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState subject_state = 5;
+}
+message ListSubjectDocumentsRequest {
+  trogonatlas.identity.v1alpha1.CatalogSubject subject = 1;
+}
+message ListSubjectDocumentsResponse {
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
+  bool incomplete = 3;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 4;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState subject_state = 5;
+}
+message GetDecisionDetailRequest {
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 1;
+  bool follow_replacement = 2;
+}
+message GetDecisionDetailResponse {
+  trogonatlas.model.v1alpha1.Entity entity = 1;
+  string etag = 2;
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 3;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 4;
+  bool incomplete = 5;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 6;
+  repeated trogonatlas.catalog.v1alpha1.CatalogCheckedOwner replacement_chain = 7;
+}
+message GetDocumentDetailRequest {
+  trogonatlas.decision.v1alpha1.DocumentSelection document = 1;
+}
+message GetDocumentDetailResponse {
+  trogonatlas.model.v1alpha1.Entity entity = 1;
+  string etag = 2;
+  trogonatlas.decision.v1alpha1.DocumentAnchor anchor = 3;
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 4;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 5;
+  bool incomplete = 6;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 7;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState selection_state = 8;
+}
+message ListIncomingDecisionDeclarationsRequest {
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 1;
+}
+message ListIncomingDecisionDeclarationsResponse {
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
+  bool incomplete = 3;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 4;
+}
+message ListIncomingDocumentDeclarationsRequest {
+  trogonatlas.decision.v1alpha1.DocumentSelection document = 1;
+  optional trogonatlas.decision.v1alpha1.RelatedContentRole related_content_role = 2;
+  // Omission preserves this query's existing unpaged, budget-bounded inventory.
+  // Explicit zero opts into the default page size.
+  optional int32 page_size = 3;
+  string page_token = 4;
+}
+message ListIncomingDocumentDeclarationsResponse {
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
+  bool incomplete = 3;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 4;
+  string next_page_token = 5;
+}
+
+enum DecisionAmendmentDirection {
+  DECISION_AMENDMENT_DIRECTION_UNSPECIFIED = 0;
+  DECISION_AMENDMENT_DIRECTION_OUTGOING = 1;
+  DECISION_AMENDMENT_DIRECTION_INCOMING = 2;
+}
+message ListDecisionAmendmentsRequest {
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 1;
+  DecisionAmendmentDirection direction = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+message ListDecisionAmendmentsResponse {
+  repeated trogonatlas.catalog.v1alpha1.CatalogDeclaration declarations = 1;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 2;
+  string next_page_token = 3;
+  bool incomplete = 4;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState decision_state = 5;
+}

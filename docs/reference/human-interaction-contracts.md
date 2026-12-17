@@ -10,7 +10,7 @@ checked model paths from runtime execution or deployed hosting.
 
 | Representation | Existing meaning and boundary |
 | --- | --- |
-| Component | A deployable implementation unit in the [infrastructure schema](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto). Its raw `members` list remains curated implementation intent, without occurrence IDs or exclusive ownership. |
+| Component | A deployable implementation unit in the [infrastructure schema](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto). Its raw `members` list remains curated implementation intent, without occurrence IDs or exclusive ownership. |
 | Persona | A human behavioral role in [moments](../../proto/trogonatlas/eventmodel/v1alpha1/moments.proto), distinct from a directory Person, Processor and authenticated principal. |
 | Human issuance | [CommandSlice](../../proto/trogonatlas/eventmodel/v1alpha1/slices.proto) has separate persona, UI and command edges. An automation-issued command need not have the human edges. |
 | Human display | UiSlice has persona, UI and repeated source ReadModel edges. Equal ReadModel targets can occur separately. UI itself has no persona field. |
@@ -130,7 +130,7 @@ The selected Persona and Command or ReadModel endpoints must also resolve.
 The operation checks one supplied tuple; it introduces no batch, pagination or
 implicit expansion to other paths.
 
-The wire API is [human_interactions.proto](../../proto/trogonatlas/api/eventmodel/v1alpha1/human_interactions.proto).
+The wire API is [human_interactions.proto](../../proto/trogonatlas/api/v1alpha1/human_interactions.proto).
 `InspectHumanInteractionRequest.hosting` is required. Its `path` oneof contains
 `issuance` (`persona`, `ui`, `command`) or `display` (`persona`, `ui`,
 `source_read_model`). Every field is a full ConnectionRef.

@@ -18,12 +18,12 @@ use rmcp::{
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     auth::{BearerAuth, TokenRegistry},
     mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
@@ -42,12 +42,12 @@ async fn server() -> (String, tokio::task::JoinHandle<()>) {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
     .unwrap();
-    let service = EventModelServiceServer::new(service)
+    let service = AtlasServiceServer::new(service)
         .max_decoding_message_size(36 * 1024 * 1024)
         .max_encoding_message_size(36 * 1024 * 1024);
     let (drain, _) = tokio::sync::watch::channel(0i64);
@@ -365,7 +365,7 @@ async fn authenticated_mcp_absent_aggregate_reapply_isolates_versions() {
         .clone();
     strip_connection_ids(&mut stripped);
     let manifest = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": namespace, "name": "order"},
         "spec": {

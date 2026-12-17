@@ -8,7 +8,7 @@ use trogon_atlas_proto as pb;
 #[test]
 fn schema_type_ref_manifest_preserves_pin_and_validates_against_committed_schema() {
     let raw = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "catalog", "name": "order"},
         "spec": {"fields": [{
@@ -47,7 +47,7 @@ fn schema_type_ref_manifest_preserves_pin_and_validates_against_committed_schema
 #[test]
 fn schema_ref_shorthand_fills_namespace_and_version_without_inventing_a_connection() {
     let raw = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "catalog", "name": "order"},
         "spec": {
@@ -86,7 +86,7 @@ fn schema_ref_shorthand_fills_namespace_and_version_without_inventing_a_connecti
     assert!(schema.property_relationships[0].connection_id.is_none());
 
     let pinned = json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "catalog", "name": "order", "version": "9007199254740993"},
         "spec": {

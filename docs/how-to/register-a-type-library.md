@@ -10,7 +10,7 @@ Pick a package prefix the namespace does not already use. That prefix is the
 library's `name`, and every file's `package` must start with it.
 
 ```yaml
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata:
   namespace: shop

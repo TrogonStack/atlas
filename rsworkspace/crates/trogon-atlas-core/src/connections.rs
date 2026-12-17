@@ -109,7 +109,7 @@ pub enum ConnectionError {
 
 fn dynamic(entity: &Entity) -> Result<DynamicMessage, ConnectionError> {
     let descriptor = POOL
-        .get_message_by_name("trogonatlas.eventmodel.v1alpha1.Entity")
+        .get_message_by_name("trogonatlas.model.v1alpha1.Entity")
         .ok_or_else(|| ConnectionError::Encoding("Entity descriptor missing".into()))?;
     DynamicMessage::decode(descriptor, entity.encode_to_vec().as_slice())
         .map_err(|error| ConnectionError::Encoding(error.to_string()))
@@ -122,14 +122,14 @@ fn wrapper_target(name: &str) -> Option<(&'static str, trogon_atlas_proto::Entit
         | "trogonatlas.eventmodel.v1alpha1.Swimlane.Transition.Next" => Some(("event", K::Event)),
         "trogonatlas.eventmodel.v1alpha1.CommandEdge" => Some(("command", K::Command)),
         "trogonatlas.eventmodel.v1alpha1.ReadModelEdge"
-        | "trogonatlas.eventmodel.v1alpha1.ReadModelAttachment" => {
+        | "trogonatlas.architecture.v1alpha1.ReadModelAttachment" => {
             Some(("read_model", K::ReadModel))
         }
         "trogonatlas.eventmodel.v1alpha1.ProcessorEdge" => Some(("processor", K::Processor)),
         "trogonatlas.eventmodel.v1alpha1.UIEdge" => Some(("ui", K::Ui)),
         "trogonatlas.eventmodel.v1alpha1.PersonaEdge" => Some(("persona", K::Persona)),
         "trogonatlas.eventmodel.v1alpha1.UI.Transition" => Some(("to", K::Ui)),
-        "trogonatlas.eventmodel.v1alpha1.ChannelBinding" => {
+        "trogonatlas.architecture.v1alpha1.ChannelBinding" => {
             Some(("observation", K::AutomationSlice))
         }
         _ => None,
@@ -147,10 +147,10 @@ fn identity_field(message: &DynamicMessage) -> &'static str {
 fn is_claim_descriptor(name: &str) -> bool {
     matches!(
         name,
-        "trogonatlas.eventmodel.v1alpha1.MessageClaim"
-            | "trogonatlas.eventmodel.v1alpha1.ClaimRoute"
-            | "trogonatlas.eventmodel.v1alpha1.ClaimTrigger"
-            | "trogonatlas.eventmodel.v1alpha1.ClaimFieldSelection"
+        "trogonatlas.architecture.v1alpha1.MessageClaim"
+            | "trogonatlas.architecture.v1alpha1.ClaimRoute"
+            | "trogonatlas.architecture.v1alpha1.ClaimTrigger"
+            | "trogonatlas.architecture.v1alpha1.ClaimFieldSelection"
     )
 }
 fn claim_target(message: &DynamicMessage) -> Option<EntityRef> {
@@ -333,14 +333,14 @@ fn visit_connection(
     {
         let mut endpoint = message.clone();
         let descriptive: &[&str] = match descriptor.full_name() {
-            "trogonatlas.eventmodel.v1alpha1.MessageClaim" => &["connection_id", "group", "doc"],
-            "trogonatlas.eventmodel.v1alpha1.ClaimRoute" => {
+            "trogonatlas.architecture.v1alpha1.MessageClaim" => &["connection_id", "group", "doc"],
+            "trogonatlas.architecture.v1alpha1.ClaimRoute" => {
                 &["connection_id", "parameter_values", "delivery_mode", "doc"]
             }
-            "trogonatlas.eventmodel.v1alpha1.ClaimTrigger" => {
+            "trogonatlas.architecture.v1alpha1.ClaimTrigger" => {
                 &["connection_id", "condition", "doc"]
             }
-            "trogonatlas.eventmodel.v1alpha1.ClaimFieldSelection" => {
+            "trogonatlas.architecture.v1alpha1.ClaimFieldSelection" => {
                 &["connection_id", "selectors", "doc"]
             }
             _ => &["connection_id", "doc", "label", "condition"],
@@ -350,7 +350,7 @@ fn visit_connection(
                 endpoint.clear_field(&field);
             }
         }
-        if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.ChannelLink" {
+        if descriptor.full_name() == "trogonatlas.architecture.v1alpha1.ChannelLink" {
             if let Some(field) = descriptor.get_field_by_name("parameter_values") {
                 endpoint.clear_field(&field);
             }
@@ -375,7 +375,7 @@ fn visit_connection(
                     .transpose()
                     .map_err(|e| ConnectionError::Encoding(e.to_string()))?
             } else if descriptor.full_name()
-                == "trogonatlas.eventmodel.v1alpha1.ArchitecturalRelationship"
+                == "trogonatlas.architecture.v1alpha1.ArchitecturalRelationship"
             {
                 message
                     .get_field_by_name("target")
@@ -388,7 +388,7 @@ fn visit_connection(
                     .as_ref()
                     .and_then(crate::architectural_relationships::endpoint_ref)
             } else if descriptor.full_name()
-                == "trogonatlas.eventmodel.v1alpha1.CommunicationDeclaration"
+                == "trogonatlas.architecture.v1alpha1.CommunicationDeclaration"
             {
                 message
                     .get_field_by_name("peer")
@@ -400,13 +400,12 @@ fn visit_connection(
                     })
                     .as_ref()
                     .and_then(crate::architectural_relationships::endpoint_ref)
-            } else if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.DecisionMaker" {
+            } else if descriptor.full_name() == "trogonatlas.decision.v1alpha1.DecisionMaker" {
                 trogon_atlas_proto::DecisionMaker::decode(message.encode_to_vec().as_slice())
                     .ok()
                     .as_ref()
                     .and_then(|maker| crate::decision_document::decision_maker_ref(maker).ok())
-            } else if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.DecisionAmendment"
-            {
+            } else if descriptor.full_name() == "trogonatlas.decision.v1alpha1.DecisionAmendment" {
                 trogon_atlas_proto::DecisionAmendment::decode(message.encode_to_vec().as_slice())
                     .ok()
                     .and_then(|a| a.decision)
@@ -415,7 +414,7 @@ fn visit_connection(
                         id: r.id,
                     })
             } else if descriptor.full_name()
-                == "trogonatlas.eventmodel.v1alpha1.BusinessPropertyRelationship"
+                == "trogonatlas.schema.v1alpha1.BusinessPropertyRelationship"
             {
                 message
                     .get_field_by_name("target_entity")
@@ -428,11 +427,12 @@ fn visit_connection(
                         kind: trogon_atlas_proto::EntityKind::Schema as i32,
                         id: Some(id),
                     })
-            } else if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.UiHosting" {
+            } else if descriptor.full_name() == "trogonatlas.architecture.v1alpha1.UiHosting" {
                 entity_target(message, "ui", trogon_atlas_proto::EntityKind::Ui)?
-            } else if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.ChannelLink" {
+            } else if descriptor.full_name() == "trogonatlas.architecture.v1alpha1.ChannelLink" {
                 entity_target(message, "target", trogon_atlas_proto::EntityKind::Channel)?
-            } else if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.StorageAccessClaim"
+            } else if descriptor.full_name()
+                == "trogonatlas.architecture.v1alpha1.StorageAccessClaim"
             {
                 entity_target(message, "store", trogon_atlas_proto::EntityKind::DataStore)?
             } else {
@@ -451,7 +451,7 @@ fn visit_connection(
         let target_message = endpoint.as_deref().and_then(Value::as_message);
         let reference_owner = target_message
             .filter(|target| {
-                target.descriptor().full_name() == "trogonatlas.eventmodel.v1alpha1.ConnectionRef"
+                target.descriptor().full_name() == "trogonatlas.identity.v1alpha1.ConnectionRef"
             })
             .and_then(|target| target.get_field_by_name("owner"))
             .and_then(|value| value.as_message().cloned());
@@ -510,7 +510,7 @@ fn visit(
     };
     let mut after = after;
     let identity_fields: &[&str] =
-        if descriptor.full_name() == "trogonatlas.eventmodel.v1alpha1.TopologyStep" {
+        if descriptor.full_name() == "trogonatlas.architecture.v1alpha1.TopologyStep" {
             &["step_id"]
         } else {
             &["member_id", "port_id", "group_id"]

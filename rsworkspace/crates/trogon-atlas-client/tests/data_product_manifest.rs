@@ -11,7 +11,7 @@ fn data_product_manifest_roundtrip_preserves_exact_pins_presence_and_repeated_oc
     let operation = json!({"specification": {"id": id}, "ownerUid": "spec-uid", "kind": "CONTRACT_MEMBER_KIND_OPERATION", "memberId": {"value": "operation-id"}});
     let connection = json!({"owner": {"kind": "ENTITY_KIND_SPECIFICATION", "id": id}, "ownerUid": "spec-uid", "id": {"value": "response-id"}});
     let manifest = json!({
-        "apiVersion": manifest::API_VERSION, "kind": "DataProduct", "metadata": {"namespace": "contracts", "name": "offering", "version": 2},
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1", "kind": "DataProduct", "metadata": {"namespace": "contracts", "name": "offering", "version": 2},
         "spec": {"title": "Offering", "purpose": "Receipt access", "inputs": [{"portId": {"value": "input-port"}, "name": {"value": "Input"}, "data": {"connectionId": {"value": "input-selection"}, "readModel": "contracts/input@4"}}],
         "outputs": [
             {"portId": {"value": "output-port"}, "name": {"value": "Receipt"}, "data": {"connectionId": {"value": "output-selection"}, "readModel": "contracts/receipt@5"},

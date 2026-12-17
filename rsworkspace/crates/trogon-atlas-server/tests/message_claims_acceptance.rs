@@ -6,10 +6,10 @@ use std::sync::Arc;
 use support::two_tenants::{authed, make_registry, serve_with_registry, ROOT_TOKEN};
 use tonic::{transport::Channel, Code};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-use crate::support;
-type Client = pb::event_model_service_client::EventModelServiceClient<Channel>;
+use crate::support::{self, large_catalog};
+type Client = pb::atlas_service_client::AtlasServiceClient<Channel>;
 fn id(namespace: &str, definition: &str) -> pb::Id {
     pb::Id {
         namespace: namespace.into(),
@@ -53,8 +53,13 @@ fn owner(namespace: &str, kind: pb::EntityKind, message: pb::ContractMemberRef) 
     }
 }
 async fn fixture_with_store() -> (Client, String, Arc<trogon_atlas_store::NatsStore>) {
-    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    fixture_over(trogon_atlas_testsupport::shared().await.store().await).await
+}
+async fn fixture_over(
+    store: trogon_atlas_store::NatsStore,
+) -> (Client, String, Arc<trogon_atlas_store::NatsStore>) {
+    let store = Arc::new(store);
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
         .register_namespace(authed(
@@ -1144,7 +1149,7 @@ async fn exact_claim_subject_output_boundary_keeps_equal_siblings_separate() {
 #[tokio::test(flavor = "multi_thread")]
 async fn independent_domain_claim_rows_obey_exact_shared_discovery_row_boundary() {
     use trogon_atlas_store::{store::MutationOp, Store, WriteContext};
-    let (mut client, namespace, store) = fixture_with_store().await;
+    let (mut client, namespace, store) = fixture_over(large_catalog::store().await).await;
     let (spec, message, _) = targets(&mut client, &namespace).await;
     for start in (0..4998).step_by(128) {
         let ops: Vec<_> = (start..(start + 128).min(4998))
@@ -1296,7 +1301,7 @@ async fn decode_and_store_outages_remain_operational_errors_and_never_authorize_
             .await
             .unwrap(),
     );
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
         .register_namespace(authed(
@@ -1426,7 +1431,7 @@ impl trogon_atlas_server::ownership::NamespaceAuthorizer for FaultAuthorizer {
 async fn authorization_outage_is_not_hidden_absence_and_foreign_branch_stops_before_authorizer() {
     use support::two_tenants::{authed_branch, ACME_TOKEN};
     let fault = Arc::new(FaultAuthorizer::default());
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -1761,7 +1766,7 @@ async fn selected_claim_budget_includes_identified_resource_group_any_leaves() {
 #[tokio::test(flavor = "multi_thread")]
 async fn reader_cannot_publish_claims_or_obtain_authority_from_a_claim() {
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let registry=trogon_atlas_server::auth::TokenRegistry::from_file_contents(toml::from_str::<trogon_atlas_server::auth::RegistryFile>(&format!("[principals.root]\nrole=\"admin\"\ntokens=[\"{ROOT_TOKEN}\"]\n[principals.reader]\nrole=\"reader\"\ntokens=[\"claims-reader-token\"]\n")).unwrap()).unwrap();
     let mut client = serve_with_registry(service, registry).await;
     let namespace = client
@@ -1987,7 +1992,7 @@ async fn malformed_native_owner_inventory_cannot_authorize_safe_delete() {
             .await
             .unwrap(),
     );
-    let service = EventModelServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
         .register_namespace(authed(
@@ -2642,7 +2647,7 @@ async fn standalone_native_schema_authorization_and_decode_faults_remain_errors(
     config.subject_root = format!("standalone.{suffix}");
     let bucket = config.bucket.clone();
     let fault = Arc::new(FaultAuthorizer::default());
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(
             trogon_atlas_store::NatsStore::connect_with(config)
                 .await
@@ -3714,7 +3719,7 @@ async fn native_field_path_depth32_is_validated_against_real_inline_schema() {
 async fn native_owner_public_count_and_prepared_byte_limits_leave_complete_state_unchanged() {
     use prost::Message;
     use trogon_atlas_core::message_claims as claims;
-    let (mut client, namespace) = fixture().await;
+    let (mut client, namespace, _store) = fixture_over(large_catalog::store().await).await;
     let (_, message, channel) = targets(&mut client, &namespace).await;
     let peer = put(
         &mut client,
@@ -4472,7 +4477,7 @@ async fn native_schema_hydration_is_once_per_request_and_timeouts_remain_errors(
         schema_reads: Default::default(),
         timeout: Default::default(),
     });
-    let service = EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap();
     let mut client = serve_with_registry(service, make_registry()).await;
     let namespace = client
         .register_namespace(authed(

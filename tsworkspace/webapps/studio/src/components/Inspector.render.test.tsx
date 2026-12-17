@@ -347,7 +347,7 @@ describe('Inspector', () => {
           id: mkId('orders', 'placed'),
           title: 'Order placed',
           schema: {
-            '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema',
+            '@type': 'type.googleapis.com/trogonatlas.schema.v1alpha1.Schema',
             fields: [{ name: 'orderId', type: { primitive: 'STRING' }, doc: 'the order id' }],
           },
         },
@@ -428,12 +428,12 @@ describe('Inspector', () => {
     expect(screen.getByText('Due: 2026-12-01')).toBeDefined();
   });
 
-  it('renders the annotations section for a failure mode annotation', () => {
+  it('renders the trigger, behavior and recovery for a UI failure mode', () => {
     const model = buildModel([
       {
-        event: {
-          id: mkId('orders', 'placed'),
-          title: 'Order placed',
+        ui: {
+          id: mkId('orders', 'order-status'),
+          title: 'Order status',
           metadata: [
             {
               '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.FailureModeAnnotation',
@@ -445,8 +445,8 @@ describe('Inspector', () => {
         },
       },
     ] as never);
-    const event = mustFind(model.entities.find((e) => e.kind === 'event'));
-    render(<Inspector model={model} entity={event} onClose={vi.fn()} onSelect={vi.fn()} />);
+    const ui = mustFind(model.entities.find((e) => e.kind === 'ui'));
+    render(<Inspector model={model} entity={ui} onClose={vi.fn()} onSelect={vi.fn()} />);
     expect(screen.getByText('Annotations')).toBeDefined();
     expect(screen.getByText('network disconnect')).toBeDefined();
     expect(screen.getByText('shows a banner and freezes the last good render')).toBeDefined();
@@ -801,7 +801,7 @@ describe('Inspector: validation findings', () => {
           title: 'Router agent',
           metadata: [
             {
-              '@type': 'type.googleapis.com/trogonatlas.eventmodel.v1alpha1.AgentAnnotation',
+              '@type': 'type.googleapis.com/trogonatlas.architecture.v1alpha1.AgentAnnotation',
               model: { provider: { value: 'Example' }, version: { value: '1.0.0' } },
               tools: [{ name: { value: 'search' }, type: { value: 'builtin' } }],
             },

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use rmcp::ServiceExt;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -16,11 +16,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -59,12 +58,12 @@ fn body(result: &rmcp::model::CallToolResult) -> Value {
 }
 
 const MANIFESTS: &str = r"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: { namespace: mcp-groups, name: worker }
 spec: { title: Worker }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: { namespace: mcp-groups, name: platform }
 spec:
@@ -202,7 +201,7 @@ async fn mcp_refuses_self_membership_and_unresolved_targets_without_writing() {
         "designGraph: graph@1",
     ] {
         let manifest = format!(
-            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{ namespace: mcp-refused, name: loop }}\nspec:\n  title: Loop\n  scope: SYSTEM_GROUP_SCOPE_INTERNAL\n  members:\n    - member: {{ {member} }}\n"
+            "apiVersion: architecture.atlas.trogonstack.com/v1alpha1\nkind: SystemGroup\nmetadata: {{ namespace: mcp-refused, name: loop }}\nspec:\n  title: Loop\n  scope: SYSTEM_GROUP_SCOPE_INTERNAL\n  members:\n    - member: {{ {member} }}\n"
         );
         let result = client
             .call_tool(
@@ -236,12 +235,12 @@ async fn mcp_refuses_self_membership_and_unresolved_targets_without_writing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn mcp_integrated_topology_group_targets_keep_large_exact_versions() {
     let client = start_client().await;
-    let manifests = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+    let manifests = r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: SystemGroup
 metadata: {namespace: mcp-composed, name: platform, version: '18446744073709551615'}
 spec: {title: Platform, scope: SYSTEM_GROUP_SCOPE_INTERNAL}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: mcp-composed, name: graph, version: '9007199254740993'}
 spec:

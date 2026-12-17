@@ -26,7 +26,7 @@ use crate::{
 /// Domain of the `ErrorInfo` this client recognizes. Must match the
 /// server's `trogon-atlas-server::conv::ERROR_DOMAIN`; duplicated here rather
 /// than adding a server dependency to the client for one constant.
-const SERVER_ERROR_DOMAIN: &str = "trogonatlas.api.eventmodel.v1alpha1";
+const SERVER_ERROR_DOMAIN: &str = "trogonatlas.api.v1alpha1";
 
 /// A caller-supplied value failed a check this client makes locally,
 /// before ever asking the server (a malformed manifest, an empty
@@ -1047,7 +1047,7 @@ mod tests {
     fn incompatible_schema_mismatch_classifies_as_incompatible() {
         let err = CompatibilityError::SchemaMismatch {
             server: "eventmodel.v2".into(),
-            client: "trogonatlas.eventmodel.v1alpha1",
+            client: "trogonatlas.api.v1alpha1",
         };
         let failure = Failure::from_compatibility_error(&err);
         assert_eq!(failure.category, FailureCategory::Incompatible);

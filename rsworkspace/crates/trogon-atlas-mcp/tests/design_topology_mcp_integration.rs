@@ -2,8 +2,8 @@
 use std::sync::Arc;
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 use crate::support;
 
@@ -11,8 +11,8 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
-    let grpc = EventModelServiceServer::new(svc);
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -55,12 +55,12 @@ fn call_tool_result_text(result: &rmcp::model::CallToolResult) -> serde_json::Va
     serde_json::from_str(&result.content[0].as_text().unwrap().text).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {namespace: topology-surfaces, name: checkout}
 spec: {title: Checkout}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: callee}
 spec:
@@ -68,7 +68,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{title: {value: Work}}]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {namespace: topology-surfaces, name: flow}
 spec:
@@ -307,12 +307,12 @@ mod authenticated {
     use serde_json::{json, Value};
     use tokio::net::TcpListener;
     use tonic::Request;
-    use trogon_atlas_proto::{self as pb, event_model_service_server::EventModelServiceServer};
+    use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
     use trogon_atlas_server::{
         auth::{BearerAuth, TokenRegistry},
         mcp::{data_plane, mcp_router},
         metrics::ServerMetrics,
-        service::EventModelServiceImpl,
+        service::AtlasServiceImpl,
         telemetry::{InflightLayer, RpcMetricsLayer},
     };
 
@@ -332,31 +332,27 @@ mod authenticated {
             .unwrap(),
         )
         .unwrap();
-        let service = EventModelServiceImpl::try_new(
+        let service = AtlasServiceImpl::try_new(
             Arc::new(trogon_atlas_testsupport::shared().await.store().await),
             ServerMetrics::default(),
         )
         .unwrap();
-        let namespace =
-            trogon_atlas_proto::event_model_service_server::EventModelService::register_namespace(
-                &service,
-                Request::new(pb::RegisterNamespaceRequest {
-                    name: "topology-mcp".into(),
-                    parent: "topology-mcp-owner".into(),
-                }),
-            )
-            .await
-            .unwrap()
-            .into_inner()
-            .namespace
-            .unwrap()
-            .id;
+        let namespace = trogon_atlas_proto::atlas_service_server::AtlasService::register_namespace(
+            &service,
+            Request::new(pb::RegisterNamespaceRequest {
+                name: "topology-mcp".into(),
+                parent: "topology-mcp-owner".into(),
+            }),
+        )
+        .await
+        .unwrap()
+        .into_inner()
+        .namespace
+        .unwrap()
+        .id;
         let (drain, _) = tokio::sync::watch::channel(0i64);
         let app = mcp_router(
-            data_plane(
-                EventModelServiceServer::new(service),
-                BearerAuth::new(registry),
-            ),
+            data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry)),
             RpcMetricsLayer::new(ServerMetrics::default()),
             InflightLayer::new(Arc::new(AtomicI64::new(0)), Arc::new(drain)),
             Some(Duration::from_secs(30)),
@@ -443,12 +439,12 @@ mod authenticated {
             None => Default::default(),
         };
         format!(
-            r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+            r"apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: Component
 metadata: {{namespace: {ns}, name: checkout}}
 spec: {{title: Checkout}}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: callee}}
 spec:
@@ -456,7 +452,7 @@ spec:
   profile: DESIGN_GRAPH_PROFILE_FLOW
   steps: [{{title: {{value: Work}}}}]
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: architecture.atlas.trogonstack.com/v1alpha1
 kind: DesignGraph
 metadata: {{namespace: {ns}, name: flow}}
 spec:

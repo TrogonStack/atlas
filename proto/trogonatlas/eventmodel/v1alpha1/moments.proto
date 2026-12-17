@@ -3,10 +3,11 @@ syntax = "proto3";
 package trogonatlas.eventmodel.v1alpha1;
 
 import "google/protobuf/any.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+import "trogonatlas/schema/v1alpha1/fields.proto";
 import "trogonatlas/type/v1alpha1/connection_id.proto";
 import "trogonatlas/type/v1alpha1/id.proto";
-import "trogonatlas/eventmodel/v1alpha1/identity.proto";
-import "trogonatlas/eventmodel/v1alpha1/fields.proto";
+
 // A swim lane is the event-sourcing stream / aggregate boundary, not just a
 // visual band. It identifies the stream (in the event-sourcing sense) that
 // the events on this lane are appended to and that the commands on this
@@ -22,10 +23,10 @@ message Swimlane {
   trogonatlas.type.v1alpha1.Id id = 1;
   string title = 2;
   string doc = 3;
-  uint32 order = 4;             // rendering order, top-to-bottom
-  string color = 5;             // optional hint for visualization
+  uint32 order = 4; // rendering order, top-to-bottom
+  string color = 5; // optional hint for visualization
   repeated google.protobuf.Any metadata = 6;
-  trogonatlas.type.v1alpha1.Id supersedes = 7;            // previous version this entity replaces (optional)
+  trogonatlas.type.v1alpha1.Id supersedes = 7; // previous version this entity replaces (optional)
   // Runtime stream identity, e.g. "order-{order_id}". Placeholders reference
   // FieldSpec names of the events/commands on this stream, or a derived
   // identity registered by name in a Uuidv5IdentityAnnotation on this
@@ -50,12 +51,12 @@ message Swimlane {
   // lifecycle event). Events listed here must belong to this swimlane.
   repeated Transition transitions = 9;
   message Transition {
-    EventRef after = 1;
+    trogonatlas.identity.v1alpha1.EventRef after = 1;
     repeated Next next = 2;
     // A Next is a real connection (the fork's branch), so like every other
     // Edge it carries design data: the guard doc plus Any annotations.
     message Next {
-      EventRef event = 1;
+      trogonatlas.identity.v1alpha1.EventRef event = 1;
       string doc = 2;
       repeated google.protobuf.Any metadata = 3;
       trogonatlas.type.v1alpha1.ConnectionId connection_id = 4;
@@ -77,14 +78,14 @@ message Swimlane {
   // this value." Use it instead of saga-decomposing every runtime
   // emission into its own command -- one command, many events, with
   // derived fields anchored to the aggregate they belong to.
-  repeated FieldSpec state = 10;
+  repeated trogonatlas.schema.v1alpha1.FieldSpec state = 10;
 }
 
 message Event {
   trogonatlas.type.v1alpha1.Id id = 1;
   string title = 2;
   string doc = 3;
-  SwimlaneRef swimlane = 4;
+  trogonatlas.identity.v1alpha1.SwimlaneRef swimlane = 4;
   reserved 5;
   reserved "fields";
   repeated google.protobuf.Any metadata = 6;
@@ -103,7 +104,7 @@ message Command {
   trogonatlas.type.v1alpha1.Id id = 1;
   string title = 2;
   string doc = 3;
-  SwimlaneRef swimlane = 4;
+  trogonatlas.identity.v1alpha1.SwimlaneRef swimlane = 4;
   reserved 5;
   reserved "fields";
   repeated google.protobuf.Any metadata = 6;
@@ -122,7 +123,7 @@ message ReadModel {
 
   // Source of the read model. Either internal events or an external source
   // descriptor for read models projected from outside the system.
-  repeated EventRef source_events = 5;
+  repeated trogonatlas.identity.v1alpha1.EventRef source_events = 5;
   ExternalSource external_source = 6;
   repeated google.protobuf.Any metadata = 7;
   trogonatlas.type.v1alpha1.Id supersedes = 8;
@@ -143,8 +144,8 @@ message ReadModel {
   repeated string key = 10;
 
   message ExternalSource {
-    ExternalSystemRef system = 1; // the documented boundary this feed comes from
-    string descriptor = 2;        // free-form, e.g. webhook name, table name
+    trogonatlas.identity.v1alpha1.ExternalSystemRef system = 1; // the documented boundary this feed comes from
+    string descriptor = 2; // free-form, e.g. webhook name, table name
   }
 }
 
@@ -152,7 +153,7 @@ message Processor {
   trogonatlas.type.v1alpha1.Id id = 1;
   string title = 2;
   string doc = 3;
-  string doc_trigger = 4;       // when does this processor fire?
+  string doc_trigger = 4; // when does this processor fire?
   repeated google.protobuf.Any metadata = 5;
   trogonatlas.type.v1alpha1.Id supersedes = 6;
   // The OUTBOUND external seam, mirroring ReadModel.external_source
@@ -160,14 +161,14 @@ message Processor {
   // side effect. With both declared, an integration round trip is fully
   // structural -- processor --calls--> ExternalSystem --webhook--> the
   // ExternalSource views it feeds back into.
-  repeated ExternalSystemRef calls = 7;
+  repeated trogonatlas.identity.v1alpha1.ExternalSystemRef calls = 7;
 }
 
 message UI {
   trogonatlas.type.v1alpha1.Id id = 1;
   string title = 2;
   string doc = 3;
-  string design_ref = 4;        // URL, Figma node id, asset id, etc.
+  string design_ref = 4; // URL, Figma node id, asset id, etc.
   repeated google.protobuf.Any metadata = 5;
   trogonatlas.type.v1alpha1.Id supersedes = 6;
 
@@ -181,19 +182,14 @@ message UI {
   // unrolling occurrences per Decision #24.
   repeated Transition transitions = 7;
   message Transition {
-    UIRef to = 1;
-    string doc = 2;             // "tab bar", "link in confirmation email"
+    trogonatlas.identity.v1alpha1.UIRef to = 1;
+    string doc = 2; // "tab bar", "link in confirmation email"
     repeated google.protobuf.Any metadata = 3;
     trogonatlas.type.v1alpha1.ConnectionId connection_id = 4;
   }
   // Composition metadata only: the UI remains the Event Modeling moment;
   // Screen declares the URL-addressable surface this UI contributes to.
-  ScreenSlotRef slot = 8;
-}
-
-message ScreenSlotRef {
-  ScreenRef screen = 1;
-  string slot = 2;
+  trogonatlas.identity.v1alpha1.ScreenSlotRef slot = 8;
 }
 
 message Slot {
@@ -243,8 +239,8 @@ message Screen {
 // model and are cross-cutting across streams.
 message Persona {
   trogonatlas.type.v1alpha1.Id id = 1;
-  string title = 2;   // human-readable persona name, e.g. "Bob"
-  string role = 3;    // single role label, e.g. "manager"
+  string title = 2; // human-readable persona name, e.g. "Bob"
+  string role = 3; // single role label, e.g. "manager"
   string doc = 4;
   repeated google.protobuf.Any metadata = 5;
   trogonatlas.type.v1alpha1.Id supersedes = 6;

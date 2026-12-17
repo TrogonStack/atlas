@@ -172,7 +172,7 @@ async fn supported_server_lets_the_mutation_through() {
         .await;
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/PutEntity".to_string()]
     );
 
     service.cancel().await.unwrap();
@@ -224,7 +224,7 @@ async fn diff_manifests_still_reads_a_server_that_predates_state_preconditions()
     assert!(diff.contains("Earlier title"), "{diff}");
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/BatchGetEntities".to_string()]
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/BatchGetEntities".to_string()]
     );
 
     service.cancel().await.unwrap();
@@ -237,7 +237,7 @@ async fn json_tools_skip_tenant_types_on_a_server_that_has_none() {
         .unwrap();
     let (client, service) = start_mcp(&server.endpoint, None).await;
 
-    let builtin_schema = r#"{"event": {"id": {"namespace": "mcp-compat", "slug": "thing", "version": 1}, "schema": {"@type": "type.googleapis.com/trogonatlas.eventmodel.v1alpha1.Schema", "fields": [{"name": "order_id"}]}}}"#;
+    let builtin_schema = r#"{"event": {"id": {"namespace": "mcp-compat", "slug": "thing", "version": 1}, "schema": {"@type": "type.googleapis.com/trogonatlas.schema.v1alpha1.Schema", "fields": [{"name": "order_id"}]}}}"#;
     let _ = client
         .call_tool(tool(
             "put_entity_json",
@@ -246,9 +246,56 @@ async fn json_tools_skip_tenant_types_on_a_server_that_has_none() {
         .await;
     assert_eq!(
         server.calls_other_than_discovery(),
-        vec!["/trogonatlas.api.eventmodel.v1alpha1.EventModelService/PutEntity".to_string()],
+        vec!["/trogonatlas.api.v1alpha1.AtlasService/PutEntity".to_string()],
         "built-in types still transcode, and the server is never asked for tenant types"
     );
 
     service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_entity_json_refuses_retired_schema_label_without_writes() {
+    let mut info = current_server_info();
+    info.schema_version = "trogonatlas.eventmodel.v1alpha1".into();
+    let server = DiscoveryOnlyServer::start(info).await.unwrap();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+    let err = client
+        .call_tool(tool(
+            "put_entity_json",
+            serde_json::json!({ "entity_json": EVENT_JSON }),
+        ))
+        .await
+        .unwrap_err();
+    let message = refusal_message(err);
+    assert!(
+        message.contains("trogonatlas.eventmodel.v1alpha1") || message.contains("schema"),
+        "refusal must name the schema mismatch: {message}"
+    );
+    assert!(!server.calls().is_empty(), "discovery did not run");
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+    service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_entity_json_refuses_missing_discovery_without_writes() {
+    let server = DiscoveryOnlyServer::start_without_discovery()
+        .await
+        .unwrap();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+    let err = client
+        .call_tool(tool(
+            "put_entity_json",
+            serde_json::json!({ "entity_json": EVENT_JSON }),
+        ))
+        .await
+        .unwrap_err();
+    let _ = refusal_message(err);
+    service.cancel().await.unwrap();
+    let seen = server.calls();
+    assert!(!seen.is_empty(), "the client must attempt discovery");
+    assert!(
+        seen.iter()
+            .all(|path| path == "/trogonatlas.api.v1alpha1.AtlasService/GetServerInfo"),
+        "unexpected RPCs during discovery refusal: {seen:?}"
+    );
 }

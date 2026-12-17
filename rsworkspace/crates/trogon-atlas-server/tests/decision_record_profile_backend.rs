@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use pb::event_model_service_server::EventModelService;
+use pb::atlas_service_server::AtlasService;
 use prost::Message;
 use tonic::{Code, Request};
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const RECORD: &str = "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation";
 
@@ -41,8 +41,8 @@ fn request<T>(body: T, branch: Option<&str>) -> Request<T> {
     req
 }
 
-async fn service() -> EventModelServiceImpl {
-    EventModelServiceImpl::try_new(
+async fn service() -> AtlasServiceImpl {
+    AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -182,7 +182,7 @@ fn decision(slug: &str, log: &str, record: &str, source: Option<&pb::Id>) -> pb:
 }
 
 async fn try_put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     value: pb::Entity,
     branch: Option<&str>,
 ) -> Result<pb::PutEntityResponse, tonic::Status> {
@@ -199,21 +199,21 @@ async fn try_put(
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     value: pb::Entity,
     branch: Option<&str>,
 ) -> pb::PutEntityResponse {
     try_put(service, value, branch).await.unwrap()
 }
 
-async fn seeded() -> EventModelServiceImpl {
+async fn seeded() -> AtlasServiceImpl {
     let service = service().await;
     put(&service, read_model(), None).await;
     service
 }
 
 async fn exists(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     target: pb::Id,
     branch: Option<&str>,
@@ -231,7 +231,7 @@ async fn exists(
 }
 
 async fn batch(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     values: Vec<pb::Entity>,
 ) -> Result<pb::BatchMutateResponse, tonic::Status> {
     service
@@ -258,7 +258,7 @@ fn refused(result: &Result<pb::BatchMutateResponse, tonic::Status>) -> bool {
     }
 }
 
-async fn branch(service: &EventModelServiceImpl, name: &str) {
+async fn branch(service: &AtlasServiceImpl, name: &str) {
     service
         .create_branch(Request::new(pb::CreateBranchRequest {
             name: name.into(),
@@ -268,7 +268,7 @@ async fn branch(service: &EventModelServiceImpl, name: &str) {
         .unwrap();
 }
 
-async fn land(service: &EventModelServiceImpl, name: &str) -> Result<(), tonic::Status> {
+async fn land(service: &AtlasServiceImpl, name: &str) -> Result<(), tonic::Status> {
     service
         .merge_branch(Request::new(pb::MergeBranchRequest {
             name: name.into(),
@@ -901,7 +901,7 @@ async fn retargeting_a_person_moves_the_participant() {
 }
 
 async fn stored(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     kind: pb::EntityKind,
     slug: &str,
     branch: Option<&str>,
@@ -921,7 +921,7 @@ async fn stored(
 }
 
 /// Edits the stored row so server-assigned connection ids survive the write.
-async fn linked(service: &EventModelServiceImpl, slug: &str, branch: Option<&str>) -> pb::Entity {
+async fn linked(service: &AtlasServiceImpl, slug: &str, branch: Option<&str>) -> pb::Entity {
     let (mut value, _) = stored(service, pb::EntityKind::Document, slug, branch).await;
     if let Some(pb::entity::Kind::Document(document)) = &mut value.kind {
         document.body = Some(link_body());
@@ -930,7 +930,7 @@ async fn linked(service: &EventModelServiceImpl, slug: &str, branch: Option<&str
 }
 
 async fn repointed(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     slug: &str,
     record: &str,
     source: Option<&pb::Id>,
@@ -948,7 +948,7 @@ async fn repointed(
 }
 
 async fn relink(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     slug: &str,
 ) -> Result<pb::PutEntityResponse, tonic::Status> {
     let value = linked(service, slug, None).await;
@@ -1084,7 +1084,7 @@ fn has_retained(value: &pb::Entity) -> bool {
     )
 }
 
-async fn delete_decision(service: &EventModelServiceImpl, slug: &str) {
+async fn delete_decision(service: &AtlasServiceImpl, slug: &str) {
     service
         .delete_entity(Request::new(pb::DeleteEntityRequest {
             kind: pb::EntityKind::Decision as i32,
@@ -1096,7 +1096,7 @@ async fn delete_decision(service: &EventModelServiceImpl, slug: &str) {
         .unwrap();
 }
 
-async fn newest_changeset(service: &EventModelServiceImpl, slug: &str) -> String {
+async fn newest_changeset(service: &AtlasServiceImpl, slug: &str) -> String {
     service
         .get_entity_history(Request::new(pb::GetEntityHistoryRequest {
             r#ref: Some(pb::EntityRef {
@@ -1115,7 +1115,7 @@ async fn newest_changeset(service: &EventModelServiceImpl, slug: &str) -> String
 }
 
 async fn revert(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     changeset: String,
 ) -> Result<pb::RevertChangesetResponse, tonic::Status> {
     service
@@ -1169,7 +1169,7 @@ async fn restoring_a_decision_whose_source_became_a_link_is_refused() {
 }
 
 async fn resolve(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     name: &str,
     kind: pb::EntityKind,
     slug: &str,

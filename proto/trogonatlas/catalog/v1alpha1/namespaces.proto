@@ -22,7 +22,7 @@ package trogonatlas.catalog.v1alpha1;
 // keys were already written that way and adopting them costs no rewrite. Both
 // are opaque below the registry.
 //
-// See trogonatlas.api.eventmodel.v1alpha1 ListNamespacesRequest / RegisterNamespaceRequest
+// See trogonatlas.api.v1alpha1 ListNamespacesRequest / RegisterNamespaceRequest
 // / MoveNamespaceRequest for the RPCs that read and write this registry.
 message NamespaceRecord {
   // Immutable. `ns_` + 32 lowercase hex (UUIDv7) when minted; a bare legacy

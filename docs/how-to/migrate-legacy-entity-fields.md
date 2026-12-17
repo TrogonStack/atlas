@@ -1,38 +1,17 @@
 # How to migrate legacy entity fields into `schema`
 
-Use this when upgrading a store written by a server older than contract
-revision 8. Those servers stored an Event's, Command's or ReadModel's field
-list in an inline `fields` list. That list is retired: its field numbers are
-reserved, and current servers only read the `schema` Any. Unmigrated, those
-entities would look as if they declare no fields, and the first write to one
-of them would drop the old list for good.
+Use this repair only when a store with the current layout marker contains
+Event, Command or ReadModel rows with retired inline `fields` lists. Current
+servers read the `schema` Any. The next write to a row with an inline list
+could drop fields that the current protobuf types no longer recognize.
 
-To prevent that, a current server checks the store before it serves anything.
-A store that still holds a retired list stops the server at startup with:
+For a store created before the revision 35 namespace split, follow the
+[development cutover](ship-a-breaking-proto-change.md#switch-a-development-environment-to-revision-35).
+Both startup and field repair refuse the previous layout. Keep the original
+store separate. Never change its `_schema` marker by hand.
 
-```text
-N stored entity image(s) still use the retired `fields` layout; stop every
-trogon-atlas-server process on this store, run `trogon-atlas-server
-migrate-legacy-fields` to preview and `trogon-atlas-server migrate-legacy-fields
---apply` to rewrite them, then start this version again
-```
-
-This applies to every `--role`, `reader` included. A reader would serve a
-model whose field lists look empty, and a client that reads it from a reader
-and writes it back through a writer loses the lists all the same.
-
-The store records that it has been migrated in its reserved `_schema` key.
-A new, empty store is marked at creation and never needs this migration. A
-store that holds data but no retired list is marked the first time a current
-server opens it. Once marked, servers older than this version refuse to open
-the store, so an old server left running cannot write the retired layout
-back.
-
-The `migrate-legacy-fields` subcommand of `trogon-atlas-server` opens the
-store even while servers refuse it. It reads the stored bytes directly, so it
-sees the retired list that the gRPC API can no longer return. It covers
-baseline entities and branch deltas. The revision log is history and keeps
-the bytes it was written with.
+The `migrate-legacy-fields` command reads baseline entities and branch
+deltas directly. It leaves the revision log and layout marker unchanged.
 
 ## Stop writers
 
@@ -85,14 +64,13 @@ A branch delta whose base pointed at a baseline entity this run rewrote is
 moved to the new revision, so the branch does not see the migration as a
 baseline change.
 
-When the run leaves no retired list behind it marks the store and prints
-`store marked migrated; servers can open it`. Start the new servers then.
+A successful repair prints `no retired field lists remain`.
 
 ## Resolve conflicts
 
 A `CONFLICT` row carries both lists, and they disagree. The command leaves it
-untouched, prints `store not marked migrated; servers still refuse to open
-it`, and exits non-zero, so servers stay off the store until you choose.
+untouched, prints `retired field lists remain unresolved` on apply and exits
+non-zero. Keep writers stopped until you resolve each conflict.
 
 Rerun with `--keep-schema-on-conflict` to keep each conflicting entity's
 `schema` and discard its retired list:
@@ -101,10 +79,10 @@ Rerun with `--keep-schema-on-conflict` to keep each conflicting entity's
 trogon-atlas-server migrate-legacy-fields --apply --keep-schema-on-conflict
 ```
 
-If the retired list was the right one for an entity, read it with the old
-server before upgrading, run the command above, then set that entity's
-`schema` to the list through the API once the new server is up.
+If you need values from the retired list, preserve the original bytes and
+review the conflicting fields before discarding anything.
 
 ## Confirm
 
-A rerun reports nothing to rewrite, keeps the store marked, and exits zero.
+Repeat the preview. Check that it reports no rows to rewrite and exits
+successfully before restarting writers.

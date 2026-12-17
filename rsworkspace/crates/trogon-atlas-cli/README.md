@@ -98,9 +98,24 @@ regardless of format; see `docs/reference/trogon-atlas-exit-codes.md`.
 
 ## Manifest format
 
+Each document uses the `apiVersion` for its `kind`. A single file can mix
+groups by separating documents with `---`.
+
+| `apiVersion` | Example kinds |
+| --- | --- |
+| `eventmodel.atlas.trogonstack.com/v1alpha1` | `Event`, `ReadModel`, `CommandSlice` |
+| `architecture.atlas.trogonstack.com/v1alpha1` | `Component`, `Channel`, `Specification` |
+| `strategic.atlas.trogonstack.com/v1alpha1` | `Domain`, `BoundedContext`, `Term` |
+| `schema.atlas.trogonstack.com/v1alpha1` | `Schema`, `TypeLibrary`, `Enumeration` |
+| `responsibility.atlas.trogonstack.com/v1alpha1` | `Team`, `Person` |
+| `decision.atlas.trogonstack.com/v1alpha1` | `Decision`, `Document` |
+
+Short forms such as `read-model`, `readModel`, and `read_model` all use the
+same group as `ReadModel`. The CLI rejects a mismatched group.
+
 ```yaml
 apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
-kind: CommandSlice            # any entity kind; short forms accepted (read-model, readModel, read_model)
+kind: CommandSlice
 metadata:
   namespace: shop
   name: place-order-slice     # the slug
@@ -111,7 +126,8 @@ spec:                         # proto3-JSON body of the entity message (minus id
   emittedEvents: [order.placed]
 ```
 
-Ergonomics, all schema-derived (see `src/manifest.rs`):
+The [manifest parser](../trogon-atlas-client/src/manifest.rs) derives
+these shortcuts from the schema.
 
 - Wherever the proto expects an `Id`, a `*Ref`, an `*Edge`, or a scenario
   `*Example`, a bare string works: `slug`, `ns/slug`, or `ns/slug@version`.
@@ -204,8 +220,8 @@ renders a namespace's `ServiceLevelIndicator`, `ServiceLevelObjective`,
 they reference, as a vendor-neutral [OpenSLO v1](https://github.com/OpenSLO/OpenSLO)
 multi-document YAML stream (see `../trogon-atlas-client/src/openslo.rs`).
 `Connection` and `Commitment` have no OpenSLO field, so they travel whole,
-as JSON, under `metadata.annotations["trogonatlas.eventmodel.v1alpha1/connection"]` and
-`["trogonatlas.eventmodel.v1alpha1/commitment"]` (the proto package this crate owns, not a
+as JSON, under `metadata.annotations["trogonatlas.architecture.v1alpha1/connection"]` and
+`["trogonatlas.architecture.v1alpha1/commitment"]` (the proto package this crate owns, not a
 domain the project does not own).
 
 A `LatencyThreshold.value` renders in fractional seconds (OpenSLO's unit
@@ -292,6 +308,10 @@ trogon-atlas fmt manifests/foo.yaml --force  # canonicalize anyway, dropping com
 
 ## Walking example cases
 
+Use `eventmodel.atlas.trogonstack.com/v1alpha1` for a `Specification` case
+passed to `walk-scenarios`. A `Specification` stored in the catalog with
+`apply` uses `architecture.atlas.trogonstack.com/v1alpha1`.
+
 `trogon-atlas walk-scenarios` plays `Specification` cases (initial values,
 ordered command steps, expected read-model rows) through the model and
 prints validation-shaped findings, one per line, with the case and step
@@ -302,12 +322,12 @@ it fetches the cases' namespaces (or `--namespace`) from the server. See
 
 ## Editor completion and validation
 
-`trogon-atlas schema` prints a JSON Schema (draft 2020-12) for the manifest
-document, generated straight from the proto descriptors (see
-`../trogon-atlas-client/src/manifest_schema.rs`); it accepts the same
-envelope, per-kind spec shape, and ref/id shorthand as the parser in
-`src/manifest.rs`, and is regenerated into `../trogon-atlas-client/manifest.schema.json`
-whenever the proto changes.
+`trogon-atlas schema` prints a JSON Schema (draft 2020-12) for a manifest.
+The [schema generator](../trogon-atlas-client/src/manifest_schema.rs)
+uses the proto descriptors and the manifest parser's group mapping.
+It checks the `apiVersion` for each `kind`, the shape of `spec`, and
+the supported reference and ID shortcuts. The committed schema lives in
+[`manifest.schema.json`](../trogon-atlas-client/manifest.schema.json).
 
 Point yaml-language-server at it, either per-file:
 

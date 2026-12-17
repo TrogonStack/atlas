@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package trogonatlas.api.v1alpha1;
+
+import "trogonatlas/catalog/v1alpha1/queries.proto";
+import "trogonatlas/identity/v1alpha1/identity.proto";
+
+message ListTermDomainDeclarationsRequest {
+  trogonatlas.identity.v1alpha1.DomainRef domain = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message TermDomainDeclaration {
+  trogonatlas.catalog.v1alpha1.CatalogCheckedOwner owner = 1;
+  trogonatlas.identity.v1alpha1.DomainRef domain = 2;
+  trogonatlas.catalog.v1alpha1.CatalogResolutionState state = 3;
+}
+
+message ListTermDomainDeclarationsResponse {
+  repeated TermDomainDeclaration declarations = 1;
+  string next_page_token = 2;
+  bool incomplete = 3;
+}

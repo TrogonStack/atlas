@@ -3,18 +3,18 @@
 use std::sync::Arc;
 
 use pb::{
-    event_model_service_server::EventModelService,
+    atlas_service_server::AtlasService,
     invariant_outcome::{Reason, Status as Verdict},
 };
 use prost::Message as _;
 use tonic::{Code, Request, Status};
 use tonic_types::StatusExt as _;
 use trogon_atlas_proto as pb;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-async fn service() -> EventModelServiceImpl {
+async fn service() -> AtlasServiceImpl {
     let nats = trogon_atlas_testsupport::shared().await;
-    EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
+    AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default()).unwrap()
 }
 
 fn id(namespace: &str, slug: &str) -> pb::Id {
@@ -91,7 +91,7 @@ fn put_request(entity: pb::Entity, validate_only: bool) -> Request<pb::PutEntity
 }
 
 async fn put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
 ) -> Result<pb::PutEntityResponse, Status> {
     service
@@ -101,7 +101,7 @@ async fn put(
 }
 
 async fn preview_put(
-    service: &EventModelServiceImpl,
+    service: &AtlasServiceImpl,
     entity: pb::Entity,
 ) -> Result<pb::PutEntityResponse, Status> {
     service
@@ -110,7 +110,7 @@ async fn preview_put(
         .map(tonic::Response::into_inner)
 }
 
-async fn stored_members(service: &EventModelServiceImpl, namespace: &str, slug: &str) -> usize {
+async fn stored_members(service: &AtlasServiceImpl, namespace: &str, slug: &str) -> usize {
     let entity = service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::EventModel as i32,
@@ -291,7 +291,7 @@ async fn removing_an_entity_another_model_depends_on_is_judged_by_that_model() {
         .expect("the refused delete removed nothing");
 }
 
-async fn register(service: &EventModelServiceImpl, name: &str, parent: &str) -> String {
+async fn register(service: &AtlasServiceImpl, name: &str, parent: &str) -> String {
     service
         .register_namespace(Request::new(pb::RegisterNamespaceRequest {
             name: name.into(),
@@ -462,10 +462,9 @@ async fn a_malformed_declaration_is_rejected_at_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn declarations_past_the_budget_are_unevaluable() {
     let nats = trogon_atlas_testsupport::shared().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
-            .unwrap()
-            .with_invariant_budget(1);
+    let service = AtlasServiceImpl::try_new(Arc::new(nats.store().await), ServerMetrics::default())
+        .unwrap()
+        .with_invariant_budget(1);
 
     let refused = put(
         &service,
@@ -497,7 +496,7 @@ fn force_delete(namespace: &str, slug: &str) -> pb::BatchMutateOp {
     }
 }
 
-async fn guarded_checkout(service: &EventModelServiceImpl, namespace: &str) {
+async fn guarded_checkout(service: &AtlasServiceImpl, namespace: &str) {
     put(service, event(namespace, "placed")).await.unwrap();
     put(
         service,
@@ -512,7 +511,7 @@ async fn guarded_checkout(service: &EventModelServiceImpl, namespace: &str) {
     .unwrap();
 }
 
-async fn event_exists(service: &EventModelServiceImpl, namespace: &str, slug: &str) -> bool {
+async fn event_exists(service: &AtlasServiceImpl, namespace: &str, slug: &str) -> bool {
     service
         .get_entity(Request::new(pb::GetEntityRequest {
             kind: pb::EntityKind::Event as i32,

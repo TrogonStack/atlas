@@ -1,5 +1,5 @@
 // Tests for buildIssueIndex. Pure transformation over the wire shape of
-// ValidateEventModelResponse.issues (service.proto: ValidationIssue).
+// ValidateEventModelResponse.issues (trogonatlas.validation.v1alpha1.ValidationIssue).
 
 import { describe, expect, it } from 'vitest';
 import { buildIssueIndex, buildProjectIssueIndex, EMPTY_ISSUE_INDEX } from './issues';

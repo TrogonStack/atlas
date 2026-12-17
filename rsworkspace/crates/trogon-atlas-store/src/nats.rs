@@ -118,24 +118,30 @@ const LIVE_TAIL_CHANNEL_CAPACITY: usize = 1024;
 /// entity.
 const SCHEMA_VERSION_KEY: &str = "_schema";
 
-/// Rejects startup by older binaries that could restore retired field layouts
-/// or expose artifact Ready rows without publication receipts. Already-running
-/// older processes must be stopped before the coordinated upgrade.
+/// Layout marker for a store written after the namespace split. Independent
+/// of the API schema label so a later contract rename cannot silently
+/// relabel stored rows.
 pub const STORE_SCHEMA_MARKER: &str =
+    "trogonatlas.model.v1alpha1+namespace-split+schema-fields+artifact-receipts-v1";
+
+/// Pre-split store marker written by binaries that already stored schema
+/// Anys and artifact publication receipts.
+pub const PRE_SPLIT_STORE_SCHEMA_MARKER: &str =
     "trogonatlas.eventmodel.v1alpha1+schema-fields+artifact-receipts-v1";
 
-/// Value of [`SCHEMA_VERSION_KEY`] written by binaries that still stored the
-/// retired `fields` lists.
-const LEGACY_FIELDS_MARKER: &str = trogon_atlas_proto::SCHEMA_VERSION;
+/// Frozen value of the `_schema` key written by binaries that still
+/// stored the retired `fields` lists. Decoupled from the API schema label.
+pub const LEGACY_FIELDS_MARKER: &str = "trogonatlas.eventmodel.v1alpha1";
 
 /// What [`NatsStore::connect_with`] is opening the store for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StoreOpenMode {
-    /// Serve the event model. Refuses a store that still holds rows in the
-    /// retired `fields` layout, whatever the writer role.
+    /// Serve the event model. Refuses any store whose marker is not the
+    /// current layout, whatever the writer role.
     #[default]
     Serve,
-    /// Run `migrate-legacy-fields`, which must open exactly that store.
+    /// Run `migrate-legacy-fields` on a store that already carries the
+    /// current layout marker. Pre-split markers are refused.
     MigrateLegacyFields,
 }
 
@@ -1887,107 +1893,66 @@ async fn ensure_kv_with_max_age(
     .map_err(|e| StoreError::Unavailable(format!("kv create {bucket}: {e}")))
 }
 
-/// What [`SCHEMA_VERSION_KEY`] says about the rows in a bucket.
-enum StoredLayout {
-    Current,
-    /// Absent marker on a bucket with no entity rows.
-    Fresh,
-    /// Written by a binary that stored the retired `fields` lists, or absent
-    /// on a bucket that already holds entity rows.
-    LegacyFields,
-    Foreign(String),
-}
-
-async fn read_stored_layout(kv: &KvStore) -> StoreResult<StoredLayout> {
-    match kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await? {
-        Some(entry) if entry.operation == Operation::Put && !entry.value.is_empty() => {
-            let found = std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>");
-            Ok(match found {
-                STORE_SCHEMA_MARKER => StoredLayout::Current,
-                LEGACY_FIELDS_MARKER => StoredLayout::LegacyFields,
-                other => StoredLayout::Foreign(other.to_string()),
-            })
-        }
-        _ if holds_entity_rows(kv).await? => Ok(StoredLayout::LegacyFields),
-        _ => Ok(StoredLayout::Fresh),
+fn check_schema_marker(marker: Option<KvEntry>) -> StoreResult<()> {
+    let marker = live_entry(marker);
+    let found = marker.as_ref().map_or("absent", |entry| {
+        std::str::from_utf8(&entry.value).unwrap_or("<invalid utf-8>")
+    });
+    if found != STORE_SCHEMA_MARKER {
+        return Err(StoreError::SchemaMismatch {
+            expected: STORE_SCHEMA_MARKER.to_string(),
+            found: found.to_string(),
+        });
     }
+    Ok(())
 }
 
-async fn holds_entity_rows(kv: &KvStore) -> StoreResult<bool> {
+async fn has_stored_keys(kv: &KvStore) -> StoreResult<bool> {
     let mut keys = tokio::time::timeout(KV_OP_TIMEOUT, kv.keys())
         .await
         .map_err(|_| StoreError::Backend("kv.keys: timeout".into()))?
         .map_err(|e| StoreError::Backend(format!("kv.keys: {e}")))?;
-    while let Some(key) = tokio::time::timeout(KV_OP_TIMEOUT, keys.next())
+    let first = tokio::time::timeout(KV_OP_TIMEOUT, keys.next())
         .await
         .map_err(|_| StoreError::Backend("kv.keys stream: timeout".into()))?
-    {
-        let key = key.map_err(|e| StoreError::Backend(format!("kv.keys stream: {e}")))?;
-        if parse_entity_key(&key).is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+        .transpose()
+        .map_err(|e| StoreError::Backend(format!("kv.keys stream: {e}")))?;
+    Ok(first.is_some())
 }
 
-async fn write_schema_marker(kv: &KvStore) -> StoreResult<()> {
-    tokio::time::timeout(
-        KV_OP_TIMEOUT,
-        kv.put(
-            SCHEMA_VERSION_KEY,
-            STORE_SCHEMA_MARKER.as_bytes().to_vec().into(),
-        ),
-    )
-    .await
-    .map_err(|_| StoreError::Backend(format!("kv.put {SCHEMA_VERSION_KEY}: timeout")))?
-    .map_err(|e| StoreError::Backend(format!("kv.put {SCHEMA_VERSION_KEY}: {e}")))?;
-    Ok(())
-}
-
-/// Check the schema-version marker against [`STORE_SCHEMA_MARKER`] before
-/// anything else touches the store.
-///
-/// - Current marker: proceed.
-/// - Fresh bucket: stamp the current marker and proceed.
-/// - Legacy layout: scan every baseline row and branch delta. When none still
-///   carries a retired `fields` list, stamp the current marker and proceed;
-///   otherwise fail with [`StoreError::LegacyFieldsUnmigrated`], because the
-///   first write to such a row would drop its list for good.
-///   [`StoreOpenMode::MigrateLegacyFields`] skips the scan so the migration
-///   can open the store it is meant to fix.
-/// - Any other marker: fail with [`StoreError::SchemaMismatch`].
-///
-/// The marker key is written with `kv.put`, which goes to the KV backing
-/// stream and never to the entity change stream, so no downstream consumer
-/// observes it as a change event.
+/// Only normal startup can initialize an empty store. A repair must never
+/// attest to the layout of data it has not read.
 async fn ensure_schema_version(
     kv: &KvStore,
     branches_kv: &KvStore,
     open_mode: StoreOpenMode,
 ) -> StoreResult<()> {
-    match read_stored_layout(kv).await? {
-        StoredLayout::Current => Ok(()),
-        StoredLayout::Fresh => write_schema_marker(kv).await,
-        StoredLayout::Foreign(found) => Err(StoreError::SchemaMismatch {
-            expected: STORE_SCHEMA_MARKER.to_string(),
-            found,
-        }),
-        StoredLayout::LegacyFields => match open_mode {
-            StoreOpenMode::MigrateLegacyFields => Ok(()),
-            StoreOpenMode::Serve => {
-                let report = legacy_fields::migrate_legacy_rows(
-                    kv,
-                    branches_kv,
-                    MigrationMode::DryRun,
-                    ConflictResolution::Refuse,
-                )
-                .await?;
-                match report.remaining() {
-                    0 => write_schema_marker(kv).await,
-                    rows => Err(StoreError::LegacyFieldsUnmigrated { rows }),
-                }
-            }
-        },
+    use async_nats::jetstream::kv::CreateErrorKind;
+
+    let marker = kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?;
+    if marker.is_some() || open_mode == StoreOpenMode::MigrateLegacyFields {
+        return check_schema_marker(marker);
+    }
+    if has_stored_keys(kv).await? || has_stored_keys(branches_kv).await? {
+        // A concurrent first opener may have initialized the store during the scan.
+        return check_schema_marker(kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?);
+    }
+
+    let create = kv.create(
+        SCHEMA_VERSION_KEY,
+        Bytes::from_static(STORE_SCHEMA_MARKER.as_bytes()),
+    );
+    match tokio::time::timeout(KV_OP_TIMEOUT, create)
+        .await
+        .map_err(|_| StoreError::Backend(format!("kv.create {SCHEMA_VERSION_KEY}: timeout")))?
+    {
+        Ok(_) => Ok(()),
+        Err(e) if matches!(e.kind(), CreateErrorKind::AlreadyExists) => {
+            check_schema_marker(kv_entry_timeout(kv, SCHEMA_VERSION_KEY.to_string()).await?)
+        }
+        Err(e) => Err(StoreError::Backend(format!(
+            "kv.create {SCHEMA_VERSION_KEY}: {e}"
+        ))),
     }
 }
 
@@ -2166,7 +2131,7 @@ async fn tail_changes_once(
     // On the first connect, `DeliverPolicy::New` is deliberate: subscribers
     // wanting historical records call `read_changes(...)` (paged) after
     // `subscribe()` and before entering the live loop -- see
-    // `EventModelServiceImpl::stream_changes`, which subscribes first,
+    // `AtlasServiceImpl::stream_changes`, which subscribes first,
     // drains the backlog one page at a time, then reads the broadcast.
     // Replaying the whole stream into the in-process broadcast on every
     // server start would re-emit unbounded history to N subscribers.

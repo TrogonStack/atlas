@@ -1,9 +1,9 @@
 use prost::Message;
 use sha2::{Digest, Sha256};
 
-use super::{pb, store_err, EventModelServiceImpl, Status, Visibility};
+use super::{pb, store_err, AtlasServiceImpl, Status, Visibility};
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn term_domains(
         &self,
         req: pb::ListTermDomainDeclarationsRequest,
@@ -134,16 +134,15 @@ mod tests {
     use std::{future::Future, sync::Arc, task::Context};
 
     use tonic::Request;
-    use trogon_atlas_proto::event_model_service_server::EventModelService;
+    use trogon_atlas_proto::atlas_service_server::AtlasService;
 
-    use super::{pb, EventModelServiceImpl};
+    use super::{pb, AtlasServiceImpl};
     use crate::metrics::ServerMetrics;
 
     #[tokio::test]
     async fn term_query_joins_the_mutation_queue_before_reading_its_context() {
         let store = trogon_atlas_testsupport::shared().await.store().await;
-        let service =
-            EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+        let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
         let held = service.lock_mutations().await;
         let mut query = Box::pin(service.list_term_domain_declarations(Request::new(
             pb::ListTermDomainDeclarationsRequest {

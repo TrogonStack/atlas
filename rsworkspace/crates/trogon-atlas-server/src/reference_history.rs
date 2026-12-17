@@ -23,7 +23,7 @@ use trogon_atlas_store::{
 };
 
 use super::{
-    as_of, clamp_page_size, kind_from_i32, require_id, store_err, EventModelServiceImpl, Lens,
+    as_of, clamp_page_size, kind_from_i32, require_id, store_err, AtlasServiceImpl, Lens,
     CHANGESETS_DEFAULT_PAGE_SIZE, CHANGESETS_MAX_PAGE_SIZE,
 };
 use crate::graph::SLICE_KINDS;
@@ -243,11 +243,11 @@ fn skip_until_cursor(record_id: &str, cursor: &Cursor) -> bool {
 }
 
 pub(super) async fn get_reference_history(
-    svc: &EventModelServiceImpl,
+    svc: &AtlasServiceImpl,
     req: Request<pb::GetReferenceHistoryRequest>,
 ) -> Result<Response<pb::GetReferenceHistoryResponse>, Status> {
-    let vis = EventModelServiceImpl::visibility_of(&req);
-    let branch = EventModelServiceImpl::branch_from_metadata(&req)?;
+    let vis = AtlasServiceImpl::visibility_of(&req);
+    let branch = AtlasServiceImpl::branch_from_metadata(&req)?;
     if branch.is_some() {
         return Err(Status::invalid_argument(
             "reference history covers baseline history only; send it without a branch header",

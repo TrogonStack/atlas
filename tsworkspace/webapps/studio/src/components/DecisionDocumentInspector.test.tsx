@@ -256,11 +256,14 @@ it('shows exact dated makers and paged amendments as inert backend evidence', as
   );
 });
 
-const protoSources = import.meta.glob('../../../../../proto/trogonatlas/{eventmodel,type}/v1alpha1/*.proto', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
+const protoSources = import.meta.glob(
+  '../../../../../proto/trogonatlas/{model,identity,schema,eventmodel,architecture,strategic,responsibility,decision,type}/v1alpha1/*.proto',
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+) as Record<string, string>;
 const catalogRoot = new protobuf.Root();
 for (const wellKnown of ['any', 'duration', 'struct'])
   catalogRoot.addJSON(
@@ -269,7 +272,7 @@ for (const wellKnown of ['any', 'duration', 'struct'])
   );
 for (const source of Object.values(protoSources)) protobuf.parse(source, catalogRoot);
 catalogRoot.resolveAll();
-const DocumentType = catalogRoot.lookupType('trogonatlas.eventmodel.v1alpha1.Document');
+const DocumentType = catalogRoot.lookupType('trogonatlas.decision.v1alpha1.Document');
 
 const digestOf = (bytes: Uint8Array) => (bytes.length ? bytes.length.toString(16).padStart(2, '0') : '00').repeat(32);
 function contentEntity(

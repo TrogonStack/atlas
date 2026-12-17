@@ -14,7 +14,7 @@ use trogon_atlas_proto::{
 };
 
 use super::{
-    decision_document_queries::CatalogQuery, entity_id, pb, store_err, EventModelServiceImpl, Lens,
+    decision_document_queries::CatalogQuery, entity_id, pb, store_err, AtlasServiceImpl, Lens,
     ListFilter, StoredEntity, Visibility, MAX_PROJECTION_ENTITIES,
 };
 
@@ -211,7 +211,7 @@ fn well_formed(reference: &pb::DecisionRef) -> bool {
         .is_some_and(|id| !id.namespace.is_empty() && !id.slug.is_empty() && id.version > 0)
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     fn decision_log_context<T>(
         req: &Request<T>,
     ) -> Result<(Visibility, Option<String>, String), Status> {
@@ -849,7 +849,7 @@ impl EventModelServiceImpl {
 }
 
 #[tonic::async_trait]
-impl DecisionLogService for EventModelServiceImpl {
+impl DecisionLogService for AtlasServiceImpl {
     async fn list_decision_logs(
         &self,
         req: Request<api::ListDecisionLogsRequest>,

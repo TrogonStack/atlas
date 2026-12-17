@@ -1884,7 +1884,7 @@ fn authored_summary_is_part_of_reviewed_meaning() {
     .unwrap();
     authored["term"]["summary"] = serde_json::json!("A request accepted by the store.");
     let summarized: pb::Entity = trogon_atlas_core::transcode::message_from_json_value(
-        "trogonatlas.eventmodel.v1alpha1.Entity",
+        "trogonatlas.model.v1alpha1.Entity",
         &authored,
     )
     .unwrap_or_else(|error| panic!("the native Term contract should accept a summary: {error}"));

@@ -7,7 +7,7 @@ use trogon_atlas_proto as pb;
 
 fn component(hosting: &Value) -> Value {
     json!({
-        "apiVersion": manifest::API_VERSION,
+        "apiVersion": "architecture.atlas.trogonstack.com/v1alpha1",
         "kind": "Component",
         "metadata": {"namespace": "shop", "name": "frontend"},
         "spec": {"title": "Frontend", "uiHostings": [hosting]}
@@ -66,7 +66,7 @@ fn object_hosting_preserves_ui_pin_label_and_occurrence_identity() {
         manifest::parse_str(&rendered.manifests, "export.yaml").unwrap()[0].entity,
         *entity
     );
-    let ui_ref = &schema["$defs"]["trogonatlas.eventmodel.v1alpha1.UIRef"]["oneOf"];
+    let ui_ref = &schema["$defs"]["trogonatlas.identity.v1alpha1.UIRef"]["oneOf"];
     assert!(ui_ref
         .as_array()
         .unwrap()

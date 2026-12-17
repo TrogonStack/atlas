@@ -2,7 +2,7 @@
 
 Status: native relationship support is implemented in the schema, core, backend,
 CLI/MCP authoring and Studio inspection. The
-[infrastructure schema](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto)
+[infrastructure schema](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto)
 is the wire contract. [Acceptance requirements and executable coverage](system-relationship-acceptance.md)
 distinguish service, client and component fixtures from deployment/runtime evidence.
 
@@ -10,8 +10,8 @@ distinguish service, client and component fixtures from deployment/runtime evide
 
 | Current representation | Evidence and boundary |
 | --- | --- |
-| Component | [Infrastructure schema](../../proto/trogonatlas/eventmodel/v1alpha1/infrastructure.proto): a living deployable implementation unit, with technology and curated `members: repeated EntityRef`. Membership documents implementation intent and does not change behavioral validation. |
-| Exact members | [Identity schema](../../proto/trogonatlas/eventmodel/v1alpha1/identity.proto) and [reference extraction/retargeting](../../rsworkspace/crates/trogon-atlas-core/src/refs.rs): members can select any known entity kind, including Component and ExternalSystem. A diagnostic `members[i]` path has no persisted occurrence ID. |
+| Component | [Infrastructure schema](../../proto/trogonatlas/architecture/v1alpha1/infrastructure.proto): a living deployable implementation unit, with technology and curated `members: repeated EntityRef`. Membership documents implementation intent and does not change behavioral validation. |
+| Exact members | [Identity schema](../../proto/trogonatlas/identity/v1alpha1/identity.proto) and [reference extraction/retargeting](../../rsworkspace/crates/trogon-atlas-core/src/refs.rs): members can select any known entity kind, including Component and ExternalSystem. A diagnostic `members[i]` path has no persisted occurrence ID. |
 | ExternalSystem | Infrastructure schema: a living third-party boundary; no members field. Its existing inbound/outbound integration links include ReadModel ExternalSource and Processor calls in [moments](../../proto/trogonatlas/eventmodel/v1alpha1/moments.proto). |
 | Human behavior | [Slices](../../proto/trogonatlas/eventmodel/v1alpha1/slices.proto): `CommandSlice.persona` field 4, `ui` field 5 and `command` field 6; `UiSlice.persona` field 4, `source_read_models` field 5 and `ui` field 6. UI itself has transitions and slot composition, no persona field. |
 | Persona | Moments schema: always human; `role` is a descriptive string. It is neither a directory Person nor an authenticated principal. Automation uses Processor/AutomationSlice. |
@@ -47,7 +47,7 @@ Both are repeated
 | `ArchitecturalRelationship.target = 2` | Required `ArchitecturalEndpoint`. |
 | `ArchitecturalRelationship.label = 3` | Required existing `CatalogTitle`, with nonblank UTF-8 `value`, at most 256 encoded bytes under its existing validation. Human-readable wording, no controlled runtime semantics. |
 | `ArchitecturalRelationship.doc = 4` | Optional existing `CatalogText`, nonblank if present, at most 16 KiB encoded under its existing validation. Absence means no elaboration. |
-| `ArchitecturalEndpoint.component = 1` | Oneof selection, existing `ComponentRef` wrapping exact native Id. Currently declared in [reliability.proto](../../proto/trogonatlas/eventmodel/v1alpha1/reliability.proto); reuse or relocate that definition, do not duplicate it. |
+| `ArchitecturalEndpoint.component = 1` | Oneof selection, existing `ComponentRef` wrapping exact native Id. Currently declared in [reliability.proto](../../proto/trogonatlas/architecture/v1alpha1/reliability.proto); reuse or relocate that definition, do not duplicate it. |
 | `ArchitecturalEndpoint.external_system = 2` | Alternative in the same oneof, existing `ExternalSystemRef`. |
 
 The containing exact Component or ExternalSystem is both the declaration owner
@@ -110,8 +110,8 @@ branch and authorization context in addition to IDs.
 
 Extend the closed responsibility and CatalogSubject connection inventories to
 allow **only** `relationships[]` on Component and ExternalSystem. Reuse existing
-ConnectionRef arms in [ResponsibilitySubject](../../proto/trogonatlas/eventmodel/v1alpha1/responsibility.proto)
-and [CatalogSubject](../../proto/trogonatlas/eventmodel/v1alpha1/decision_document.proto).
+ConnectionRef arms in [ResponsibilitySubject](../../proto/trogonatlas/responsibility/v1alpha1/responsibility.proto)
+and [CatalogSubject](../../proto/trogonatlas/identity/v1alpha1/selectors.proto).
 There is no new selector union arm. Current
 [responsibility admission](../../rsworkspace/crates/trogon-atlas-core/src/responsibility.rs)
 excludes these owner kinds; implementation must extend validation, resolution,
@@ -130,7 +130,7 @@ reported independently, with ordinary edited-owner reference admission retained.
 | Surface | Required extension |
 | --- | --- |
 | Native authoring | Exact reads, guarded put/batch, validation, diff, branch operations, preview, native manifest/export and snapshot recovery preserve the fields and returned identities. Relationships were introduced at revision 16; current mutation floors are 17 with communication intent support. Older writers are refused before they can drop retained fields. |
-| Outgoing/incoming references | Add explicit extraction for `relationships[i].target.component` or `.external_system`, and return existing [Reference](../../proto/trogonatlas/api/eventmodel/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`. Preserve parallel occurrences and multiplicity. A path is diagnostic only. |
+| Outgoing/incoming references | Add explicit extraction for `relationships[i].target.component` or `.external_system`, and return existing [Reference](../../proto/trogonatlas/graph/v1alpha1/graph.proto) fields `from`, `from_uid`, `connection_id`, `from_field`, `to`. Preserve parallel occurrences and multiplicity. A path is diagnostic only. |
 | Subject discovery | ListSubjectAssignments, ListSubjectDecisions and ListSubjectDocuments match full ConnectionRef, preserving owner UID, occurrence ID and unchanged selector. Existing namespace visibility/budgets apply. New shapes must be explicitly included in scan/index provenance enrichment, not assumed indexed from protobuf reflection. |
 | Impact | Include declared target references with full occurrence provenance on returned paths. Existing owner-level reachability/one-path-per-owner behavior is not exhaustive parallel-path enumeration or a runtime dependency classifier. |
 | Retarget | Exact guarded entity-key retarget updates supported plain targets and renews affected relationship IDs. Existing ConnectionRefs selecting old declarations do not follow them; replacing these selectors requires explicit new selections. |
@@ -143,7 +143,7 @@ a fabricated relationship payload. An etag change requires a refreshed read,
 not merging old provenance with current wording.
 
 Source integration is a separate boundary. Its existing
-[SourceSelection and field enum](../../proto/trogonatlas/api/eventmodel/v1alpha1/source_integration.proto)
+[SourceSelection and field enum](../../proto/trogonatlas/source/v1alpha1/source_integration.proto)
 include ConnectionRef and RELATIONSHIPS for supported current uses; this does
 not authorize these new occurrences automatically. This first release is native
 only: source selection/adoption of architectural occurrences and source ownership

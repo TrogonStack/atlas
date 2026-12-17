@@ -3,8 +3,8 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 const VERSION: u64 = 9_007_199_254_740_993;
 
@@ -12,11 +12,10 @@ async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -48,7 +47,7 @@ async fn cli_schema_authoring_preserves_presence_versions_and_reapply_identity()
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("schema.yaml");
     let product = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-business", "name": "product"},
         "spec": {
@@ -59,7 +58,7 @@ async fn cli_schema_authoring_preserves_presence_versions_and_reapply_identity()
     std::fs::write(&path, product.to_string()).unwrap();
     cli(&endpoint, &["apply", "-f", path.to_str().unwrap()]);
     let order = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {
             "namespace": "cli-business",
@@ -145,10 +144,9 @@ async fn cli_schema_authoring_preserves_presence_versions_and_reapply_identity()
         "{described}"
     );
 
-    let mut native =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut native = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let before = native
         .get_entity(pb::GetEntityRequest {
             kind: pb::EntityKind::Schema as i32,
@@ -234,7 +232,7 @@ async fn authenticated_server() -> String {
         .unwrap(),
     )
     .unwrap();
-    let service = EventModelServiceImpl::try_new(
+    let service = AtlasServiceImpl::try_new(
         Arc::new(trogon_atlas_testsupport::shared().await.store().await),
         ServerMetrics::default(),
     )
@@ -242,7 +240,7 @@ async fn authenticated_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let secured = data_plane(
-        EventModelServiceServer::new(service)
+        AtlasServiceServer::new(service)
             .max_decoding_message_size(36 * 1024 * 1024)
             .max_encoding_message_size(36 * 1024 * 1024),
         BearerAuth::new(registry),
@@ -328,7 +326,7 @@ async fn authenticated_cli_absent_aggregate_reapply_isolates_versions() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("schema.yaml");
     let product = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-accept", "name": "product"},
         "spec": {"title": "Product", "fields": [{"name": "sku", "type": {"string": {}}}]}
@@ -336,7 +334,7 @@ async fn authenticated_cli_absent_aggregate_reapply_isolates_versions() {
     std::fs::write(&path, product.to_string()).unwrap();
     authed_ok(&endpoint, WRITER, &["apply", "-f", path.to_str().unwrap()]);
     let order = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-accept", "name": "order"},
         "spec": {
@@ -364,7 +362,7 @@ async fn authenticated_cli_absent_aggregate_reapply_isolates_versions() {
     std::fs::write(&path, order.to_string()).unwrap();
     authed_ok(&endpoint, WRITER, &["apply", "-f", path.to_str().unwrap()]);
     let second = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-accept", "name": "order", "version": "2"},
         "spec": {"title": "Order v2", "aggregateRoot": true, "fields": [{"name": "id", "type": {"string": {}}}]}
@@ -543,7 +541,7 @@ async fn authenticated_cli_apply_adopts_stored_ids_for_an_idless_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("schema.yaml");
     let product = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-adopt", "name": "product"},
         "spec": {"title": "Product", "fields": [{"name": "sku", "type": {"string": {}}}]}
@@ -551,7 +549,7 @@ async fn authenticated_cli_apply_adopts_stored_ids_for_an_idless_edit() {
     std::fs::write(&path, product.to_string()).unwrap();
     authed_ok(&endpoint, WRITER, &["apply", "-f", path.to_str().unwrap()]);
     let order = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": "cli-adopt", "name": "order"},
         "spec": {
@@ -596,7 +594,7 @@ async fn cli_branch_preserves_business_identity_and_discards_unmerged_edits() {
     let path = dir.path().join("schema.yaml");
     let namespace = "cli-branch";
     let product = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": namespace, "name": "product"},
         "spec": {"title": "Product", "fields": [{"name": "sku", "type": {"string": {}}}]}
@@ -604,7 +602,7 @@ async fn cli_branch_preserves_business_identity_and_discards_unmerged_edits() {
     std::fs::write(&path, product.to_string()).unwrap();
     authed_ok(&endpoint, WRITER, &["apply", "-f", path.to_str().unwrap()]);
     let order = json!({
-        "apiVersion": trogon_atlas_client::manifest::API_VERSION,
+        "apiVersion": "schema.atlas.trogonstack.com/v1alpha1",
         "kind": "Schema",
         "metadata": {"namespace": namespace, "name": "order"},
         "spec": {

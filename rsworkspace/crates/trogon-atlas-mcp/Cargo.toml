@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
-description = "MCP tools over Streamable HTTP mapping each EventModelService RPC to an MCP tool."
+description = "MCP tools over Streamable HTTP mapping each AtlasService RPC to an MCP tool."
 autotests = false
 
 [[test]]

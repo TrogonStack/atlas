@@ -1196,6 +1196,68 @@ async fn schema_marker_mismatch_fails_construction() {
     );
 }
 
+/// Opening a bucket whose marker is the pre-split layout fails without
+/// rewriting stored rows or stamping the current marker.
+#[tokio::test(flavor = "multi_thread")]
+async fn pre_split_schema_marker_fails_construction_without_relabel() {
+    let nats = trogon_atlas_testsupport::shared().await;
+    let suffix = trogon_atlas_testsupport::unique_suffix_for_test();
+    let bucket = format!("test-{suffix}");
+
+    let client = async_nats::connect(&nats.url).await.expect("nats connect");
+    let js = jetstream::new(client);
+    let kv = js
+        .create_key_value(KvConfig {
+            bucket: bucket.clone(),
+            history: 1,
+            ..Default::default()
+        })
+        .await
+        .expect("create kv bucket");
+    kv.put(
+        "_schema",
+        trogon_atlas_store::PRE_SPLIT_STORE_SCHEMA_MARKER
+            .as_bytes()
+            .to_vec()
+            .into(),
+    )
+    .await
+    .expect("write pre-split marker");
+
+    let mut config = NatsStoreConfig::new(&nats.url, StoreMetrics::default());
+    config.batches_bucket = format!("test-batches-{suffix}");
+    config.bucket = bucket.clone();
+    config.stream = format!("TEST_{}", suffix.replace('-', "_").to_uppercase());
+    config.subject_root = format!("test.{suffix}");
+    config.changes_max_msgs = Some(10_000);
+    config.changes_max_age = None;
+
+    let Err(err) = trogon_atlas_store::NatsStore::connect_with(config).await else {
+        panic!("pre-split schema marker must prevent opening the store");
+    };
+    assert!(
+        matches!(err, StoreError::SchemaMismatch { .. }),
+        "expected SchemaMismatch, got: {err:?}"
+    );
+
+    let client = async_nats::connect(&nats.url).await.expect("nats connect");
+    let js = jetstream::new(client);
+    let kv = js
+        .get_key_value(&bucket)
+        .await
+        .expect("bucket must still exist");
+    let entry = kv
+        .entry("_schema")
+        .await
+        .expect("kv.entry")
+        .expect("_schema key must remain");
+    assert_eq!(
+        std::str::from_utf8(&entry.value).expect("utf-8"),
+        trogon_atlas_store::PRE_SPLIT_STORE_SCHEMA_MARKER,
+        "pre-split marker must not be rewritten"
+    );
+}
+
 /// (d) `list()` over a populated bucket never returns the schema marker.
 #[tokio::test(flavor = "multi_thread")]
 async fn schema_marker_excluded_from_list() {

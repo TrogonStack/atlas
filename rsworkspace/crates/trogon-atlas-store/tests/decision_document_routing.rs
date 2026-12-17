@@ -15,7 +15,7 @@ fn id(slug: &str) -> pb::Id {
 fn entity(value: &serde_json::Value) -> pb::Entity {
     TranscodePool::builtin()
         .unwrap()
-        .message_from_json_value("trogonatlas.eventmodel.v1alpha1.Entity", value)
+        .message_from_json_value("trogonatlas.model.v1alpha1.Entity", value)
         .unwrap()
 }
 #[tokio::test]

@@ -31,5 +31,5 @@ present unfinished model behavior as completed work. See
 A viewing profile and an authorization role answer different questions.
 Personalization chooses a useful perspective; backend authorization
 determines what the caller may access or change. Flexible views must honor
-that boundary. See the [shared model contract](../../../proto/trogonatlas/eventmodel/v1alpha1/event_model.proto)
+that boundary. See the [shared model contract](../../../proto/trogonatlas/model/v1alpha1/entity.proto)
 and [authorization](../authorization.md).

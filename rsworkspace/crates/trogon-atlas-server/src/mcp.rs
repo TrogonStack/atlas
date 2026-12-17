@@ -11,26 +11,26 @@ use trogon_atlas_client::client::{ConnectOptions, Transport};
 use trogon_atlas_mcp::server::McpServer;
 pub use trogon_atlas_mcp::{profile::ToolProfile, AllowedHosts, MCP_PATH};
 use trogon_atlas_proto::{
+    atlas_service_server::AtlasServiceServer,
     decision_log::decision_log_service_server::DecisionLogServiceServer,
-    event_model_service_server::EventModelServiceServer,
 };
 
 use crate::{
     artifacts::download_budget::ResponseBudgetService,
     auth::{AuthzLayer, AuthzService, BearerAuth},
-    service::EventModelServiceImpl,
+    service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
 pub type DataPlane = ResponseBudgetService<
-    InterceptedService<AuthzService<EventModelServiceServer<EventModelServiceImpl>>, BearerAuth>,
+    InterceptedService<AuthzService<AtlasServiceServer<AtlasServiceImpl>>, BearerAuth>,
 >;
 
 /// The decision log service behind the same layers as [`DataPlane`]. It is a
 /// second gRPC service over the same handler, so it is wrapped on its own and
 /// every path it serves is checked against the authorization table.
 pub type DecisionLogPlane = ResponseBudgetService<
-    InterceptedService<AuthzService<DecisionLogServiceServer<EventModelServiceImpl>>, BearerAuth>,
+    InterceptedService<AuthzService<DecisionLogServiceServer<AtlasServiceImpl>>, BearerAuth>,
 >;
 
 const DECISION_LOG_PATH_PREFIX: &str = "/trogonatlas.api.adr.v1alpha1.DecisionLogService/";
@@ -89,14 +89,11 @@ impl Planes {
     }
 }
 
-/// The one path to the EventModelService data plane, for network and MCP
+/// The one path to the AtlasService data plane, for network and MCP
 /// callers alike. `BearerAuth` surrounds `AuthzLayer` so it inserts the
 /// `Principal` before authorization. The outer response wrapper retains
 /// artifact reservations through final body frames.
-pub fn data_plane(
-    service: EventModelServiceServer<EventModelServiceImpl>,
-    auth: BearerAuth,
-) -> DataPlane {
+pub fn data_plane(service: AtlasServiceServer<AtlasServiceImpl>, auth: BearerAuth) -> DataPlane {
     ResponseBudgetService::new(InterceptedService::new(
         ServiceBuilder::new().layer(AuthzLayer).service(service),
         auth,
@@ -105,7 +102,7 @@ pub fn data_plane(
 
 /// The decision log counterpart of [`data_plane`].
 pub fn decision_log_plane(
-    service: DecisionLogServiceServer<EventModelServiceImpl>,
+    service: DecisionLogServiceServer<AtlasServiceImpl>,
     auth: BearerAuth,
 ) -> DecisionLogPlane {
     ResponseBudgetService::new(InterceptedService::new(

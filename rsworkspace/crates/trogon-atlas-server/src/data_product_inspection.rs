@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use tonic::{Code, Status};
 
 use super::{
-    entity_id, entity_kind, pb, store_err, EventModelServiceImpl, Lens, StoredEntity, Visibility,
+    entity_id, entity_kind, pb, store_err, AtlasServiceImpl, Lens, StoredEntity, Visibility,
 };
 use crate::validation::architecture_resources::ArchitectureContext;
 
@@ -18,7 +18,7 @@ struct ProducingGraph {
     complete: bool,
 }
 
-impl EventModelServiceImpl {
+impl AtlasServiceImpl {
     pub(super) async fn inspect_product(
         &self,
         product: &pb::DataProductRef,
@@ -899,8 +899,8 @@ mod tests {
         use std::{sync::Arc, time::Duration};
 
         use pb::{
-            event_model_service_client::EventModelServiceClient,
-            event_model_service_server::{EventModelService, EventModelServiceServer},
+            atlas_service_client::AtlasServiceClient,
+            atlas_service_server::{AtlasService, AtlasServiceServer},
         };
         use tonic::{service::interceptor::InterceptedService, Request};
         use trogon_atlas_types::CompileRunner;
@@ -923,7 +923,7 @@ mod tests {
             slug: slug.into(),
             version: 1,
         };
-        let mut service = EventModelServiceImpl::try_new(
+        let mut service = AtlasServiceImpl::try_new(
             Arc::new(trogon_atlas_testsupport::shared().await.store().await),
             ServerMetrics::default(),
         )
@@ -998,14 +998,14 @@ tokens = ["compiler-reader"]
                 .add_service(InterceptedService::new(
                     tower::ServiceBuilder::new()
                         .layer(AuthzLayer)
-                        .service(EventModelServiceServer::new(service)),
+                        .service(AtlasServiceServer::new(service)),
                     BearerAuth::new(Arc::new(registry)),
                 ))
                 .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
                 .await
                 .unwrap();
         });
-        let mut client = EventModelServiceClient::connect(format!("http://{address}"))
+        let mut client = AtlasServiceClient::connect(format!("http://{address}"))
             .await
             .unwrap();
         let mut reader = client.clone();

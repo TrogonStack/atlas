@@ -3,18 +3,17 @@
 use std::{process::Command, sync::Arc};
 
 use tokio::net::TcpListener;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service =
-        EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     tokio::spawn(async move {
         tonic::transport::Server::builder()
-            .add_service(EventModelServiceServer::new(service))
+            .add_service(AtlasServiceServer::new(service))
             .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
             .await
             .unwrap();
@@ -36,12 +35,12 @@ fn cli(endpoint: &str, args: &[&str]) -> String {
     String::from_utf8(result.stdout).unwrap()
 }
 
-const MANIFEST: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+const MANIFEST: &str = r"apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Domain
 metadata: {namespace: vocabulary, name: sales}
 spec: {title: Sales}
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: strategic.atlas.trogonstack.com/v1alpha1
 kind: Term
 metadata: {namespace: vocabulary, name: order}
 spec:
@@ -72,7 +71,13 @@ async fn term_domain_cli_roundtrip_and_paged_query() {
 
 fn complete_model_manifest() -> String {
     let version = u64::MAX.to_string();
-    let native = |kind: &str, name: &str, version: &str, spec: serde_json::Value| serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"term-export","name":name,"version":version},"spec":spec});
+    let native = |kind: &str, name: &str, version: &str, spec: serde_json::Value| {
+        let api_version = trogon_atlas_client::manifest::api_version(
+            trogon_atlas_proto::canonical::parse_kind(kind).unwrap(),
+        )
+        .unwrap();
+        serde_json::json!({"apiVersion":api_version,"kind":kind,"metadata":{"namespace":"term-export","name":name,"version":version},"spec":spec})
+    };
     let reference = |kind: &str, slug: &str| serde_json::json!({"kind":kind,"id":{"namespace":"term-export","slug":slug,"version":version}});
     [native("Domain", "domain", &version, serde_json::json!({"title":"Domain"})),
      native("Term", "declared", &version, serde_json::json!({"title":"Word","doc":"Exact definition","owningDomain":{"id":{"namespace":"term-export","slug":"domain","version":version}}})),
@@ -84,10 +89,9 @@ fn complete_model_manifest() -> String {
 async fn cli_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_max() {
     use trogon_atlas_proto as pb;
     let endpoint = start_server().await;
-    let mut authoritative =
-        pb::event_model_service_client::EventModelServiceClient::connect(endpoint.clone())
-            .await
-            .unwrap();
+    let mut authoritative = pb::atlas_service_client::AtlasServiceClient::connect(endpoint.clone())
+        .await
+        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("input.yaml");
     std::fs::write(&path, complete_model_manifest()).unwrap();
@@ -177,7 +181,7 @@ async fn cli_model_export_diff_and_reapply_preserve_full_native_identity_at_u64_
         u64::MAX
     );
     assert!(parsed.iter().any(|entry| matches!(&entry.entity.kind,Some(pb::entity::Kind::Term(term)) if term.id.as_ref().unwrap().slug == "undeclared" && term.owning_domain.is_none())));
-    let changed = serde_json::json!({"apiVersion":trogon_atlas_client::manifest::API_VERSION,"kind":"Term","metadata":{"namespace":"term-export","name":"declared","version":u64::MAX.to_string()},"spec":{"title":"Word","doc":"Exact definition"}});
+    let changed = serde_json::json!({"apiVersion":"strategic.atlas.trogonstack.com/v1alpha1","kind":"Term","metadata":{"namespace":"term-export","name":"declared","version":u64::MAX.to_string()},"spec":{"title":"Word","doc":"Exact definition"}});
     let changed_path = directory.path().join("changed.yaml");
     std::fs::write(&changed_path, changed.to_string()).unwrap();
     let drift = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"))

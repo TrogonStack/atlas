@@ -13,8 +13,8 @@ use serde::Deserialize as _;
 use tokio::net::TcpListener;
 use trogon_atlas_client::{apply, client, export, manifest};
 use trogon_atlas_proto as pb;
-use trogon_atlas_proto::event_model_service_server::EventModelServiceServer;
-use trogon_atlas_server::{metrics::ServerMetrics, service::EventModelServiceImpl};
+use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
 async fn start_server() -> String {
     start_server_capped(usize::MAX).await
@@ -24,10 +24,10 @@ async fn start_server_capped(snapshot_cap: usize) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let svc = EventModelServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    let svc = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
         .unwrap()
         .with_snapshot_cap(snapshot_cap);
-    let grpc = EventModelServiceServer::new(svc);
+    let grpc = AtlasServiceServer::new(svc);
     tokio::spawn(async move {
         tonic::transport::Server::builder()
             .add_service(grpc)
@@ -46,6 +46,41 @@ fn put_req(entity: pb::Entity, create_only: bool) -> pb::PutEntityRequest {
         validate_only: false,
         force: false,
         operation_id: String::new(),
+    }
+}
+
+#[test]
+fn mixed_board_round_trips_all_six_manifest_groups() {
+    let resources = [
+        ("ReadModel", "eventmodel"),
+        ("Specification", "architecture"),
+        ("Domain", "strategic"),
+        ("Schema", "schema"),
+        ("Team", "responsibility"),
+        ("Decision", "decision"),
+    ];
+    let source = resources
+        .map(|(kind, group)| {
+            format!(
+                "apiVersion: {group}.atlas.trogonstack.com/v1alpha1\nkind: {kind}\nmetadata: {{namespace: mixed, name: {group}}}\nspec: {{}}\n"
+            )
+        })
+        .join("---\n");
+    let entities: Vec<_> = manifest::parse_str(&source, "mixed.yaml")
+        .unwrap()
+        .into_iter()
+        .map(|doc| doc.entity)
+        .collect();
+    let types = trogon_atlas_core::transcode::TranscodePool::builtin().unwrap();
+    let board = export::render_board(&entities, &[], &types).unwrap();
+    assert_eq!(board.skipped, []);
+    let restored = manifest::parse_str(&board.manifests, "export.yaml").unwrap();
+    assert_eq!(restored.len(), resources.len());
+    for entity in entities {
+        assert!(
+            restored.iter().any(|doc| doc.entity == entity),
+            "{entity:?}"
+        );
     }
 }
 
@@ -1118,7 +1153,7 @@ async fn assert_board_namespace_types(foreign_proto_path: &str) {
     ] {
         let yaml = format!(
             r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: {{ namespace: {namespace}, name: shared.payload }}
 spec:
@@ -1217,7 +1252,7 @@ async fn board_manifests_carry_metadata_only_tenant_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-annotations-src, name: board.annotations }
 spec:
@@ -1283,7 +1318,7 @@ async fn board_manifests_carry_nested_tenant_metadata_types() {
     let endpoint = start_server().await;
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
     let yaml = r#"
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.outer }
 spec:
@@ -1296,7 +1331,7 @@ spec:
         import "google/protobuf/any.proto";
         message Envelope { google.protobuf.Any detail = 1; }
 ---
-apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
 kind: TypeLibrary
 metadata: { namespace: board-nested-src, name: board.inner }
 spec:
@@ -1369,12 +1404,12 @@ spec:
 
 #[tokio::test]
 async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_complete_artifact() {
-    async fn serve(service: EventModelServiceImpl) -> String {
+    async fn serve(service: AtlasServiceImpl) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
             tonic::transport::Server::builder()
-                .add_service(EventModelServiceServer::new(service))
+                .add_service(AtlasServiceServer::new(service))
                 .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
                 .await
                 .unwrap();
@@ -1383,8 +1418,7 @@ async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_comple
     }
     let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
     let full =
-        serve(EventModelServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap())
-            .await;
+        serve(AtlasServiceImpl::try_new(store.clone(), ServerMetrics::default()).unwrap()).await;
     let mut complete = client::connect(&full, None, 30).await.unwrap();
     for slug in ["first", "omitted"] {
         complete
@@ -1415,7 +1449,7 @@ async fn namespace_export_refuses_a_capped_listing_instead_of_returning_a_comple
     assert!(yaml.contains("name: first"));
     assert!(yaml.contains("name: omitted"));
     let capped = serve(
-        EventModelServiceImpl::try_new(store, ServerMetrics::default())
+        AtlasServiceImpl::try_new(store, ServerMetrics::default())
             .unwrap()
             .with_snapshot_cap(1),
     )

@@ -4,12 +4,16 @@ use serde_json::json;
 use trogon_atlas_client::{apply, export, manifest};
 use trogon_atlas_core::transcode::TranscodePool;
 
+fn owner_api_version(kind: &str) -> &'static str {
+    manifest::api_version(trogon_atlas_proto::canonical::parse_kind(kind).unwrap()).unwrap()
+}
+
 #[test]
 fn independent_message_claims_round_trip_on_every_native_owner() {
     let types = TranscodePool::builtin().unwrap();
     for kind in ["Component", "ExternalSystem", "Domain"] {
         let input = json!({
-            "apiVersion": manifest::API_VERSION,
+            "apiVersion": owner_api_version(kind),
             "kind": kind,
             "metadata": {"namespace":"claims", "name":"owner", "version":"18446744073709551615"},
             "spec": {
@@ -51,7 +55,7 @@ fn flat_claim_lists_preserve_exact_selectors_and_optional_delivery() {
     let types = TranscodePool::builtin().unwrap();
     for kind in ["Component", "ExternalSystem", "Domain"] {
         let reference = json!({"specification":"messages@18446744073709551615","ownerUid":"returned-uid","kind":"CONTRACT_MEMBER_KIND_MESSAGE","memberId":{"value":"returned-member-id"}});
-        let input = json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"claims","name":"owner"},"spec":{"title":"Owner","messageClaims":{
+        let input = json!({"apiVersion":owner_api_version(kind),"kind":kind,"metadata":{"namespace":"claims","name":"owner"},"spec":{"title":"Owner","messageClaims":{
           "claims":[{"connectionId":{"value":"claim-a"},"direction":"COMMUNICATION_DIRECTION_RECEIVE","message":reference,"group":{"value":"Incoming"}},{"connectionId":{"value":"claim-b"},"direction":"COMMUNICATION_DIRECTION_RECEIVE","message":reference}],
           "routes":[{"connectionId":{"value":"route-a"},"claimId":{"value":"claim-a"},"channel":"channel@9007199254740993","parameterValues":{"tenant":""}},{"connectionId":{"value":"route-b"},"claimId":{"value":"claim-b"},"channel":"channel@9007199254740993","deliveryMode":"CLAIM_DELIVERY_MODE_PUSH_PULL"}],
           "triggers":[{"connectionId":{"value":"trigger-a"},"claimId":{"value":"claim-a"},"message":reference,"condition":{"value":"when documented"}}],
@@ -93,7 +97,7 @@ fn reference() -> serde_json::Value {
     json!({"specification":"messages@1","ownerUid":"spec-uid","kind":"CONTRACT_MEMBER_KIND_MESSAGE","memberId":{"value":"message-id"}})
 }
 fn claim_manifest(kind: &str, claims: &serde_json::Value) -> String {
-    json!({"apiVersion":manifest::API_VERSION,"kind":kind,"metadata":{"namespace":"claims","name":"owner"},"spec":{"title":"Owner","messageClaims":claims}}).to_string()
+    json!({"apiVersion":owner_api_version(kind),"kind":kind,"metadata":{"namespace":"claims","name":"owner"},"spec":{"title":"Owner","messageClaims":claims}}).to_string()
 }
 fn selection(binding: &serde_json::Value, selectors: &serde_json::Value) -> serde_json::Value {
     json!({"claims":[{"connectionId":{"value":"claim-a"},"direction":"COMMUNICATION_DIRECTION_SEND","message":reference()}],
