@@ -29,11 +29,14 @@ The coverage task removes stale profiles with
 artifacts and rebuilds every workspace crate on each run. Both arms use
 this task, so the comparison stays fair.
 
-Install Dagger CLI `v1.0.0-beta.32` and confirm the version and selected
-engine with `dagger version`. With no engine override the CLI starts the
-matching engine through Docker.
+Install the Dagger CLI pinned in `mise.toml`, then confirm the version and
+selected engine. With no engine override the CLI starts the matching engine
+through Docker. The commands below assume mise is activated in your shell;
+otherwise prefix each `dagger` command with `mise exec --`.
 
 ```sh
+mise install http:dagger
+dagger version
 dagger -W .config api call test --nonce "$(date +%s)"
 dagger -W .config api call -o rsworkspace/lcov.info coverage --nonce "$(date +%s)"
 ```
