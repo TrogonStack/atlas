@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-#MISE description="Add the release version tag to the named image already built for the commit, refusing to move a version tag that points elsewhere"
+#MISE description="For a <name>@v<version> git tag naming this image, add the version tag to the image already built for the tagged commit, refusing to move a version tag that points elsewhere"
 set -euo pipefail
 
 : "${IMAGES_REGISTRY:?set IMAGES_REGISTRY, e.g. ghcr.io/trogonstack/images/atlas}"
-usage="usage: image <name> <version> <commit>"
+usage="usage: image <name> <git-tag>"
 name="${1:?$usage}"
-version="${2:?$usage}"
-commit="${3:?$usage}"
+tag="${2:?$usage}"
+
+if [ "${tag%@v*}" != "$name" ]; then
+  echo "skipping $name ($tag releases ${tag%@v*})" >&2
+  exit 0
+fi
+version="${tag##*@v}"
+commit="$(git -C "$MISE_PROJECT_ROOT" rev-parse 'HEAD^{commit}')"
 
 if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
   echo "$version is not a SemVer version without build metadata" >&2

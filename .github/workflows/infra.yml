@@ -11,6 +11,8 @@ on:
       - .config/ct.yaml
       - .config/mise/tasks/github/workflows/infra/**
       - .config/mise/tasks/github/actions/docker-buildx/**
+      - .config/mise/tasks/github/actions/reclaim-disk/**
+      - .github/actions/reclaim-disk/**
       - .config/mise/tasks/images/**
       - .github/workflows/infra.yml
       - mise.toml
@@ -28,6 +30,8 @@ on:
       - .config/ct.yaml
       - .config/mise/tasks/github/workflows/infra/**
       - .config/mise/tasks/github/actions/docker-buildx/**
+      - .config/mise/tasks/github/actions/reclaim-disk/**
+      - .github/actions/reclaim-disk/**
       - .config/mise/tasks/images/**
       - .github/workflows/infra.yml
       - mise.toml
@@ -130,7 +134,7 @@ jobs:
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
 
       - name: Reclaim runner disk
-        run: mise run github:workflows:ci:reclaim-disk
+        uses: ./.github/actions/reclaim-disk
 
       - name: Set up buildx
         run: mise run github:actions:docker-buildx:setup
