@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run every fuzz target briefly, 20 seconds each unless TROGON_ATLAS_FUZZ_SECONDS says otherwise"
+set -euo pipefail
+
+export TROGON_ATLAS_FUZZ_SECONDS="${TROGON_ATLAS_FUZZ_SECONDS:-20}"
+exec mise run rust:fuzz
