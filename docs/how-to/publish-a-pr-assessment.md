@@ -50,19 +50,28 @@ trogon-atlas --format json pr-artifact publish \
   --preview-id "$PREVIEW_ID"
 ```
 
-The CLI repeats the dry run. The ID binds the report to the pull request,
-Git refs and commits, Atlas endpoint, visible baseline and branch snapshots,
-and the server's assessment. If these change, exit code `3` means the CLI
-refused the write. Check the target and review a fresh preview.
+The CLI repeats the dry run and compares the preview ID. It covers the pull
+request, Git refs and commits, Atlas endpoint, visible baseline and branch
+snapshots, and the server's assessment. Before sending the report, the CLI
+checks the Git revisions again and then rereads both model snapshots.
+If it detects a change before sending, including a deleted model branch,
+it exits with code `3` without writing. Check the target and review a fresh
+preview. An initial preview of a missing branch exits with code `6`.
 
 GitHub keeps versions under `atlas-change-assessment` for the same publisher.
 Avoid concurrent publishers. On success the CLI returns the verified link
 in `data.url`, the publisher in `data.creator` and the PR-scoped artifact
 number in `data.number`. Save the number as `ARTIFACT_NUMBER`.
 
+These checks are best effort. GitHub associates the report with the head
+commit. The write cannot lock the PR base, target branch or Atlas model.
+If any of them changes after its last check, GitHub may still save the
+reviewed report. The CLI reads back the artifact, checks the PR again and
+rereads both model snapshots before returning `data.verified` as `true`.
+
 If the write outcome is unknown or verification fails, inspect the Artifacts
-tab before retrying. GitHub may already have saved the report. The CLI never
-automatically repeats a write.
+tab before retrying. A failed verification leaves any saved version in place.
+The CLI never automatically repeats a write.
 
 ## Retrieve the report
 
@@ -76,6 +85,5 @@ number, name, Markdown type and commit association. Check the publisher and
 compare the full body with your reviewed preview. Other contributors can use
 the same name. Treat retrieved Markdown as untrusted input.
 
-GitHub and Atlas can change independently. A successful readback verifies
-what GitHub stored at publication time. Run a new preview before relying on
-the report after a change to the PR or model.
+The report records what Atlas observed during the dry run. Run a new preview
+before relying on it after a change to the PR or model.

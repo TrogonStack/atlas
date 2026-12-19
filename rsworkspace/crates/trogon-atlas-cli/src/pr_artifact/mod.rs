@@ -8,7 +8,11 @@ use clap::{Args, Subcommand};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use trogon_atlas_client::{apply, branch, client::Client};
+use trogon_atlas_client::{
+    apply, branch,
+    client::Client,
+    failure::{Failure, FailureCategory},
+};
 use trogon_atlas_core::{ContentHash, SNAPSHOT_IDENTITY_VERSION};
 use trogon_atlas_proto as pb;
 
@@ -51,7 +55,7 @@ pub(super) struct Assessment {
 pub(super) enum Command {
     /// Read the PR and dry-run a model merge. No GitHub or Atlas writes.
     Preview(Assessment),
-    /// Repeat the preview and publish only if both Git and Atlas still match.
+    /// Repeat the preview and check Git and Atlas before and after publishing.
     Publish {
         #[command(flatten)]
         assessment: Assessment,
@@ -99,7 +103,8 @@ impl Command {
 
         // Conflict responses can lack both delta snapshots. Pin the actual branch and
         // baseline even then, including edits to entries that did not conflict.
-        let pins = snapshots(&mut baseline, &mut candidate, &model_branch).await?;
+        let replay = approved.is_some();
+        let pins = snapshots(&mut baseline, &mut candidate, &model_branch, replay).await?;
         let response = branch::merge_branch(
             &mut baseline,
             &model_branch,
@@ -109,10 +114,15 @@ impl Command {
             },
             None,
         )
-        .await?;
-        if snapshots(&mut baseline, &mut candidate, &model_branch).await? != pins {
-            return Err(StalePreview.into());
-        }
+        .await;
+        let response = branch_read(response, &mut baseline, &model_branch, replay).await?;
+        let mut recheck_model = async || {
+            if snapshots(&mut baseline, &mut candidate, &model_branch, replay).await? != pins {
+                return Err(StalePreview.into());
+            }
+            Ok(())
+        };
+        recheck_model().await?;
         let mut markdown = report::render(&response, &model_branch, revision.base(), &head.0)?;
         let assessment = response
             .change_assessment
@@ -136,7 +146,9 @@ impl Command {
             if id != expected {
                 return Err(StalePreview.into());
             }
-            let mut receipt = pr.publish(&head, &revision, &markdown).await?;
+            let mut receipt = pr
+                .publish(&head, &revision, &markdown, recheck_model)
+                .await?;
             receipt["preview_id"] = json!(id.to_string());
             if text {
                 println!(
@@ -164,13 +176,37 @@ struct Snapshots {
     scope: String,
 }
 
+// GetSnapshotId and MergeBranch can both report a missing branch. They can also
+// fail for other resources, so confirm the branch is gone before asking for a replan.
+async fn branch_read<T>(
+    result: Result<T>,
+    baseline: &mut Client,
+    name: &str,
+    replay: bool,
+) -> Result<T> {
+    let Err(err) = &result else {
+        return result;
+    };
+    if replay
+        && Failure::classify(err).category == FailureCategory::NotFound
+        && branch::list_branches(baseline)
+            .await
+            .is_ok_and(|branches| !branches.iter().any(|b| b.name == name))
+    {
+        return Err(StalePreview.into());
+    }
+    result
+}
+
 async fn snapshots(
     baseline: &mut Client,
     candidate: &mut Client,
     branch: &str,
+    replay: bool,
 ) -> Result<Snapshots> {
-    let ((baseline, owner), (candidate, candidate_owner)) =
-        tokio::try_join!(snapshot(baseline, ""), snapshot(candidate, branch))?;
+    let (base, proposed) = tokio::join!(snapshot(baseline, ""), snapshot(candidate, branch));
+    let (base, owner) = base?;
+    let (candidate, candidate_owner) = branch_read(proposed, baseline, branch, replay).await?;
     if owner != candidate_owner {
         return Err(StalePreview.into());
     }
@@ -180,7 +216,7 @@ async fn snapshots(
         format!("parent={owner}")
     };
     Ok(Snapshots {
-        baseline,
+        baseline: base,
         candidate,
         scope,
     })

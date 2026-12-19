@@ -229,10 +229,14 @@ impl PullRequest {
         head: &Oid,
         revision: &Revision,
         body: &str,
+        mut recheck_model: impl AsyncFnMut() -> Result<()>,
     ) -> Result<Value> {
         if self.revision(head).await? != *revision {
             return Err(StalePreview.into());
         }
+        // Atlas may have changed during the GitHub read. Neither service locks
+        // the other, so repeat both checks after the write as well.
+        recheck_model().await?;
         // Keep the write attached to the reviewed repository even if the name moves.
         let path = format!(
             "repositories/{}/pulls/{}",
@@ -252,7 +256,9 @@ impl PullRequest {
                 self.revision(head).await? == *revision,
                 "Pull request changed during publication"
             );
-            Ok::<_, anyhow::Error>(())
+            recheck_model()
+                .await
+                .context("Could not confirm the reviewed Atlas snapshots")
         };
         // A change after PUT is not a stale preview refusal. Never suggest a blind retry.
         verify.await.map_err(|err| {

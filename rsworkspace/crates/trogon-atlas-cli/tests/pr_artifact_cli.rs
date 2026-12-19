@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Arc};
+use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Arc, time::Duration};
 
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -91,6 +91,13 @@ fn pull() -> Value {
     })
 }
 
+fn artifact(data: &Value) -> Value {
+    json!({
+        "id": 42, "number": 3, "type": "generic", "name": "atlas-change-assessment",
+        "creator": {"id": 1, "login": "reviewer"}, "commit_oid": HEAD, "body": data["markdown"]
+    })
+}
+
 struct GitHub(TempDir);
 
 impl GitHub {
@@ -109,13 +116,26 @@ for arg do
         repos/*|repositories/*) path="${arg#/}" ;;
     esac
 done
+pause_for_edit() {
+    if [ ! -f "$1" ]; then return 0; fi
+    /bin/mv "$1" paused
+    remaining=500
+    while [ ! -f resume ]; do
+        remaining=$((remaining - 1))
+        [ "$remaining" -gt 0 ] || exit 1
+        /bin/sleep 0.02
+    done
+}
 if [ "$method" = PUT ]; then
     echo put >> writes
     /bin/cat > request
+    pause_for_edit pause-put
     if [ -f after-put ]; then /bin/mv after-put pull; fi
 fi
 case "$method $path" in
     "GET repos/example/project/pulls/17")
+        pause_for_edit pause-get
+        if [ -f pause-recheck ]; then /bin/mv pause-recheck pause-get; fi
         /bin/cat pull
         if [ -f next-pull ]; then /bin/mv next-pull pull; fi
         ;;
@@ -136,6 +156,10 @@ esac
     }
 
     fn run(&self, endpoint: &str, action: &str, args: &[&str]) -> Value {
+        self.run_with_status(endpoint, action, args).0
+    }
+
+    fn run_with_status(&self, endpoint: &str, action: &str, args: &[&str]) -> (Value, i32) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"));
         cmd.env_clear()
             .env("PATH", self.0.path())
@@ -155,7 +179,7 @@ esac
         let result: Value = serde_json::from_slice(&output.stdout)
             .unwrap_or_else(|err| panic!("invalid response: {err}, {output:?}"));
         assert_eq!(result["ok"], output.status.success(), "{result}");
-        result
+        (result, output.status.code().unwrap())
     }
 }
 
@@ -178,10 +202,7 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     let request = gh.0.path().join("request");
     assert!(!request.exists());
 
-    let artifact = json!({
-        "id": 42, "number": 3, "type": "generic", "name": "atlas-change-assessment",
-        "creator": {"id": 1, "login": "reviewer"}, "commit_oid": HEAD, "body": body
-    });
+    let artifact = artifact(data);
     gh.respond("saved", &artifact);
     gh.respond("readback", &json!({"artifact": artifact, "versions": []}));
     let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
@@ -221,10 +242,7 @@ async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostic
     let preview = gh.run(&endpoint, "preview", &[]);
     let data = &preview["data"];
     let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
-    let saved = json!({
-        "id": 42, "number": 3, "type": "generic", "name": "atlas-change-assessment",
-        "creator": {"id": 1, "login": "reviewer"}, "commit_oid": HEAD, "body": data["markdown"]
-    });
+    let saved = artifact(data);
     gh.respond("saved", &saved);
     for (path, value) in [("/body", json!("other report")), ("/creator/id", json!(5))] {
         let mut changed = saved.clone();
@@ -238,16 +256,20 @@ async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostic
             .contains("verification failed"));
     }
     gh.respond("readback", &json!({"artifact": saved}));
-    let mut closed = pull();
-    closed["state"] = json!("closed");
-    gh.respond("after-put", &closed);
-    let raced = gh.run(&endpoint, "publish", &args);
-    assert_eq!(raced["failure"]["category"], "internal", "{raced}");
-    assert!(raced["failure"]["message"]
-        .as_str()
-        .unwrap()
-        .contains(&format!("{PR}/artifacts/3")));
-    gh.respond("pull", &pull());
+    for (pointer, value) in [
+        ("/state", json!("closed")),
+        ("/base/sha", json!("d".repeat(40))),
+    ] {
+        let mut changed = pull();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        gh.respond("after-put", &changed);
+        let raced = gh.run(&endpoint, "publish", &args);
+        assert_eq!(raced["failure"]["category"], "internal", "{raced}");
+        let message = raced["failure"]["message"].as_str().unwrap();
+        assert!(message.contains("accepted the write but verification failed"));
+        assert!(message.contains(&format!("{PR}/artifacts/3")));
+        gh.respond("pull", &pull());
+    }
     gh.respond("saved", &json!({"unexpected": "private diagnostic"}));
     let unknown = gh.run(&endpoint, "publish", &args);
     assert_eq!(unknown["ok"], false);
@@ -261,8 +283,70 @@ async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostic
             .unwrap()
             .lines()
             .count(),
-        4
+        5
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deleted_model_branch_is_stale_only_when_replaying_a_preview() {
+    let (endpoint, mut client) = model().await;
+    let gh = GitHub::new();
+    let preview = gh.run(&endpoint, "preview", &[]);
+    let args = [
+        "--preview-id",
+        preview["data"]["preview_id"].as_str().unwrap(),
+    ];
+    branch::delete_branch(&mut client, BRANCH).await.unwrap();
+
+    let (missing, code) = gh.run_with_status(&endpoint, "preview", &[]);
+    assert_eq!(missing["failure"]["category"], "not_found", "{missing}");
+    assert_eq!(code, 6);
+    let (stale, code) = gh.run_with_status(&endpoint, "publish", &args);
+    assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    assert_eq!(code, 3);
+    assert!(!gh.0.path().join("writes").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn model_edits_during_revision_recheck_and_during_put_have_distinct_outcomes() {
+    for gate in ["pause-recheck", "pause-put"] {
+        let (endpoint, mut client) = model().await;
+        let gh = GitHub::new();
+        let preview = gh.run(&endpoint, "preview", &[]);
+        let data = &preview["data"];
+        let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
+        let saved = artifact(data);
+        gh.respond("saved", &saved);
+        gh.respond("readback", &json!({"artifact": saved}));
+
+        let dir = gh.0.path().to_owned();
+        fs::write(dir.join(gate), "").unwrap();
+        let editor = tokio::spawn(async move {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while !dir.join("paused").exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                edit(&mut client, "Changed during publication").await;
+                fs::write(dir.join("resume"), "").unwrap();
+            })
+            .await
+            .unwrap();
+        });
+        let (result, code) = gh.run_with_status(&endpoint, "publish", &args);
+        editor.await.unwrap();
+        let writes = gh.0.path().join("writes");
+        if gate == "pause-recheck" {
+            assert_eq!(result["failure"]["category"], "stale_state", "{result}");
+            assert_eq!(code, 3);
+            assert!(!writes.exists());
+        } else {
+            assert_eq!(result["failure"]["category"], "internal", "{result}");
+            let message = result["failure"]["message"].as_str().unwrap();
+            assert!(message.contains("accepted the write but verification failed"));
+            assert!(message.contains(&format!("{PR}/artifacts/3")));
+            assert_eq!(fs::read_to_string(writes).unwrap(), "put\n");
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
