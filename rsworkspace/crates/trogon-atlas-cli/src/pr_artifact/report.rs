@@ -154,7 +154,7 @@ pub(super) fn render(
         report.push_str("Some invariants were hidden or could not be evaluated.\n\n");
     }
     writeln!(report, "- Git base `{base}`\n- Git head `{head}`")?;
-    report.push_str("\nThis dry run assesses the model branch selected by the publisher. It does not verify the code change. Repeat it if the model or either Git revision changes.\n");
+    report.push_str("\nThis dry run assesses the model branch selected by the publisher. It does not verify the code change.\n\nGitHub can show this report even if publication verification failed. Check both Git revisions and compare the preview ID with a fresh Atlas preview before relying on it.\n");
     Ok(report)
 }
 

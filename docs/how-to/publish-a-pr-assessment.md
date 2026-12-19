@@ -16,8 +16,9 @@ All model operations are read-only.
   A synthetic merge commit has a different ID.
 - Select the Atlas server with `TROGON_ATLAS_ENDPOINT` and configure
   `TROGON_ATLAS_AUTH_TOKEN` if required. You need access to both model
-  snapshots and the merge dry run. Unset `TROGON_ATLAS_BRANCH` and omit
-  `--branch` so the CLI can read the baseline separately.
+  snapshots, the branch diff and the merge dry run. Unset
+  `TROGON_ATLAS_BRANCH` and omit `--branch` so the CLI can read the
+  baseline separately.
 - Set `MODEL_BRANCH` to the Atlas branch that represents this change.
   Confirm the pairing yourself. Atlas cannot infer it from the Git branch
   or prove that the code implements the model.
@@ -52,8 +53,10 @@ trogon-atlas --format json pr-artifact publish \
 
 The CLI repeats the dry run and compares the preview ID. It covers the pull
 request, Git refs and commits, Atlas endpoint, visible baseline and branch
-snapshots, and the server's assessment. Before sending the report, the CLI
-checks the Git revisions again and then rereads both model snapshots.
+snapshots, branch entry revisions and classifications, and the server's
+assessment. Resolving a conflict can change the assessment even when the
+visible model stays the same. Before sending the report, the CLI checks
+the Git revisions again and then rereads both snapshots and the branch diff.
 If it detects a change before sending, including a deleted model branch,
 it exits with code `3` without writing. Check the target and review a fresh
 preview. An initial preview of a missing branch exits with code `6`.
@@ -67,11 +70,16 @@ These checks are best effort. GitHub associates the report with the head
 commit. The write cannot lock the PR base, target branch or Atlas model.
 If any of them changes after its last check, GitHub may still save the
 reviewed report. The CLI reads back the artifact, checks the PR again and
-rereads both model snapshots before returning `data.verified` as `true`.
+rereads both snapshots and the branch diff before returning `data.verified`
+as `true`.
 
-If the write outcome is unknown or verification fails, inspect the Artifacts
-tab before retrying. A failed verification leaves any saved version in place.
-The CLI never automatically repeats a write.
+If the write outcome is unknown or verification fails, use the command in
+the error to look up the original repository by its numeric ID. Its old name
+may now point to another repository. Open the indicated pull request in the
+original repository and inspect its **Artifacts** tab before retrying.
+The error includes the artifact number when GitHub acknowledged the write.
+A failed verification leaves any saved version in place. The CLI never
+automatically repeats a write.
 
 ## Retrieve the report
 

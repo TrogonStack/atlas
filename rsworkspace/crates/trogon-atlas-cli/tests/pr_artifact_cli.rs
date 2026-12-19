@@ -5,7 +5,7 @@ use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Arc, time::D
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
-use trogon_atlas_client::{branch, client};
+use trogon_atlas_client::{branch, client, precondition::BranchEntryState};
 use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
@@ -15,6 +15,10 @@ const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 async fn model() -> (String, client::Client) {
+    model_with_base(None).await
+}
+
+async fn model_with_base(base: Option<&str>) -> (String, client::Client) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     let store = trogon_atlas_testsupport::shared().await.store().await;
@@ -27,6 +31,9 @@ async fn model() -> (String, client::Client) {
             .unwrap();
     });
     let mut client = client::connect(&endpoint, None, 30).await.unwrap();
+    if let Some(title) = base {
+        put(&mut client, None, event(title)).await;
+    }
     branch::create_branch(&mut client, BRANCH, "")
         .await
         .unwrap();
@@ -196,6 +203,7 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     assert_eq!(data["head"], HEAD);
     let body = data["markdown"].as_str().unwrap();
     assert!(body.contains(BASE) && body.contains(HEAD));
+    assert!(body.contains("even if publication verification failed"));
     for private in [BRANCH, "private-event", "Unpublished title"] {
         assert!(!body.contains(private));
     }
@@ -235,6 +243,18 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     );
 }
 
+fn assert_recovery(result: &Value, acknowledged: bool) {
+    let message = result["failure"]["message"].as_str().unwrap();
+    assert!(message.contains("gh api --hostname github.com repositories/21 --jq .full_name"));
+    assert!(message.contains("pull request 17"));
+    assert!(!message.contains("example/project"));
+    if acknowledged {
+        assert!(message.contains("accepted the write but verification failed for artifact 3"));
+    } else {
+        assert!(message.contains("outcome unknown"));
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostics() {
     let (endpoint, _client) = model().await;
@@ -250,40 +270,34 @@ async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostic
         gh.respond("readback", &json!({"artifact": changed}));
         let mismatch = gh.run(&endpoint, "publish", &args);
         assert_eq!(mismatch["ok"], false, "{path}: {mismatch}");
-        assert!(mismatch["failure"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("verification failed"));
+        assert_recovery(&mismatch, true);
     }
     gh.respond("readback", &json!({"artifact": saved}));
-    for (pointer, value) in [
-        ("/state", json!("closed")),
-        ("/base/sha", json!("d".repeat(40))),
-    ] {
-        let mut changed = pull();
-        *changed.pointer_mut(pointer).unwrap() = value;
+    let mut closed = pull();
+    closed["state"] = json!("closed");
+    let mut advanced = pull();
+    advanced["base"]["sha"] = json!("d".repeat(40));
+    let mut reused_name = pull();
+    reused_name["base"]["repo"]["id"] = json!(99);
+    reused_name["head"]["repo"]["id"] = json!(99);
+    for changed in [closed, advanced, reused_name] {
         gh.respond("after-put", &changed);
         let raced = gh.run(&endpoint, "publish", &args);
         assert_eq!(raced["failure"]["category"], "internal", "{raced}");
-        let message = raced["failure"]["message"].as_str().unwrap();
-        assert!(message.contains("accepted the write but verification failed"));
-        assert!(message.contains(&format!("{PR}/artifacts/3")));
+        assert_recovery(&raced, true);
         gh.respond("pull", &pull());
     }
     gh.respond("saved", &json!({"unexpected": "private diagnostic"}));
     let unknown = gh.run(&endpoint, "publish", &args);
     assert_eq!(unknown["ok"], false);
-    assert!(unknown["failure"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("outcome unknown"));
+    assert_recovery(&unknown, false);
     assert!(!unknown.to_string().contains("private diagnostic"));
     assert_eq!(
         fs::read_to_string(gh.0.path().join("writes"))
             .unwrap()
             .lines()
             .count(),
-        5
+        6
     );
 }
 
@@ -307,45 +321,107 @@ async fn deleted_model_branch_is_stale_only_when_replaying_a_preview() {
     assert!(!gh.0.path().join("writes").exists());
 }
 
+async fn assert_publication_race(
+    gate: &str,
+    endpoint: &str,
+    change: impl std::future::Future<Output = ()> + Send + 'static,
+) {
+    let gh = GitHub::new();
+    let preview = gh.run(endpoint, "preview", &[]);
+    let data = &preview["data"];
+    let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
+    let saved = artifact(data);
+    gh.respond("saved", &saved);
+    gh.respond("readback", &json!({"artifact": saved}));
+
+    let dir = gh.0.path().to_owned();
+    fs::write(dir.join(gate), "").unwrap();
+    let editor = tokio::spawn(async move {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !dir.join("paused").exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            change.await;
+            fs::write(dir.join("resume"), "").unwrap();
+        })
+        .await
+        .unwrap();
+    });
+    let (result, code) = gh.run_with_status(endpoint, "publish", &args);
+    editor.await.unwrap();
+    let writes = gh.0.path().join("writes");
+    if gate == "pause-recheck" {
+        assert_eq!(result["failure"]["category"], "stale_state", "{result}");
+        assert_eq!(code, 3);
+        assert!(!writes.exists());
+    } else {
+        assert_eq!(result["failure"]["category"], "internal", "{result}");
+        assert_recovery(&result, true);
+        assert_eq!(fs::read_to_string(writes).unwrap(), "put\n");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn model_edits_during_revision_recheck_and_during_put_have_distinct_outcomes() {
     for gate in ["pause-recheck", "pause-put"] {
         let (endpoint, mut client) = model().await;
-        let gh = GitHub::new();
-        let preview = gh.run(&endpoint, "preview", &[]);
-        let data = &preview["data"];
-        let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
-        let saved = artifact(data);
-        gh.respond("saved", &saved);
-        gh.respond("readback", &json!({"artifact": saved}));
+        assert_publication_race(gate, &endpoint, async move {
+            edit(&mut client, "Changed during publication").await;
+        })
+        .await;
+    }
+}
 
-        let dir = gh.0.path().to_owned();
-        fs::write(dir.join(gate), "").unwrap();
-        let editor = tokio::spawn(async move {
-            tokio::time::timeout(Duration::from_secs(10), async {
-                while !dir.join("paused").exists() {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-                edit(&mut client, "Changed during publication").await;
-                fs::write(dir.join("resume"), "").unwrap();
-            })
+async fn snapshot_ids(client: &mut client::Client) -> Vec<String> {
+    let mut ids = Vec::new();
+    for branch in [None, Some(BRANCH)] {
+        let mut req = tonic::Request::new(pb::GetSnapshotIdRequest::default());
+        if let Some(name) = branch {
+            req.metadata_mut()
+                .insert("x-trogon-atlas-branch", name.parse().unwrap());
+        }
+        ids.push(
+            client
+                .get_snapshot_id(req)
+                .await
+                .unwrap()
+                .into_inner()
+                .snapshot_id,
+        );
+    }
+    ids
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn keep_ours_invalidates_the_conflict_report_even_with_unchanged_snapshot_ids() {
+    use pb::branch_diff_entry::Status;
+
+    for gate in ["pause-recheck", "pause-put"] {
+        let (endpoint, mut client) = model_with_base(Some("Original title")).await;
+        put(&mut client, None, event("Independent edit")).await;
+        let conflict = branch::diff_branch(&mut client, BRANCH)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(conflict.status(), Status::ConflictEditEdit);
+        let before = snapshot_ids(&mut client).await;
+        assert_publication_race(gate, &endpoint, async move {
+            branch::resolve_branch_entry(
+                &mut client,
+                BRANCH,
+                conflict.r#ref.unwrap(),
+                branch::Resolution::KeepOurs,
+                &BranchEntryState::from_wire(conflict.state.as_ref().unwrap()).unwrap(),
+                None,
+            )
             .await
             .unwrap();
-        });
-        let (result, code) = gh.run_with_status(&endpoint, "publish", &args);
-        editor.await.unwrap();
-        let writes = gh.0.path().join("writes");
-        if gate == "pause-recheck" {
-            assert_eq!(result["failure"]["category"], "stale_state", "{result}");
-            assert_eq!(code, 3);
-            assert!(!writes.exists());
-        } else {
-            assert_eq!(result["failure"]["category"], "internal", "{result}");
-            let message = result["failure"]["message"].as_str().unwrap();
-            assert!(message.contains("accepted the write but verification failed"));
-            assert!(message.contains(&format!("{PR}/artifacts/3")));
-            assert_eq!(fs::read_to_string(writes).unwrap(), "put\n");
-        }
+            let diff = branch::diff_branch(&mut client, BRANCH).await.unwrap();
+            assert_eq!(diff[0].status(), Status::Changed);
+            assert_eq!(snapshot_ids(&mut client).await, before);
+        })
+        .await;
     }
 }
 

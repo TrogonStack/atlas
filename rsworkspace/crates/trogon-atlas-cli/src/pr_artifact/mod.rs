@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fmt::{self, Write as _},
     num::NonZeroU64,
 };
@@ -13,7 +14,7 @@ use trogon_atlas_client::{
     client::Client,
     failure::{Failure, FailureCategory},
 };
-use trogon_atlas_core::{ContentHash, SNAPSHOT_IDENTITY_VERSION};
+use trogon_atlas_core::{is_safe_id_component, ContentHash, SNAPSHOT_IDENTITY_VERSION};
 use trogon_atlas_proto as pb;
 
 use self::github::{Oid, PullRequest, Revision, NAME};
@@ -104,7 +105,7 @@ impl Command {
         // Conflict responses can lack both delta snapshots. Pin the actual branch and
         // baseline even then, including edits to entries that did not conflict.
         let replay = approved.is_some();
-        let pins = snapshots(&mut baseline, &mut candidate, &model_branch, replay).await?;
+        let pins = model_pins(&mut baseline, &mut candidate, &model_branch, replay).await?;
         let response = branch::merge_branch(
             &mut baseline,
             &model_branch,
@@ -117,7 +118,7 @@ impl Command {
         .await;
         let response = branch_read(response, &mut baseline, &model_branch, replay).await?;
         let mut recheck_model = async || {
-            if snapshots(&mut baseline, &mut candidate, &model_branch, replay).await? != pins {
+            if model_pins(&mut baseline, &mut candidate, &model_branch, replay).await? != pins {
                 return Err(StalePreview.into());
             }
             Ok(())
@@ -170,13 +171,55 @@ impl Command {
 }
 
 #[derive(Serialize, PartialEq, Eq)]
-struct Snapshots {
+struct ModelPins {
     baseline: String,
     candidate: String,
     scope: String,
+    deltas: BTreeMap<String, DeltaPin>,
 }
 
-// GetSnapshotId and MergeBranch can both report a missing branch. They can also
+#[derive(Serialize, PartialEq, Eq)]
+struct DeltaPin {
+    status: i32,
+    base_etag: String,
+    ours_etag: String,
+    theirs_etag: String,
+}
+
+// KeepOurs can rebase a delta without changing either visible snapshot.
+// Order by canonical entity key and keep only the classification and its inputs.
+fn delta_pins(entries: Vec<pb::BranchDiffEntry>) -> Result<BTreeMap<String, DeltaPin>> {
+    let mut pins = BTreeMap::new();
+    for entry in entries {
+        let status = entry.status();
+        let reference = entry.r#ref.context("Missing branch entry reference")?;
+        let id = reference.id.as_ref().context("Missing branch entry ID")?;
+        let state = entry.state.context("Missing branch entry revisions")?;
+        ensure!(
+            reference.kind() != pb::EntityKind::Unspecified
+                && is_safe_id_component(&id.namespace)
+                && is_safe_id_component(&id.slug)
+                && id.version != 0
+                && status != pb::branch_diff_entry::Status::Unspecified
+                && !state.ours_etag.is_empty()
+                && state.base_etag == entry.base_etag
+                && state.base_etag.is_empty() == entry.base.is_none()
+                && state.theirs_etag.is_empty() == entry.theirs.is_none(),
+            "Atlas cannot pin an incomplete branch entry"
+        );
+        let key = pb::canonical::id_string(reference.kind(), id);
+        let pin = DeltaPin {
+            status: status as i32,
+            base_etag: state.base_etag,
+            ours_etag: state.ours_etag,
+            theirs_etag: state.theirs_etag,
+        };
+        ensure!(pins.insert(key, pin).is_none(), "Duplicate branch entry");
+    }
+    Ok(pins)
+}
+
+// GetSnapshotId, DiffBranch and MergeBranch can report a missing branch. They can also
 // fail for other resources, so confirm the branch is gone before asking for a replan.
 async fn branch_read<T>(
     result: Result<T>,
@@ -198,15 +241,21 @@ async fn branch_read<T>(
     result
 }
 
-async fn snapshots(
+async fn model_pins(
     baseline: &mut Client,
     candidate: &mut Client,
     branch: &str,
     replay: bool,
-) -> Result<Snapshots> {
-    let (base, proposed) = tokio::join!(snapshot(baseline, ""), snapshot(candidate, branch));
+) -> Result<ModelPins> {
+    let mut reader = baseline.clone();
+    let (base, proposed, diff) = tokio::join!(
+        snapshot(baseline, ""),
+        snapshot(candidate, branch),
+        branch::diff_branch(&mut reader, branch),
+    );
     let (base, owner) = base?;
     let (candidate, candidate_owner) = branch_read(proposed, baseline, branch, replay).await?;
+    let deltas = delta_pins(branch_read(diff, baseline, branch, replay).await?)?;
     if owner != candidate_owner {
         return Err(StalePreview.into());
     }
@@ -215,10 +264,11 @@ async fn snapshots(
     } else {
         format!("parent={owner}")
     };
-    Ok(Snapshots {
+    Ok(ModelPins {
         baseline: base,
         candidate,
         scope,
+        deltas,
     })
 }
 
@@ -242,7 +292,7 @@ async fn snapshot(client: &mut Client, branch: &str) -> Result<(String, String)>
 fn preview_id(
     revision: &Revision,
     endpoint: &str,
-    pins: &Snapshots,
+    pins: &ModelPins,
     assessment: &Value,
     markdown: &str,
 ) -> Result<ContentHash> {
@@ -256,4 +306,42 @@ fn preview_id(
         markdown,
     ))?;
     Ok(ContentHash::from_bytes(Sha256::digest(material).into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delta_pins_ignore_entry_order_but_require_unique_revisioned_entries() -> Result<()> {
+        let added = |slug: &str, revision: &str| pb::BranchDiffEntry {
+            r#ref: Some(pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(pb::Id {
+                    namespace: "orders".into(),
+                    slug: slug.into(),
+                    version: 1,
+                }),
+            }),
+            status: pb::branch_diff_entry::Status::Added as i32,
+            state: Some(pb::BranchEntryState {
+                ours_etag: revision.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pins = |entries| -> Result<_> { Ok(serde_json::to_vec(&delta_pins(entries)?)?) };
+        let original = pins(vec![added("placed", "1"), added("shipped", "2")])?;
+        assert_eq!(
+            original,
+            pins(vec![added("shipped", "2"), added("placed", "1")])?
+        );
+        assert_ne!(
+            original,
+            pins(vec![added("placed", "3"), added("shipped", "2")])?
+        );
+        assert!(delta_pins(vec![added("placed", "1"), added("placed", "2")]).is_err());
+        assert!(delta_pins(vec![added("placed", "")]).is_err());
+        Ok(())
+    }
 }

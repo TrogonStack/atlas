@@ -238,15 +238,17 @@ impl PullRequest {
         // the other, so repeat both checks after the write as well.
         recheck_model().await?;
         // Keep the write attached to the reviewed repository even if the name moves.
-        let path = format!(
-            "repositories/{}/pulls/{}",
-            revision.base.repo.id, revision.number
+        let repo = revision.base.repo.id;
+        let path = format!("repositories/{repo}/pulls/{}", revision.number);
+        let recovery = format!(
+            "Find the original repository with `gh api --hostname github.com repositories/{repo} --jq .full_name` and inspect the Artifacts tab on pull request {} before retrying.",
+            revision.number
         );
         let payload = json!({"type":"generic", "commit_oid":head, "body":body});
         let saved: Artifact = api(&format!("{path}/artifacts/{NAME}"), Some(&payload))
-            .await.context("Publication outcome unknown. Check the pull request's Artifacts tab before retrying")?;
+            .await
+            .with_context(|| format!("Publication outcome unknown. {recovery}"))?;
         let number = saved.number;
-        let url = self.url(number);
         let verify = async {
             saved.check(number, head)?;
             ensure!(saved.body == body, "GitHub returned different Markdown");
@@ -258,16 +260,16 @@ impl PullRequest {
             );
             recheck_model()
                 .await
-                .context("Could not confirm the reviewed Atlas snapshots")
+                .context("Could not confirm the reviewed Atlas model state")
         };
         // A change after PUT is not a stale preview refusal. Never suggest a blind retry.
         verify.await.map_err(|err| {
             anyhow::anyhow!(
-                "GitHub accepted the write but verification failed. Inspect {url} before retrying. {err}"
+                "GitHub accepted the write but verification failed for artifact {number}. {recovery} {err}"
             )
         })?;
         Ok(
-            json!({"url":url, "number":number, "head":head, "base":revision.base(),
+            json!({"url":self.url(number), "number":number, "head":head, "base":revision.base(),
                   "creator":saved.creator.login, "creator_id":saved.creator.id, "verified":true}),
         )
     }
