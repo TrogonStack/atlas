@@ -12,6 +12,7 @@ use trogon_atlas_proto as pb;
 
 mod glossary;
 mod ontology_explorer;
+mod pr_artifact;
 
 /// kubectl-style CLI for the trogon-atlas server: declarative YAML manifests
 /// in, idempotent BatchMutate out.
@@ -107,6 +108,11 @@ enum ArtifactCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Preview, publish or read an Atlas model assessment on a GitHub pull request.
+    PrArtifact {
+        #[command(subcommand)]
+        command: pr_artifact::Command,
+    },
     /// Browse standard RDF vocabularies, compare terms, and export a selection.
     ExploreVocabularies(ontology_explorer::ExploreArgs),
     /// Review and inspect contextual vocabulary, source evidence and usage policy.
@@ -1206,7 +1212,13 @@ async fn main() -> ExitCode {
             code
         }
         Err(err) => {
-            let failure = Failure::classify(&err);
+            let failure = match err.downcast_ref::<pr_artifact::StalePreview>() {
+                Some(stale) => Failure::new(
+                    trogon_atlas_client::failure::FailureCategory::StaleState,
+                    stale.to_string(),
+                ),
+                None => Failure::classify(&err),
+            };
             let code = exit_code_for_category(failure.category);
             if format == Format::Json {
                 let mut outcome = CommandOutcome::failed(failure);
@@ -1468,6 +1480,17 @@ async fn run(
     // Local validation (paths, flags, kind parse) runs before connect so an
     // unreachable --endpoint cannot mask authoring errors.
     match cmd {
+        Cmd::PrArtifact { command } => {
+            if branch.is_some() {
+                trogon_atlas_client::invalid_input!(
+                    "pr-artifact does not use --branch or TROGON_ATLAS_BRANCH. Select the model explicitly with --model-branch for preview or publish."
+                );
+            }
+            let result = command
+                .run(&endpoint, auth_token.as_deref(), rpc_timeout_secs, text)
+                .await?;
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
         Cmd::ExploreVocabularies(args) => {
             let request: pb::ExploreVocabulariesRequest = args.into();
             request

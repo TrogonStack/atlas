@@ -39,6 +39,8 @@ mod local_validation_before_connect;
 mod message_claims_cli_integration;
 mod mixed_version_cli;
 mod operation_cli_integration;
+#[cfg(unix)]
+mod pr_artifact_cli;
 mod protection_cli_integration;
 mod prune_cli_integration;
 mod resource_association_cli_integration;
