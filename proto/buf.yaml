@@ -1,4 +1,7 @@
 version: v2
+modules:
+  - path: .
+    name: buf.build/trogonstack/atlas
 deps:
   - buf.build/authzed/api:v1.57.0
 lint:
