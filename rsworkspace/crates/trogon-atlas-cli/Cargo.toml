@@ -20,17 +20,18 @@ path = "src/main.rs"
 trogon-atlas-client = { workspace = true }
 trogon-atlas-core = { workspace = true }
 trogon-atlas-proto = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
 clap = { workspace = true }
 anyhow = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 axum = { version = "0.8", default-features = false }
 async-nats = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 ed25519-dalek = { workspace = true }
-sha2 = { workspace = true }
 toml = "1.1"
 tower = { version = "0.5", features = ["util"] }
 prost = { workspace = true }

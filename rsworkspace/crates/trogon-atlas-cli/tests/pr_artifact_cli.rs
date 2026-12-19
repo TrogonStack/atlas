@@ -1,0 +1,366 @@
+#![allow(clippy::unwrap_used)]
+
+use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Arc};
+
+use serde_json::{json, Value};
+use tempfile::TempDir;
+use tokio::net::TcpListener;
+use trogon_atlas_client::{branch, client};
+use trogon_atlas_proto::{self as pb, atlas_service_server::AtlasServiceServer};
+use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
+
+const BRANCH: &str = "private-proposal";
+const PR: &str = "https://github.com/example/project/pull/17";
+const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+async fn model() -> (String, client::Client) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let store = trogon_atlas_testsupport::shared().await.store().await;
+    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
+    tokio::spawn(async move {
+        tonic::transport::Server::builder()
+            .add_service(AtlasServiceServer::new(service))
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
+            .await
+            .unwrap();
+    });
+    let mut client = client::connect(&endpoint, None, 30).await.unwrap();
+    branch::create_branch(&mut client, BRANCH, "")
+        .await
+        .unwrap();
+    edit(&mut client, "Unpublished title").await;
+    (endpoint, client)
+}
+
+fn id(slug: &str) -> pb::Id {
+    pb::Id {
+        namespace: "internal".into(),
+        slug: slug.into(),
+        version: 1,
+    }
+}
+
+fn event(title: &str) -> pb::entity::Kind {
+    pb::entity::Kind::Event(pb::Event {
+        id: Some(id("private-event")),
+        title: title.into(),
+        ..Default::default()
+    })
+}
+
+async fn put(client: &mut client::Client, branch: Option<&str>, kind: pb::entity::Kind) {
+    let mut req = tonic::Request::new(pb::PutEntityRequest {
+        entity: Some(pb::Entity {
+            kind: Some(kind),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    if let Some(branch) = branch {
+        req.metadata_mut()
+            .insert("x-trogon-atlas-branch", branch.parse().unwrap());
+    }
+    client.put_entity(req).await.unwrap();
+}
+
+async fn edit(client: &mut client::Client, title: &str) {
+    put(client, Some(BRANCH), event(title)).await;
+}
+
+fn without_id(preview: &Value) -> &str {
+    let data = &preview["data"];
+    let suffix = format!(
+        "\nAtlas preview ID `{}`\n",
+        data["preview_id"].as_str().unwrap()
+    );
+    data["markdown"]
+        .as_str()
+        .unwrap()
+        .strip_suffix(&suffix)
+        .unwrap()
+}
+
+fn pull() -> Value {
+    let repo = json!({"id": 21, "full_name": "example/project"});
+    json!({
+        "id": 27, "number": 17, "state": "open",
+        "head": {"sha": HEAD, "ref": "feature", "repo": repo},
+        "base": {"sha": BASE, "ref": "main", "repo": repo}
+    })
+}
+
+struct GitHub(TempDir);
+
+impl GitHub {
+    fn new() -> Self {
+        let gh = Self(tempfile::tempdir().unwrap());
+        let executable = gh.0.path().join("gh");
+        fs::write(
+            &executable,
+            r#"#!/bin/sh
+set -eu
+cd "${0%/*}"
+method=GET
+for arg do
+    case "${arg#/}" in
+        PUT|GET) method="$arg" ;;
+        repos/*|repositories/*) path="${arg#/}" ;;
+    esac
+done
+if [ "$method" = PUT ]; then
+    echo put >> writes
+    /bin/cat > request
+    if [ -f after-put ]; then /bin/mv after-put pull; fi
+fi
+case "$method $path" in
+    "GET repos/example/project/pulls/17")
+        /bin/cat pull
+        if [ -f next-pull ]; then /bin/mv next-pull pull; fi
+        ;;
+    "PUT repositories/21/pulls/17/artifacts/atlas-change-assessment") /bin/cat saved ;;
+    "GET repos/example/project/pulls/17/artifacts/3?per_page=1"|"GET repositories/21/pulls/17/artifacts/3?per_page=1") /bin/cat readback ;;
+    *) exit 1 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(executable, fs::Permissions::from_mode(0o700)).unwrap();
+        gh.respond("pull", &pull());
+        gh
+    }
+
+    fn respond(&self, name: &str, response: &Value) {
+        fs::write(self.0.path().join(name), response.to_string()).unwrap();
+    }
+
+    fn run(&self, endpoint: &str, action: &str, args: &[&str]) -> Value {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"));
+        cmd.env_clear()
+            .env("PATH", self.0.path())
+            .args([
+                "--endpoint",
+                endpoint,
+                "--format",
+                "json",
+                "pr-artifact",
+                action,
+            ])
+            .args(["--pr", PR, "--head", HEAD]);
+        if action != "view" {
+            cmd.args(["--model-branch", BRANCH]);
+        }
+        let output = cmd.args(args).output().unwrap();
+        let result: Value = serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|err| panic!("invalid response: {err}, {output:?}"));
+        assert_eq!(result["ok"], output.status.success(), "{result}");
+        result
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_untouched() {
+    let (endpoint, mut client) = model().await;
+    let before = branch::diff_branch(&mut client, BRANCH).await.unwrap();
+    assert_eq!(before.len(), 1);
+    let gh = GitHub::new();
+    let preview = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(preview["ok"], true, "{preview}");
+    let data = &preview["data"];
+    assert_eq!(data["base"], BASE);
+    assert_eq!(data["head"], HEAD);
+    let body = data["markdown"].as_str().unwrap();
+    assert!(body.contains(BASE) && body.contains(HEAD));
+    for private in [BRANCH, "private-event", "Unpublished title"] {
+        assert!(!body.contains(private));
+    }
+    let request = gh.0.path().join("request");
+    assert!(!request.exists());
+
+    let artifact = json!({
+        "id": 42, "number": 3, "type": "generic", "name": "atlas-change-assessment",
+        "creator": {"id": 1, "login": "reviewer"}, "commit_oid": HEAD, "body": body
+    });
+    gh.respond("saved", &artifact);
+    gh.respond("readback", &json!({"artifact": artifact, "versions": []}));
+    let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
+    let published = gh.run(&endpoint, "publish", &args);
+    assert_eq!(published["ok"], true, "{published}");
+    assert_eq!(published["data"]["verified"], true);
+    assert_eq!(published["data"]["preview_id"], data["preview_id"]);
+    assert_eq!(published["data"]["creator"], "reviewer");
+    assert_eq!(published["data"]["head"], HEAD);
+    assert_eq!(published["data"]["number"], 3);
+    assert_eq!(published["data"]["url"], format!("{PR}/artifacts/3"));
+    let sent: Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
+    assert_eq!(
+        sent,
+        json!({"type": "generic", "body": body, "commit_oid": HEAD})
+    );
+
+    let view = gh.run("http://127.0.0.1:1", "view", &["--number", "3"]);
+    assert_eq!(view["data"]["markdown"], body, "{view}");
+    assert_eq!(view["data"]["url"], published["data"]["url"]);
+    assert_eq!(view["data"]["creator_id"], 1);
+    let mut changed = artifact;
+    changed["commit_oid"] = json!(BASE);
+    gh.respond("readback", &json!({"artifact": changed, "versions": []}));
+    let stale_view = gh.run("http://127.0.0.1:1", "view", &["--number", "3"]);
+    assert_eq!(stale_view["ok"], false, "{stale_view}");
+    assert_eq!(
+        branch::diff_branch(&mut client, BRANCH).await.unwrap(),
+        before
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn uncertain_writes_report_recovery_without_retrying_or_leaking_diagnostics() {
+    let (endpoint, _client) = model().await;
+    let gh = GitHub::new();
+    let preview = gh.run(&endpoint, "preview", &[]);
+    let data = &preview["data"];
+    let args = ["--preview-id", data["preview_id"].as_str().unwrap()];
+    let saved = json!({
+        "id": 42, "number": 3, "type": "generic", "name": "atlas-change-assessment",
+        "creator": {"id": 1, "login": "reviewer"}, "commit_oid": HEAD, "body": data["markdown"]
+    });
+    gh.respond("saved", &saved);
+    for (path, value) in [("/body", json!("other report")), ("/creator/id", json!(5))] {
+        let mut changed = saved.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        gh.respond("readback", &json!({"artifact": changed}));
+        let mismatch = gh.run(&endpoint, "publish", &args);
+        assert_eq!(mismatch["ok"], false, "{path}: {mismatch}");
+        assert!(mismatch["failure"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("verification failed"));
+    }
+    gh.respond("readback", &json!({"artifact": saved}));
+    let mut closed = pull();
+    closed["state"] = json!("closed");
+    gh.respond("after-put", &closed);
+    let raced = gh.run(&endpoint, "publish", &args);
+    assert_eq!(raced["failure"]["category"], "internal", "{raced}");
+    assert!(raced["failure"]["message"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("{PR}/artifacts/3")));
+    gh.respond("pull", &pull());
+    gh.respond("saved", &json!({"unexpected": "private diagnostic"}));
+    let unknown = gh.run(&endpoint, "publish", &args);
+    assert_eq!(unknown["ok"], false);
+    assert!(unknown["failure"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("outcome unknown"));
+    assert!(!unknown.to_string().contains("private diagnostic"));
+    assert_eq!(
+        fs::read_to_string(gh.0.path().join("writes"))
+            .unwrap()
+            .lines()
+            .count(),
+        4
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn review_and_conflict_are_reports_and_even_conflicts_pin_model_content() {
+    let (endpoint, mut client) = model().await;
+    let gh = GitHub::new();
+    put(
+        &mut client,
+        Some(BRANCH),
+        pb::entity::Kind::EventModel(pb::EventModel {
+            id: Some(id("private-model")),
+            title: "Proposed model".into(),
+            members: vec![pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id("missing-event")),
+            }],
+            ..Default::default()
+        }),
+    )
+    .await;
+    let review = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(review["data"]["verdict"], "needs_review", "{review}");
+    assert!(review["data"]["markdown"]
+        .as_str()
+        .unwrap()
+        .contains("findings_introduced"));
+    assert!(!review.to_string().contains("missing-event"));
+    put(&mut client, None, event("Independent addition")).await;
+    let conflict = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(conflict["data"]["verdict"], "reject", "{conflict}");
+    assert_eq!(conflict["data"]["reasons"], json!(["conflicts"]));
+    assert!(conflict["data"]["markdown"]
+        .as_str()
+        .unwrap()
+        .contains("did not run"));
+    edit(&mut client, "Edited after conflict").await;
+    let refreshed = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(without_id(&conflict), without_id(&refreshed));
+    let stale = gh.run(
+        &endpoint,
+        "publish",
+        &[
+            "--preview-id",
+            conflict["data"]["preview_id"].as_str().unwrap(),
+        ],
+    );
+    assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    assert!(!gh.0.path().join("request").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stale_or_ineligible_previews_never_write_to_github() {
+    let (endpoint, mut client) = model().await;
+    let gh = GitHub::new();
+    let preview = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(preview["ok"], true, "{preview}");
+    let args = [
+        "--preview-id",
+        preview["data"]["preview_id"].as_str().unwrap(),
+    ];
+    for (pointer, value) in [
+        ("/state", json!("closed")),
+        ("/head/repo/id", json!(44)),
+        (
+            "/head/sha",
+            json!("cccccccccccccccccccccccccccccccccccccccc"),
+        ),
+        (
+            "/base/sha",
+            json!("dddddddddddddddddddddddddddddddddddddddd"),
+        ),
+    ] {
+        let mut changed = pull();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        gh.respond("pull", &changed);
+        let rejected = gh.run(&endpoint, "publish", &args);
+        assert_eq!(rejected["ok"], false, "{pointer}: {rejected}");
+        assert!(!gh.0.path().join("request").exists(), "{pointer}");
+    }
+
+    gh.respond("pull", &pull());
+    let mut retargeted = pull();
+    retargeted["base"]["ref"] = json!("other-target");
+    gh.respond("next-pull", &retargeted);
+    let moved = gh.run(&endpoint, "publish", &args);
+    assert_eq!(moved["failure"]["category"], "stale_state", "{moved}");
+    assert!(!gh.0.path().join("request").exists());
+
+    gh.respond("pull", &pull());
+    edit(&mut client, "Revised title").await;
+    let refreshed = gh.run(&endpoint, "preview", &[]);
+    assert_eq!(refreshed["ok"], true, "{refreshed}");
+    assert_eq!(without_id(&refreshed), without_id(&preview));
+    assert_ne!(
+        refreshed["data"]["preview_id"],
+        preview["data"]["preview_id"]
+    );
+    let stale = gh.run(&endpoint, "publish", &args);
+    assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    assert!(!gh.0.path().join("request").exists());
+}
