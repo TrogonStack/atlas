@@ -270,6 +270,7 @@ impl PullRequest {
         })?;
         Ok(
             json!({"url":self.url(number), "number":number, "head":head, "base":revision.base(),
+                  "repository_id":repo, "pull_request_number":revision.number,
                   "creator":saved.creator.login, "creator_id":saved.creator.id, "verified":true}),
         )
     }

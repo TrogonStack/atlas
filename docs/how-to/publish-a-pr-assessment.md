@@ -62,9 +62,14 @@ it exits with code `3` without writing. Check the target and review a fresh
 preview. An initial preview of a missing branch exits with code `6`.
 
 GitHub keeps versions under `atlas-change-assessment` for the same publisher.
-Avoid concurrent publishers. On success the CLI returns the verified link
+Avoid concurrent publishers. On success the CLI returns the artifact link
 in `data.url`, the publisher in `data.creator` and the PR-scoped artifact
-number in `data.number`. Save the number as `ARTIFACT_NUMBER`.
+number in `data.number`. Save the number as `ARTIFACT_NUMBER`. Keep
+`data.repository_id` and `data.pull_request_number` with it. Text mode
+prints these identifiers to standard error. If the repository name changes
+or is reused, resolve the verified repository ID with
+`gh api --hostname github.com "repositories/$REPOSITORY_ID" --jq .full_name`
+before following a saved link.
 
 These checks are best effort. GitHub associates the report with the head
 commit. The write cannot lock the PR base, target branch or Atlas model.

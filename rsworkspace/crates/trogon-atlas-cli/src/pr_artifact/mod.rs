@@ -22,6 +22,10 @@ use self::github::{Oid, PullRequest, Revision, NAME};
 mod github;
 mod report;
 
+// DiffBranch returns all entity bodies in one response. Match the server's
+// default response budget without changing the CLI's global request limits.
+const MAX_MODEL_RESPONSE_BYTES: usize = 36 * 1024 * 1024;
+
 #[derive(Debug)]
 pub(super) struct StalePreview;
 
@@ -97,8 +101,9 @@ impl Command {
         } = input;
         branch::validate_branch_name(&model_branch)?;
         let revision = pr.revision(&head).await?;
-        let mut baseline =
-            crate::connect_mutating_client(endpoint, auth, timeout, None, true).await?;
+        let mut baseline = crate::connect_mutating_client(endpoint, auth, timeout, None, true)
+            .await?
+            .max_decoding_message_size(MAX_MODEL_RESPONSE_BYTES);
         let mut candidate =
             crate::connect_client(endpoint, auth, timeout, Some(model_branch.clone())).await?;
 
@@ -152,6 +157,10 @@ impl Command {
                 .await?;
             receipt["preview_id"] = json!(id.to_string());
             if text {
+                eprintln!(
+                    "Verified repository ID {}, pull request {}, artifact {}",
+                    receipt["repository_id"], receipt["pull_request_number"], receipt["number"]
+                );
                 println!(
                     "{}",
                     receipt["url"].as_str().context("Missing artifact link")?

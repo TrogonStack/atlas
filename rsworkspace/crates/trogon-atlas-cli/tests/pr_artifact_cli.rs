@@ -191,6 +191,31 @@ esac
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn preview_pins_a_branch_diff_larger_than_the_default_client_limit() {
+    let (endpoint, mut client) = model().await;
+    // Each event is individually valid. DiffBranch returns all of them at once.
+    for index in 0..65 {
+        put(
+            &mut client,
+            Some(BRANCH),
+            pb::entity::Kind::Event(pb::Event {
+                id: Some(id(&format!("event-{index}"))),
+                title: format!("Event {index}"),
+                doc: "x".repeat(64 * 1024),
+                ..Default::default()
+            }),
+        )
+        .await;
+    }
+    let preview = GitHub::new().run(&endpoint, "preview", &[]);
+    assert_eq!(preview["ok"], true, "{preview}");
+    assert!(!preview["data"]["markdown"]
+        .as_str()
+        .unwrap()
+        .contains("xxxxxxxx"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_untouched() {
     let (endpoint, mut client) = model().await;
     let before = branch::diff_branch(&mut client, BRANCH).await.unwrap();
@@ -217,6 +242,8 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     let published = gh.run(&endpoint, "publish", &args);
     assert_eq!(published["ok"], true, "{published}");
     assert_eq!(published["data"]["verified"], true);
+    assert_eq!(published["data"]["repository_id"], 21);
+    assert_eq!(published["data"]["pull_request_number"], 17);
     assert_eq!(published["data"]["preview_id"], data["preview_id"]);
     assert_eq!(published["data"]["creator"], "reviewer");
     assert_eq!(published["data"]["head"], HEAD);
