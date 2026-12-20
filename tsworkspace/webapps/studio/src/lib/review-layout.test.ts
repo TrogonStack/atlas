@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { type BoardEdgeData, type StickyData, layoutBoard } from './layout';
+import { type BoardEdgeData, type SliceHeaderData, type StickyData, layoutBoard } from './layout';
 import { buildModel } from './model';
 import { layoutReview } from './review-layout';
 
@@ -27,6 +27,15 @@ it('keeps repeated commands, emissions and projections in their own columns with
     { storyboard: { id: id('flow'), slices: ['write', 'read', 'write', 'read'].map((slug) => ({ id: id(slug) })) } },
   ]);
   const { nodes, edges } = layoutReview(model);
+  const headers = nodes.filter((n) => n.type === 'sliceHeader').sort((a, b) => a.position.x - b.position.x);
+  expect(headers).toHaveLength(4);
+  expect(new Set(headers.map((n) => n.id)).size).toBe(4);
+  const write = model.byKey.get('commandSlice:orders/write@1');
+  const read = model.byKey.get('readModelSlice:orders/read@1');
+  for (const [index, expected] of [write, read, write, read].entries()) {
+    expect(expected).toBeDefined();
+    expect((headers[index].data as SliceHeaderData).entity).toBe(expected);
+  }
   const stickies = nodes.filter((n) => n.type === 'sticky');
   expect(stickies).toHaveLength(6);
   expect(new Set(stickies.map((s) => s.id)).size).toBe(6);
