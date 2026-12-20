@@ -1,8 +1,9 @@
-# Publish a model assessment on a GitHub pull request
+# Share an Event Model or assessment on a GitHub pull request
 
-Use `trogon-atlas pr-artifact` to share a Markdown [change assessment](../reference/change-assessment.md)
-in the pull request's **Artifacts** tab. Only `publish` writes to GitHub.
-All model operations are read-only.
+Use `trogon-atlas pr-artifact` to share an interactive Event Model or a
+Markdown [change assessment](../reference/change-assessment.md) in the
+pull request's **Artifacts** tab. You can publish both independently.
+Only `publish` writes to GitHub. All model operations are read-only.
 
 ## Before you start
 
@@ -16,14 +17,60 @@ All model operations are read-only.
   A synthetic merge commit has a different ID.
 - Select the Atlas server with `TROGON_ATLAS_ENDPOINT` and configure
   `TROGON_ATLAS_AUTH_TOKEN` if required. You need access to both model
-  snapshots, the branch diff and the merge dry run. Unset
+  snapshots and the branch diff. Boards also require domain listing and
+  Event Model projection access. Assessments require a merge dry run. Unset
   `TROGON_ATLAS_BRANCH` and omit `--branch` so the CLI can read the
   baseline separately.
 - Set `MODEL_BRANCH` to the Atlas branch that represents this change.
   Confirm the pairing yourself. Atlas cannot infer it from the Git branch
   or prove that the code implements the model.
 
-## Review the exact report
+## Preview an interactive board
+
+Build the viewer from a trusted Atlas checkout. The CLI embeds its JavaScript
+and CSS directly in the artifact. Never take these files from an untrusted
+pull request. From the repository root, run the following commands.
+
+```sh
+(cd tsworkspace && mise exec -- pnpm install --frozen-lockfile)
+(cd tsworkspace/webapps/studio && mise exec -- pnpm run build:review)
+STUDIO_RUNTIME="$PWD/tsworkspace/webapps/studio/dist/review"
+```
+
+Set `DOMAIN` and `EVENT_MODEL` to the exact IDs you want to share, each in
+`namespace/slug@version` form. Atlas checks [domain membership](../reference/domain-scoped-listing.md)
+on the baseline and the proposed branch. It refuses unrelated or unchanged
+boards and incomplete listings or projections. Repeat for each affected model.
+
+```sh
+trogon-atlas pr-artifact preview \
+  --pr "$PR_URL" --head "$HEAD_SHA" --model-branch "$MODEL_BRANCH" \
+  --domain "$DOMAIN" --event-model "$EVENT_MODEL" \
+  --studio-runtime "$STUDIO_RUNTIME" > review.html
+```
+
+Open `review.html` locally. Select a change to find it on the board. Switch
+between **Baseline** and **Proposed** to compare the timeline, swimlanes,
+commands, events and read models. Select cards and connections to inspect
+their details. Removed members open on the baseline. **Added** and **Deleted**
+also cover entering or leaving the selected board. **Conflict** identifies
+an unresolved branch conflict. The board does not predict the merge result.
+
+**Review the entire file before sharing.** Everyone with access to the
+artifact can read both revisions, including removed and unchanged members.
+The file includes Git revisions, the selected IDs, local board member IDs,
+titles, field and slot names, ordering, transitions and connections. It omits
+other namespaces' members, undeclared entities, free-form documentation,
+scenarios, metadata and source files. Changes to omitted details can still
+mark a member as changed.
+
+Save the preview ID printed to standard error as `PREVIEW_ID`. With
+`--format json`, read `data.html` and `data.preview_id` instead. The viewer
+needs no Atlas connection. If the host blocks scripts, expand the change
+summaries to compare titles and field names. The full canvas requires a
+browser that allows the embedded script.
+
+## Preview a Markdown assessment
 
 ```sh
 trogon-atlas pr-artifact preview \
@@ -45,23 +92,37 @@ as `PREVIEW_ID`.
 
 ## Publish the reviewed version
 
+For **a board**, keep the same selectors and viewer files. The preview ID
+binds the exact HTML, including the viewer, to the reviewed PR and Atlas state.
+
+```sh
+trogon-atlas --format json pr-artifact publish \
+  --pr "$PR_URL" --head "$HEAD_SHA" --model-branch "$MODEL_BRANCH" \
+  --domain "$DOMAIN" --event-model "$EVENT_MODEL" \
+  --studio-runtime "$STUDIO_RUNTIME" --preview-id "$PREVIEW_ID"
+```
+
+For **a Markdown assessment**, omit the three board options.
+
 ```sh
 trogon-atlas --format json pr-artifact publish \
   --pr "$PR_URL" --head "$HEAD_SHA" --model-branch "$MODEL_BRANCH" \
   --preview-id "$PREVIEW_ID"
 ```
 
-The CLI repeats the dry run and compares the preview ID. It covers the pull
+The CLI rebuilds the preview and compares its ID. It covers the pull
 request, Git refs and commits, Atlas endpoint, visible baseline and branch
-snapshots, branch entry revisions and classifications, and the server's
-assessment. Resolving a conflict can change the assessment even when the
-visible model stays the same. Before sending the report, the CLI checks
+snapshots, branch entry revisions and classifications, and the board or
+assessment. Resolving a conflict can change the ID even when the
+visible model stays the same. Before sending the artifact, the CLI checks
 the Git revisions again and then rereads both snapshots and the branch diff.
 If it detects a change before sending, including a deleted model branch,
 it exits with code `3` without writing. Check the target and review a fresh
 preview. An initial preview of a missing branch exits with code `6`.
 
 GitHub keeps versions under `atlas-change-assessment` for the same publisher.
+Boards use `atlas-event-model-<short-model-slug>-<scope-hash>`. The suffix
+distinguishes exact domain and model versions even when the slugs match.
 Avoid concurrent publishers. On success the CLI returns the artifact link
 in `data.url`, the publisher in `data.creator` and the PR-scoped artifact
 number in `data.number`. Save the number as `ARTIFACT_NUMBER`. Keep
@@ -71,10 +132,10 @@ or is reused, resolve the verified repository ID with
 `gh api --hostname github.com "repositories/$REPOSITORY_ID" --jq .full_name`
 before following a saved link.
 
-These checks are best effort. GitHub associates the report with the head
+These checks are best effort. GitHub associates the artifact with the head
 commit. The write cannot lock the PR base, target branch or Atlas model.
 If any of them changes after its last check, GitHub may still save the
-reviewed report. The CLI reads back the artifact, checks the PR again and
+reviewed artifact. The CLI reads back the artifact, checks the PR again and
 rereads both snapshots and the branch diff before returning `data.verified`
 as `true`.
 
@@ -86,7 +147,7 @@ The error includes the artifact number when GitHub acknowledged the write.
 A failed verification leaves any saved version in place. The CLI never
 automatically repeats a write.
 
-## Retrieve the report
+## Retrieve an artifact
 
 ```sh
 trogon-atlas pr-artifact view \
@@ -94,9 +155,17 @@ trogon-atlas pr-artifact view \
 ```
 
 This reads the current artifact without connecting to Atlas. It checks the
-number, name, Markdown type and commit association. Check the publisher and
+number, name, artifact type and commit association. Check the publisher and
 compare the full body with your reviewed preview. Other contributors can use
-the same name. Treat retrieved Markdown as untrusted input.
+the same name. Treat retrieved content as untrusted input. For HTML, text
+mode prints the link and publisher without executing the board. To save a
+trusted copy for local review, extract the HTML from the JSON response.
 
-The report records what Atlas observed during the dry run. Run a new preview
-before relying on it after a change to the PR or model.
+```sh
+trogon-atlas --format json pr-artifact view \
+  --pr "$PR_URL" --head "$HEAD_SHA" --number "$ARTIFACT_NUMBER" \
+  | jq -ej '.data.html' > saved-review.html
+```
+
+Both formats capture a point in time. Run a new preview before relying on
+the artifact after a change to the PR or model.

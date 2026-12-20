@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { type ReactNode, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +39,7 @@ vi.mock('@/components/canvas/usePersistedViewport', () => ({
   }),
 }));
 
+import { ReviewBoard, type ReviewSnapshot } from '@/components/ReviewBoard';
 import { buildModel } from '@/lib/model';
 import { Board } from './Board';
 import { ContextMapBoard } from './ContextMapBoard';
@@ -360,7 +361,7 @@ type FlowNode = {
   id: string;
   type?: string;
   style?: { opacity?: number };
-  data: { entity?: { key: string } };
+  data: { entity?: { key: string }; branchStatus?: string };
 };
 type FlowEdge = { id: string; source: string; target: string; style?: { opacity?: number } };
 
@@ -598,5 +599,118 @@ describe('kindStyle', () => {
   it('returns a fallback for unknown kinds', () => {
     const style = kindStyle('unknownKind' as never);
     expect(style.label).toBe('unknownKind');
+  });
+});
+
+describe('Offline Event Model review', () => {
+  afterEach(() => {
+    cleanup();
+    viewportState.hasSavedViewport = false;
+  });
+
+  const review: ReviewSnapshot = {
+    version: 1,
+    domain: 'demo/shop@1',
+    model: 'demo/orders@1',
+    base: 'a'.repeat(40),
+    head: 'b'.repeat(40),
+    before: [
+      { event: { id: wireId('placed'), title: 'Order submitted', schema: { fields: [{ name: 'quantity' }] } } },
+      { command: { id: wireId('cancel'), title: 'Cancel order' } },
+    ],
+    after: [
+      { event: { id: wireId('placed'), title: 'Order placed', schema: { fields: [{ name: 'units' }] } } },
+      { event: { id: { ...wireId('placed'), version: '2' }, title: 'Order placed v2' } },
+      { readModel: { id: wireId('inbox'), title: 'Inbox' } },
+      {
+        readModelSlice: {
+          id: wireId('show'),
+          title: 'Show order',
+          readModel: { readModel: { id: wireId('inbox') } },
+          sourceEvents: [{ event: { id: wireId('placed') } }],
+        },
+      },
+      {
+        storyboard: {
+          id: wireId('story'),
+          title: 'Review orders',
+          slices: [{ id: wireId('show') }, { id: wireId('show') }],
+        },
+      },
+    ],
+    changes: [
+      { key: 'event:demo/placed@1', status: 'changed' },
+      { key: 'command:demo/cancel@1', status: 'deleted' },
+      { key: 'readModel:demo/inbox@1', status: 'added' },
+      { key: 'storyboard:demo/story@1', status: 'conflict' },
+    ],
+  };
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const details = () => within(screen.getByRole('region', { name: 'Selection details' }));
+
+  it('marks exact versions, preserves repeated storyboard steps and links each step to its pinned member', () => {
+    viewportState.hasSavedViewport = true;
+    render(<ReviewBoard review={review} />);
+    expect(flowProps.current?.fitView).toBe(true);
+    const canvas = within(screen.getByRole('region', { name: 'Event Model board' }));
+    expect(canvas.queryByRole('combobox', { name: 'Scenario overlay' })).toBeNull();
+    expect(stickyByKey('event:demo/placed@1')?.data.branchStatus).toBe('changed');
+    expect(stickyByKey('event:demo/placed@2')?.data.entity?.key).toBe('event:demo/placed@2');
+    expect(stickyByKey('event:demo/placed@2')?.data.branchStatus).toBeUndefined();
+    const nodes = flowProps.current?.nodes as FlowNode[];
+    expect(nodes.filter((n) => n.type === 'storyboardHeader')[0].data.branchStatus).toBe('conflict');
+    const steps = nodes.filter((n) => n.type === 'sliceHeader');
+    expect(steps.map((n) => n.data.entity?.key)).toEqual(['readModelSlice:demo/show@1', 'readModelSlice:demo/show@1']);
+    expect(new Set(steps.map((n) => n.id)).size).toBe(2);
+    expect(
+      nodes.filter((n) => n.data.entity?.key === 'readModel:demo/inbox@1').map((n) => n.data.branchStatus),
+    ).toEqual(['added', 'added']);
+    click('Conflict · Review orders');
+    const links = details().getAllByRole('button', { name: 'Show order v1' });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[1]);
+    click('Order placed v1');
+    expect(details().getByText('event:demo/placed@1')).toBeDefined();
+  });
+
+  it('compares titles and fields across revisions and navigates to a change on its available side', () => {
+    render(<ReviewBoard review={review} />);
+    click('Changed · Order placed');
+    expect(details().getByText('Order placed')).toBeDefined();
+    expect(details().getByText('Baseline title · Order submitted')).toBeDefined();
+    expect(details().getByText('+ units')).toBeDefined();
+    expect(details().getByText('− quantity')).toBeDefined();
+    click('Baseline');
+    expect(details().getByText('Order submitted')).toBeDefined();
+    expect(details().getByText('+ units')).toBeDefined();
+    click('Added · Inbox');
+    expect(screen.getByRole('button', { name: 'Proposed', pressed: true })).toBeDefined();
+    click('Deleted · Cancel order');
+    expect(screen.getByRole('button', { name: 'Baseline', pressed: true })).toBeDefined();
+    expect(details().getByText('command:demo/cancel@1')).toBeDefined();
+    expect(stickyByKey('command:demo/cancel@1')?.data.branchStatus).toBe('deleted');
+    click('Proposed');
+    expect(details().queryByText('Cancel order')).toBeNull();
+  });
+
+  it('can inspect connections and their exact endpoints in the read-only board', () => {
+    render(<ReviewBoard review={review} />);
+    const edges = flowProps.current?.edges as FlowEdge[];
+    const select = flowProps.current?.onEdgeClick as (event: object, edge: FlowEdge) => void;
+    act(() => select({}, edges[0]));
+    expect(details().getByText('updates')).toBeDefined();
+    click('Order placed v1');
+    expect(details().getByText('event:demo/placed@1')).toBeDefined();
+    click('Clear selection');
+    expect(details().queryByText('event:demo/placed@1')).toBeNull();
+  });
+
+  it('starts on the baseline when the entire board was removed and explains the absent revision', () => {
+    render(<ReviewBoard review={{ ...review, after: [], changes: [review.changes[1]] }} />);
+    expect(screen.getByRole('button', { name: 'Baseline', pressed: true })).toBeDefined();
+    click('Proposed');
+    expect(screen.getByText(/absent from the domain/)).toBeDefined();
+    click('Deleted · Cancel order');
+    expect(details().getByText('Cancel order')).toBeDefined();
   });
 });

@@ -23,6 +23,10 @@ swimlane below), rendered live from the gRPC store.
   was taken and does not update. It holds only the board's read responses
   and the runtime from `build:snapshot`. In dev, the server builds that
   runtime when you export.
+- Run `pnpm run build:review` to build the offline board viewer in
+  `dist/review`. The Atlas CLI uses it to
+  [share an Event Model on a GitHub pull request](../../../docs/how-to/publish-a-pr-assessment.md)
+  with changes highlighted across a baseline and a proposed revision.
 
 ## Feature Preview
 

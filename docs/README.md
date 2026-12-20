@@ -29,7 +29,7 @@ Solve a specific problem:
 - [Model runtime code as an Event Model](how-to/model-runtime-code-as-an-event-model.md)
 - [Plan architecture decision records from Markdown](how-to/plan-architecture-decision-records.md)
 - [Protect a published entity](how-to/protect-a-published-entity.md)
-- [Publish a model assessment on a GitHub pull request](how-to/publish-a-pr-assessment.md)
+- [Share an Event Model or assessment on a GitHub pull request](how-to/publish-a-pr-assessment.md)
 - [Register a type library](how-to/register-a-type-library.md)
 - [Repair a validation finding](how-to/repair-validation-findings.md)
 - [Replan after a stale refusal](how-to/replan-after-a-stale-refusal.md)

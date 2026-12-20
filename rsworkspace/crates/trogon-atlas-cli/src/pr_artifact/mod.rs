@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     fmt::{self, Write as _},
+    io::IsTerminal as _,
     num::NonZeroU64,
 };
 
@@ -17,8 +18,10 @@ use trogon_atlas_client::{
 use trogon_atlas_core::{is_safe_id_component, ContentHash, SNAPSHOT_IDENTITY_VERSION};
 use trogon_atlas_proto as pb;
 
-use self::github::{Oid, PullRequest, Revision, NAME};
+use self::github::{Document, Oid, PullRequest, Revision};
 
+mod board;
+mod board_data;
 mod github;
 mod report;
 
@@ -54,11 +57,13 @@ pub(super) struct Assessment {
     /// Atlas model branch explicitly paired with this PR.
     #[arg(long)]
     model_branch: String,
+    #[command(flatten)]
+    board: board::BoardOptions,
 }
 
 #[derive(Subcommand)]
 pub(super) enum Command {
-    /// Read the PR and dry-run a model merge. No GitHub or Atlas writes.
+    /// Preview the merge assessment or an interactive board. No GitHub or Atlas writes.
     Preview(Assessment),
     /// Repeat the preview and check Git and Atlas before and after publishing.
     Publish {
@@ -68,7 +73,7 @@ pub(super) enum Command {
         #[arg(long)]
         preview_id: ContentHash,
     },
-    /// Fetch an Atlas Markdown report by artifact number and exact commit.
+    /// Fetch an Atlas report or board by artifact number and exact commit.
     View {
         #[command(flatten)]
         target: Target,
@@ -98,30 +103,56 @@ impl Command {
         let Assessment {
             target: Target { pr, head },
             model_branch,
+            board,
         } = input;
         branch::validate_branch_name(&model_branch)?;
+        let board = board.resolve()?;
+        if text && board.is_some() && approved.is_none() && std::io::stdout().is_terminal() {
+            return Err(trogon_atlas_client::failure::invalid_input(
+                "Redirect the board preview to an HTML file, for example with > review.html",
+            ));
+        }
         let revision = pr.revision(&head).await?;
         let mut baseline = crate::connect_mutating_client(endpoint, auth, timeout, None, true)
             .await?
             .max_decoding_message_size(MAX_MODEL_RESPONSE_BYTES);
         let mut candidate =
-            crate::connect_client(endpoint, auth, timeout, Some(model_branch.clone())).await?;
+            crate::connect_client(endpoint, auth, timeout, Some(model_branch.clone()))
+                .await?
+                .max_decoding_message_size(MAX_MODEL_RESPONSE_BYTES);
 
         // Conflict responses can lack both delta snapshots. Pin the actual branch and
         // baseline even then, including edits to entries that did not conflict.
         let replay = approved.is_some();
         let pins = model_pins(&mut baseline, &mut candidate, &model_branch, replay).await?;
-        let response = branch::merge_branch(
-            &mut baseline,
-            &model_branch,
-            branch::MergeOptions {
-                dry_run: true,
-                ..Default::default()
-            },
-            None,
-        )
-        .await;
-        let response = branch_read(response, &mut baseline, &model_branch, replay).await?;
+        let (mut document, mut evidence) = if let Some(board) = board {
+            let data = board_data::load(
+                &mut baseline,
+                &mut candidate,
+                &board.domain,
+                &board.model,
+                &pins,
+            )
+            .await;
+            let data = branch_read(data, &mut baseline, &model_branch, replay).await?;
+            (
+                board.render(data, revision.base(), &head.0)?,
+                json!({"branch":model_branch}),
+            )
+        } else {
+            let response = branch::merge_branch(
+                &mut baseline,
+                &model_branch,
+                branch::MergeOptions {
+                    dry_run: true,
+                    ..Default::default()
+                },
+                None,
+            )
+            .await;
+            let response = branch_read(response, &mut baseline, &model_branch, replay).await?;
+            assessment(&response, &pins, &model_branch, revision.base(), &head.0)?
+        };
         let mut recheck_model = async || {
             if model_pins(&mut baseline, &mut candidate, &model_branch, replay).await? != pins {
                 return Err(StalePreview.into());
@@ -129,31 +160,16 @@ impl Command {
             Ok(())
         };
         recheck_model().await?;
-        let mut markdown = report::render(&response, &model_branch, revision.base(), &head.0)?;
-        let assessment = response
-            .change_assessment
-            .as_ref()
-            .context("Missing model assessment")?;
-        let binding = assessment
-            .binding
-            .as_ref()
-            .context("Missing assessment binding")?;
-        if binding.scope != pins.scope
-            || (!binding.baseline_snapshot_id.is_empty()
-                && binding.baseline_snapshot_id != pins.baseline)
-        {
-            return Err(StalePreview.into());
+        let id = preview_id(&revision, endpoint, &pins, &evidence, &document)?;
+        if let Document::Assessment(markdown) = &mut document {
+            writeln!(markdown, "\nAtlas preview ID `{id}`")?;
         }
-        let assessment = apply::change_assessment_to_json(assessment);
-        let id = preview_id(&revision, endpoint, &pins, &assessment, &markdown)?;
-        // Reviewers can compare this with a fresh preview without disclosing model identities.
-        writeln!(markdown, "\nAtlas preview ID `{id}`")?;
         if let Some(expected) = approved {
             if id != expected {
                 return Err(StalePreview.into());
             }
             let mut receipt = pr
-                .publish(&head, &revision, &markdown, recheck_model)
+                .publish(&head, &revision, &document, recheck_model)
                 .await?;
             receipt["preview_id"] = json!(id.to_string());
             if text {
@@ -168,15 +184,54 @@ impl Command {
             }
             return Ok(receipt);
         }
+        let mut result = json!({
+            "name": document.name(), "base": revision.base(), "head": head,
+            "preview_id": id.to_string(),
+        });
         if text {
-            print!("{markdown}");
+            if matches!(document, Document::Board { .. }) {
+                eprintln!("Atlas preview ID {id}");
+            }
+            print!("{}", document.body());
         }
-        Ok(json!({
-            "name": NAME, "base": revision.base(), "head": head,
-            "verdict": assessment["verdict"], "reasons": assessment["reasons"],
-            "preview_id": id.to_string(), "markdown": markdown,
-        }))
+        match document {
+            Document::Assessment(markdown) => {
+                result["verdict"] = evidence["verdict"].take();
+                result["reasons"] = evidence["reasons"].take();
+                result["markdown"] = Value::String(markdown);
+            }
+            Document::Board { html, .. } => result["html"] = Value::String(html),
+        }
+        Ok(result)
     }
+}
+
+fn assessment(
+    response: &pb::MergeBranchResponse,
+    pins: &ModelPins,
+    branch: &str,
+    base: &str,
+    head: &str,
+) -> Result<(Document, Value)> {
+    let markdown = report::render(response, branch, base, head)?;
+    let assessment = response
+        .change_assessment
+        .as_ref()
+        .context("Missing model assessment")?;
+    let binding = assessment
+        .binding
+        .as_ref()
+        .context("Missing assessment binding")?;
+    if binding.scope != pins.scope
+        || (!binding.baseline_snapshot_id.is_empty()
+            && binding.baseline_snapshot_id != pins.baseline)
+    {
+        return Err(StalePreview.into());
+    }
+    Ok((
+        Document::Assessment(markdown),
+        apply::change_assessment_to_json(assessment),
+    ))
 }
 
 #[derive(Serialize, PartialEq, Eq)]
@@ -302,17 +357,17 @@ fn preview_id(
     revision: &Revision,
     endpoint: &str,
     pins: &ModelPins,
-    assessment: &Value,
-    markdown: &str,
+    evidence: &Value,
+    document: &Document,
 ) -> Result<ContentHash> {
     let material = serde_json::to_vec(&(
         "atlas.pr-artifact.v1",
-        NAME,
+        document.name(),
         revision,
         endpoint,
         pins,
-        assessment,
-        markdown,
+        evidence,
+        document.body(),
     ))?;
     Ok(ContentHash::from_bytes(Sha256::digest(material).into()))
 }

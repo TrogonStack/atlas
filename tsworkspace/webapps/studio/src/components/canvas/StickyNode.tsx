@@ -38,6 +38,23 @@ const BRANCH_STATUS_STYLE: Record<string, { label: string; className: string }> 
   conflict: { label: 'conflict', className: 'border-red-400 bg-red-100 text-red-800' },
 };
 
+function BranchBadge({ status, offline = true }: { status: unknown; offline?: boolean }) {
+  const style = typeof status === 'string' ? BRANCH_STATUS_STYLE[status] : undefined;
+  if (!style) return null;
+  return (
+    <span
+      title={
+        offline
+          ? `Branch change: ${style.label}`
+          : `This entity is "${style.label}" on the active branch: see the branch review drawer for details`
+      }
+      className={cn('rounded border px-1 text-[8px] font-bold uppercase', style.className)}
+    >
+      {style.label}
+    </span>
+  );
+}
+
 const KIND_STYLE: Record<
   string,
   { bg: string; border: string; label: string; icon: React.ComponentType<{ className?: string }> }
@@ -152,6 +169,7 @@ export function StickyCardBody({
   noEmittedEvents,
   multipleIssuers,
   branchStatus,
+  offlineReview,
   fork,
   terminal,
 }: {
@@ -163,6 +181,7 @@ export function StickyCardBody({
   noEmittedEvents?: boolean;
   multipleIssuers?: boolean;
   branchStatus?: string;
+  offlineReview?: boolean;
   fork?: ForkMark | true;
   terminal?: boolean;
 }) {
@@ -216,17 +235,7 @@ export function StickyCardBody({
             multi-issuer
           </span>
         ) : null}
-        {branchStatus && BRANCH_STATUS_STYLE[branchStatus] ? (
-          <span
-            title={`This entity is "${BRANCH_STATUS_STYLE[branchStatus].label}" on the active branch: see the branch review drawer for details`}
-            className={cn(
-              'rounded border px-1 text-[8px] font-bold uppercase',
-              BRANCH_STATUS_STYLE[branchStatus].className,
-            )}
-          >
-            {BRANCH_STATUS_STYLE[branchStatus].label}
-          </span>
-        ) : null}
+        <BranchBadge status={branchStatus} offline={Boolean(offlineReview)} />
         <IssueBadge issues={issues} />
         {roads && roads.length > 0 ? (
           <span
@@ -344,6 +353,7 @@ export function StickyNode({ data, selected }: NodeProps & { data: StickyData })
         noEmittedEvents={noEmittedEvents}
         multipleIssuers={multipleIssuers}
         branchStatus={branchStatus}
+        offlineReview={data.offlineReview === true}
         fork={data.fork}
         terminal={data.terminal}
       />
@@ -379,15 +389,19 @@ export function SliceHeaderNode({ data, selected }: NodeProps & { data: SliceHea
       <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-500">
         {style.label}
         <span className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            data-open-scenarios=""
-            title={`${scenarioCount} scenarios`}
-            aria-label={`Open scenarios (${scenarioCount})`}
-            className="rounded bg-white/70 px-1 font-mono text-[8px] hover:bg-white"
-          >
-            {scenarioCount} gwt
-          </button>
+          {data.offlineReview ? (
+            <BranchBadge status={data.branchStatus} />
+          ) : (
+            <button
+              type="button"
+              data-open-scenarios=""
+              title={`${scenarioCount} scenarios`}
+              aria-label={`Open scenarios (${scenarioCount})`}
+              className="rounded bg-white/70 px-1 font-mono text-[8px] hover:bg-white"
+            >
+              {scenarioCount} gwt
+            </button>
+          )}
           {status ? (
             <span
               className={cn(
@@ -438,6 +452,7 @@ export function EventModelHeaderNode({ data, selected }: NodeProps & { data: Sti
     >
       <Layers className="h-3 w-3" />
       <span className="truncate">{data.entity.title}</span>
+      <BranchBadge status={data.branchStatus} />
       <span className="ml-auto text-[9px] font-normal uppercase tracking-wide text-zinc-500">event model</span>
     </div>
   );
@@ -459,6 +474,7 @@ export function StoryboardHeaderNode({
     >
       <Clapperboard className="h-3 w-3" />
       <span className="truncate">{data.entity.title}</span>
+      <BranchBadge status={data.branchStatus} />
       {waysIn.length > 0 ? (
         <span
           title={waysIn.map((w) => `from ${w.from}${w.doc ? ` (when ${w.doc})` : ''}`).join('\n')}
@@ -496,6 +512,7 @@ export function LaneNode({ data, width, height }: NodeProps & { data: LaneData }
         {data.glyph ? <GlyphIcon glyph={data.glyph} className="mt-px h-3 w-3 shrink-0" /> : null}
         <div className="min-w-0">
           <div className="whitespace-nowrap">{data.label}</div>
+          <BranchBadge status={data.branchStatus} />
           {data.entity?.streamId ? (
             <div className="mt-0.5 whitespace-normal break-all font-mono text-[9px] font-normal normal-case tracking-normal text-zinc-400">
               {data.entity.streamId}

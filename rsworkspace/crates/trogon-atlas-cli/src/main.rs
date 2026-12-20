@@ -108,7 +108,7 @@ enum ArtifactCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Preview, publish or read an Atlas model assessment on a GitHub pull request.
+    /// Preview, publish or read an assessment or interactive Event Model on a GitHub pull request.
     PrArtifact {
         #[command(subcommand)]
         command: pr_artifact::Command,
