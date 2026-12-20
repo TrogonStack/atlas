@@ -18,7 +18,11 @@ const MAX_RESPONSE: u64 = 4 * 1024 * 1024;
 
 pub(super) enum Document {
     Assessment(String),
-    Board { name: String, html: String },
+    Board {
+        name: String,
+        html: String,
+        summary: super::board::Summary,
+    },
 }
 
 impl Document {
@@ -127,6 +131,14 @@ pub(super) struct Revision {
 impl Revision {
     pub(super) fn base(&self) -> &str {
         &self.base.sha
+    }
+
+    pub(super) fn repository_id(&self) -> NonZeroU64 {
+        self.base.repo.id
+    }
+
+    pub(super) fn pull_request_number(&self) -> NonZeroU64 {
+        self.number
     }
 
     fn check(&self, target: &PullRequest, expected: &Oid) -> Result<()> {
@@ -287,7 +299,7 @@ impl PullRequest {
         // the other, so repeat both checks after the write as well.
         recheck_model().await?;
         // Keep the write attached to the reviewed repository even if the name moves.
-        let repo = revision.base.repo.id;
+        let repo = revision.repository_id();
         let path = format!("repositories/{repo}/pulls/{}", revision.number);
         let recovery = format!(
             "Find the original repository with `gh api --hostname github.com repositories/{repo} --jq .full_name` and inspect the Artifacts tab on pull request {} before retrying.",

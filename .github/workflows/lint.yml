@@ -55,6 +55,9 @@ jobs:
       - name: CI change classifier tests
         run: mise run github:workflows:lint:ci-changes-test
 
+      - name: Atlas PR artifact Action tests
+        run: mise run github:workflows:lint:pr-artifact-test
+
       - name: Dagger pilot helper tests
         run: mise run github:workflows:lint:pilot-test
 

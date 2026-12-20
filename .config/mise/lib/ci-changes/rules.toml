@@ -88,6 +88,8 @@ paths = [
   ".config/mise/tasks/github/workflows/release/",
   ".config/mise/tasks/github/workflows/release-charts/",
   ".config/mise/tasks/github/actions/registry-login/",
+  ".config/mise/tasks/github/actions/pr-artifact/",
+  ".config/mise/lib/pr-artifact/",
   ".config/mise/lib/charts/",
   ".github/dependabot.yml",
 ]

@@ -172,6 +172,9 @@ impl Command {
                 .publish(&head, &revision, &document, recheck_model)
                 .await?;
             receipt["preview_id"] = json!(id.to_string());
+            if let Document::Board { summary, .. } = document {
+                receipt["board"] = json!(summary);
+            }
             if text {
                 eprintln!(
                     "Verified repository ID {}, pull request {}, artifact {}",
@@ -186,6 +189,8 @@ impl Command {
         }
         let mut result = json!({
             "name": document.name(), "base": revision.base(), "head": head,
+            "repository_id": revision.repository_id(),
+            "pull_request_number": revision.pull_request_number(),
             "preview_id": id.to_string(),
         });
         if text {
@@ -200,7 +205,10 @@ impl Command {
                 result["reasons"] = evidence["reasons"].take();
                 result["markdown"] = Value::String(markdown);
             }
-            Document::Board { html, .. } => result["html"] = Value::String(html),
+            Document::Board { html, summary, .. } => {
+                result["board"] = json!(summary);
+                result["html"] = Value::String(html);
+            }
         }
         Ok(result)
     }

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Publish reviewed Atlas artifacts and prepare the pull request comment"
+set -euo pipefail
+
+exec python3 -I -B "$MISE_PROJECT_ROOT/.config/mise/lib/pr-artifact/publish.py"
