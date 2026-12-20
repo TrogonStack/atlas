@@ -56,6 +56,14 @@ jobs:
           install: false
           cache: false
 
+      # GitHub masks the JSON secret as a whole. Mask each field before the
+      # runner displays the agent's environment, without a mise log prefix.
+      - name: Prepare model configuration
+        id: model
+        env:
+          PULLFROG_MODEL_CONFIG: ${{ secrets.PULLFROG_MODEL_CONFIG }}
+        run: mise run --skip-tools --output interleave github:workflows:pullfrog:model-config
+
       - name: Join the tailnet
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
@@ -64,7 +72,7 @@ jobs:
           tags: tag:ci
 
       - name: Google Cloud auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           project_id: ${{ secrets.GCP_PULLFROG_PROJECT_ID }}
           workload_identity_provider: ${{ secrets.GCP_PULLFROG_WORKLOAD_IDENTITY_PROVIDER }}
@@ -102,9 +110,9 @@ jobs:
           PULLFROG_MODEL: openai-compatible/byok
           OPENAI_COMPATIBLE_BASE_URL: ${{ steps.gateway.outputs.url }}/ai/sparks/v1
           OPENAI_COMPATIBLE_API_KEY: ${{ steps.gateway.outputs.api_key }}
-          OPENAI_COMPATIBLE_MODEL: ${{ fromJSON(secrets.PULLFROG_MODEL_CONFIG).model }}
-          OPENAI_COMPATIBLE_CONTEXT: ${{ fromJSON(secrets.PULLFROG_MODEL_CONFIG).context }}
-          OPENAI_COMPATIBLE_MAX_OUTPUT: ${{ fromJSON(secrets.PULLFROG_MODEL_CONFIG).max_output }}
+          OPENAI_COMPATIBLE_MODEL: ${{ steps.model.outputs.model }}
+          OPENAI_COMPATIBLE_CONTEXT: ${{ steps.model.outputs.context }}
+          OPENAI_COMPATIBLE_MAX_OUTPUT: ${{ steps.model.outputs.max_output }}
           GOOGLE_APPLICATION_CREDENTIALS: ""
           CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE: ""
           GOOGLE_GHA_CREDS_PATH: ""

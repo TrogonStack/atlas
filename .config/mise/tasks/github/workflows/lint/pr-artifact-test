@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Test the Atlas PR artifact Action without GitHub or Atlas credentials"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/.config/mise/lib/pr-artifact"
+exec python3 -B -m unittest

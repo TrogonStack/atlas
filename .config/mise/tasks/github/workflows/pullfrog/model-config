@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+# MISE description="Mask the Pullfrog model settings before passing them to the agent"
+
+import json
+import os
+import sys
+
+if os.getenv("GITHUB_ACTIONS") != "true" or not os.getenv("GITHUB_OUTPUT"):
+    sys.exit("This task requires a GitHub Actions runner.")
+
+try:
+    config = json.loads(os.environ["PULLFROG_MODEL_CONFIG"])
+    values = {key: config[key] for key in ("model", "context", "max_output")}
+except (KeyError, TypeError, ValueError):
+    sys.exit("Invalid PULLFROG_MODEL_CONFIG.")
+
+model = values["model"]
+if not isinstance(model, str) or not model.strip() or not model.isprintable():
+    sys.exit("Expected a single-line model name.")
+for key in ("context", "max_output"):
+    limit = str(values[key])
+    if not limit.isascii() or not limit.isdecimal() or not limit.strip("0"):
+        sys.exit("Expected positive integer model limits.")
+
+with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+    for key, value in values.items():
+        print(f"::add-mask::{str(value).replace('%', '%25')}", flush=True)
+        print(f"{key}={value}", file=output)

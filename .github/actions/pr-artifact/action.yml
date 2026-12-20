@@ -1,0 +1,83 @@
+name: Atlas PR artifacts
+description: >-
+  Publish verified Atlas artifacts and update one review comment.
+  Callers must use a per-PR concurrency group with cancel-in-progress set to false.
+
+inputs:
+  model-branch:
+    description: Atlas model branch explicitly paired with the pull request.
+    required: true
+  endpoint:
+    description: Trusted Atlas gRPC endpoint. Use https:// when providing atlas-token.
+    required: true
+  atlas-token:
+    description: Atlas credential if required. A board needs read access. An assessment needs MergeBranch dry-run access.
+    required: false
+  github-token:
+    description: GitHub token with pull request write permission.
+    default: ${{ github.token }}
+  board-preview-id:
+    description: Reviewed board preview ID, or auto to authorize each fresh preview. Omit to skip the board.
+    required: false
+  assessment-preview-id:
+    description: Reviewed assessment preview ID, or auto to authorize each fresh preview. Omit to skip the assessment.
+    required: false
+  domain:
+    description: Exact namespace/slug@version of the board's Domain.
+    required: false
+  event-model:
+    description: Exact namespace/slug@version of the Event Model.
+    required: false
+  studio-runtime:
+    description: Absolute path to the trusted Studio review.js and review.css directory on the runner.
+    required: false
+
+outputs:
+  repository-id:
+    description: Numeric ID of the repository verified by the CLI.
+    value: ${{ steps.publish.outputs.repository-id }}
+  pull-request-number:
+    description: Pull request number in the verified repository.
+    value: ${{ steps.publish.outputs.pull-request-number }}
+  board-number:
+    description: PR-scoped artifact number of the verified board, if requested.
+    value: ${{ steps.publish.outputs.board-number }}
+  assessment-number:
+    description: PR-scoped artifact number of the verified assessment, if requested.
+    value: ${{ steps.publish.outputs.assessment-number }}
+  board-url:
+    description: Link to the verified board, if requested.
+    value: ${{ steps.publish.outputs.board-url }}
+  assessment-url:
+    description: Link to the verified assessment, if requested.
+    value: ${{ steps.publish.outputs.assessment-url }}
+  comment-id:
+    description: ID of the review comment created or updated on this pull request.
+    value: ${{ steps.comment.outputs.comment-id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Publish the selected Atlas artifacts
+      id: publish
+      shell: bash
+      working-directory: ${{ github.action_path }}/../../..
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TROGON_ATLAS_ENDPOINT: ${{ inputs.endpoint }}
+        TROGON_ATLAS_AUTH_TOKEN: ${{ inputs.atlas-token }}
+        MODEL_BRANCH: ${{ inputs.model-branch }}
+        BOARD_PREVIEW_ID: ${{ inputs.board-preview-id }}
+        ASSESSMENT_PREVIEW_ID: ${{ inputs.assessment-preview-id }}
+        DOMAIN: ${{ inputs.domain }}
+        EVENT_MODEL: ${{ inputs.event-model }}
+        STUDIO_RUNTIME: ${{ inputs.studio-runtime }}
+      run: mise run --skip-tools github:actions:pr-artifact:publish
+
+    - name: Update the Atlas review comment
+      id: comment
+      uses: TrogonStack/github-actions/actions/sticky-comment@0da5f37b0dfcad209c452c3c7b87ad8de382d922 # sticky-comment@v0.1.0
+      with:
+        path: ${{ steps.publish.outputs.comment-path }}
+        marker: atlas-pr-artifacts
+        token: ${{ inputs.github-token }}

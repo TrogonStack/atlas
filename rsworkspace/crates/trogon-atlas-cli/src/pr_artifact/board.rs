@@ -39,6 +39,16 @@ pub(super) struct Board {
     style: String,
 }
 
+#[derive(Default, serde::Serialize)]
+pub(super) struct Summary {
+    domain: String,
+    event_model: String,
+    added: usize,
+    changed: usize,
+    deleted: usize,
+    conflict: usize,
+}
+
 impl BoardOptions {
     pub(super) fn resolve(self) -> Result<Option<Board>> {
         match (self.domain, self.event_model, self.studio_runtime) {
@@ -134,8 +144,13 @@ fn summaries(entities: &Value) -> Result<HashMap<String, String>> {
 
 impl Board {
     pub(super) fn render(self, mut data: Value, base: &str, head: &str) -> Result<Document> {
-        let domain = label(&self.domain);
-        let model = label(&self.model);
+        let mut summary = Summary {
+            domain: label(&self.domain),
+            event_model: label(&self.model),
+            ..Default::default()
+        };
+        let domain = &summary.domain;
+        let model = &summary.event_model;
         let scope = Sha256::digest(format!("{domain}/{model}").as_bytes());
         // Show the model in the PR's artifact list. The suffix disambiguates
         // truncated slugs and different domain, namespace or version choices.
@@ -158,6 +173,13 @@ impl Board {
         {
             let key = change["key"].as_str().context("Missing change key")?;
             let status = change["status"].as_str().context("Missing change status")?;
+            match status {
+                "added" => summary.added += 1,
+                "changed" => summary.changed += 1,
+                "deleted" => summary.deleted += 1,
+                "conflict" => summary.conflict += 1,
+                _ => anyhow::bail!("Unknown board change status"),
+            }
             writeln!(
                 changes,
                 r#"<details style="padding:.6rem 0;border-bottom:1px solid #ddd">
@@ -194,7 +216,11 @@ impl Board {
             serde_json::to_vec(&html)?.len() <= MAX_BOARD_BYTES,
             "Interactive board exceeds the CLI's GitHub readback budget. Select a smaller model"
         );
-        Ok(Document::Board { name, html })
+        Ok(Document::Board {
+            name,
+            html,
+            summary,
+        })
     }
 }
 

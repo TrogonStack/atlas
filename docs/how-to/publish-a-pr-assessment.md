@@ -4,6 +4,8 @@ Use `trogon-atlas pr-artifact` to share an interactive Event Model or a
 Markdown [change assessment](../reference/change-assessment.md) in the
 pull request's **Artifacts** tab. You can publish both independently.
 Only `publish` writes to GitHub. All model operations are read-only.
+To keep the links in a single pull request comment, use the
+[Atlas GitHub Action](comment-on-pr-artifacts.md).
 
 ## Before you start
 
@@ -18,7 +20,8 @@ Only `publish` writes to GitHub. All model operations are read-only.
 - Select the Atlas server with `TROGON_ATLAS_ENDPOINT` and configure
   `TROGON_ATLAS_AUTH_TOKEN` if required. You need access to both model
   snapshots and the branch diff. Boards also require domain listing and
-  Event Model projection access. Assessments require a merge dry run. Unset
+  Event Model projection access. Assessments require writer access for
+  the merge dry run, including the branch and affected namespaces. Unset
   `TROGON_ATLAS_BRANCH` and omit `--branch` so the CLI can read the
   baseline separately.
 - Set `MODEL_BRANCH` to the Atlas branch that represents this change.
@@ -90,6 +93,11 @@ For scripts, add `--format json` to read `data.markdown`, `data.verdict`,
 `data.reasons` and `data.preview_id`. Save the ID of the report you reviewed
 as `PREVIEW_ID`.
 
+Both JSON previews include `data.repository_id` and
+`data.pull_request_number`. Board previews and verified board publications
+also include `data.board` with the exact `domain` and `event_model` IDs and
+the `added`, `changed`, `deleted` and `conflict` counts shown on the board.
+
 ## Publish the reviewed version
 
 For **a board**, keep the same selectors and viewer files. The preview ID
@@ -146,6 +154,13 @@ original repository and inspect its **Artifacts** tab before retrying.
 The error includes the artifact number when GitHub acknowledged the write.
 A failed verification leaves any saved version in place. The CLI never
 automatically repeats a write.
+
+For a failed `publish` command in JSON mode, inspect
+`failure.details.pr_artifact.outcome`. The CLI reports `not_sent` before
+the write, `unknown` without a confirmed response, or `unverified` if the
+write was acknowledged but verification failed. The latter two include
+`repository_id` and `pull_request_number` in the same object. An acknowledged
+write also includes `number`. Treat missing or incomplete output as unknown.
 
 ## Retrieve an artifact
 

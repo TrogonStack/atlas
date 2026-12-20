@@ -304,6 +304,9 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     let data = &preview["data"];
     assert_eq!(data["base"], BASE);
     assert_eq!(data["head"], HEAD);
+    assert_eq!(data["repository_id"], 21);
+    assert_eq!(data["pull_request_number"], 17);
+    assert!(data.get("board").is_none());
     let body = data["markdown"].as_str().unwrap();
     assert!(body.contains(BASE) && body.contains(HEAD));
     assert!(body.contains("even if publication verification failed"));
@@ -320,6 +323,7 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
     let published = gh.run(&endpoint, "publish", &args);
     assert_eq!(published["ok"], true, "{published}");
     assert_eq!(published["data"]["verified"], true);
+    assert!(published["data"].get("board").is_none());
     assert_eq!(published["data"]["repository_id"], 21);
     assert_eq!(published["data"]["pull_request_number"], 17);
     assert_eq!(published["data"]["preview_id"], data["preview_id"]);
@@ -358,6 +362,8 @@ async fn interactive_artifact_publishes_only_the_scoped_preview_and_verifies_rea
     let preview = gh.run(&endpoint, "preview", &args);
     assert_eq!(preview["ok"], true, "{preview}");
     let data = &preview["data"];
+    assert_eq!(data["repository_id"], 21);
+    assert_eq!(data["pull_request_number"], 17);
     let html = data["html"].as_str().unwrap();
     assert!(html.contains("board-runtime") && html.contains("color: navy"));
     assert!(html.contains("Baseline · Order placed"));
@@ -374,6 +380,13 @@ async fn interactive_artifact_publishes_only_the_scoped_preview_and_verifies_rea
     let review = review(html);
     assert_eq!(review["domain"], "internal/shop@1");
     assert_eq!(review["model"], "internal/order-flow@1");
+    assert_eq!(
+        data["board"],
+        json!({
+            "domain": review["domain"], "event_model": review["model"],
+            "added": 0, "changed": 1, "deleted": 0, "conflict": 0
+        })
+    );
     assert_eq!(review["base"], BASE);
     assert_eq!(review["head"], HEAD);
     for (side, expected) in [("before", "Order placed"), ("after", title)] {
@@ -400,6 +413,23 @@ async fn interactive_artifact_publishes_only_the_scoped_preview_and_verifies_rea
     args.extend(["--preview-id", data["preview_id"].as_str().unwrap()]);
     let published = gh.run(&endpoint, "publish", &args);
     assert_eq!(published["data"]["verified"], true, "{published}");
+    assert_eq!(published["data"]["repository_id"], data["repository_id"]);
+    assert_eq!(
+        published["data"]["pull_request_number"],
+        data["pull_request_number"]
+    );
+    assert_eq!(published["data"]["board"], data["board"]);
+    let receipt = published.to_string();
+    for private in [
+        BRANCH,
+        "private-event",
+        "Order placed",
+        "Order confirmed",
+        "Unpublished working notes",
+        "board-runtime",
+    ] {
+        assert!(!receipt.contains(private), "{private}");
+    }
     let sent: Value =
         serde_json::from_slice(&fs::read(gh.0.path().join("request")).unwrap()).unwrap();
     assert_eq!(
@@ -408,6 +438,7 @@ async fn interactive_artifact_publishes_only_the_scoped_preview_and_verifies_rea
     );
     let view = gh.run("http://127.0.0.1:1", "view", &["--number", "3"]);
     assert_eq!(view["data"]["html"], html, "{view}");
+    assert!(view["data"].get("board").is_none());
     saved["type"] = json!("generic");
     gh.respond("readback", &json!({"artifact": saved}));
     assert_eq!(gh.run(&endpoint, "view", &["--number", "3"])["ok"], false);
@@ -445,6 +476,13 @@ async fn board_preview_pins_domain_model_runtime_and_conflicting_edits_before_pu
     let conflict = gh.run(&endpoint, "preview", &args);
     let review = review(conflict["data"]["html"].as_str().unwrap());
     assert_eq!(review["changes"][0]["status"], "conflict");
+    assert_eq!(
+        conflict["data"]["board"],
+        json!({
+            "domain": "internal/shop@1", "event_model": "internal/order-flow@1",
+            "added": 0, "changed": 0, "deleted": 0, "conflict": 1
+        })
+    );
     assert!(!gh.0.path().join("writes").exists());
 }
 
@@ -470,6 +508,14 @@ async fn board_changes_include_membership_even_when_the_events_did_not_change() 
     assert!(!html.contains("private-event"));
     let review = review(html);
     let changes = review["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 3);
+    assert_eq!(
+        preview["data"]["board"],
+        json!({
+            "domain": "internal/shop@1", "event_model": "internal/order-flow@1",
+            "added": 1, "changed": 1, "deleted": 1, "conflict": 0
+        })
+    );
     for (slug, status) in [("other-event", "deleted"), ("replacement", "added")] {
         let key = format!("event:internal/{slug}@1");
         assert!(
@@ -482,6 +528,14 @@ async fn board_changes_include_membership_even_when_the_events_did_not_change() 
 }
 
 fn assert_recovery(result: &Value, acknowledged: bool) {
+    let mut recovery = json!({
+        "outcome": "unknown", "repository_id": 21, "pull_request_number": 17
+    });
+    if acknowledged {
+        recovery["outcome"] = json!("unverified");
+        recovery["number"] = json!(3);
+    }
+    assert_eq!(result["failure"]["details"]["pr_artifact"], recovery);
     let message = result["failure"]["message"].as_str().unwrap();
     assert!(message.contains("gh api --hostname github.com repositories/21 --jq .full_name"));
     assert!(message.contains("pull request 17"));
@@ -552,9 +606,14 @@ async fn deleted_model_branch_is_stale_only_when_replaying_a_preview() {
 
     let (missing, code) = gh.run_with_status(&endpoint, "preview", &[]);
     assert_eq!(missing["failure"]["category"], "not_found", "{missing}");
+    assert!(missing["failure"]["details"].get("pr_artifact").is_none());
     assert_eq!(code, 6);
     let (stale, code) = gh.run_with_status(&endpoint, "publish", &args);
     assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    assert_eq!(
+        stale["failure"]["details"]["pr_artifact"],
+        json!({"outcome": "not_sent"})
+    );
     assert_eq!(code, 3);
     assert!(!gh.0.path().join("writes").exists());
 }
@@ -590,6 +649,10 @@ async fn assert_publication_race(
     let writes = gh.0.path().join("writes");
     if gate == "pause-recheck" {
         assert_eq!(result["failure"]["category"], "stale_state", "{result}");
+        assert_eq!(
+            result["failure"]["details"]["pr_artifact"],
+            json!({"outcome": "not_sent"})
+        );
         assert_eq!(code, 3);
         assert!(!writes.exists());
     } else {

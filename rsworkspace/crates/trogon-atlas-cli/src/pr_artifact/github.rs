@@ -10,7 +10,7 @@ use tokio::{
 };
 use trogon_atlas_client::failure::invalid_input;
 
-use super::StalePreview;
+use super::{PublishRecovery, StalePreview};
 
 const NAME: &str = "atlas-change-assessment";
 pub(super) const BOARD_PREFIX: &str = "atlas-event-model-";
@@ -18,7 +18,11 @@ const MAX_RESPONSE: u64 = 4 * 1024 * 1024;
 
 pub(super) enum Document {
     Assessment(String),
-    Board { name: String, html: String },
+    Board {
+        name: String,
+        html: String,
+        summary: super::board::Summary,
+    },
 }
 
 impl Document {
@@ -127,6 +131,14 @@ pub(super) struct Revision {
 impl Revision {
     pub(super) fn base(&self) -> &str {
         &self.base.sha
+    }
+
+    pub(super) fn repository_id(&self) -> NonZeroU64 {
+        self.base.repo.id
+    }
+
+    pub(super) fn pull_request_number(&self) -> NonZeroU64 {
+        self.number
     }
 
     fn check(&self, target: &PullRequest, expected: &Oid) -> Result<()> {
@@ -279,6 +291,7 @@ impl PullRequest {
         revision: &Revision,
         document: &Document,
         mut recheck_model: impl AsyncFnMut() -> Result<()>,
+        publication: &mut Option<PublishRecovery>,
     ) -> Result<Value> {
         if self.revision(head).await? != *revision {
             return Err(StalePreview.into());
@@ -287,7 +300,7 @@ impl PullRequest {
         // the other, so repeat both checks after the write as well.
         recheck_model().await?;
         // Keep the write attached to the reviewed repository even if the name moves.
-        let repo = revision.base.repo.id;
+        let repo = revision.repository_id();
         let path = format!("repositories/{repo}/pulls/{}", revision.number);
         let recovery = format!(
             "Find the original repository with `gh api --hostname github.com repositories/{repo} --jq .full_name` and inspect the Artifacts tab on pull request {} before retrying.",
@@ -295,10 +308,19 @@ impl PullRequest {
         );
         let name = document.name();
         let payload = json!({"type":document.kind(), "commit_oid":head, "body":document.body()});
+        *publication = Some(PublishRecovery::Unknown {
+            repository_id: repo,
+            pull_request_number: revision.number,
+        });
         let saved: Artifact = api(&format!("{path}/artifacts/{name}"), Some(&payload))
             .await
             .with_context(|| format!("Publication outcome unknown. {recovery}"))?;
         let number = saved.number;
+        *publication = Some(PublishRecovery::Unverified {
+            repository_id: repo,
+            pull_request_number: revision.number,
+            number,
+        });
         let verify = async {
             saved.check(number, head)?;
             ensure!(
