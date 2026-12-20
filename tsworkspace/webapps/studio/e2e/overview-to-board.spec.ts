@@ -84,6 +84,51 @@ test.describe('Overview to board flow', () => {
     await expect(registryLink).toHaveCount(0);
   });
 
+  test('Board and Sequence stay light when the system prefers dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/em/shop/order-service');
+
+    const canvas = page.locator('.react-flow__background');
+    await expect(canvas).toHaveCSS('background-color', 'oklch(1 0 0)');
+    await expect(page.locator('.react-flow__minimap')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+    await page.getByRole('tab', { name: 'Sequence' }).click();
+    await expect(page.getByText('Nothing to sequence yet')).toBeVisible();
+    await expect(canvas).toHaveCSS('background-color', 'oklch(1 0 0)');
+    const zoomButton = page.locator('.react-flow__controls-button').first();
+    await expect(zoomButton).toHaveCSS('color-scheme', 'light');
+    await expect(zoomButton).toHaveCSS('background-color', 'rgb(254, 254, 254)');
+  });
+
+  test('the scenario menu fits a narrow board and supports keyboard selection', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const commandSlice = {
+      id: { namespace: 'shop', slug: 'capture', version: '1' },
+      title: 'Capture payment',
+      scenarios: [{ id: 'declined', title: 'Payment declined due to insufficient funds' }],
+    };
+    await page.route('/api/event-model/**', (route) =>
+      route.fulfill({ json: { entities: [...EVENT_MODEL_FIXTURE.entities, { commandSlice }] } }),
+    );
+    await page.goto('/em/shop/order-service');
+
+    const trigger = page.getByRole('combobox', { name: 'Scenario overlay' });
+    const menu = page.getByRole('listbox');
+    await trigger.press('Enter');
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(menu).toHaveCSS('background-color', 'oklch(1 0 0)');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(trigger).toContainText('Payment declined');
+
+    await trigger.press('Enter');
+    await expect(menu.getByRole('option', { name: /Payment declined/, selected: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
   test('the overview shows one view at a time, landing on the model list', async ({ page }) => {
     await page.goto('/');
     const modelsHeading = page.getByRole('heading', { name: /Event Models/ });

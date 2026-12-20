@@ -10,6 +10,7 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Select } from '@/components/ui/select';
 import type { BranchStatus } from '@/lib/branch';
 import { scenarioOverlayKeys } from '@/lib/board-outcomes';
 import type { BoardEdgeData, LaneData, StickyData } from '@/lib/layout';
@@ -23,6 +24,7 @@ import {
   ContextHeaderNode,
   EventModelHeaderNode,
   GapHeaderNode,
+  kindStyle,
   LaneNode,
   SliceHeaderNode,
   StickyNode,
@@ -39,6 +41,29 @@ function scenarioOptionValue(sliceKey: string, scenario: ScenarioView, index: nu
   if (scenario.id) return `${sliceKey}#id:${scenario.id}`;
   if (scenario.title) return `${sliceKey}#title:${scenario.title}`;
   return `${sliceKey}#index:${index}`;
+}
+
+function scenarioOptions(model: Model) {
+  const counts = new Map<string, number>();
+  const options = [...latestSliceBySlug(model).values()].flatMap((slice) =>
+    slice.scenarios.map((scenario, index) => {
+      const title = scenario.title || scenario.id || `scenario ${index + 1}`;
+      const label = `${slice.entity.title}: ${title}`;
+      const qualified = `${slice.entity.title} (${kindStyle(slice.kind).label}): ${title}`;
+      for (const name of [label, qualified]) counts.set(name, (counts.get(name) ?? 0) + 1);
+      return { value: scenarioOptionValue(slice.entity.key, scenario, index), label, qualified, slice, scenario };
+    }),
+  );
+  const items = [{ value: '', label: 'None' }];
+  for (const { value, label, qualified, slice, scenario } of options) {
+    const { namespace, slug } = slice.entity.id;
+    const detail = scenario.id ? `${namespace}/${slug}, ${scenario.id}` : `${namespace}/${slug}`;
+    items.push({
+      value,
+      label: counts.get(label) === 1 ? label : counts.get(qualified) === 1 ? qualified : `${qualified} (${detail})`,
+    });
+  }
+  return items;
 }
 
 function scenarioOverlayUsesIndex(overlay: string): boolean {
@@ -136,18 +161,7 @@ export function Board({
 }) {
   const { nodes: layoutNodes, edges } = useMemo(() => layout(model), [layout, model]);
   const [overlay, setOverlay] = useState<string>('');
-  const scenarioChoices = useMemo(() => {
-    const out: { value: string; label: string }[] = [];
-    for (const slice of latestSliceBySlug(model).values()) {
-      slice.scenarios.forEach((s, index) => {
-        out.push({
-          value: scenarioOptionValue(slice.entity.key, s, index),
-          label: `${slice.entity.title}: ${s.title || s.id || `scenario ${index + 1}`}`,
-        });
-      });
-    }
-    return out;
-  }, [model]);
+  const scenarioChoices = useMemo(() => scenarioOptions(model), [model]);
   const previousScenarioChoices = useRef(scenarioChoices);
   useEffect(() => {
     const previous = previousScenarioChoices.current;
@@ -331,27 +345,20 @@ export function Board({
     <>
       {!reviewChanges && (
         <BoardTopRight>
-          <label className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm">
-            <span className="text-muted-foreground">Scenario</span>
-            <select
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <Select
               aria-label="Scenario overlay"
+              label="Scenario"
+              items={scenarioChoices}
               value={overlay}
-              onChange={(e) => setOverlay(e.target.value)}
-              className="max-w-[18rem] cursor-pointer bg-transparent outline-none"
-            >
-              <option value="">None</option>
-              {scenarioChoices.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={setOverlay}
+            />
             {overlayReject ? (
-              <span className="font-mono text-[10px] font-semibold text-red-700">
+              <span className="wrap-anywhere rounded-md border border-border bg-card px-2 py-1 font-mono text-[10px] font-semibold text-red-700">
                 rejects {overlayReject.reasonCode}
               </span>
             ) : null}
-          </label>
+          </div>
         </BoardTopRight>
       )}
       <ReactFlow

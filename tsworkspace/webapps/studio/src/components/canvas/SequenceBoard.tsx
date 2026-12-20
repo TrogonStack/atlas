@@ -15,6 +15,7 @@ import { useMemo } from 'react';
 import type { SelectedEdge, Selection } from '@/components/canvas/Board';
 import { BoardTopRight } from '@/components/canvas/BoardTopRight';
 import { BoardEmptyState } from '@/components/ui/empty-state';
+import { Select } from '@/components/ui/select';
 import {
   CardTitle,
   ContextHeaderNode,
@@ -132,7 +133,7 @@ export function SequenceBoard({
   const keys = useMemo(() => new Set(selections.filter((s) => s.type === 'entity').map((s) => s.key)), [selections]);
 
   // Persists as ?rm=<key> so a refresh keeps the filter.
-  const [readModelFilter, setReadModelFilter] = useQueryState('rm');
+  const [requestedReadModel, setReadModelFilter] = useQueryState('rm');
 
   const readModelOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -142,8 +143,9 @@ export function SequenceBoard({
       if (!entity || entity.kind !== 'readModel') continue;
       if (!seen.has(entity.key)) seen.set(entity.key, entity.title ?? entity.key);
     }
-    return Array.from(seen.entries()).map(([key, label]) => ({ key, label }));
+    return [{ value: '', label: 'All read models' }, ...Array.from(seen, ([value, label]) => ({ value, label }))];
   }, [nodes]);
+  const readModelFilter = readModelOptions.find((option) => option.value === requestedReadModel)?.value ?? null;
 
   const readModelLitIds = useMemo(() => {
     if (!readModelFilter) return null;
@@ -236,22 +238,14 @@ export function SequenceBoard({
 
   return (
     <div className="relative h-full w-full">
-      {readModelOptions.length > 0 && (
+      {readModelOptions.length > 1 && (
         <BoardTopRight>
-          <div className="rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px] shadow-sm">
-            <select
-              value={readModelFilter ?? ''}
-              onChange={(e) => setReadModelFilter(e.target.value || null)}
-              className="bg-transparent text-[11px] outline-none cursor-pointer"
-            >
-              <option value="">All read models</option>
-              {readModelOptions.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            aria-label="Read model filter"
+            items={readModelOptions}
+            value={readModelFilter ?? ''}
+            onValueChange={(value) => setReadModelFilter(value || null)}
+          />
         </BoardTopRight>
       )}
       <ReactFlow

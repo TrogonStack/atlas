@@ -56,6 +56,11 @@ body {
   }
 }
 
+.react-flow {
+  color-scheme: light;
+  --xy-background-color: var(--card);
+}
+
 .react-flow__node {
   font-family: inherit;
 }
