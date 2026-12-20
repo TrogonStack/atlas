@@ -146,6 +146,7 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(self.outputs["pull-request-number"], "17")
             self.assertIn("repository ID 21", comment)
             self.assertIn("pull request 17", comment)
+            self.assertIn(f"`{self.pr['head']['sha']}`", comment)
         for private in (
             "unpublished",
             self.env["MODEL_BRANCH"],
@@ -178,6 +179,16 @@ class PublishTests(unittest.TestCase):
             "**1** in conflict",
         ):
             self.assertIn(value, comment)
+
+    def test_comment_distinguishes_heads_with_the_same_short_sha(self):
+        first = self.invoke(success=True)
+        next_head = HEAD[:-1] + "e"
+        self.pr["head"]["sha"] = next_head
+        for data in self.replies["board"].values():
+            data["head"] = next_head
+        updated = self.invoke(success=True)
+        self.assertNotIn(HEAD, updated)
+        self.assertNotIn(next_head, first)
 
     def test_automated_assessment_only(self):
         comment = self.invoke(

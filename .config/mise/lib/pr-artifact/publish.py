@@ -240,13 +240,14 @@ def selected_artifacts():
 
 
 def comment(pr, receipts):
-    lines = ["### Atlas · Model review", ""]
+    lines = ["### Atlas · Model review", "", f"Reviewed PR head `{pr.head}`"]
     if "board" in receipts:
         board = receipts["board"]["board"]
         counts = [f"**{board[key]}** {key}" for key in STATUSES[:3]]
         if board["conflict"]:
             counts.append(f"**{board['conflict']}** in conflict")
         lines += [
+            "",
             f"Domain `{board['domain']}` · Event Model `{board['event_model']}`",
             "",
             " · ".join(counts),

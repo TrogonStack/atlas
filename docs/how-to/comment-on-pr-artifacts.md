@@ -31,10 +31,21 @@ update the ID before approving publication.
 
 ## Prepare a trusted runner
 
-Use a clean, isolated Linux runner with Bash, Python 3.10 or newer, mise,
-GitHub CLI (`gh`) and access to the Atlas endpoint. Build the CLI and
-viewer from the same trusted Atlas commit you pin in the workflow. Run
-these commands in that checkout when preparing the runner image.
+The `atlas-review` label routes jobs to matching runners. Environment
+approval applies only to jobs that declare the environment. Another job
+in the same repository can request the label without that approval
+unless a runner group restricts access.
+
+Provision a fresh, isolated self-hosted Linux runner for each job and
+destroy it afterward, even on failure or cancellation. Keep credentials
+out of the image and grant the runner no standing access to Atlas.
+Never share writable tools, workspaces or caches across jobs. Otherwise
+an earlier job could replace the CLI before an approved run uses it.
+
+Install Bash, Python 3.10 or newer, mise and GitHub CLI (`gh`). Ensure
+the approved job can reach the Atlas endpoint. Build the CLI and viewer
+from the same trusted Atlas commit you pin in the workflow. Run these
+commands in that checkout when preparing the runner image.
 
 ```sh
 (cd rsworkspace && mise exec -- cargo build --release --locked -p trogon-atlas-cli)
@@ -118,8 +129,11 @@ replaces the links in that comment.
 
 ## Verify the review
 
-Open the comment and compare its commit with the current PR head. Follow
-the board link or open **Artifacts** to compare **Baseline** and **Proposed**.
+Compare the full SHA next to **Reviewed PR head** with the current PR head.
+If they differ, the comment describes an earlier revision. The **Full log**
+link in the footer opens the workflow run that posted the comment.
+
+Follow the board link or open **Artifacts** to compare **Baseline** and **Proposed**.
 If the host blocks embedded scripts, use the expandable change summaries
 or [retrieve a trusted copy](publish-a-pr-assessment.md#retrieve-an-artifact).
 Later steps can read `steps.atlas.outputs.board-url`,
