@@ -1,7 +1,7 @@
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const flowProps = vi.hoisted(() => ({ current: undefined as Record<string, unknown> | undefined }));
 
@@ -31,6 +31,8 @@ vi.mock('@/components/canvas/useFocusNode', () => ({
 
 import { buildModel } from '@/lib/model';
 import { SequenceBoard } from './SequenceBoard';
+
+afterEach(cleanup);
 
 const wireId = (slug: string) => ({ namespace: 'demo', slug, version: '1' });
 
@@ -87,6 +89,20 @@ type FlowNode = {
 type FlowEdge = { id: string; source: string; target: string; style?: { opacity?: number } };
 
 describe('SequenceBoard sticky focus parity with Board', () => {
+  it('ignores a stale read model in the URL without dimming the graph or changing the link', () => {
+    const onUrlUpdate = vi.fn();
+    const view = render(<SequenceBoard model={seqModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />, {
+      wrapper: withNuqsTestingAdapter({ searchParams: { rm: 'readModel:demo/removed@1' }, onUrlUpdate }),
+    });
+    expect(view.getByRole('combobox', { name: 'Read model filter' }).textContent).toBe('All read models');
+    if (!flowProps.current) throw new Error('ReactFlow was never rendered');
+    const nodes = (flowProps.current.nodes as FlowNode[]).filter((node) => node.type === 'seqSticky');
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.every((node) => node.style?.opacity === undefined)).toBe(true);
+    expect((flowProps.current.edges as FlowEdge[]).every((edge) => edge.style?.opacity !== 0.12)).toBe(true);
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
   it('dims stickies and connections not directly connected to the selected sticky', () => {
     render(
       <SequenceBoard

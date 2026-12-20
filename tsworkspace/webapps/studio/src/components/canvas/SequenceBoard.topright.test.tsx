@@ -3,7 +3,7 @@
 // summary to, so the filter rendered on top of the summary's counts. It now
 // goes through BoardTopRight; this holds it there.
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -64,6 +64,29 @@ const seqModel = buildModel([
 ] as never);
 
 describe('SequenceBoard top-right control', () => {
+  it('sets and clears the exact read model in the query string', async () => {
+    const onUrlUpdate = vi.fn();
+    render(<SequenceBoard model={seqModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />, {
+      wrapper: withNuqsTestingAdapter({ hasMemory: true, onUrlUpdate }),
+    });
+    const filter = screen.getByRole('combobox', { name: 'Read model filter' });
+    const currentFilter = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get('rm');
+
+    fireEvent.click(filter);
+    const things = await screen.findByRole('option', { name: 'Things' });
+    fireEvent.pointerDown(things);
+    fireEvent.click(things);
+    await waitFor(() => expect(currentFilter()).toBe('readModel:demo/things@1'));
+    expect(filter.textContent).toBe('Things');
+
+    fireEvent.click(filter);
+    const all = await screen.findByRole('option', { name: 'All read models' });
+    fireEvent.pointerDown(all);
+    fireEvent.click(all);
+    await waitFor(() => expect(currentFilter()).toBeNull());
+    expect(filter.textContent).toBe('All read models');
+  });
+
   it('shares the shell corner instead of anchoring on top of it', () => {
     render(
       <BoardTopRightHost corner={<span>validation summary</span>}>

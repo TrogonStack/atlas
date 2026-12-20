@@ -51,6 +51,15 @@ import { kindStyle } from './StickyNode';
 
 const emptyModel = buildModel([]);
 
+const scenarioPicker = () => screen.getByRole('combobox', { name: 'Scenario overlay' });
+
+async function pickScenario(name: string) {
+  fireEvent.click(scenarioPicker());
+  const item = await screen.findByRole('option', { name });
+  fireEvent.pointerDown(item);
+  fireEvent.click(item);
+}
+
 describe('Board', () => {
   afterEach(() => {
     cleanup();
@@ -61,32 +70,58 @@ describe('Board', () => {
     expect(screen.getAllByTestId('react-flow').length).toBeGreaterThan(0);
   });
 
-  it('highlights a picked scenario and dims later steps that are not on that path', () => {
+  it('distinguishes matching scenarios and clears the rejection note when the overlay changes', async () => {
+    const model = buildModel([
+      {
+        commandSlice: {
+          id: wireId('capture-payment'),
+          title: 'Capture payment',
+          scenarios: [{ id: 'capture', title: 'Payment captured', reject: { reasonCode: 'ALREADY_CAPTURED' } }],
+        },
+      },
+      {
+        automationSlice: {
+          id: wireId('capture-payment-auto'),
+          title: 'Capture payment',
+          scenarios: [{ id: 'capture', title: 'Payment captured' }],
+        },
+      },
+    ] as never);
+    render(<Board model={model} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
+
+    await pickScenario('Capture payment (Command Slice): Payment captured');
+    expect(scenarioPicker().textContent).toContain('Capture payment (Command Slice): Payment captured');
+    expect(screen.getByText('rejects ALREADY_CAPTURED')).toBeDefined();
+
+    await pickScenario('Capture payment (Automation Slice): Payment captured');
+    expect(scenarioPicker().textContent).toContain('Capture payment (Automation Slice): Payment captured');
+    expect(screen.queryByText('rejects ALREADY_CAPTURED')).toBeNull();
+
+    await pickScenario('None');
+    expect(scenarioPicker().textContent).toContain('None');
+  });
+
+  it('highlights a picked scenario and dims later steps that are not on that path', async () => {
     render(<Board model={overlayModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
-      target: { value: 'commandSlice:demo/capture-payment-slice@1#id:failed' },
-    });
+    await pickScenario('Capture payment: Payment failed');
     expect(stickyByKey('command:demo/capture-payment@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/order.dispatched@1')?.style?.opacity).toBe(0.15);
   });
 
-  it('offers scenarios from the latest slice version only', () => {
+  it('offers scenarios from the latest slice version only', async () => {
     render(<Board model={twoVersionOverlayModel} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
-    const options = [...screen.getByRole('combobox', { name: 'Scenario overlay' }).querySelectorAll('option')].map(
-      (option) => option.textContent,
-    );
+    fireEvent.click(scenarioPicker());
+    const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
     expect(options).toContain('Capture payment: Payment captured');
     expect(options).not.toContain('Capture payment: Stale failure');
   });
 
-  it('keeps the selected scenario when a live update inserts another scenario first', () => {
+  it('keeps the selected scenario when a live update inserts another scenario first', async () => {
     const { rerender } = render(
       <Board model={identityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
     );
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
-      target: { value: 'commandSlice:demo/capture-payment-slice@1#id:failed' },
-    });
+    await pickScenario('Capture payment: Payment failed');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
 
@@ -98,39 +133,31 @@ describe('Board', () => {
         onSelectEdge={vi.fn()}
       />,
     );
-    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe(
-      'commandSlice:demo/capture-payment-slice@1#id:failed',
-    );
+    expect(scenarioPicker().textContent).toContain('Capture payment: Payment failed');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
   });
 
-  it('keeps an untitled scenario overlay when the scenario list is unchanged', () => {
+  it('keeps an untitled scenario overlay when the scenario list is unchanged', async () => {
     const model = untitledIdentityOverlayModel();
     const { rerender } = render(<Board model={model} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
-      target: { value: 'commandSlice:demo/capture-payment-slice@1#index:1' },
-    });
+    await pickScenario('Capture payment: scenario 2');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
 
     rerender(
       <Board model={untitledIdentityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
     );
-    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe(
-      'commandSlice:demo/capture-payment-slice@1#index:1',
-    );
+    expect(scenarioPicker().textContent).toContain('Capture payment: scenario 2');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
   });
 
-  it('clears an untitled scenario overlay when a live update inserts another scenario first', () => {
+  it('clears an untitled scenario overlay when a live update inserts another scenario first', async () => {
     const { rerender } = render(
       <Board model={untitledIdentityOverlayModel()} selections={[]} onSelect={vi.fn()} onSelectEdge={vi.fn()} />,
     );
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario overlay' }), {
-      target: { value: 'commandSlice:demo/capture-payment-slice@1#index:1' },
-    });
+    await pickScenario('Capture payment: scenario 2');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBe(0.15);
 
@@ -142,7 +169,7 @@ describe('Board', () => {
         onSelectEdge={vi.fn()}
       />,
     );
-    expect((screen.getByRole('combobox', { name: 'Scenario overlay' }) as HTMLSelectElement).value).toBe('');
+    expect(scenarioPicker().textContent).toContain('None');
     expect(stickyByKey('event:demo/payment.failed@1')?.style?.opacity).toBeUndefined();
     expect(stickyByKey('event:demo/payment.captured@1')?.style?.opacity).toBeUndefined();
   });
