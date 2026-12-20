@@ -31,6 +31,9 @@ with (root / "calls").open("a") as log:
 kind = "board" if args.event_model else "assessment"
 data = json.loads((root / "replies").read_text())[kind][args.mode]
 print("unpublished diagnostics", file=sys.stderr)
+if "failure" in data:
+    print(json.dumps({"schema": "trogon-atlas.result.v1", "ok": False, "failure": data["failure"]}))
+    sys.exit(70)
 print(json.dumps({"schema": "trogon-atlas.result.v1", "ok": True, "data": data}))
 sys.exit(data.get("exit_status", 0))
 """
@@ -104,10 +107,19 @@ class PublishTests(unittest.TestCase):
                 },
             }
 
+    def fail_publish(self, kind, **recovery):
+        self.replies[kind]["publish"] = {
+            "failure": {
+                "message": "unpublished error details",
+                "details": {"pr_artifact": recovery},
+            },
+        }
+
     def invoke(self, *, success=False, **inputs):
         (self.root / "event").write_text(json.dumps(self.event))
         (self.root / "replies").write_text(json.dumps(self.replies))
         calls, output = self.root / "calls", self.root / "output"
+        previous_comments = set(self.root.glob("*.md"))
         calls.write_text("")
         output.write_text("")
         result = subprocess.run(
@@ -119,18 +131,25 @@ class PublishTests(unittest.TestCase):
             timeout=15,
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
+        self.stderr = result.stderr
         self.calls = [json.loads(line) for line in calls.read_text().splitlines()]
         self.outputs = dict(
             line.split("=", 1) for line in output.read_text().splitlines()
         )
         if not success:
             self.assertEqual(self.outputs, {})
+            self.assertEqual(set(self.root.glob("*.md")), previous_comments)
             self.assertNotIn("Traceback", result.stderr)
         comment = Path(self.outputs["comment-path"]).read_text() if success else ""
+        if success:
+            self.assertEqual(self.outputs["repository-id"], "21")
+            self.assertEqual(self.outputs["pull-request-number"], "17")
+            self.assertIn("repository ID 21", comment)
+            self.assertIn("pull request 17", comment)
         for private in (
             "unpublished",
             self.env["MODEL_BRANCH"],
-            self.env["TROGON_ATLAS_ENDPOINT"],
+            inputs.get("TROGON_ATLAS_ENDPOINT", self.env["TROGON_ATLAS_ENDPOINT"]),
         ):
             self.assertNotIn(
                 private, result.stdout + result.stderr + output.read_text() + comment
@@ -146,7 +165,9 @@ class PublishTests(unittest.TestCase):
             for field in ("domain", "event_model", "model_branch", "studio_runtime"):
                 self.assertEqual(call[field], self.env[field.upper()])
         self.assertEqual(self.outputs["board-url"], f"{PR}/artifacts/3")
+        self.assertEqual(self.outputs["board-number"], "3")
         self.assertNotIn("assessment-url", self.outputs)
+        self.assertNotIn("assessment-number", self.outputs)
         for value in (
             self.outputs["board-url"],
             self.env["DOMAIN"],
@@ -172,8 +193,10 @@ class PublishTests(unittest.TestCase):
             for field in ("domain", "event_model", "studio_runtime"):
                 self.assertIsNone(call[field])
         self.assertEqual(self.outputs["assessment-url"], f"{PR}/artifacts/4")
+        self.assertEqual(self.outputs["assessment-number"], "4")
         self.assertIn(self.outputs["assessment-url"], comment)
         self.assertNotIn("board-url", self.outputs)
+        self.assertNotIn("board-number", self.outputs)
 
     def test_two_artifacts_one_comment(self):
         comment = self.invoke(
@@ -187,6 +210,25 @@ class PublishTests(unittest.TestCase):
         )
         for key in ("board-url", "assessment-url"):
             self.assertIn(self.outputs[key], comment)
+        self.assertEqual(self.outputs["board-number"], "3")
+        self.assertEqual(self.outputs["assessment-number"], "4")
+        self.assertIn("artifact 3", comment)
+        self.assertIn("artifact 4", comment)
+
+    def test_requires_https_before_sending_atlas_credentials_to_the_cli(self):
+        for endpoint in (
+            "http://atlas.invalid",
+            "http://127.0.0.1",
+            "HTTPS://atlas.invalid",
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.invoke(
+                    TROGON_ATLAS_ENDPOINT=endpoint,
+                    TROGON_ATLAS_AUTH_TOKEN="unpublished fixture",
+                )
+                self.assertEqual(self.calls, [])
+        self.invoke(success=True, TROGON_ATLAS_AUTH_TOKEN="unpublished fixture")
+        self.invoke(success=True, TROGON_ATLAS_ENDPOINT="http://127.0.0.1")
 
     def test_rejects_invalid_inputs_before_calling_cli(self):
         for inputs in (
@@ -221,6 +263,58 @@ class PublishTests(unittest.TestCase):
         self.replies["board"]["preview"]["exit_status"] = 1
         self.invoke()
         self.assertEqual([c["mode"] for c in self.calls], ["preview"])
+
+    def test_reports_the_write_outcome_without_replaying_cli_diagnostics(self):
+        target = {"repository_id": 21, "pull_request_number": 17}
+        for outcome, details in (
+            ("not_sent", {}),
+            ("unknown", target),
+            ("unverified", target | {"number": 3}),
+        ):
+            with self.subTest(outcome=outcome):
+                self.fail_publish("board", outcome=outcome, **details)
+                self.invoke()
+                self.assertEqual(
+                    [c["mode"] for c in self.calls], ["preview", "publish"]
+                )
+                self.assertIn(outcome.replace("_", " "), self.stderr.lower())
+                self.assertIn("repository ID 21", self.stderr)
+                self.assertIn("pull request 17", self.stderr)
+                if outcome == "unverified":
+                    self.assertIn("artifact 3", self.stderr)
+                else:
+                    self.assertNotIn("artifact 3", self.stderr)
+
+    def test_does_not_forward_untrusted_recovery_metadata(self):
+        target = {"repository_id": 21, "pull_request_number": 17}
+        acknowledged = target | {"outcome": "unverified", "number": 3}
+        for details in (
+            {},
+            {"outcome": "unverified"},
+            acknowledged | {"outcome": "unpublished status"},
+            acknowledged | {"repository_id": 22},
+            acknowledged | {"pull_request_number": 18},
+            acknowledged | {"number": "3\nunpublished text"},
+            acknowledged | {"number": False},
+        ):
+            with self.subTest(details=details):
+                self.fail_publish("board", **details)
+                self.invoke()
+                self.assertIn("unknown", self.stderr)
+                self.assertNotIn("repository ID 22", self.stderr)
+                self.assertNotIn("pull request 18", self.stderr)
+                self.assertNotIn("artifact 3", self.stderr)
+
+    def test_reports_an_earlier_verified_write_if_the_second_outcome_is_unknown(self):
+        self.fail_publish(
+            "assessment", outcome="unknown", repository_id=21, pull_request_number=17
+        )
+        self.invoke(ASSESSMENT_PREVIEW_ID=ASSESSMENT)
+        self.assertIn("repository ID 21", self.stderr)
+        self.assertIn("pull request 17", self.stderr)
+        self.assertIn("artifact 3", self.stderr)
+        self.assertIn("unknown", self.stderr.lower())
+        self.assertEqual([c["mode"] for c in self.calls].count("publish"), 2)
 
     def test_all_previews_must_match_before_first_write(self):
         original = self.replies["assessment"]["preview"]

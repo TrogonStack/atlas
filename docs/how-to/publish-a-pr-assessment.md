@@ -155,6 +155,13 @@ The error includes the artifact number when GitHub acknowledged the write.
 A failed verification leaves any saved version in place. The CLI never
 automatically repeats a write.
 
+For a failed `publish` command in JSON mode, inspect
+`failure.details.pr_artifact.outcome`. The CLI reports `not_sent` before
+the write, `unknown` without a confirmed response, or `unverified` if the
+write was acknowledged but verification failed. The latter two include
+`repository_id` and `pull_request_number` in the same object. An acknowledged
+write also includes `number`. Treat missing or incomplete output as unknown.
+
 ## Retrieve an artifact
 
 ```sh

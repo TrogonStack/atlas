@@ -4,9 +4,13 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use trogon_atlas_client::{
-    adr_plan, apply, attested, branch, client, compat, export, failure::Failure, fmt, manifest,
-    manifest_schema, openslo, openslo_bindings::BindingsConfig, outcome::CommandOutcome,
-    precondition::BranchEntryState, validate, view, walk,
+    adr_plan, apply, attested, branch, client, compat, export,
+    failure::{Failure, FailureDetails},
+    fmt, manifest, manifest_schema, openslo,
+    openslo_bindings::BindingsConfig,
+    outcome::CommandOutcome,
+    precondition::BranchEntryState,
+    validate, view, walk,
 };
 use trogon_atlas_proto as pb;
 
@@ -1200,7 +1204,8 @@ async fn main() -> ExitCode {
     let args = Args::parse();
     let format = args.format;
     let mut operation_id = None;
-    match Box::pin(run(args, &mut operation_id)).await {
+    let mut publication = None;
+    match Box::pin(run(args, &mut operation_id, &mut publication)).await {
         Ok((code, data)) => {
             if format == Format::Json {
                 let mut outcome = data.map_or_else(CommandOutcome::ok_empty, CommandOutcome::ok);
@@ -1212,7 +1217,7 @@ async fn main() -> ExitCode {
             code
         }
         Err(err) => {
-            let failure = match err.downcast_ref::<pr_artifact::StalePreview>() {
+            let mut failure = match err.downcast_ref::<pr_artifact::StalePreview>() {
                 Some(stale) => Failure::new(
                     trogon_atlas_client::failure::FailureCategory::StaleState,
                     stale.to_string(),
@@ -1221,6 +1226,11 @@ async fn main() -> ExitCode {
             };
             let code = exit_code_for_category(failure.category);
             if format == Format::Json {
+                if let Some(recovery) = publication {
+                    let mut details = failure.details.into_json();
+                    details["pr_artifact"] = json!(recovery);
+                    failure.details = FailureDetails::from_json(details);
+                }
                 let mut outcome = CommandOutcome::failed(failure);
                 if let Some(id) = operation_id {
                     outcome = outcome.with_operation_id(id);
@@ -1467,6 +1477,7 @@ impl PreparedNativeOwner {
 async fn run(
     args: Args,
     operation_id_out: &mut Option<String>,
+    publication: &mut Option<pr_artifact::PublishRecovery>,
 ) -> Result<(ExitCode, Option<Value>)> {
     let Args {
         endpoint,
@@ -1481,13 +1492,22 @@ async fn run(
     // unreachable --endpoint cannot mask authoring errors.
     match cmd {
         Cmd::PrArtifact { command } => {
+            if matches!(command, pr_artifact::Command::Publish { .. }) {
+                *publication = Some(pr_artifact::PublishRecovery::NotSent);
+            }
             if branch.is_some() {
                 trogon_atlas_client::invalid_input!(
                     "pr-artifact does not use --branch or TROGON_ATLAS_BRANCH. Select the model explicitly with --model-branch for preview or publish."
                 );
             }
             let result = command
-                .run(&endpoint, auth_token.as_deref(), rpc_timeout_secs, text)
+                .run(
+                    &endpoint,
+                    auth_token.as_deref(),
+                    rpc_timeout_secs,
+                    text,
+                    publication,
+                )
                 .await?;
             Ok((ExitCode::SUCCESS, Some(result)))
         }

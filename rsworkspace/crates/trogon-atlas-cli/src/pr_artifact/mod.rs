@@ -29,6 +29,21 @@ mod report;
 // default response budget without changing the CLI's global request limits.
 const MAX_MODEL_RESPONSE_BYTES: usize = 36 * 1024 * 1024;
 
+#[derive(Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub(super) enum PublishRecovery {
+    NotSent,
+    Unknown {
+        repository_id: NonZeroU64,
+        pull_request_number: NonZeroU64,
+    },
+    Unverified {
+        repository_id: NonZeroU64,
+        pull_request_number: NonZeroU64,
+        number: NonZeroU64,
+    },
+}
+
 #[derive(Debug)]
 pub(super) struct StalePreview;
 
@@ -89,6 +104,7 @@ impl Command {
         auth: Option<&str>,
         timeout: u64,
         text: bool,
+        recovery: &mut Option<PublishRecovery>,
     ) -> Result<Value> {
         let (input, approved) = match self {
             Self::View { target, number } => {
@@ -169,7 +185,7 @@ impl Command {
                 return Err(StalePreview.into());
             }
             let mut receipt = pr
-                .publish(&head, &revision, &document, recheck_model)
+                .publish(&head, &revision, &document, recheck_model, recovery)
                 .await?;
             receipt["preview_id"] = json!(id.to_string());
             if let Document::Board { summary, .. } = document {

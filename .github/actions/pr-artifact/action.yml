@@ -1,12 +1,14 @@
 name: Atlas PR artifacts
-description: Publish verified Atlas artifacts and keep one review comment current on a same-repository pull request.
+description: >-
+  Publish verified Atlas artifacts and update one review comment.
+  Callers must use a per-PR concurrency group with cancel-in-progress set to false.
 
 inputs:
   model-branch:
     description: Atlas model branch explicitly paired with the pull request.
     required: true
   endpoint:
-    description: Trusted Atlas gRPC endpoint.
+    description: Trusted Atlas gRPC endpoint. Use https:// when providing atlas-token.
     required: true
   atlas-token:
     description: Atlas credential if required. A board needs read access. An assessment needs MergeBranch dry-run access.
@@ -31,6 +33,18 @@ inputs:
     required: false
 
 outputs:
+  repository-id:
+    description: Numeric ID of the repository verified by the CLI.
+    value: ${{ steps.publish.outputs.repository-id }}
+  pull-request-number:
+    description: Pull request number in the verified repository.
+    value: ${{ steps.publish.outputs.pull-request-number }}
+  board-number:
+    description: PR-scoped artifact number of the verified board, if requested.
+    value: ${{ steps.publish.outputs.board-number }}
+  assessment-number:
+    description: PR-scoped artifact number of the verified assessment, if requested.
+    value: ${{ steps.publish.outputs.assessment-number }}
   board-url:
     description: Link to the verified board, if requested.
     value: ${{ steps.publish.outputs.board-url }}

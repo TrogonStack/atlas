@@ -10,7 +10,7 @@ use tokio::{
 };
 use trogon_atlas_client::failure::invalid_input;
 
-use super::StalePreview;
+use super::{PublishRecovery, StalePreview};
 
 const NAME: &str = "atlas-change-assessment";
 pub(super) const BOARD_PREFIX: &str = "atlas-event-model-";
@@ -291,6 +291,7 @@ impl PullRequest {
         revision: &Revision,
         document: &Document,
         mut recheck_model: impl AsyncFnMut() -> Result<()>,
+        publication: &mut Option<PublishRecovery>,
     ) -> Result<Value> {
         if self.revision(head).await? != *revision {
             return Err(StalePreview.into());
@@ -307,10 +308,19 @@ impl PullRequest {
         );
         let name = document.name();
         let payload = json!({"type":document.kind(), "commit_oid":head, "body":document.body()});
+        *publication = Some(PublishRecovery::Unknown {
+            repository_id: repo,
+            pull_request_number: revision.number,
+        });
         let saved: Artifact = api(&format!("{path}/artifacts/{name}"), Some(&payload))
             .await
             .with_context(|| format!("Publication outcome unknown. {recovery}"))?;
         let number = saved.number;
+        *publication = Some(PublishRecovery::Unverified {
+            repository_id: repo,
+            pull_request_number: revision.number,
+            number,
+        });
         let verify = async {
             saved.check(number, head)?;
             ensure!(

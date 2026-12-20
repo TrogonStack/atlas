@@ -528,6 +528,14 @@ async fn board_changes_include_membership_even_when_the_events_did_not_change() 
 }
 
 fn assert_recovery(result: &Value, acknowledged: bool) {
+    let mut recovery = json!({
+        "outcome": "unknown", "repository_id": 21, "pull_request_number": 17
+    });
+    if acknowledged {
+        recovery["outcome"] = json!("unverified");
+        recovery["number"] = json!(3);
+    }
+    assert_eq!(result["failure"]["details"]["pr_artifact"], recovery);
     let message = result["failure"]["message"].as_str().unwrap();
     assert!(message.contains("gh api --hostname github.com repositories/21 --jq .full_name"));
     assert!(message.contains("pull request 17"));
@@ -598,9 +606,14 @@ async fn deleted_model_branch_is_stale_only_when_replaying_a_preview() {
 
     let (missing, code) = gh.run_with_status(&endpoint, "preview", &[]);
     assert_eq!(missing["failure"]["category"], "not_found", "{missing}");
+    assert!(missing["failure"]["details"].get("pr_artifact").is_none());
     assert_eq!(code, 6);
     let (stale, code) = gh.run_with_status(&endpoint, "publish", &args);
     assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    assert_eq!(
+        stale["failure"]["details"]["pr_artifact"],
+        json!({"outcome": "not_sent"})
+    );
     assert_eq!(code, 3);
     assert!(!gh.0.path().join("writes").exists());
 }
@@ -636,6 +649,10 @@ async fn assert_publication_race(
     let writes = gh.0.path().join("writes");
     if gate == "pause-recheck" {
         assert_eq!(result["failure"]["category"], "stale_state", "{result}");
+        assert_eq!(
+            result["failure"]["details"]["pr_artifact"],
+            json!({"outcome": "not_sent"})
+        );
         assert_eq!(code, 3);
         assert!(!writes.exists());
     } else {

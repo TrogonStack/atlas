@@ -57,7 +57,9 @@ For multiple PRs, supply a trusted per-PR mapping for the model branch,
 selectors and approvals.
 
 If Atlas requires authentication, store the credential as the `ATLAS_TOKEN`
-environment secret. For a board alone, use a reader with access to both
+environment secret and set `ATLAS_ENDPOINT` to a trusted `https://` URL.
+The Action refuses a token over plaintext before starting the CLI.
+For a board alone, use a reader with access to both
 snapshots, the branch diff, domain listing and Event Model projection.
 An assessment calls `MergeBranch` in dry-run mode. The server requires a
 writer authorized for the branch and affected namespaces even though the
@@ -105,7 +107,10 @@ jobs:
           assessment-preview-id: ${{ vars.ATLAS_ASSESSMENT_PREVIEW_ID }}
 ```
 
-Keep publication serialized per PR and use one invocation for both links.
+The caller must set a per-PR `concurrency` group with
+`cancel-in-progress: false` as shown above. Use the same group in every
+workflow that publishes this comment. Overlapping runs can both see no
+comment and create duplicates. Use one invocation for both links.
 If you override `github-token`, keep the publishing account consistent.
 The Action updates only a visible comment by that account with the
 `atlas-pr-artifacts` marker. Another invocation for a different board
@@ -119,10 +124,30 @@ If the host blocks embedded scripts, use the expandable change summaries
 or [retrieve a trusted copy](publish-a-pr-assessment.md#retrieve-an-artifact).
 Later steps can read `steps.atlas.outputs.board-url`,
 `steps.atlas.outputs.assessment-url` and `steps.atlas.outputs.comment-id`.
+Keep `repository-id`, `pull-request-number` and the corresponding
+`board-number` or `assessment-number` with each link. The comment also
+includes these numbers. Repository names can be reused. If the name has
+changed, resolve the original repository ID before opening a saved link.
+
+```sh
+gh api --hostname github.com "repositories/$REPOSITORY_ID" --jq .full_name
+```
+
+## Recover from a failed run
 
 The Action checks every requested preview before writing and updates the
 comment only after the CLI verifies each publication. Writes are independent.
-If a later step fails, an artifact may already be saved and the comment may
-still describe an earlier revision. Inspect **Artifacts** before retrying.
+If a later step fails, the comment may still describe an earlier revision.
+The job log retains the numeric IDs for each verified write, even if a
+subsequent publication fails. Check the status of the failed publication.
+
+- **Not sent** means the CLI refused that write before sending it.
+- **Outcome unknown** means the Action cannot tell whether GitHub saved it.
+- **Unverified** means GitHub acknowledged the write. The log includes the
+  artifact number so you can find the saved version.
+
+For uncertain or unverified writes, open the original repository's PR by
+number and inspect **Artifacts** before retrying. The Action does not
+retry writes or roll back earlier versions.
 Reproduce a failed preview locally to see details that the Action keeps
 out of the workflow log.

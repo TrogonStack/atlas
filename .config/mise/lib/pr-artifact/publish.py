@@ -19,6 +19,10 @@ class Refused(Exception):
     pass
 
 
+class PublicationFailed(Exception):
+    """A safe status for the runner, without any CLI diagnostics."""
+
+
 def require(condition, message):
     if not condition:
         raise Refused(message)
@@ -71,14 +75,39 @@ class PullRequest:
             pr["base"]["sha"],
         )
 
+    @property
+    def identity(self):
+        return f"repository ID {self.repository_id}, pull request {self.number}"
+
+    def matches(self, data):
+        return (
+            type(data["repository_id"]) is int
+            and data["repository_id"] == self.repository_id
+            and type(data["pull_request_number"]) is int
+            and data["pull_request_number"] == self.number
+        )
+
     def check_target(self, data):
         require(
-            data["repository_id"] == self.repository_id
-            and data["pull_request_number"] == self.number
+            self.matches(data)
             and data["head"] == self.head
             and data["base"] == self.base,
             "Atlas returned a different repository, pull request or revision.",
         )
+
+
+def write_outcome(pr, response):
+    # Only the CLI's structured failure can prove that a failed publish
+    # stopped before sending. An incomplete response leaves the outcome unknown.
+    if response["ok"] is False:
+        detail = response["failure"]["details"]["pr_artifact"]
+        if detail["outcome"] == "not_sent":
+            return "not sent"
+        if detail["outcome"] == "unverified" and pr.matches(detail):
+            number = detail["number"]
+            if type(number) is int and number > 0:
+                return f"unverified, artifact {number}"
+    return "outcome unknown"
 
 
 @dataclass(frozen=True)
@@ -110,14 +139,18 @@ class Artifact:
         result = subprocess.run(
             command, capture_output=True, stdin=subprocess.DEVNULL, check=False
         )
-        require(
-            result.returncode == 0,
-            f"Atlas {self.kind} {action} failed. Check the PR, model branch and approval.",
-        )
         response = json.loads(result.stdout)
         require(
-            response["schema"] == "trogon-atlas.result.v1" and response["ok"] is True,
+            response["schema"] == "trogon-atlas.result.v1",
             "Unsupported Atlas CLI response.",
+        )
+        if preview_id and result.returncode:
+            raise PublicationFailed(
+                f"Atlas {self.kind} publication {write_outcome(pr, response)} for {pr.identity}."
+            )
+        require(
+            result.returncode == 0 and response["ok"] is True,
+            f"Atlas {self.kind} {action} failed. Check the PR, model branch and approval.",
         )
         data = response["data"]
         pr.check_target(data)
@@ -206,7 +239,7 @@ def selected_artifacts():
     return artifacts
 
 
-def comment(receipts):
+def comment(pr, receipts):
     lines = ["### Atlas · Model review", ""]
     if "board" in receipts:
         board = receipts["board"]["board"]
@@ -218,10 +251,14 @@ def comment(receipts):
             "",
             " · ".join(counts),
             "",
-            f"[Open interactive Event Model]({receipts['board']['url']})",
+            f"[Open interactive Event Model]({receipts['board']['url']}) · artifact {receipts['board']['number']}",
         ]
     if "assessment" in receipts:
-        lines += ["", f"[View change assessment]({receipts['assessment']['url']})"]
+        lines += [
+            "",
+            f"[View change assessment]({receipts['assessment']['url']}) · artifact {receipts['assessment']['number']}",
+        ]
+    lines += ["", f"Verified for {pr.identity}."]
     return "\n".join(lines) + "\n"
 
 
@@ -234,11 +271,30 @@ def main():
         ),
         "Provide github-token, model-branch and endpoint.",
     )
-    if not os.getenv("TROGON_ATLAS_AUTH_TOKEN"):
+    if os.getenv("TROGON_ATLAS_AUTH_TOKEN"):
+        # Match the exact prefix that enables TLS in the Atlas client.
+        require(
+            os.environ["TROGON_ATLAS_ENDPOINT"].startswith("https://"),
+            "An atlas-token requires an HTTPS endpoint.",
+        )
+    else:
         os.environ.pop("TROGON_ATLAS_AUTH_TOKEN", None)
     # Reject a stale approval for either document before the first write.
     previews = [(item, item.preview(pr)) for item in selected_artifacts()]
-    receipts = {item.kind: item.publish(pr, *preview) for item, preview in previews}
+    receipts = {}
+    for item, preview in previews:
+        try:
+            receipt = item.publish(pr, *preview)
+        except (Refused, OSError, KeyError, TypeError, ValueError) as error:
+            raise PublicationFailed(
+                f"Atlas {item.kind} publication outcome unknown for {pr.identity}."
+            ) from error
+        # A later failure must not hide the identity of an earlier write.
+        print(
+            f"Verified {item.kind} for {pr.identity}, artifact {receipt['number']}.",
+            file=sys.stderr,
+        )
+        receipts[item.kind] = receipt
     with tempfile.NamedTemporaryFile(
         mode="w",
         encoding="utf-8",
@@ -247,20 +303,30 @@ def main():
         suffix=".md",
         delete=False,
     ) as body:
-        body.write(comment(receipts))
+        body.write(comment(pr, receipts))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        print(f"repository-id={pr.repository_id}", file=output)
+        print(f"pull-request-number={pr.number}", file=output)
         for kind, receipt in receipts.items():
             print(f"{kind}-url={receipt['url']}", file=output)
+            print(f"{kind}-number={receipt['number']}", file=output)
         print(f"comment-path={body.name}", file=output)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (Refused, OSError, KeyError, TypeError, ValueError) as error:
+    except (
+        Refused,
+        PublicationFailed,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as error:
         message = (
             str(error)
-            if isinstance(error, Refused)
+            if isinstance(error, (Refused, PublicationFailed))
             else "Check the runner tools, event and Atlas CLI response."
         )
         sys.exit(
