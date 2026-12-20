@@ -200,16 +200,18 @@ class OccurrenceMap {
   constructor(
     private readonly bySlug: Map<string, Entity>,
     private readonly laneFor: (entity: Entity) => number,
+    private readonly repeatCommands: boolean,
   ) {}
 
   /** Create a fresh occurrence at the given column. Returns undefined for
    *  entities with no lane (e.g. swimlanes / event models). MULTI_OCCURRENCE
    *  kinds (UI, read model, processor) get a column-qualified id so the same
-   *  entity may appear in many columns; everything else collapses to one. */
+   *  entity may appear in many columns. A review can also show a repeated
+   *  command slice, with its own command and emitted events. */
   createOcc(entity: Entity, col: number): Occurrence | undefined {
     const lane = this.laneFor(entity);
     if (lane < 0) return undefined;
-    const id = MULTI_OCCURRENCE.has(entity.kind) ? `${entity.key}@${col}` : entity.key;
+    const id = MULTI_OCCURRENCE.has(entity.kind) || this.repeatCommands ? `${entity.key}@${col}` : entity.key;
     const existing = this.occurrences.get(id);
     if (existing) return existing;
     // One moment, one column. A second occupant of the same lane+column
@@ -230,11 +232,11 @@ class OccurrenceMap {
 
   /** Look up the entity for `ref` and place a new occurrence (or return the
    *  single existing one for non-MULTI_OCCURRENCE kinds). */
-  place(kind: EntityKind, ref: EntityId | undefined, col: number): Occurrence | undefined {
+  place(kind: EntityKind, ref: EntityId | undefined, col: number, primary = false): Occurrence | undefined {
     if (!ref) return undefined;
     const entity = this.bySlug.get(slugKey(kind, ref));
     if (!entity) return undefined;
-    if (!MULTI_OCCURRENCE.has(kind)) {
+    if (!MULTI_OCCURRENCE.has(kind) && !(this.repeatCommands && primary)) {
       const existing = this.occsByEntity.get(entity.key)?.[0];
       if (existing) return existing;
     }
@@ -247,7 +249,12 @@ class OccurrenceMap {
     const entity = this.bySlug.get(slugKey(kind, ref));
     if (!entity) return undefined;
     const list = this.occsByEntity.get(entity.key) ?? [];
-    if (!MULTI_OCCURRENCE.has(kind)) return list[0];
+    if (!MULTI_OCCURRENCE.has(kind)) {
+      // A processor issues the next occurrence of its command. The command
+      // slice itself resolves both endpoints in its own column.
+      if (this.repeatCommands && col !== undefined) return list.find((o) => o.col >= col) ?? list.at(-1);
+      return list[0];
+    }
     if (col === undefined) return undefined;
     return list.find((o) => o.col >= col && o.col < col + 0.4);
   }
@@ -509,8 +516,8 @@ function placeSlicePrimaries(occs: OccurrenceMap, slices: Slice[]): void {
   slices.forEach((slice, col) => {
     if (slice.kind === 'commandSlice') {
       occs.place('ui', slice.ui?.id, col);
-      occs.place('command', slice.command?.id, col);
-      for (const ev of slice.events) occs.place('event', ev.id, col);
+      occs.place('command', slice.command?.id, col, true);
+      for (const ev of slice.events) occs.place('event', ev.id, col, true);
     }
     if (slice.kind === 'readModelSlice') {
       occs.place('readModel', slice.readModel?.id, col);
@@ -708,7 +715,11 @@ function resolveRmLinks(
   const linksWithCols = rmLinks
     .map((link) => {
       const evEntity = bySlug.get(slugKey('event', link.ev.id));
-      const from = evEntity ? occs.occsByEntity.get(evEntity.key)?.[0] : undefined;
+      const emitted = evEntity ? occs.occsByEntity.get(evEntity.key) : undefined;
+      const from =
+        link.sliceCol !== undefined && emitted && emitted.length > 1
+          ? (occs.latestBefore('event', link.ev.id, link.sliceCol) ?? emitted[0])
+          : emitted?.[0];
       return from ? { ...link, from } : undefined;
     })
     .filter((x): x is (typeof rmLinks)[number] & { from: Occurrence } => Boolean(x))
@@ -1124,14 +1135,14 @@ function buildEdges(occs: OccurrenceMap, _model: Model, slices: Slice[], rmLinks
 
   slices.forEach((slice, col) => {
     if (slice.kind === 'commandSlice') {
-      connectOcc(occs.at('ui', slice.ui?.id, col), occs.at('command', slice.command?.id), FLOW_COLOR.command, {
+      connectOcc(occs.at('ui', slice.ui?.id, col), occs.at('command', slice.command?.id, col), FLOW_COLOR.command, {
         animated: true,
         relation: 'triggers',
         edge: slice.command,
         slice: slice.entity,
       });
       for (const ev of slice.events)
-        connectOcc(occs.at('command', slice.command?.id), occs.at('event', ev.id), FLOW_COLOR.event, {
+        connectOcc(occs.at('command', slice.command?.id, col), occs.at('event', ev.id, col), FLOW_COLOR.event, {
           animated: true,
           relation: 'emits',
           edge: ev,
@@ -1162,7 +1173,7 @@ function buildEdges(occs: OccurrenceMap, _model: Model, slices: Slice[], rmLinks
         );
       connectOcc(
         occs.at('processor', slice.processor?.id, col),
-        occs.at('command', slice.command?.id),
+        occs.at('command', slice.command?.id, col),
         FLOW_COLOR.command,
         {
           animated: true,
@@ -1193,11 +1204,11 @@ function buildEdges(occs: OccurrenceMap, _model: Model, slices: Slice[], rmLinks
 // =============================================================================
 // Orchestrator.
 // =============================================================================
-export function layoutBoard(model: Model): { nodes: Node[]; edges: Edge[] } {
+export function layoutBoard(model: Model, options?: { repeatCommands: boolean }): { nodes: Node[]; edges: Edge[] } {
   const bySlug = buildLatestBySlug(model);
   const { lanes, laneFor } = buildLaneMap(model, bySlug);
   const slices = orderedSlices(model);
-  const occs = new OccurrenceMap(bySlug, laneFor);
+  const occs = new OccurrenceMap(bySlug, laneFor, options?.repeatCommands ?? false);
 
   placeSlicePrimaries(occs, slices);
   placeConsumerSources(occs, slices);

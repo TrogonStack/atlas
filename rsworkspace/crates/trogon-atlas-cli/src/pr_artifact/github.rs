@@ -12,8 +12,37 @@ use trogon_atlas_client::failure::invalid_input;
 
 use super::StalePreview;
 
-pub(super) const NAME: &str = "atlas-change-assessment";
+const NAME: &str = "atlas-change-assessment";
+pub(super) const BOARD_PREFIX: &str = "atlas-event-model-";
 const MAX_RESPONSE: u64 = 4 * 1024 * 1024;
+
+pub(super) enum Document {
+    Assessment(String),
+    Board { name: String, html: String },
+}
+
+impl Document {
+    pub(super) fn name(&self) -> &str {
+        match self {
+            Self::Assessment(_) => NAME,
+            Self::Board { name, .. } => name,
+        }
+    }
+
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Assessment(_) => "generic",
+            Self::Board { .. } => "embedded_html",
+        }
+    }
+
+    pub(super) fn body(&self) -> &str {
+        match self {
+            Self::Assessment(markdown) => markdown,
+            Self::Board { html, .. } => html,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct Oid(pub(super) String);
@@ -156,11 +185,26 @@ struct Readback {
 }
 
 impl Artifact {
+    fn is_board(&self) -> bool {
+        self.kind == "embedded_html"
+            && self
+                .name
+                .strip_prefix(BOARD_PREFIX)
+                .and_then(|name| name.rsplit_once('-'))
+                .is_some_and(|(slug, suffix)| {
+                    slug.len() <= 28
+                        && trogon_atlas_core::is_safe_id_component(slug)
+                        && suffix.len() == 16
+                        && suffix
+                            .bytes()
+                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                })
+    }
+
     fn check(&self, number: NonZeroU64, head: &Oid) -> Result<()> {
         ensure!(
             self.number == number
-                && self.name == NAME
-                && self.kind == "generic"
+                && ((self.name == NAME && self.kind == "generic") || self.is_board())
                 && self.commit_oid.as_deref() == Some(head.0.as_str())
                 && self.creator.valid_login()
                 && self
@@ -168,7 +212,7 @@ impl Artifact {
                     .as_ref()
                     .is_none_or(Actor::valid_login)
                 && !self.body.trim().is_empty(),
-            "GitHub did not return the expected Atlas Markdown artifact at this commit"
+            "GitHub did not return the expected Atlas artifact at this commit"
         );
         Ok(())
     }
@@ -201,34 +245,39 @@ impl PullRequest {
     pub(super) async fn view(&self, head: &Oid, number: NonZeroU64, text: bool) -> Result<Value> {
         let artifact = Self::read(&self.path(), head, number).await?;
         let url = self.url(number);
+        let is_board = artifact.is_board();
         if text {
             println!("{url}\nCreated by {}", artifact.creator.login);
             if let Some(actor) = &artifact.updated_by_actor {
                 println!("Updated by {}", actor.login);
             }
-            println!("---");
-            // A same-named report may belong to any contributor. Never emit terminal controls.
-            for line in artifact.body.lines() {
-                println!(
-                    "{}",
-                    line.chars()
-                        .filter(|ch| !ch.is_control())
-                        .collect::<String>()
-                );
+            if is_board {
+                println!("Check the publisher before opening this interactive board.");
+            } else {
+                println!("---");
+                // A same-named report may belong to any contributor. Never emit terminal controls.
+                for line in artifact.body.lines() {
+                    println!(
+                        "{}",
+                        line.chars()
+                            .filter(|ch| !ch.is_control())
+                            .collect::<String>()
+                    );
+                }
             }
         }
-        Ok(
-            json!({"url":url, "number":number, "head":head, "markdown":artifact.body,
+        let mut result = json!({"url":url, "number":number, "head":head, "name":artifact.name,
                   "creator":artifact.creator.login, "creator_id":artifact.creator.id,
-                  "updated_by":artifact.updated_by_actor.map(|actor| actor.login)}),
-        )
+                  "updated_by":artifact.updated_by_actor.map(|actor| actor.login)});
+        result[if is_board { "html" } else { "markdown" }] = Value::String(artifact.body);
+        Ok(result)
     }
 
     pub(super) async fn publish(
         &self,
         head: &Oid,
         revision: &Revision,
-        body: &str,
+        document: &Document,
         mut recheck_model: impl AsyncFnMut() -> Result<()>,
     ) -> Result<Value> {
         if self.revision(head).await? != *revision {
@@ -244,14 +293,20 @@ impl PullRequest {
             "Find the original repository with `gh api --hostname github.com repositories/{repo} --jq .full_name` and inspect the Artifacts tab on pull request {} before retrying.",
             revision.number
         );
-        let payload = json!({"type":"generic", "commit_oid":head, "body":body});
-        let saved: Artifact = api(&format!("{path}/artifacts/{NAME}"), Some(&payload))
+        let name = document.name();
+        let payload = json!({"type":document.kind(), "commit_oid":head, "body":document.body()});
+        let saved: Artifact = api(&format!("{path}/artifacts/{name}"), Some(&payload))
             .await
             .with_context(|| format!("Publication outcome unknown. {recovery}"))?;
         let number = saved.number;
         let verify = async {
             saved.check(number, head)?;
-            ensure!(saved.body == body, "GitHub returned different Markdown");
+            ensure!(
+                saved.name == name
+                    && saved.kind == document.kind()
+                    && saved.body == document.body(),
+                "GitHub returned a different artifact"
+            );
             let readback = Self::read(&path, head, number).await?;
             ensure!(readback == saved, "Artifact changed during verification");
             ensure!(

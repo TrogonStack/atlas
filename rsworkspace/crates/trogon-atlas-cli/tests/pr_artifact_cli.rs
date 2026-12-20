@@ -13,6 +13,7 @@ const BRANCH: &str = "private-proposal";
 const PR: &str = "https://github.com/example/project/pull/17";
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const REVIEW_JS: &str = "void 'board-runtime';";
 
 async fn model() -> (String, client::Client) {
     model_with_base(None).await
@@ -74,6 +75,67 @@ async fn put(client: &mut client::Client, branch: Option<&str>, kind: pb::entity
 
 async fn edit(client: &mut client::Client, title: &str) {
     put(client, Some(BRANCH), event(title)).await;
+}
+
+fn board(members: &[&str]) -> pb::entity::Kind {
+    pb::entity::Kind::EventModel(pb::EventModel {
+        id: Some(id("order-flow")),
+        title: "Order flow".into(),
+        doc: "Unpublished working notes".into(),
+        members: members
+            .iter()
+            .map(|slug| pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id(slug)),
+            })
+            .collect(),
+        ..Default::default()
+    })
+}
+
+async fn domain_model() -> (String, client::Client) {
+    use pb::entity::Kind;
+
+    let (endpoint, mut client) = model_with_base(Some("Order placed")).await;
+    for kind in [
+        Kind::Domain(pb::Domain {
+            id: Some(id("shop")),
+            title: "Shop".into(),
+            ..Default::default()
+        }),
+        Kind::Subdomain(pb::Subdomain {
+            id: Some(id("orders")),
+            title: "Orders".into(),
+            domain: Some(pb::DomainRef {
+                id: Some(id("shop")),
+            }),
+            ..Default::default()
+        }),
+        Kind::BoundedContext(pb::BoundedContext {
+            id: Some(id("internal")),
+            title: "Order processing".into(),
+            realizes: vec![pb::SubdomainRef {
+                id: Some(id("orders")),
+            }],
+            ..Default::default()
+        }),
+        Kind::Event(pb::Event {
+            id: Some(id("other-event")),
+            title: "Unrelated event".into(),
+            ..Default::default()
+        }),
+        board(&["private-event"]),
+    ] {
+        put(&mut client, None, kind).await;
+    }
+    (endpoint, client)
+}
+
+fn review(html: &str) -> Value {
+    let (_, content) = html
+        .split_once(r#"<script id="atlas-review" type="application/json">"#)
+        .unwrap();
+    serde_json::from_str(content.split_once("</script>").unwrap().0).unwrap()
 }
 
 fn without_id(preview: &Value) -> &str {
@@ -147,6 +209,9 @@ case "$method $path" in
         if [ -f next-pull ]; then /bin/mv next-pull pull; fi
         ;;
     "PUT repositories/21/pulls/17/artifacts/atlas-change-assessment") /bin/cat saved ;;
+    "PUT repositories/21/pulls/17/artifacts/atlas-event-model-"*)
+        [ "${path##*/}" = "$(/bin/cat board-name)" ]
+        /bin/cat saved ;;
     "GET repos/example/project/pulls/17/artifacts/3?per_page=1"|"GET repositories/21/pulls/17/artifacts/3?per_page=1") /bin/cat readback ;;
     *) exit 1 ;;
 esac
@@ -160,6 +225,19 @@ esac
 
     fn respond(&self, name: &str, response: &Value) {
         fs::write(self.0.path().join(name), response.to_string()).unwrap();
+    }
+
+    fn board_args(&self) -> [&str; 6] {
+        fs::write(self.0.path().join("review.js"), REVIEW_JS).unwrap();
+        fs::write(self.0.path().join("review.css"), "body { color: navy }").unwrap();
+        [
+            "--domain",
+            "internal/shop@1",
+            "--event-model",
+            "internal/order-flow@1",
+            "--studio-runtime",
+            self.0.path().to_str().unwrap(),
+        ]
     }
 
     fn run(&self, endpoint: &str, action: &str, args: &[&str]) -> Value {
@@ -268,6 +346,139 @@ async fn publish_sends_only_previewed_markdown_checks_readback_and_leaves_model_
         branch::diff_branch(&mut client, BRANCH).await.unwrap(),
         before
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interactive_artifact_publishes_only_the_scoped_preview_and_verifies_readback() {
+    let (endpoint, mut client) = domain_model().await;
+    let title = "Order confirmed </script><script>alert(1)</script>";
+    edit(&mut client, title).await;
+    let gh = GitHub::new();
+    let mut args = gh.board_args().to_vec();
+    let preview = gh.run(&endpoint, "preview", &args);
+    assert_eq!(preview["ok"], true, "{preview}");
+    let data = &preview["data"];
+    let html = data["html"].as_str().unwrap();
+    assert!(html.contains("board-runtime") && html.contains("color: navy"));
+    assert!(html.contains("Baseline · Order placed"));
+    assert!(html.contains("Proposed · Order confirmed &lt;/script&gt;"));
+    for excluded in [
+        BRANCH,
+        "Unpublished working notes",
+        "other-event",
+        "Unrelated event",
+        "<script>alert(1)",
+    ] {
+        assert!(!html.contains(excluded), "{excluded}");
+    }
+    let review = review(html);
+    assert_eq!(review["domain"], "internal/shop@1");
+    assert_eq!(review["model"], "internal/order-flow@1");
+    assert_eq!(review["base"], BASE);
+    assert_eq!(review["head"], HEAD);
+    for (side, expected) in [("before", "Order placed"), ("after", title)] {
+        assert!(review[side]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["event"]["title"] == expected));
+    }
+    assert_eq!(
+        review["changes"],
+        json!([{"key": "event:internal/private-event@1", "status": "changed"}])
+    );
+
+    let name = data["name"].as_str().unwrap();
+    assert!(name.starts_with("atlas-event-model-order-flow-"));
+    fs::write(gh.0.path().join("board-name"), name).unwrap();
+    let mut saved = artifact(data);
+    saved["type"] = json!("embedded_html");
+    saved["body"] = json!(html);
+    saved["name"] = json!(name);
+    gh.respond("saved", &saved);
+    gh.respond("readback", &json!({"artifact": saved}));
+    args.extend(["--preview-id", data["preview_id"].as_str().unwrap()]);
+    let published = gh.run(&endpoint, "publish", &args);
+    assert_eq!(published["data"]["verified"], true, "{published}");
+    let sent: Value =
+        serde_json::from_slice(&fs::read(gh.0.path().join("request")).unwrap()).unwrap();
+    assert_eq!(
+        sent,
+        json!({"type":"embedded_html", "commit_oid":HEAD, "body":html})
+    );
+    let view = gh.run("http://127.0.0.1:1", "view", &["--number", "3"]);
+    assert_eq!(view["data"]["html"], html, "{view}");
+    saved["type"] = json!("generic");
+    gh.respond("readback", &json!({"artifact": saved}));
+    assert_eq!(gh.run(&endpoint, "view", &["--number", "3"])["ok"], false);
+    assert_eq!(
+        fs::read_to_string(gh.0.path().join("writes")).unwrap(),
+        "put\n"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn board_preview_pins_domain_model_runtime_and_conflicting_edits_before_publication() {
+    let (endpoint, mut client) = domain_model().await;
+    let gh = GitHub::new();
+    let args = gh.board_args();
+    let preview = gh.run(&endpoint, "preview", &args);
+    assert_eq!(preview["ok"], true, "{preview}");
+    let mut publish = args.to_vec();
+    publish.extend([
+        "--preview-id",
+        preview["data"]["preview_id"].as_str().unwrap(),
+    ]);
+    for (index, wrong) in [(1, "internal/shop@2"), (3, "internal/order-flow@2")] {
+        let mut invalid = args;
+        invalid[index] = wrong;
+        let refused = gh.run(&endpoint, "preview", &invalid);
+        assert_eq!(refused["ok"], false, "{refused}");
+    }
+    fs::write(gh.0.path().join("review.js"), "void 'different-runtime';").unwrap();
+    let stale = gh.run(&endpoint, "publish", &publish);
+    assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    fs::write(gh.0.path().join("review.js"), REVIEW_JS).unwrap();
+    put(&mut client, None, event("Independent edit")).await;
+    let stale = gh.run(&endpoint, "publish", &publish);
+    assert_eq!(stale["failure"]["category"], "stale_state", "{stale}");
+    let conflict = gh.run(&endpoint, "preview", &args);
+    let review = review(conflict["data"]["html"].as_str().unwrap());
+    assert_eq!(review["changes"][0]["status"], "conflict");
+    assert!(!gh.0.path().join("writes").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn board_changes_include_membership_even_when_the_events_did_not_change() {
+    let (endpoint, mut client) = domain_model().await;
+    put(
+        &mut client,
+        None,
+        pb::entity::Kind::Event(pb::Event {
+            id: Some(id("replacement")),
+            title: "Order accepted".into(),
+            ..Default::default()
+        }),
+    )
+    .await;
+    put(&mut client, None, board(&["other-event"])).await;
+    put(&mut client, Some(BRANCH), board(&["replacement"])).await;
+    let gh = GitHub::new();
+    let preview = gh.run(&endpoint, "preview", &gh.board_args());
+    assert_eq!(preview["ok"], true, "{preview}");
+    let html = preview["data"]["html"].as_str().unwrap();
+    assert!(!html.contains("private-event"));
+    let review = review(html);
+    let changes = review["changes"].as_array().unwrap();
+    for (slug, status) in [("other-event", "deleted"), ("replacement", "added")] {
+        let key = format!("event:internal/{slug}@1");
+        assert!(
+            changes
+                .iter()
+                .any(|c| c["key"] == key && c["status"] == status),
+            "{changes:?}"
+        );
+    }
 }
 
 fn assert_recovery(result: &Value, acknowledged: bool) {

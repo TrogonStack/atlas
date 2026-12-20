@@ -73,6 +73,13 @@ const nodeTypes: NodeTypes = {
   contextHeader: typedNode(ContextHeaderNode),
 };
 
+const REVIEW_OUTLINE: Record<BranchStatus, string> = {
+  added: '#059669',
+  changed: '#0284c7',
+  deleted: '#71717a',
+  conflict: '#dc2626',
+};
+
 const MINIMAP_COLORS: Record<string, string> = {
   event: '#fb923c',
   command: '#38bdf8',
@@ -100,14 +107,17 @@ export type Selection =
 
 export function Board({
   model,
+  layout = layoutBoards,
   selections,
   onSelect,
   onSelectEdge,
   focus,
   branchStatusLookup,
+  reviewChanges,
   onOpenSliceScenarios,
 }: {
   model: Model;
+  layout?: typeof layoutBoards;
   selections: Selection[];
   onSelect: (
     key: string | undefined,
@@ -120,9 +130,11 @@ export function Board({
   focus?: FocusRequest;
   /** BADGES (Phase 3: Studio): stamped onto matching `sticky` nodes below the layout memo. */
   branchStatusLookup?: Map<string, BranchStatus>;
+  /** Offline review uses exact entity keys. Two pinned versions can have different changes. */
+  reviewChanges?: ReadonlyMap<string, BranchStatus>;
   onOpenSliceScenarios?: (key: string) => void;
 }) {
-  const { nodes: layoutNodes, edges } = useMemo(() => layoutBoards(model), [model]);
+  const { nodes: layoutNodes, edges } = useMemo(() => layout(model), [layout, model]);
   const [overlay, setOverlay] = useState<string>('');
   const scenarioChoices = useMemo(() => {
     const out: { value: string; label: string }[] = [];
@@ -158,24 +170,29 @@ export function Board({
     [selectedOverlay],
   );
   const overlayReject = selectedOverlay?.scenario.reject;
-  // Post-processing step, deliberately not threaded through layoutBoards
-  // itself: `composeGroups` (in multiboard.ts) always wraps the layout
-  // engine, so extending its signature would ripple through every board
-  // kind. Matching is by (kind, namespace, slug), version-agnostic, same
-  // as multiboard's own `findPlaced` seam-stitching precedent.
+  // Apply badges after layout so a change in review status never moves a node.
   const nodes = useMemo(() => {
-    if (!branchStatusLookup || branchStatusLookup.size === 0) return layoutNodes;
+    if (!reviewChanges?.size && !branchStatusLookup?.size) return layoutNodes;
     return layoutNodes.map((n) => {
-      if (n.type !== 'sticky') return n;
-      const entity = (n.data as StickyData).entity;
-      const branchStatus = branchStatusLookup.get(slugKey(entity.kind, entity.id));
-      return branchStatus ? { ...n, data: { ...n.data, branchStatus } } : n;
+      const entity = (n.data as { entity?: StickyData['entity'] }).entity;
+      if (!entity || (!reviewChanges && n.type !== 'sticky')) return n;
+      const branchStatus = reviewChanges
+        ? reviewChanges.get(entity.key)
+        : branchStatusLookup?.get(slugKey(entity.kind, entity.id));
+      if (!branchStatus) return n;
+      return {
+        ...n,
+        data: { ...n.data, branchStatus },
+        style: reviewChanges
+          ? { ...n.style, outline: `3px solid ${REVIEW_OUTLINE[branchStatus]}`, outlineOffset: 2, borderRadius: 6 }
+          : n.style,
+      };
     });
-  }, [layoutNodes, branchStatusLookup]);
+  }, [layoutNodes, branchStatusLookup, reviewChanges]);
   const { fitView } = useReactFlow();
   useFocusNode(focus, nodes, 'sticky');
   const viewportKey = `${typeof window === 'undefined' ? 'board' : window.location.pathname}:board`;
-  const { onMoveEnd, restored } = usePersistedViewport(viewportKey, !focus);
+  const { onMoveEnd, restored } = usePersistedViewport(viewportKey, !focus && !reviewChanges);
 
   // Focus set for the selection: explicitly selected connections plus every
   // connection touching a selected sticky, and the stickies on either end.
@@ -312,27 +329,31 @@ export function Board({
 
   return (
     <>
-      <BoardTopRight>
-        <label className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm">
-          <span className="text-muted-foreground">Scenario</span>
-          <select
-            aria-label="Scenario overlay"
-            value={overlay}
-            onChange={(e) => setOverlay(e.target.value)}
-            className="max-w-[18rem] cursor-pointer bg-transparent outline-none"
-          >
-            <option value="">None</option>
-            {scenarioChoices.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          {overlayReject ? (
-            <span className="font-mono text-[10px] font-semibold text-red-700">rejects {overlayReject.reasonCode}</span>
-          ) : null}
-        </label>
-      </BoardTopRight>
+      {!reviewChanges && (
+        <BoardTopRight>
+          <label className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm">
+            <span className="text-muted-foreground">Scenario</span>
+            <select
+              aria-label="Scenario overlay"
+              value={overlay}
+              onChange={(e) => setOverlay(e.target.value)}
+              className="max-w-[18rem] cursor-pointer bg-transparent outline-none"
+            >
+              <option value="">None</option>
+              {scenarioChoices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            {overlayReject ? (
+              <span className="font-mono text-[10px] font-semibold text-red-700">
+                rejects {overlayReject.reasonCode}
+              </span>
+            ) : null}
+          </label>
+        </BoardTopRight>
+      )}
       <ReactFlow
         nodes={rfNodes}
         edges={displayEdges}
@@ -376,6 +397,7 @@ export function Board({
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
         <Controls showInteractive={false} />
         <MiniMap
+          className={reviewChanges ? 'max-md:hidden' : undefined}
           pannable
           zoomable
           nodeColor={(n) => {
