@@ -84,6 +84,20 @@ test.describe('Overview to board flow', () => {
     await expect(registryLink).toHaveCount(0);
   });
 
+  test('Board and Sequence stay light when the system prefers dark mode', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/em/shop/order-service');
+
+    const canvas = page.locator('.react-flow__background');
+    await expect(canvas).toHaveCSS('background-color', 'oklch(1 0 0)');
+    await expect(page.locator('.react-flow__minimap')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+    await page.getByRole('tab', { name: 'Sequence' }).click();
+    await expect(page.getByText('Nothing to sequence yet')).toBeVisible();
+    await expect(canvas).toHaveCSS('background-color', 'oklch(1 0 0)');
+    await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('color-scheme', 'light');
+  });
+
   test('the overview shows one view at a time, landing on the model list', async ({ page }) => {
     await page.goto('/');
     const modelsHeading = page.getByRole('heading', { name: /Event Models/ });
