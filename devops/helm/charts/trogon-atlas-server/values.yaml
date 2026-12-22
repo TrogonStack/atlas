@@ -72,6 +72,14 @@ config:
   natsUrlSecret:
     name: ""
     key: url
+  # Optional NATS TLS client material. The Secret should contain the CA bundle,
+  # client certificate, and client key under these keys. Setting this Secret
+  # enables TLS for the server and artifact catalog connections.
+  natsTls:
+    existingSecret: ""
+    caKey: ca.crt
+    certKey: tls.crt
+    keyKey: tls.key
   # The registry that decides who owns which namespace is a KV bucket in
   # this store, so an unauthenticated NATS is a way around the server
   # rather than a way into it. The chart refuses to render an authenticated

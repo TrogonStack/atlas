@@ -292,6 +292,10 @@ Not done by the server, deliberately: a daemon holding push credentials is a dif
 | `config.natsUrl` | `nats://nats:4222` | NATS JetStream URL. Credentials may be embedded as userinfo, but land in the Deployment env in plaintext |
 | `config.natsUrlSecret.name` | `""` | Read the whole URL from this Secret instead; wins over `natsUrl` |
 | `config.natsUrlSecret.key` | `url` | Key within that Secret |
+| `config.natsTls.existingSecret` | `""` | Secret containing the NATS CA, client certificate, and client key |
+| `config.natsTls.caKey` | `ca.crt` | Secret key for the NATS server CA bundle |
+| `config.natsTls.certKey` | `tls.crt` | Secret key for the NATS client certificate |
+| `config.natsTls.keyKey` | `tls.key` | Secret key for the NATS client private key |
 | `config.acknowledgeUnauthenticatedStore` | `false` | override the credential-less `natsUrl` refusal |
 | `config.changeCursorKey.existingSecret` | `""` | seal `ListChanges` cursors with a Secret-held key instead of a per-process random one; required once more than one replica serves the same poll |
 | `config.changeCursorKey.key` | `change-cursor-key` | Key within that Secret |

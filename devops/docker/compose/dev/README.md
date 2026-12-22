@@ -172,6 +172,9 @@ for server settings, direct S3 uploads, CLI/MCP operations, and retention.
 | `--listen` | `TROGON_ATLAS_LISTEN` | `0.0.0.0:50069` |
 | `--store` | `TROGON_ATLAS_STORE` | `memory` (ephemeral; use `nats` in production) |
 | `--nats-url` | `TROGON_ATLAS_NATS_URL` | `nats://127.0.0.1:4222` |
+| `--nats-tls-ca` | `TROGON_ATLAS_NATS_TLS_CA` | unset |
+| `--nats-tls-cert` | `TROGON_ATLAS_NATS_TLS_CERT` | unset |
+| `--nats-tls-key` | `TROGON_ATLAS_NATS_TLS_KEY` | unset |
 | `--nats-bucket` | `TROGON_ATLAS_NATS_BUCKET` | `trogon-atlas-entities` |
 | `--nats-stream` | `TROGON_ATLAS_NATS_STREAM` | `TROGON_ATLAS_CHANGES` |
 | `--nats-subject-root` | `TROGON_ATLAS_NATS_SUBJECT_ROOT` | `atlas.changes` |

@@ -21,6 +21,9 @@ for the full list. The key ones:
 | `--listen`                        | `TROGON_ATLAS_LISTEN`                  | `0.0.0.0:50069`        |
 | `--store`                         | `TROGON_ATLAS_STORE`                   | `nats`                 |
 | `--nats-url`                      | `TROGON_ATLAS_NATS_URL`                | `nats://127.0.0.1:4222`|
+| `--nats-tls-ca`                   | `TROGON_ATLAS_NATS_TLS_CA`             | (unset)               |
+| `--nats-tls-cert`                 | `TROGON_ATLAS_NATS_TLS_CERT`           | (unset)               |
+| `--nats-tls-key`                  | `TROGON_ATLAS_NATS_TLS_KEY`            | (unset)               |
 | `--llm`                           | `TROGON_ATLAS_LLM`                     | `disabled`             |
 | `--llm-api-key`                   | `TROGON_ATLAS_LLM_API_KEY`             | (fallback: `ANTHROPIC_API_KEY`) |
 | `--llm-max-tokens`                | `TROGON_ATLAS_LLM_MAX_TOKENS`          | `4096`                 |
@@ -47,6 +50,11 @@ for the full list. The key ones:
 (`nats://service:secret@host:4222`) for a server with authentication enabled.
 They are lifted out of the URL into the connection options at connect time, so
 the URL that reaches logs and error messages no longer carries the secret.
+
+Set `TROGON_ATLAS_NATS_TLS_CA` to a PEM CA bundle to require TLS and verify
+the NATS server with that bundle. Set `TROGON_ATLAS_NATS_TLS_CERT` and
+`TROGON_ATLAS_NATS_TLS_KEY` together to authenticate the client with mutual
+TLS. The same connection settings are used for the artifact catalog.
 
 Set `TROGON_ATLAS_GIT_MIRROR_WRITE_TXT=1` to also write a human-readable `.txt`
 debug dump alongside each `.binpb` file in the mirror. Off by default because
