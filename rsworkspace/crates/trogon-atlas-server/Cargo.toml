@@ -12,6 +12,10 @@ autotests = false
 name = "integration"
 path = "tests/integration.rs"
 
+[[test]]
+name = "tls_http"
+path = "tests/tls_http.rs"
+
 [features]
 default = []
 
@@ -89,7 +93,7 @@ rcgen = "0.14"
 tonic = { workspace = true, features = ["tls-ring"] }
 wiremock = "0.6"
 trogon-atlas-testsupport = { workspace = true }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["io-util", "process", "test-util"] }
 proptest = "1"
 async-trait = { workspace = true }
 tempfile = { workspace = true }
