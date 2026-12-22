@@ -614,6 +614,10 @@ async fn await_inflight_drain(
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // async-nats builds its client TLS configuration through rustls' process
+    // default. Atlas enables both ring and aws-lc-rs through its exporters,
+    // so rustls cannot choose one from crate features on its own.
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let telemetry = trogon_atlas_server::telemetry::init_telemetry()?;
     let meter = telemetry.meter();
     let store_metrics = StoreMetrics::new(&meter);
