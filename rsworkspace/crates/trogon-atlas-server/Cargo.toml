@@ -71,6 +71,7 @@ toml = "1.1"
 tower = { version = "0.5", features = ["timeout", "util"] }
 http = "1"
 http-body = "1"
+form_urlencoded = "1.2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tantivy = "0.27"
 prost-reflect = { version = "0.16", features = ["text-format"] }

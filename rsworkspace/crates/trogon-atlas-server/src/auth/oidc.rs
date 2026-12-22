@@ -32,7 +32,8 @@ pub(super) struct Introspector {
     config: OidcConfig,
     endpoint: Url,
     client: Client,
-    secret: Arc<str>,
+    encoded_client_id: Arc<str>,
+    encoded_secret: Arc<str>,
     secret_digest: TokenDigest,
 }
 
@@ -56,7 +57,7 @@ impl Introspector {
         if !local && (issuer.scheme() != "https" || endpoint.scheme() != "https") {
             return Err("OIDC issuer and introspection endpoint require HTTPS".into());
         }
-        if !valid_identifier(&config.client_id) || config.client_id.contains(':') {
+        if !valid_identifier(&config.client_id) {
             return Err("invalid OIDC client_id".into());
         }
         if config.audiences.is_empty() || config.audiences.keys().any(|a| !valid_identifier(a)) {
@@ -73,11 +74,12 @@ impl Introspector {
             .build()
             .map_err(|_| "could not build OIDC introspection client")?;
         Ok(Self {
+            encoded_client_id: form_component(&config.client_id),
+            encoded_secret: form_component(&secret),
             config,
             endpoint,
             client,
             secret_digest: TokenDigest::of(&secret),
-            secret: Arc::from(secret),
         })
     }
 
@@ -92,7 +94,7 @@ impl Introspector {
         let mut response = self
             .client
             .post(self.endpoint.clone())
-            .basic_auth(&self.config.client_id, Some(self.secret.as_ref()))
+            .basic_auth(&self.encoded_client_id, Some(&self.encoded_secret))
             .form(&[("token", token), ("token_type_hint", "access_token")])
             .send()
             .await
@@ -114,6 +116,13 @@ impl Introspector {
             time::OffsetDateTime::now_utc().unix_timestamp(),
         )
     }
+}
+
+// RFC 6749 §2.3.1 requires each component to be encoded before Basic joins them.
+fn form_component(value: &str) -> Arc<str> {
+    form_urlencoded::byte_serialize(value.as_bytes())
+        .collect::<String>()
+        .into()
 }
 
 fn parse_url(value: &str) -> Result<Url, String> {
@@ -284,11 +293,14 @@ mod tests {
             "http://localhost",
             "http://127.0.0.1.example",
             "ftp://127.0.0.1",
-            "https://idp.example/path",
+            "https://user@[::1]",
             "https://idp.example?query",
             "https://idp.example#fragment",
         ] {
-            assert!(Introspector::new(config(url), dir.path()).is_err());
+            assert!(
+                Introspector::new(config(url), dir.path()).is_err(),
+                "accepted forbidden URL {url}"
+            );
         }
         let mut empty = config("https://idp.example");
         empty.audiences.clear();
@@ -302,11 +314,17 @@ mod tests {
     async fn posts_opaque_token_and_only_returns_verified_subject() {
         let server = MockServer::start().await;
         let dir = tempfile::tempdir().unwrap();
-        let secret = credential(dir.path());
-        let client = Introspector::new(config(&server.uri()), dir.path()).unwrap();
+        let suffix = uuid::Uuid::now_v7();
+        std::fs::write(dir.path().join("client"), format!("+:/% {suffix}\n")).unwrap();
+        let mut provider = config(&server.uri());
+        provider.client_id = "atlas:api+test client".into();
+        let client = Introspector::new(provider, dir.path()).unwrap();
         Mock::given(method("POST"))
             .and(path("/introspect"))
-            .and(basic_auth("atlas", secret))
+            .and(basic_auth(
+                "atlas%3Aapi%2Btest+client",
+                format!("%2B%3A%2F%25+{suffix}"),
+            ))
             .and(header("content-type", "application/x-www-form-urlencoded"))
             .and(body_string(
                 "token=opaque%2B%2F%3D&token_type_hint=access_token",
