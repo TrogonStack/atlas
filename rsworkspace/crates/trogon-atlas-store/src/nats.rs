@@ -36,6 +36,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -307,6 +308,14 @@ pub struct NatsStoreConfig {
     /// the URL's userinfo when `url` carries one; set it directly to keep the
     /// secret out of the URL entirely.
     pub credentials: Option<NatsCredentials>,
+    /// CA bundle used to verify the NATS server. Setting this enables TLS and
+    /// replaces the platform root store with the supplied bundle.
+    pub tls_root_cert: Option<PathBuf>,
+    /// Client certificate used for NATS mutual TLS. Must be supplied together
+    /// with [`Self::tls_client_key`].
+    pub tls_client_cert: Option<PathBuf>,
+    /// Private key for [`Self::tls_client_cert`].
+    pub tls_client_key: Option<PathBuf>,
     /// KV bucket holding entities.
     pub bucket: String,
     /// KV bucket holding branch overlays (metadata rows and copy-on-write
@@ -365,18 +374,36 @@ pub struct NatsStoreConfig {
 }
 
 impl NatsStoreConfig {
-    pub fn connection_options(&self) -> async_nats::ConnectOptions {
-        let options = async_nats::ConnectOptions::new();
+    pub fn connection_options(&self) -> StoreResult<async_nats::ConnectOptions> {
+        self.validate_tls()?;
+        let mut options = async_nats::ConnectOptions::new();
         match &self.credentials {
-            Some(credentials) => credentials.apply(options),
-            None => options,
+            Some(credentials) => options = credentials.apply(options),
+            None => {}
         }
+        if let Some(root_cert) = &self.tls_root_cert {
+            options = options.add_root_certificates(root_cert.clone());
+        }
+        if let (Some(client_cert), Some(client_key)) = (&self.tls_client_cert, &self.tls_client_key)
+        {
+            options = options.add_client_certificate(client_cert.clone(), client_key.clone());
+        }
+        if self.tls_root_cert.is_some()
+            || self.tls_client_cert.is_some()
+            || self.tls_client_key.is_some()
+        {
+            options = options.require_tls(true);
+        }
+        Ok(options)
     }
     pub fn new(url: impl Into<String>, metrics: StoreMetrics) -> Self {
         let (url, credentials) = split_url_credentials(&url.into());
         Self {
             url,
             credentials,
+            tls_root_cert: None,
+            tls_client_cert: None,
+            tls_client_key: None,
             bucket: DEFAULT_KV_BUCKET.into(),
             branches_bucket: DEFAULT_BRANCHES_KV_BUCKET.into(),
             changesets_bucket: DEFAULT_CHANGESETS_KV_BUCKET.into(),
@@ -416,6 +443,7 @@ impl NatsStoreConfig {
     }
 
     fn validate(&self) -> StoreResult<()> {
+        self.validate_tls()?;
         validate_nats_name("bucket", &self.bucket)?;
         validate_nats_name("branches_bucket", &self.branches_bucket)?;
         validate_nats_name("changesets_bucket", &self.changesets_bucket)?;
@@ -439,6 +467,16 @@ impl NatsStoreConfig {
         if self.lease_renew_interval >= self.lease_duration {
             return Err(StoreError::InvalidArgument(
                 "NatsStoreConfig.lease_renew_interval must be shorter than lease_duration".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_tls(&self) -> StoreResult<()> {
+        if self.tls_client_cert.is_some() != self.tls_client_key.is_some() {
+            return Err(StoreError::InvalidArgument(
+                "NatsStoreConfig.tls_client_cert and tls_client_key must be supplied together"
+                    .into(),
             ));
         }
         Ok(())
@@ -648,7 +686,7 @@ impl NatsStore {
         config.validate()?;
         let metrics = config.metrics.clone();
         let connect_options = config
-            .connection_options()
+            .connection_options()?
             .connection_timeout(Duration::from_secs(10))
             .retry_on_initial_connect()
             .event_callback(move |event| {
@@ -6375,6 +6413,27 @@ mod tests {
         assert_eq!(c.subject_wildcard(), "atlas.changes.>");
         assert!(c.changes_max_age.is_some());
         assert!(c.changes_max_msgs.is_some());
+    }
+
+    #[test]
+    fn nats_tls_paths_require_a_complete_client_certificate_pair() {
+        let mut config = NatsStoreConfig::new("nats://example:4222", StoreMetrics::default());
+        assert!(config.connection_options().is_ok());
+
+        config.tls_root_cert = Some(PathBuf::from("ca.pem"));
+        assert!(config.connection_options().is_ok());
+
+        config.tls_client_cert = Some(PathBuf::from("client.pem"));
+        let error = match config.connection_options() {
+            Ok(_) => panic!("missing key must be rejected"),
+            Err(error) => error,
+        };
+        assert!(
+            matches!(error, StoreError::InvalidArgument(message) if message.contains("tls_client_cert") && message.contains("tls_client_key"))
+        );
+
+        config.tls_client_key = Some(PathBuf::from("client-key.pem"));
+        assert!(config.connection_options().is_ok());
     }
 
     #[test]
