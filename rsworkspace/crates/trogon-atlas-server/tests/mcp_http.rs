@@ -65,14 +65,14 @@ type McpClient = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 
 /// The server's gRPC listener with `/mcp` merged onto the same port, exactly
 /// as `main.rs` serves them when `--mcp` is set.
-struct McpHttp {
-    addr: std::net::SocketAddr,
+pub(super) struct McpHttp {
+    pub(super) addr: std::net::SocketAddr,
     shutdown: tokio::sync::oneshot::Sender<()>,
     task: tokio::task::JoinHandle<Result<(), tonic::transport::Error>>,
 }
 
 impl McpHttp {
-    async fn start(registry: TokenRegistry) -> Self {
+    pub(super) async fn start(registry: TokenRegistry) -> Self {
         Self::start_with_hosts(registry, "127.0.0.1".parse().unwrap()).await
     }
 
@@ -142,7 +142,7 @@ impl McpHttp {
 
     /// An MCP client whose every request carries `auth_token` as its own
     /// `Authorization: Bearer` header.
-    async fn client(&self, auth_token: Option<&str>) -> McpClient {
+    pub(super) async fn client(&self, auth_token: Option<&str>) -> McpClient {
         self.try_client(auth_token, None).await.unwrap()
     }
 
@@ -186,7 +186,7 @@ impl McpHttp {
         response.into_inner().status.try_into().unwrap()
     }
 
-    async fn shut_down(self) {
+    pub(super) async fn shut_down(self) {
         let _ = self.shutdown.send(());
         tokio::time::timeout(Duration::from_secs(10), self.task)
             .await
@@ -200,7 +200,7 @@ fn tool_names(tools: &[rmcp::model::Tool]) -> HashSet<String> {
     tools.iter().map(|t| t.name.to_string()).collect()
 }
 
-fn who_am_i_body(result: &rmcp::model::CallToolResult) -> serde_json::Value {
+pub(super) fn who_am_i_body(result: &rmcp::model::CallToolResult) -> serde_json::Value {
     assert!(
         !result.is_error.unwrap_or(false),
         "who_am_i must succeed: {result:?}"
@@ -208,7 +208,7 @@ fn who_am_i_body(result: &rmcp::model::CallToolResult) -> serde_json::Value {
     serde_json::from_str(result.content[0].as_text().unwrap().text.as_str()).unwrap()
 }
 
-fn tool_call(name: &'static str, arguments: serde_json::Value) -> CallToolRequestParams {
+pub(super) fn tool_call(name: &'static str, arguments: serde_json::Value) -> CallToolRequestParams {
     let serde_json::Value::Object(arguments) = arguments else {
         panic!("tool arguments must be a JSON object");
     };

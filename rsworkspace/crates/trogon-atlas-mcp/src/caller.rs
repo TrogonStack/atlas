@@ -75,12 +75,16 @@ impl CallerToken {
     /// `None` when the request carries no `Authorization` header, which an
     /// anonymous server accepts and an authenticating one rejects.
     pub fn from_headers(headers: &http::HeaderMap) -> Result<Option<Self>, ErrorData> {
-        let Some(value) = headers.get(http::header::AUTHORIZATION) else {
+        let mut values = headers.get_all(http::header::AUTHORIZATION).iter();
+        let Some(value) = values.next() else {
             return Ok(None);
         };
         let malformed = || {
             ErrorData::invalid_request("the Authorization header must be `Bearer <token>`", None)
         };
+        if values.next().is_some() {
+            return Err(malformed());
+        }
         let value = value.to_str().map_err(|_| malformed())?;
         let (scheme, token) = value.split_once(' ').ok_or_else(malformed)?;
         let token = token.trim();
@@ -101,6 +105,16 @@ mod tests {
         let mut headers = http::HeaderMap::new();
         headers.insert(http::header::AUTHORIZATION, authorization.parse().unwrap());
         headers
+    }
+
+    #[test]
+    fn conflicting_authorization_headers_are_rejected() {
+        let mut headers = headers("Bearer first");
+        headers.append(
+            http::header::AUTHORIZATION,
+            "Bearer second".parse().unwrap(),
+        );
+        assert!(CallerToken::from_headers(&headers).is_err());
     }
 
     #[test]

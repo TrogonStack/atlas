@@ -1,0 +1,118 @@
+# Authenticate Atlas callers through an OIDC gateway
+
+Use this setup when the gateway handles browser sign-in and Atlas must
+identify the person behind each request. Studio remains read-only. CLI
+and MCP clients can use access tokens issued for Atlas directly.
+
+## Configure the issuer
+
+Register a dedicated OIDC client for Studio on the gateway. Use the
+authorization code flow with PKCE, an exact HTTPS callback URL, and a
+refreshable session. Register an API client if direct callers need one.
+
+Give the server credentials for the issuer's [RFC 7662 introspection
+endpoint](https://www.rfc-editor.org/rfc/rfc7662). It must support HTTP
+Basic client authentication. Confirm that an active access token returns
+`iss`, `sub`, `aud`, and `exp`. Record the expected issuer and the audiences
+reserved for Atlas. Some providers use the issuing client ID as the
+audience. Allow only clients dedicated to Atlas in that case.
+
+## Bind people to Atlas principals
+
+Set `TROGON_ATLAS_AUTH_TOKENS_FILE` to a registry like the following.
+Replace the example identifiers with values from your provider. Take
+`oidc_subject` from the verified access token's introspection response.
+Choose a stable principal name. Never reassign it to another person because
+the name appears in the change history.
+
+```toml
+[oidc]
+issuer = "https://identity.example.org"
+introspection_endpoint = "https://identity.example.org/introspect"
+client_id = "atlas-introspection"
+client_secret_file = "introspection-client-secret"
+audiences = { atlas-studio = "reader", atlas-api = "writer" }
+
+[principals.alex]
+oidc_subject = "user-71"
+role = "writer"
+parent = "shop"
+namespaces = ["orders"]
+
+[principals.jordan]
+oidc_subject = "user-83"
+role = "reader"
+parent = "shop"
+
+[principals.studio-probe]
+role = "reader"
+token_files = ["probe-key"]
+```
+
+Mount the secret files next to the registry. The server resolves relative
+paths from that directory. In the umbrella chart, set
+`server.auth.tokensFile.existingSecret` to a Secret containing the registry
+and its referenced files. Mount only the probe key in Studio through
+`studio.auth.token.existingSecret` and `studio.auth.token.key`.
+
+Each audience sets a maximum role. Atlas uses the least privileged role
+among the principal and all matching audiences. The example lets Alex
+write orders with an API access token. Alex's Studio access token stays
+read-only even if presented directly to gRPC.
+
+The registry accepts one issuer. Each subject maps to one principal with
+the usual [role, namespace and ownership rules](../explanation/authorization.md).
+Omitting `parent` gives access across owners. A namespace list restricts
+writes only. Keep separate principals for [API keys](issue-an-api-key.md)
+and for each automation identity. The registry rejects a subject with an
+API key on the same principal.
+
+Atlas checks local API keys first. With subject bindings configured, it
+sends every other well-formed bearer to the trusted introspection endpoint.
+Use HTTPS for both URLs. HTTP is limited to local tests with numeric
+loopback addresses on both URLs. The server rejects inactive, expired,
+premature, wrong-issuer, wrong-audience and unmapped tokens. It also
+rejects delegated tokens with an `act` claim because a single author
+cannot represent both parties. A provider outage denies the request.
+
+## Route Studio and API traffic
+
+1. Protect the whole Studio origin, including `/api/*` and the change
+   stream. Permit only the gateway to reach Studio. Use TLS between
+   services. Keep NATS private.
+1. At the gateway, discard caller-supplied identity headers and replace
+   the incoming Authorization header with one bearer access token from
+   the authenticated session. Keep ID tokens and session cookies at the
+   gateway. In Envoy Gateway, enable `spec.oidc.forwardAccessToken` in
+   the route's SecurityPolicy. Keep `passThroughAuthHeader` disabled.
+   Retain the gateway's normal dashboard access checks.
+1. Set `studio.auth.passthrough=true` or
+   `TROGON_ATLAS_AUTH_PASSTHROUGH=true`. The bridge uses the probe key
+   only for server information and readiness. It forwards the caller's
+   token on model requests and change polls. A shared proxy can hit the
+   default limit of four simultaneous streams per source IP. Size
+   `TROGON_ATLAS_STUDIO_SSE_MAX_PER_IP` for that deployment.
+1. Route gRPC and `/mcp` separately from browser login. Preserve the
+   caller's access token. Add the MCP gateway hostname to
+   `server.mcp.allowedHosts`. Configure clients to supply and renew their
+   own token. The CLI reads `TROGON_ATLAS_AUTH_TOKEN` and MCP uses the
+   Authorization bearer header.
+
+## Verify attribution
+
+1. Sign in as different people and check that each sees the expected
+   namespaces. Confirm the authenticated RPC log has the mapped principal,
+   issuer, subject and RPC name. This event records authentication before
+   authorization. It does not prove a successful write.
+1. Call `WhoAmI` or the MCP tool `who_am_i` with each person's credential.
+   Write different test entities as authorized writers and inspect
+   `GetChangeset` for the expected author, RPC, affected entities and time.
+   Confirm that a reader cannot write. See
+   [changeset coverage and recovery limits](../explanation/changesets.md).
+1. Revoke one credential. Its next RPC must fail while the other caller
+   retains access. Atlas introspects every access token on each RPC.
+   A running gRPC stream authenticates at open. Studio checks again on
+   each poll and reconnects through the gateway when a token expires.
+1. Verify a request without a bearer cannot impersonate a user through
+   `X-Forwarded-User` or an author header. Check the gateway refresh path
+   across token expiry. Never log credentials, cookies or token responses.

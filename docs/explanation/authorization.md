@@ -33,7 +33,7 @@ Implementation notes that refine the original proposal:
 
 - `DeleteEntity` (single, targeted) requires `writer`, not `admin`; only the
   bulk-destructive `DeleteByQuery` requires `admin`.
-- Enforcement wiring: the `BearerAuth` interceptor (authentication) wraps an
+- Enforcement wiring: the asynchronous `BearerAuth` layer wraps an
   inner tower `AuthzLayer` (authorization), so the Principal is resolved
   before the role check runs. `tests/auth_stack.rs` drives real requests
   through the same composition and fails if the ordering is ever inverted.
@@ -204,8 +204,9 @@ Maintenance rules:
 
 ### The token registry (config, maintained by the operator)
 
-A TOML file, keyed by principal name, with each principal holding a role and a
-list of currently valid tokens:
+The TOML registry assigns a role and optional scope to each principal. A
+principal can authenticate through [OIDC access token introspection](../how-to/use-oidc-with-a-gateway.md)
+or hold API keys. The following registry uses API keys.
 
 ```toml
 # trogon-atlas token registry
@@ -238,9 +239,10 @@ reload they are refused with the previous registry left in force:
 - Principal names are restricted to the same safe charset as
   `sanitize_author_field`, because they appear in logs, traces, and git
   mirror commits.
-- A principal must declare at least one key, via `tokens` or `token_files`.
-  A principal nobody can authenticate as is a typo, and it fails in the
-  direction where an operator believes a key is live when it is not.
+- A principal must declare an `oidc_subject` or at least one key via `tokens`
+  or `token_files`. The registry rejects mixed credentials for one principal
+  and duplicate subject bindings. Only the configured issuer can authenticate
+  an OIDC subject.
 
 The token array exists to make rotation a first-class operation: add the new
 token, switch the client, remove the old token. Two entries under one
@@ -416,9 +418,10 @@ the Studio side keeps it in the gateway env.
 request arrives with "authorization: Bearer <token>"
         |
         v
-BearerAuth interceptor: look up token in the registry
-        -> found: Principal { name, role } inserted into request extensions
-        -> not found: UNAUTHENTICATED
+BearerService checks local keys, then introspects unknown bearers if enabled
+        -> recognized key or verified subject: insert the mapped Principal
+        -> absent, invalid or unmapped credentials: UNAUTHENTICATED
+        -> issuer unavailable: UNAVAILABLE
         |
         v
 authz layer (tower, keyed on URI path): required_role(path)
@@ -435,8 +438,7 @@ the authenticated principal name becomes the committer identity.
 
 ### Operations
 
-The entire runtime maintenance surface is three file edits, none of which
-restarts anything:
+The registry supports these API key edits during operation.
 
 - **Onboard a client**: generate a token (`openssl rand -hex 32`), add a
   principal (or a token to an existing one), hand the token to the client.
@@ -1010,11 +1012,10 @@ tools.
 
 ## Phase 2 (deferred until a real requirement exists)
 
-- **JWT/OIDC**: signed tokens carrying identity and role as claims, replacing
-  the server-side registry. This is also the natural fix for the Studio
-  realtime gap: NATS supports JWT auth natively, so the same issuer can mint
-  scoped, expiring NATS user credentials for the browser instead of the
-  shared `NATS_WS_AUTH_TOKEN`.
+- **Local JWT validation and built-in browser login.** Today a gateway
+  manages the OIDC session. Atlas checks the access token at the issuer
+  and applies the local grant for its subject. Studio streams changes
+  through its bridge under the same credential.
 - **mTLS** for service-to-service clients (Studio gateway) to remove
   shared secrets entirely. The server's tonic `tls` feature is already
   enabled.
@@ -1029,7 +1030,3 @@ tools.
   than deferring it: `organization#parent` is recursive there. Teaching the
   registry its own hierarchy only becomes worthwhile if a deployment wants
   nesting without running SpiceDB.
-
-Phase 1 stops where it does because a role check on `DeleteByQuery` plus
-authenticated mirror authorship buys most of the risk reduction, and the
-JWT/NATS work only pays for itself once Studio needs per-user identity.

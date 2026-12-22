@@ -11,6 +11,9 @@ use subtle::ConstantTimeEq;
 use tonic::{Request, Status};
 use tower::{Layer, Service};
 
+mod oidc;
+pub use oidc::OidcConfig;
+
 // ---------------------------------------------------------------------------
 // Role
 // ---------------------------------------------------------------------------
@@ -376,6 +379,8 @@ impl std::fmt::Debug for TokenDigest {
 #[serde(deny_unknown_fields)]
 pub struct PrincipalConfig {
     pub role: Role,
+    /// Exact subject from the registry's issuer. Cannot also hold API keys.
+    pub oidc_subject: Option<String>,
     /// `user` (the default) or `agent`. See [`PrincipalKind`]. Absent means
     /// `user`, so adding this field changes no existing registry's behavior.
     #[serde(default)]
@@ -419,6 +424,7 @@ pub struct PrincipalConfig {
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegistryFile {
+    pub oidc: Option<OidcConfig>,
     pub principals: HashMap<String, PrincipalConfig>,
 }
 
@@ -474,9 +480,16 @@ fn warn_if_world_readable(_path: &Path) {}
 pub struct TokenRegistry {
     // Maps raw token bytes -> Principal. Arc so Clone is cheap.
     entries: Arc<Vec<(TokenDigest, Principal)>>,
+    oidc: Option<Arc<OidcBindings>>,
     /// When true, every request is treated as an anonymous Admin. Used when
     /// `--insecure-allow-anonymous` is active and no registry file is given.
     pub anonymous_admin: bool,
+}
+
+#[derive(Debug, PartialEq)]
+struct OidcBindings {
+    provider: oidc::Introspector,
+    subjects: HashMap<String, Principal>,
 }
 
 impl TokenRegistry {
@@ -505,6 +518,7 @@ impl TokenRegistry {
     /// be read.
     pub fn from_file_contents_in(file: RegistryFile, base_dir: &Path) -> Result<Self, String> {
         let mut entries: Vec<(TokenDigest, Principal)> = Vec::new();
+        let mut subjects = HashMap::new();
         // Keyed on the plaintext token, which only exists during load. The
         // value records where the token came from so a duplicate can name
         // both sources instead of just saying "somewhere".
@@ -550,6 +564,33 @@ impl TokenRegistry {
                     "principal {name:?} is kind=agent and has no parent; an agent must be delegated by an owner",
                 ));
             }
+            let principal = Principal {
+                name: Arc::from(name.as_str()),
+                role: cfg.role,
+                kind: cfg.kind,
+                is_anonymous: false,
+                namespaces,
+                parent,
+            };
+            if let Some(subject) = cfg.oidc_subject {
+                if file.oidc.is_none() {
+                    return Err(format!(
+                        "principal {name:?} sets oidc_subject without [oidc]"
+                    ));
+                }
+                if !oidc::valid_subject(&subject) {
+                    return Err(format!("principal {name:?} has an invalid oidc_subject"));
+                }
+                if !cfg.tokens.is_empty() || !cfg.token_files.is_empty() {
+                    return Err(format!(
+                        "principal {name:?} cannot mix oidc_subject and API keys"
+                    ));
+                }
+                if subjects.insert(subject, principal).is_some() {
+                    return Err("each oidc_subject must map to exactly one principal".into());
+                }
+                continue;
+            }
             // Inline tokens and file-sourced tokens are the same thing once
             // read, and both must be deduplicated against each other, so they
             // are gathered into one list before validation.
@@ -585,22 +626,20 @@ impl TokenRegistry {
                     ));
                 }
                 seen_tokens.insert(token.clone(), source);
-                entries.push((
-                    TokenDigest::of(&token),
-                    Principal {
-                        name: Arc::from(name.as_str()),
-                        role: cfg.role,
-                        kind: cfg.kind,
-                        is_anonymous: false,
-                        namespaces: namespaces.clone(),
-                        parent: parent.clone(),
-                    },
-                ));
+                entries.push((TokenDigest::of(&token), principal.clone()));
             }
         }
 
+        let oidc = match file.oidc {
+            Some(config) => Some(Arc::new(OidcBindings {
+                provider: oidc::Introspector::new(config, base_dir)?,
+                subjects,
+            })),
+            None => None,
+        };
         Ok(Self {
             entries: Arc::new(entries),
+            oidc,
             anonymous_admin: false,
         })
     }
@@ -613,8 +652,13 @@ impl TokenRegistry {
     pub fn load(path: &Path) -> Result<Self, String> {
         let contents = std::fs::read_to_string(path)
             .map_err(|e| format!("reading token registry {}: {e}", path.display()))?;
-        let file: RegistryFile = toml::from_str(&contents)
-            .map_err(|e| format!("parsing token registry {}: {e}", path.display()))?;
+        // TOML diagnostics quote the offending line, which can contain a credential.
+        let file: RegistryFile = toml::from_str(&contents).map_err(|e: toml::de::Error| {
+            let line = e
+                .span()
+                .map_or(1, |span| contents[..span.start].matches('\n').count() + 1);
+            format!("parsing token registry {} near line {line}", path.display())
+        })?;
         // Against the registry's own directory, so moving the pair of files
         // together keeps them working and the server's cwd never matters.
         let base = path.parent().unwrap_or_else(|| Path::new(""));
@@ -632,7 +676,9 @@ impl TokenRegistry {
     pub fn memberships(&self) -> Vec<(Arc<str>, trogon_atlas_core::OwnerId)> {
         let mut seen: HashSet<(String, String)> = HashSet::new();
         let mut out = Vec::new();
-        for (_, principal) in self.entries.iter() {
+        let keys = self.entries.iter().map(|(_, principal)| principal);
+        let users = self.oidc.iter().flat_map(|oidc| oidc.subjects.values());
+        for principal in keys.chain(users) {
             let Some(parent) = principal.parent.as_ref() else {
                 continue;
             };
@@ -649,6 +695,7 @@ impl TokenRegistry {
     pub fn anonymous() -> Self {
         Self {
             entries: Arc::new(Vec::new()),
+            oidc: None,
             anonymous_admin: true,
         }
     }
@@ -670,6 +717,7 @@ impl TokenRegistry {
         )];
         Self {
             entries: Arc::new(entries),
+            oidc: None,
             anonymous_admin: false,
         }
     }
@@ -689,6 +737,7 @@ impl TokenRegistry {
     #[must_use]
     pub fn grants_same_as(&self, other: &Self) -> bool {
         self.anonymous_admin == other.anonymous_admin
+            && self.oidc == other.oidc
             && self.entries.len() == other.entries.len()
             && self.entries.iter().all(|(digest, principal)| {
                 other.entries.iter().any(|(candidate, other_principal)| {
@@ -720,15 +769,9 @@ impl TokenRegistry {
 }
 
 // ---------------------------------------------------------------------------
-// BearerAuth interceptor
+// Bearer authentication
 // ---------------------------------------------------------------------------
 
-/// Tonic interceptor that resolves the bearer token to a `Principal` and
-/// inserts it into request extensions. Unknown tokens result in
-/// UNAUTHENTICATED.
-///
-/// Authorization (role >= `required_role`) is enforced by `AuthzLayer` further
-/// down the tower stack where the URI path is accessible.
 /// The registry currently in force, swappable while the server is serving.
 ///
 /// A [`TokenRegistry`] is an immutable snapshot on purpose: the authentication
@@ -792,7 +835,7 @@ impl BearerAuth {
         }
     }
 
-    /// The handle this interceptor authenticates against, for a reloader to
+    /// The handle this service authenticates against, for a reloader to
     /// swap snapshots into.
     #[must_use]
     pub fn live(&self) -> LiveRegistry {
@@ -800,37 +843,146 @@ impl BearerAuth {
     }
 }
 
+fn rejected() -> Status {
+    Status::unauthenticated("invalid or missing bearer token")
+}
+
+fn bearer(value: &str) -> Result<&str, Status> {
+    value
+        .strip_prefix("Bearer ")
+        .filter(|v| !v.is_empty())
+        .ok_or_else(rejected)
+}
+
+impl TokenRegistry {
+    fn anonymous_principal() -> Principal {
+        Principal {
+            name: Arc::from("anonymous"),
+            role: Role::Admin,
+            kind: PrincipalKind::User,
+            is_anonymous: true,
+            namespaces: crate::scope::NamespaceScope::unrestricted(),
+            parent: None,
+        }
+    }
+
+    async fn authenticate(
+        &self,
+        headers: &mut http::HeaderMap,
+        path: &str,
+    ) -> Result<Principal, Status> {
+        if self.anonymous_admin {
+            return Ok(Self::anonymous_principal());
+        }
+        let mut values = headers.get_all(http::header::AUTHORIZATION).iter();
+        let (Some(value), None) = (values.next(), values.next()) else {
+            return Err(rejected());
+        };
+        let token = bearer(value.to_str().map_err(|_| rejected())?)?;
+        if let Some(principal) = self.lookup(token) {
+            return Ok(principal);
+        }
+        let oidc = self
+            .oidc
+            .as_ref()
+            .filter(|o| !o.subjects.is_empty())
+            .ok_or_else(rejected)?;
+        let subject = oidc.provider.subject(token).await?;
+        let mut principal = oidc
+            .subjects
+            .get(&subject.id)
+            .cloned()
+            .ok_or_else(rejected)?;
+        principal.role = principal.role.min(subject.role_limit);
+        // The Git mirror would otherwise accept an unverified email as
+        // part of the identity of an authenticated OIDC user.
+        headers.remove("x-trogon-atlas-author-email");
+        if required_role(path).is_some() {
+            tracing::info!(
+                principal = %principal.name, issuer = oidc.provider.issuer(),
+                subject = %subject.id, role = ?principal.role, rpc = path, "authenticated OIDC caller"
+            );
+        }
+        Ok(principal)
+    }
+}
+
+// Tonic's synchronous interceptor is for key-only callers. Network and MCP
+// services use the async layer below so they can consult the issuer.
 impl tonic::service::Interceptor for BearerAuth {
     fn call(&mut self, mut req: Request<()>) -> Result<Request<()>, Status> {
         let registry = self.registry.current();
-        if registry.anonymous_admin {
-            req.extensions_mut().insert(Principal {
-                name: Arc::from("anonymous"),
-                role: Role::Admin,
-                kind: PrincipalKind::User,
-                is_anonymous: true,
-                namespaces: crate::scope::NamespaceScope::unrestricted(),
-                parent: None,
-            });
-            return Ok(req);
-        }
-
-        let Some(provided) = req
-            .metadata()
-            .get("authorization")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-        else {
-            return Err(Status::unauthenticated("invalid or missing bearer token"));
+        let principal = if registry.anonymous_admin {
+            TokenRegistry::anonymous_principal()
+        } else {
+            let mut values = req.metadata().get_all("authorization").iter();
+            let (Some(value), None) = (values.next(), values.next()) else {
+                return Err(rejected());
+            };
+            let token = bearer(value.to_str().map_err(|_| rejected())?)?;
+            registry.lookup(token).ok_or_else(rejected)?
         };
+        req.extensions_mut().insert(principal);
+        Ok(req)
+    }
+}
 
-        match registry.lookup(provided) {
-            Some(principal) => {
-                req.extensions_mut().insert(principal);
-                Ok(req)
-            }
-            None => Err(Status::unauthenticated("invalid or missing bearer token")),
+#[derive(Clone)]
+pub struct BearerService<S> {
+    inner: S,
+    registry: LiveRegistry,
+}
+
+impl<S> Layer<S> for BearerAuth {
+    type Service = BearerService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        BearerService {
+            inner,
+            registry: self.live(),
         }
+    }
+}
+
+impl<S: tonic::server::NamedService> tonic::server::NamedService for BearerService<S> {
+    const NAME: &'static str = S::NAME;
+}
+
+impl<S, B> Service<http::Request<B>> for BearerService<S>
+where
+    S: Service<http::Request<B>, Response = http::Response<tonic::body::Body>>
+        + Clone
+        + Send
+        + 'static,
+    S::Future: Send + 'static,
+    S::Error: Send + 'static,
+    B: Send + 'static,
+{
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: http::Request<B>) -> Self::Future {
+        let registry = self.registry.current();
+        let clone = self.inner.clone();
+        let mut inner = std::mem::replace(&mut self.inner, clone);
+        Box::pin(async move {
+            let (mut parts, body) = req.into_parts();
+            let principal = match registry
+                .authenticate(&mut parts.headers, parts.uri.path())
+                .await
+            {
+                Ok(principal) => principal,
+                Err(status) => return Ok(status.into_http()),
+            };
+            parts.headers.remove(http::header::AUTHORIZATION);
+            parts.extensions.insert(principal);
+            inner.call(http::Request::from_parts(parts, body)).await
+        })
     }
 }
 
@@ -839,7 +991,7 @@ impl tonic::service::Interceptor for BearerAuth {
 // ---------------------------------------------------------------------------
 
 /// Tower layer that wraps a service and enforces `required_role` against the
-/// HTTP request path. Must be placed after the `BearerAuth` interceptor so
+/// HTTP request path. Must be placed after `BearerAuth` so
 /// `Principal` is already in extensions.
 #[derive(Clone)]
 pub struct AuthzLayer;
@@ -1112,6 +1264,7 @@ tokens = ["ccc"]
             "bad\tname".to_owned(), // tab is a control character
             PrincipalConfig {
                 role: Role::Reader,
+                oidc_subject: None,
                 kind: PrincipalKind::User,
                 tokens: vec!["aaaa".to_owned()],
                 token_files: Vec::new(),
@@ -1119,7 +1272,10 @@ tokens = ["ccc"]
                 parent: None,
             },
         );
-        let file = RegistryFile { principals };
+        let file = RegistryFile {
+            oidc: None,
+            principals,
+        };
         let result = TokenRegistry::from_file_contents(file);
         assert!(
             result.is_err(),
@@ -1191,6 +1347,7 @@ namespaces = ["orders/*"]
             "accident".to_owned(),
             PrincipalConfig {
                 role: Role::Admin,
+                oidc_subject: None,
                 kind: PrincipalKind::User,
                 tokens: vec![String::new()],
                 token_files: Vec::new(),
@@ -1198,7 +1355,10 @@ namespaces = ["orders/*"]
                 parent: None,
             },
         );
-        let file = RegistryFile { principals };
+        let file = RegistryFile {
+            oidc: None,
+            principals,
+        };
         // Empty tokens should be rejected at load; if load succeeds, lookup must still deny.
         match TokenRegistry::from_file_contents(file) {
             Err(_) => {}
@@ -1561,6 +1721,77 @@ tokens = ["shared-key"]
             err.contains("api.key") && err.contains("studio"),
             "the error must name both sources so the operator can find them, got: {err}",
         );
+    }
+
+    #[test]
+    fn malformed_registry_diagnostics_never_echo_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("registry.toml");
+        let marker = uuid::Uuid::now_v7().to_string();
+        std::fs::write(&path, format!("[oidc]\nclient_secret = \"{marker}\"")).unwrap();
+        let error = TokenRegistry::load(&path).unwrap_err();
+        assert!(error.contains("near line"));
+        assert!(!error.contains(&marker));
+    }
+
+    #[test]
+    fn oidc_bindings_follow_registry_reload_and_owner_membership() {
+        use crate::token_reload::{reload_once, Reload};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("registry.toml");
+        std::fs::write(dir.path().join("client"), uuid::Uuid::now_v7().to_string()).unwrap();
+        let provider = r#"
+            [oidc]
+            issuer = "https://issuer.example"
+            introspection_endpoint = "https://issuer.example/introspect"
+            client_id = "atlas"
+            client_secret_file = "client"
+            audiences = { atlas = "writer" }
+            [principals]
+        "#;
+        let binding = r#"
+            [principals.alex]
+            role = "writer"
+            oidc_subject = "user-71"
+            parent = "shop"
+            namespaces = ["orders"]
+        "#;
+        let valid = format!("{provider}{binding}");
+        std::fs::write(&path, &valid).unwrap();
+        let live = LiveRegistry::from(TokenRegistry::load(&path).unwrap());
+        assert!(matches!(reload_once(&path, &live), Reload::Unchanged));
+        let initial = live.current();
+        assert_eq!(
+            initial.memberships(),
+            vec![(
+                Arc::from("alex"),
+                trogon_atlas_core::OwnerId::parse("shop").unwrap()
+            )]
+        );
+        let user = &initial.oidc.as_ref().unwrap().subjects["user-71"];
+        assert!(user.namespaces.admits("orders"));
+        assert!(!user.namespaces.admits("billing"));
+        for bad in [
+            binding.to_string(),
+            valid.replace("user-71", ""),
+            format!("{valid}\ntokens = [\"other\"]"),
+            format!("{valid}\ntoken_files = [\"client\"]"),
+            format!("{valid}{}", binding.replace("alex", "sam")),
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            assert!(matches!(reload_once(&path, &live), Reload::Rejected(_)));
+            assert!(Arc::ptr_eq(&initial, &live.current()));
+        }
+        for updated in [
+            valid.replace("user-71", "user-72"),
+            valid.replace("writer", "reader"),
+            provider.to_string(),
+        ] {
+            std::fs::write(&path, updated).unwrap();
+            assert!(matches!(reload_once(&path, &live), Reload::Installed(_)));
+        }
+        assert_eq!(live.current().memberships(), []);
     }
 
     /// A principal with neither source is unreachable, which is a typo rather

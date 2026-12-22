@@ -184,12 +184,12 @@ The server authenticates every RPC with a bearer token and authorizes it
 against a per-RPC role table. Concretely:
 
 - **Identity.** `--auth-tokens-file` / `TROGON_ATLAS_AUTH_TOKENS_FILE` points at
-  a TOML registry mapping each principal to a role, a list of valid tokens, and
-  an optional namespace allow-list (`examples/tokens.toml`). The `BearerAuth`
-  interceptor resolves the token to a
-  `Principal { name, role, is_anonymous, namespaces }` and inserts it into
-  request extensions (`src/auth.rs`). Lookup is constant-time per candidate
-  token.
+  a TOML registry mapping each principal to a role, optional namespace scope
+  and either API keys or a verified OIDC subject. The `BearerAuth` layer
+  checks local keys in constant time per candidate. With
+  [OIDC enabled](../../../docs/how-to/use-oidc-with-a-gateway.md) it can
+  introspect an access token before inserting the principal into request
+  extensions.
 - **Authorization.** `required_role` (`src/auth.rs`) maps each fully qualified
   gRPC path to a minimum role, with `Reader < Writer < Admin`. `AuthzLayer`
   enforces it. Reads require `Reader`, mutations require `Writer`, and
