@@ -1115,7 +1115,7 @@ async fn run(
     });
 
     // Request flow for the data-plane service, for gRPC and MCP callers alike:
-    //   InterceptedService/BearerAuth (token -> Principal in extensions, authn)
+    //   BearerService (token -> Principal in extensions, authn)
     //     -> AuthzLayer (required_role(uri.path()) vs principal.role, authz)
     //       -> handler
     let decision_log_plane =
