@@ -41,10 +41,11 @@ RUN --mount=type=bind,source=rsworkspace,target=/src/rsworkspace \
  && cp "/target/$(cat /target.txt)/release/trogon-atlas-server" /out/trogon-atlas-server
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
-RUN apk upgrade --no-cache \
- && apk add --no-cache git ca-certificates tini wget \
- && addgroup -g 101 -S trogon-atlas \
+# Reserve 100:101 before installing packages, whose scripts can claim free system IDs.
+RUN addgroup -g 101 -S trogon-atlas \
  && adduser -S -u 100 -G trogon-atlas trogon-atlas \
+ && apk upgrade --no-cache \
+ && apk add --no-cache git ca-certificates tini wget \
  && mkdir -p /var/lib/trogon-atlas/mirror \
  && chown -R trogon-atlas:trogon-atlas /var/lib/trogon-atlas
 COPY --from=builder /out/trogon-atlas-server /usr/local/bin/trogon-atlas-server
