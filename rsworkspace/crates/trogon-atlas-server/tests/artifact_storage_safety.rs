@@ -93,6 +93,7 @@ async fn open_object(context: &Context, bucket: &str) -> Result<NatsBlobStorage,
 async fn catalog_refuses_global_discard_old_capacity() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
+    let nats_config = nats.store_config();
     let context = context().await;
     for (max_bytes, max_messages) in [(4096, -1), (-1, 2)] {
         let config = configuration();
@@ -102,7 +103,7 @@ async fn catalog_refuses_global_discard_old_capacity() {
         stream.max_messages = max_messages;
         context.update_stream(stream).await.unwrap();
         let error = config
-            .open(&nats.url, 2 * 1024 * 1024, store.clone())
+            .open(&nats_config, 2 * 1024 * 1024, store.clone())
             .await
             .err()
             .expect("catalog with global DiscardOld capacity must be refused");
@@ -114,6 +115,7 @@ async fn catalog_refuses_global_discard_old_capacity() {
 async fn catalog_refuses_consumption_based_retention() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
+    let nats_config = nats.store_config();
     let context = context().await;
     for retention in [RetentionPolicy::Interest, RetentionPolicy::WorkQueue] {
         let config = configuration();
@@ -129,7 +131,7 @@ async fn catalog_refuses_consumption_based_retention() {
             .await
             .unwrap();
         let error = config
-            .open(&nats.url, 2 * 1024 * 1024, store.clone())
+            .open(&nats_config, 2 * 1024 * 1024, store.clone())
             .await
             .err()
             .expect("catalog whose consumers can remove records must be refused");
@@ -141,6 +143,7 @@ async fn catalog_refuses_consumption_based_retention() {
 async fn catalog_refuses_discard_new_per_subject() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
+    let nats_config = nats.store_config();
     let context = context().await;
     let config = configuration();
     let mut stream = catalog_stream(&context, &config.artifact_catalog_bucket).await;
@@ -153,7 +156,7 @@ async fn catalog_refuses_discard_new_per_subject() {
         .unwrap();
     assert!(effective.cached_info().config.discard_new_per_subject);
     let error = config
-        .open(&nats.url, 2 * 1024 * 1024, store)
+        .open(&nats_config, 2 * 1024 * 1024, store)
         .await
         .err()
         .expect("catalog that refuses updates to existing records must be refused");
@@ -164,6 +167,7 @@ async fn catalog_refuses_discard_new_per_subject() {
 async fn catalog_refuses_subject_transforms() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
+    let nats_config = nats.store_config();
     let context = context().await;
     let config = configuration();
     let bucket = &config.artifact_catalog_bucket;
@@ -176,7 +180,7 @@ async fn catalog_refuses_subject_transforms() {
     let effective = context.get_stream(format!("KV_{bucket}")).await.unwrap();
     assert!(effective.cached_info().config.subject_transform.is_some());
     let error = config
-        .open(&nats.url, 2 * 1024 * 1024, store)
+        .open(&nats_config, 2 * 1024 * 1024, store)
         .await
         .err()
         .expect("catalog that redirects records away from their read subjects must be refused");
@@ -197,10 +201,10 @@ async fn receipt_stream_refuses_memory_storage() {
         })
         .await
         .unwrap();
-    let store = Arc::new(NatsStore::connect_with(store_config).await.unwrap());
+    let store = Arc::new(NatsStore::connect_with(store_config.clone()).await.unwrap());
     let config = configuration();
     let error = config
-        .open(&nats.url, 2 * 1024 * 1024, store)
+        .open(&store_config, 2 * 1024 * 1024, store)
         .await
         .err()
         .expect("artifact startup must reject memory-backed receipt storage");
@@ -211,6 +215,7 @@ async fn receipt_stream_refuses_memory_storage() {
 async fn catalog_allows_capacity_refusal_and_normal_per_key_history() {
     let nats = trogon_atlas_testsupport::shared().await;
     let store = Arc::new(nats.store().await);
+    let nats_config = nats.store_config();
     let context = context().await;
     let config = configuration();
     let mut stream = catalog_stream(&context, &config.artifact_catalog_bucket).await;
@@ -220,7 +225,7 @@ async fn catalog_allows_capacity_refusal_and_normal_per_key_history() {
     assert!(!stream.discard_new_per_subject);
     context.update_stream(stream).await.unwrap();
     let service = config
-        .open(&nats.url, 2 * 1024 * 1024, store.clone())
+        .open(&nats_config, 2 * 1024 * 1024, store.clone())
         .await
         .unwrap()
         .unwrap();

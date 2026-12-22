@@ -377,9 +377,8 @@ impl NatsStoreConfig {
     pub fn connection_options(&self) -> StoreResult<async_nats::ConnectOptions> {
         self.validate_tls()?;
         let mut options = async_nats::ConnectOptions::new();
-        match &self.credentials {
-            Some(credentials) => options = credentials.apply(options),
-            None => {}
+        if let Some(credentials) = &self.credentials {
+            options = credentials.apply(options);
         }
         if let Some(root_cert) = &self.tls_root_cert {
             options = options.add_root_certificates(root_cert.clone());
@@ -6424,9 +6423,8 @@ mod tests {
         assert!(config.connection_options().is_ok());
 
         config.tls_client_cert = Some(PathBuf::from("client.pem"));
-        let error = match config.connection_options() {
-            Ok(_) => panic!("missing key must be rejected"),
-            Err(error) => error,
+        let Err(error) = config.connection_options() else {
+            panic!("missing key must be rejected");
         };
         assert!(
             matches!(error, StoreError::InvalidArgument(message) if message.contains("tls_client_cert") && message.contains("tls_client_key"))
