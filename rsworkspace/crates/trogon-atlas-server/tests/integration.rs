@@ -99,6 +99,7 @@ mod native_metadata_digest_backend;
 mod native_metadata_malformed_backend;
 mod native_metadata_refs_backend;
 mod noop_put;
+mod oidc;
 mod operation_receipts;
 mod otlp_metrics;
 mod phase1;

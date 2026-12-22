@@ -1,6 +1,6 @@
-//! The TLS serving path accepts HTTP/1.1 and HTTP/2 on the same port,
-//! whichever ALPN protocol the client offers, and a failed handshake never
-//! stops the listener from taking the next connection.
+//! The server negotiates TLS with NATS at startup and serves HTTP/1.1 and
+//! HTTP/2 on the same port. A failed handshake never stops the listener
+//! from taking the next connection.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::{
@@ -20,7 +20,7 @@ use tokio::{
 use tokio_rustls::{
     rustls::{
         self,
-        pki_types::{pem::PemObject as _, CertificateDer, ServerName},
+        pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer, ServerName},
         ClientConfig, RootCertStore,
     },
     TlsConnector,
@@ -70,6 +70,51 @@ static PEM: LazyLock<TestPem> = LazyLock::new(|| {
         server_key: server_key.serialize_pem(),
     }
 });
+
+#[tokio::test]
+async fn server_sends_nats_connect_over_tls_at_startup() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ca = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(ca.path(), &PEM.ca).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![CertificateDer::from_pem_slice(PEM.server_cert.as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(PEM.server_key.as_bytes()).unwrap(),
+    )
+    .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+
+    // A fresh process cannot inherit a rustls provider installed by another test.
+    let mut server = tokio::process::Command::new(env!("CARGO_BIN_EXE_trogon-atlas-server"))
+        .env_clear()
+        .env(
+            "TROGON_ATLAS_NATS_URL",
+            format!("nats://{}", listener.local_addr().unwrap()),
+        )
+        .env("TROGON_ATLAS_NATS_TLS_CA", ca.path())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        socket
+            .write_all(b"INFO {\"tls_required\":true}\r\n")
+            .await
+            .unwrap();
+        let mut tls = acceptor.accept(socket).await.unwrap();
+        let mut command = [0; 8];
+        tls.read_exact(&mut command).await.unwrap();
+        assert_eq!(&command, b"CONNECT ");
+    })
+    .await
+    .expect("the server sends NATS CONNECT over TLS");
+    server.kill().await.unwrap();
+}
 
 struct TlsServer {
     addr: SocketAddr,

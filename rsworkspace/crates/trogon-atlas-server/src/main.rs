@@ -49,6 +49,17 @@ struct Args {
         default_value = "nats://127.0.0.1:4222"
     )]
     nats_url: String,
+    /// PEM CA bundle used to verify the NATS server. Setting any NATS TLS
+    /// path requires TLS for every NATS connection.
+    #[arg(long, env = "TROGON_ATLAS_NATS_TLS_CA", hide_env_values = true)]
+    nats_tls_ca: Option<PathBuf>,
+    /// PEM client certificate for NATS mutual TLS. Must be paired with
+    /// `TROGON_ATLAS_NATS_TLS_KEY`.
+    #[arg(long, env = "TROGON_ATLAS_NATS_TLS_CERT", hide_env_values = true)]
+    nats_tls_cert: Option<PathBuf>,
+    /// PEM private key for the NATS client certificate.
+    #[arg(long, env = "TROGON_ATLAS_NATS_TLS_KEY", hide_env_values = true)]
+    nats_tls_key: Option<PathBuf>,
     /// KV bucket holding entities.
     #[arg(
         long,
@@ -484,7 +495,7 @@ async fn build_nats_store(
 ) -> Result<NatsStore> {
     match args.store.as_str() {
         "nats" => {
-            let mut config = NatsStoreConfig::new(&args.nats_url, metrics);
+            let mut config = nats_connection_config(args, metrics);
             config.bucket = args.nats_bucket.clone();
             config.stream = args.nats_stream.clone();
             config.subject_root = args.nats_subject_root.clone();
@@ -512,6 +523,14 @@ async fn build_nats_store(
              Set TROGON_ATLAS_STORE=nats and ensure NATS JetStream is available."
         ),
     }
+}
+
+fn nats_connection_config(args: &Args, metrics: StoreMetrics) -> NatsStoreConfig {
+    let mut config = NatsStoreConfig::new(&args.nats_url, metrics);
+    config.tls_root_cert.clone_from(&args.nats_tls_ca);
+    config.tls_client_cert.clone_from(&args.nats_tls_cert);
+    config.tls_client_key.clone_from(&args.nats_tls_key);
+    config
 }
 
 /// Wait for either SIGINT (`ctrl_c`) or SIGTERM and resolve. On non-unix
@@ -595,6 +614,10 @@ async fn await_inflight_drain(
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // async-nats builds its client TLS configuration through rustls' process
+    // default. Atlas enables both ring and aws-lc-rs through its exporters,
+    // so rustls cannot choose one from crate features on its own.
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let telemetry = trogon_atlas_server::telemetry::init_telemetry()?;
     let meter = telemetry.meter();
     let store_metrics = StoreMetrics::new(&meter);
@@ -712,7 +735,11 @@ async fn run(
     .with_baseline_protection(baseline_protection.clone());
     if let Some(artifacts) = args
         .artifacts
-        .open(&args.nats_url, args.max_message_bytes, store.clone())
+        .open(
+            &nats_connection_config(&args, StoreMetrics::default()),
+            args.max_message_bytes,
+            store.clone(),
+        )
         .await?
     {
         svc = svc.with_artifacts(artifacts);
@@ -1115,7 +1142,7 @@ async fn run(
     });
 
     // Request flow for the data-plane service, for gRPC and MCP callers alike:
-    //   InterceptedService/BearerAuth (token -> Principal in extensions, authn)
+    //   BearerService (token -> Principal in extensions, authn)
     //     -> AuthzLayer (required_role(uri.path()) vs principal.role, authz)
     //       -> handler
     let decision_log_plane =

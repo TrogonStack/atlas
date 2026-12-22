@@ -42,6 +42,11 @@ The server also serves the built SPA from `dist/` when it exists (container mode
 
 ## Authentication
 
+For browser sign-in through a proxy, follow
+[Authenticate Atlas callers through an OIDC gateway](../../../../docs/how-to/use-oidc-with-a-gateway.md).
+Enable passthrough and have the proxy send the user's access token on each
+request. The server resolves the subject to an Atlas principal.
+
 When `TROGON_ATLAS_AUTH_TOKEN` is set, all `/api/*` routes require a `Authorization: Bearer <token>` header. The comparison uses `crypto.timingSafeEqual` to prevent timing-based token enumeration.
 
 The exceptions are `/api/info`, which answers with the server version and feature flags only, and the probes under `/-/`, which are mounted ahead of authentication and rate limiting.
