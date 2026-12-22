@@ -527,9 +527,9 @@ async fn build_nats_store(
 
 fn nats_connection_config(args: &Args, metrics: StoreMetrics) -> NatsStoreConfig {
     let mut config = NatsStoreConfig::new(&args.nats_url, metrics);
-    config.tls_root_cert = args.nats_tls_ca.clone();
-    config.tls_client_cert = args.nats_tls_cert.clone();
-    config.tls_client_key = args.nats_tls_key.clone();
+    config.tls_root_cert.clone_from(&args.nats_tls_ca);
+    config.tls_client_cert.clone_from(&args.nats_tls_cert);
+    config.tls_client_key.clone_from(&args.nats_tls_key);
     config
 }
 
