@@ -125,26 +125,6 @@ pub struct TlsIncoming {
     handshakes: JoinSet<Option<TlsStream<TcpStream>>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    #[test]
-    fn explicit_ring_provider_builds_when_rustls_features_are_ambiguous() {
-        let automatic_builder = std::panic::catch_unwind(|| super::rustls::ServerConfig::builder());
-        assert!(
-            automatic_builder.is_err(),
-            "the workspace enables both ring and aws-lc-rs, so implicit provider selection must fail"
-        );
-        let _config = super::rustls::ServerConfig::builder_with_provider(Arc::new(
-            super::rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("the explicit ring provider supports the configured protocols")
-        .with_no_client_auth();
-    }
-}
-
 impl Stream for TlsIncoming {
     type Item = io::Result<TlsStream<TcpStream>>;
 
@@ -171,5 +151,30 @@ impl Stream for TlsIncoming {
                 Poll::Ready(None) | Poll::Pending => return Poll::Pending,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    #[test]
+    fn explicit_ring_provider_builds_when_rustls_features_are_ambiguous() {
+        let automatic_builder = std::panic::catch_unwind(super::rustls::ServerConfig::builder);
+        assert!(
+            automatic_builder.is_err(),
+            "the workspace enables both ring and aws-lc-rs, so implicit provider selection must fail"
+        );
+        let builder = match super::rustls::ServerConfig::builder_with_provider(Arc::new(
+            super::rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        {
+            Ok(builder) => builder,
+            Err(error) => {
+                panic!("the explicit ring provider supports the configured protocols: {error}")
+            }
+        };
+        let _config = builder.with_no_client_auth();
     }
 }
