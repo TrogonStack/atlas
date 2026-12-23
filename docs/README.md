@@ -14,6 +14,7 @@ Learn by doing:
 Solve a specific problem:
 
 - [Assess the blast radius of a change](how-to/assess-change-impact.md)
+- [Authenticate Atlas callers through an OIDC gateway](how-to/use-oidc-with-a-gateway.md)
 - [Check code against the model](how-to/check-code-drift.md)
 - [Comment on a pull request with Atlas artifacts](how-to/comment-on-pr-artifacts.md)
 - [Connect an MCP client](how-to/connect-an-mcp-client.md)

@@ -12,6 +12,10 @@ autotests = false
 name = "integration"
 path = "tests/integration.rs"
 
+[[test]]
+name = "tls_http"
+path = "tests/tls_http.rs"
+
 [features]
 default = []
 
@@ -71,6 +75,7 @@ toml = "1.1"
 tower = { version = "0.5", features = ["timeout", "util"] }
 http = "1"
 http-body = "1"
+form_urlencoded = "1.2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tantivy = "0.27"
 prost-reflect = { version = "0.16", features = ["text-format"] }
@@ -88,7 +93,7 @@ rcgen = "0.14"
 tonic = { workspace = true, features = ["tls-ring"] }
 wiremock = "0.6"
 trogon-atlas-testsupport = { workspace = true }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["io-util", "process", "test-util"] }
 proptest = "1"
 async-trait = { workspace = true }
 tempfile = { workspace = true }

@@ -90,7 +90,7 @@ impl ArtifactConfig {
 
     pub async fn open(
         &self,
-        nats_url: &str,
+        nats: &trogon_atlas_store::NatsStoreConfig,
         max_message_bytes: usize,
         store: Arc<dyn trogon_atlas_store::Store>,
     ) -> Result<Option<Arc<ArtifactService>>> {
@@ -111,14 +111,11 @@ impl ArtifactConfig {
         )?;
         let authority = store.artifact_publication_authority()?;
         authority.validate().await?;
-        let connection = trogon_atlas_store::NatsStoreConfig::new(
-            nats_url,
-            trogon_atlas_store::StoreMetrics::default(),
-        );
-        let client = connection
+        let client = nats
             .connection_options()
+            .map_err(|_| anyhow::anyhow!("invalid artifact NATS connection configuration"))?
             .connection_timeout(Duration::from_secs(10))
-            .connect(&connection.url)
+            .connect(&nats.url)
             .await
             .map_err(|_| anyhow::anyhow!("artifact NATS connection failed"))?;
         let js = async_nats::jetstream::new(client);
@@ -283,9 +280,13 @@ mod tests {
             .unwrap(),
         );
         let config = configuration();
+        let nats = trogon_atlas_store::NatsStoreConfig::new(
+            &url,
+            trogon_atlas_store::StoreMetrics::default(),
+        );
         let (first, second) = tokio::join!(
-            config.open(&url, 2 * 1024 * 1024, store.clone()),
-            config.open(&url, 2 * 1024 * 1024, store.clone())
+            config.open(&nats, 2 * 1024 * 1024, store.clone()),
+            config.open(&nats, 2 * 1024 * 1024, store.clone())
         );
         assert!(first.unwrap().unwrap().info().enabled);
         assert!(second.unwrap().unwrap().info().enabled);
@@ -297,8 +298,12 @@ mod tests {
         for ttl in [0, 3601] {
             let mut config = configuration();
             config.artifact_upload_ttl_secs = ttl;
+            let nats = trogon_atlas_store::NatsStoreConfig::new(
+                "nats://127.0.0.1:1",
+                trogon_atlas_store::StoreMetrics::default(),
+            );
             let error = config
-                .open("nats://127.0.0.1:1", 2 * 1024 * 1024, store.clone())
+                .open(&nats, 2 * 1024 * 1024, store.clone())
                 .await
                 .err()
                 .unwrap();

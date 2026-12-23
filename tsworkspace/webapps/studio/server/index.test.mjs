@@ -1,8 +1,10 @@
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { parseFrames } from '../src/lib/change-stream.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(here, '..', 'dist');
@@ -2000,6 +2002,73 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
   it('rejects a request with no credential of its own', async () => {
     const res = await request(ptApp).get('/api/namespaces');
     expect(res.status).toBe(401);
+  });
+
+  it('refuses forwarded identity headers without a bearer credential', async () => {
+    const res = await request(ptApp)
+      .get('/api/namespaces')
+      .set('X-Forwarded-User', 'reader')
+      .set('X-Trogon-Atlas-Author-Name', 'reader');
+    expect(res.status).toBe(401);
+  });
+
+  it('returns the upstream refusal without retrying as the bridge', async () => {
+    const list = vi.spyOn(fakeClient, 'listNamespaces').mockImplementationOnce((_req, _meta, _opts, cb) => {
+      cb(Object.assign(new Error('expired'), { code: 16 }));
+    });
+    try {
+      const res = await request(ptApp).get('/api/namespaces').set('Authorization', 'Bearer expired');
+      expect(res.status).toBe(401);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(list.mock.calls[0][1].get('authorization')).toEqual(['Bearer expired']);
+    } finally {
+      list.mockRestore();
+    }
+  });
+
+  it('keeps concurrent callers separate across stream authentication and subsequent polls', async () => {
+    const pending = [];
+    const check = vi.spyOn(fakeClient, 'getServerInfo').mockImplementation((_req, _meta, _opts, cb) => {
+      pending.push(cb);
+      if (pending.length === 2) {
+        for (const done of pending.reverse()) done(null, {});
+      }
+    });
+    const changes = vi.spyOn(fakeClient, 'listChanges').mockImplementation((req, meta, _opts, cb) => {
+      const author = { 'Bearer alice-key': 'alice', 'Bearer bob-key': 'bob' }[meta.get('authorization')[0]];
+      cb(null, { events: [{ author }], nextToken: req.sinceToken ? 'second' : 'first' });
+    });
+    const server = ptApp.listen(0, '127.0.0.1');
+    try {
+      await once(server, 'listening');
+      const url = `http://127.0.0.1:${server.address().port}/api/changes/stream`;
+      const readFeed = async (user) => {
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${user}-key`, 'X-Request-Id': user, 'X-Forwarded-User': 'other' },
+          signal: AbortSignal.timeout(4000),
+        });
+        expect(res.status).toBe(200);
+        let buffer = '';
+        const authors = [];
+        for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+          const { frames, rest } = parseFrames(buffer + chunk);
+          buffer = rest;
+          for (const frame of frames) authors.push(JSON.parse(frame.data).events[0].author);
+          if (authors.length >= 2) break;
+        }
+        return authors;
+      };
+      const [alice, bob] = await Promise.all([readFeed('alice'), readFeed('bob')]);
+      expect(check.mock.calls.map(([, meta]) => [meta.get('x-request-id')[0], meta.get('authorization')[0]]).sort())
+        .toEqual([['alice', 'Bearer alice-key'], ['bob', 'Bearer bob-key']]);
+      expect(alice).toEqual(['alice', 'alice']);
+      expect(bob).toEqual(['bob', 'bob']);
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      check.mockRestore();
+      changes.mockRestore();
+    }
   });
 
   it('forwards the caller token rather than the bridge token', async () => {
