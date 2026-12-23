@@ -5,7 +5,6 @@
 use std::{convert::Infallible, time::Duration};
 
 use axum::{extract::Request, middleware, middleware::Next, response::Response};
-use tonic::service::interceptor::InterceptedService;
 use tower::{timeout::error::Elapsed, BoxError, ServiceBuilder};
 use trogon_atlas_client::client::{ConnectOptions, Transport};
 use trogon_atlas_mcp::server::McpServer;
@@ -17,21 +16,19 @@ use trogon_atlas_proto::{
 
 use crate::{
     artifacts::download_budget::ResponseBudgetService,
-    auth::{AuthzLayer, AuthzService, BearerAuth},
+    auth::{AuthzLayer, AuthzService, BearerAuth, BearerService},
     service::AtlasServiceImpl,
     telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
-pub type DataPlane = ResponseBudgetService<
-    InterceptedService<AuthzService<AtlasServiceServer<AtlasServiceImpl>>, BearerAuth>,
->;
+pub type DataPlane =
+    ResponseBudgetService<BearerService<AuthzService<AtlasServiceServer<AtlasServiceImpl>>>>;
 
 /// The decision log service behind the same layers as [`DataPlane`]. It is a
 /// second gRPC service over the same handler, so it is wrapped on its own and
 /// every path it serves is checked against the authorization table.
-pub type DecisionLogPlane = ResponseBudgetService<
-    InterceptedService<AuthzService<DecisionLogServiceServer<AtlasServiceImpl>>, BearerAuth>,
->;
+pub type DecisionLogPlane =
+    ResponseBudgetService<BearerService<AuthzService<DecisionLogServiceServer<AtlasServiceImpl>>>>;
 
 const DECISION_LOG_PATH_PREFIX: &str = "/trogonatlas.api.adr.v1alpha1.DecisionLogService/";
 
@@ -94,10 +91,12 @@ impl Planes {
 /// `Principal` before authorization. The outer response wrapper retains
 /// artifact reservations through final body frames.
 pub fn data_plane(service: AtlasServiceServer<AtlasServiceImpl>, auth: BearerAuth) -> DataPlane {
-    ResponseBudgetService::new(InterceptedService::new(
-        ServiceBuilder::new().layer(AuthzLayer).service(service),
-        auth,
-    ))
+    ResponseBudgetService::new(
+        ServiceBuilder::new()
+            .layer(auth)
+            .layer(AuthzLayer)
+            .service(service),
+    )
 }
 
 /// The decision log counterpart of [`data_plane`].
@@ -105,10 +104,12 @@ pub fn decision_log_plane(
     service: DecisionLogServiceServer<AtlasServiceImpl>,
     auth: BearerAuth,
 ) -> DecisionLogPlane {
-    ResponseBudgetService::new(InterceptedService::new(
-        ServiceBuilder::new().layer(AuthzLayer).service(service),
-        auth,
-    ))
+    ResponseBudgetService::new(
+        ServiceBuilder::new()
+            .layer(auth)
+            .layer(AuthzLayer)
+            .service(service),
+    )
 }
 
 /// MCP tools that call `data_plane` in process, with no network hop, under

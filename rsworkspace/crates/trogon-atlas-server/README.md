@@ -21,6 +21,9 @@ for the full list. The key ones:
 | `--listen`                        | `TROGON_ATLAS_LISTEN`                  | `0.0.0.0:50069`        |
 | `--store`                         | `TROGON_ATLAS_STORE`                   | `nats`                 |
 | `--nats-url`                      | `TROGON_ATLAS_NATS_URL`                | `nats://127.0.0.1:4222`|
+| `--nats-tls-ca`                   | `TROGON_ATLAS_NATS_TLS_CA`             | (unset)               |
+| `--nats-tls-cert`                 | `TROGON_ATLAS_NATS_TLS_CERT`           | (unset)               |
+| `--nats-tls-key`                  | `TROGON_ATLAS_NATS_TLS_KEY`            | (unset)               |
 | `--llm`                           | `TROGON_ATLAS_LLM`                     | `disabled`             |
 | `--llm-api-key`                   | `TROGON_ATLAS_LLM_API_KEY`             | (fallback: `ANTHROPIC_API_KEY`) |
 | `--llm-max-tokens`                | `TROGON_ATLAS_LLM_MAX_TOKENS`          | `4096`                 |
@@ -47,6 +50,11 @@ for the full list. The key ones:
 (`nats://service:secret@host:4222`) for a server with authentication enabled.
 They are lifted out of the URL into the connection options at connect time, so
 the URL that reaches logs and error messages no longer carries the secret.
+
+Set `TROGON_ATLAS_NATS_TLS_CA` to a PEM CA bundle to require TLS and verify
+the NATS server with that bundle. Set `TROGON_ATLAS_NATS_TLS_CERT` and
+`TROGON_ATLAS_NATS_TLS_KEY` together to authenticate the client with mutual
+TLS. The same connection settings are used for the artifact catalog.
 
 Set `TROGON_ATLAS_GIT_MIRROR_WRITE_TXT=1` to also write a human-readable `.txt`
 debug dump alongside each `.binpb` file in the mirror. Off by default because
@@ -184,12 +192,12 @@ The server authenticates every RPC with a bearer token and authorizes it
 against a per-RPC role table. Concretely:
 
 - **Identity.** `--auth-tokens-file` / `TROGON_ATLAS_AUTH_TOKENS_FILE` points at
-  a TOML registry mapping each principal to a role, a list of valid tokens, and
-  an optional namespace allow-list (`examples/tokens.toml`). The `BearerAuth`
-  interceptor resolves the token to a
-  `Principal { name, role, is_anonymous, namespaces }` and inserts it into
-  request extensions (`src/auth.rs`). Lookup is constant-time per candidate
-  token.
+  a TOML registry mapping each principal to a role, optional namespace scope
+  and either API keys or a verified OIDC subject. The `BearerAuth` layer
+  checks local keys in constant time per candidate. With
+  [OIDC enabled](../../../docs/how-to/use-oidc-with-a-gateway.md) it can
+  introspect an access token before inserting the principal into request
+  extensions.
 - **Authorization.** `required_role` (`src/auth.rs`) maps each fully qualified
   gRPC path to a minimum role, with `Reader < Writer < Admin`. `AuthzLayer`
   enforces it. Reads require `Reader`, mutations require `Writer`, and

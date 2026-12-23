@@ -103,6 +103,14 @@ spec:
                 - name: TROGON_ATLAS_NATS_URL
                   value: {{ $server.config.natsUrl | quote }}
                 {{- end }}
+                {{- if $server.config.natsTls.existingSecret }}
+                - name: TROGON_ATLAS_NATS_TLS_CA
+                  value: /etc/trogon-atlas/nats-tls/{{ $server.config.natsTls.caKey }}
+                - name: TROGON_ATLAS_NATS_TLS_CERT
+                  value: /etc/trogon-atlas/nats-tls/{{ $server.config.natsTls.certKey }}
+                - name: TROGON_ATLAS_NATS_TLS_KEY
+                  value: /etc/trogon-atlas/nats-tls/{{ $server.config.natsTls.keyKey }}
+                {{- end }}
                 - name: TROGON_ATLAS_NATS_BUCKET
                   value: {{ $server.config.natsBucket | quote }}
                 - name: TROGON_ATLAS_NATS_STREAM
@@ -124,6 +132,11 @@ spec:
                 - name: git-mirror
                   mountPath: /var/lib/trogon-atlas/mirror
                   readOnly: true
+                {{- if $server.config.natsTls.existingSecret }}
+                - name: nats-tls
+                  mountPath: /etc/trogon-atlas/nats-tls
+                  readOnly: true
+                {{- end }}
           volumes:
             - name: tmp
               emptyDir: {}
@@ -131,4 +144,16 @@ spec:
               persistentVolumeClaim:
                 claimName: {{ default (printf "%s-mirror" (include "trogon-atlas-server.fullname" .)) $server.gitMirror.persistence.existingClaim }}
                 readOnly: true
+            {{- if $server.config.natsTls.existingSecret }}
+            - name: nats-tls
+              secret:
+                secretName: {{ $server.config.natsTls.existingSecret }}
+                items:
+                  - key: {{ $server.config.natsTls.caKey }}
+                    path: {{ $server.config.natsTls.caKey }}
+                  - key: {{ $server.config.natsTls.certKey }}
+                    path: {{ $server.config.natsTls.certKey }}
+                  - key: {{ $server.config.natsTls.keyKey }}
+                    path: {{ $server.config.natsTls.keyKey }}
+            {{- end }}
 {{- end }}

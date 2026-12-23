@@ -1,28 +1,17 @@
-//! Integration tests for the composed authentication + authorization stack.
-//!
-//! These tests exercise the EXACT same service composition as main.rs:
-//!
-//!   `InterceptedService<BearerAuth>`
-//!     wraps `AuthzService<AtlasServiceServer<Impl>>`
-//!
-//! A real in-process gRPC server is spawned on a random port so requests
-//! travel through the full tonic codec, interceptor, and tower middleware
-//! chain. This catches ordering bugs (authn before authz, not vice versa)
-//! that unit tests on the interceptor and layer in isolation cannot detect.
+//! Exercise the production gRPC authentication and authorization layers over TCP.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
 
 use tokio::net::TcpListener;
-use tonic::{
-    metadata::MetadataValue, service::interceptor::InterceptedService, transport::Channel, Code,
-};
+use tonic::{metadata::MetadataValue, transport::Channel, Code};
 use trogon_atlas_proto as pb;
 use trogon_atlas_proto::{
     atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
 };
 use trogon_atlas_server::{
-    auth::{AuthzLayer, BearerAuth, TokenRegistry},
+    auth::{BearerAuth, TokenRegistry},
+    mcp::data_plane,
     metrics::ServerMetrics,
     service::AtlasServiceImpl,
 };
@@ -70,13 +59,6 @@ parent = "acme-org"
     TokenRegistry::from_file_contents(file).expect("valid registry")
 }
 
-/// Spin up a real gRPC server using the same composition as main.rs and return
-/// its address. The composition is:
-///
-///   `InterceptedService<AuthzService<AtlasServiceServer<Impl>>, BearerAuth>`
-///
-/// This is intentionally written out explicitly here so a future change that
-/// inverts the nesting in main.rs will also need to update this test.
 async fn start_auth_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -85,17 +67,7 @@ async fn start_auth_server() -> String {
     let svc_impl = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default()).unwrap();
     let grpc_service = AtlasServiceServer::new(svc_impl);
 
-    let registry = Arc::new(make_registry());
-    let auth = BearerAuth::new(registry.clone());
-
-    // Correct nesting: InterceptedService (BearerAuth authn) is OUTERMOST so
-    // it runs first and populates extensions before AuthzLayer reads them.
-    let data_plane = InterceptedService::new(
-        tower::ServiceBuilder::new()
-            .layer(AuthzLayer)
-            .service(grpc_service),
-        auth,
-    );
+    let data_plane = data_plane(grpc_service, BearerAuth::new(make_registry()));
 
     tokio::spawn(async move {
         tonic::transport::Server::builder()
