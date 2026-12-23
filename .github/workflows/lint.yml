@@ -22,7 +22,7 @@ permissions:
 jobs:
   relay-repo-hygiene:
     if: github.event_name != 'schedule'
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
     with:
       os: linux
 
@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       - name: shellcheck
         run: mise run github:workflows:lint:shellcheck
@@ -75,7 +75,7 @@ jobs:
 
   relay-link-check-full:
     if: github.event_name == 'schedule'
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
     with:
       os: linux
 
@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       - name: lychee - all links
         run: mise run github:workflows:lint:lychee-full
