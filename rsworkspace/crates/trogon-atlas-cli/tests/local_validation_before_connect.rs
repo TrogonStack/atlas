@@ -118,6 +118,23 @@ fn branch_create_reserved_meta_errors_without_connecting() {
 }
 
 #[test]
+fn merge_blank_approval_claim_errors_without_connecting() {
+    for flag in ["--approve", "--bypass-approval"] {
+        let out = trogon_atlas(&["branch", "merge", "any-branch", flag, "   "]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(5), "{flag}: {stderr}");
+        assert!(
+            stderr.contains("bypassing needs a reason"),
+            "local claim validation must win over connect errors; {flag} got: {stderr}"
+        );
+        assert!(
+            !stderr.contains("connecting to"),
+            "must not attempt gRPC connect before local claim validation; {flag} got: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn export_empty_namespace_errors_without_connecting() {
     let out = trogon_atlas(&[
         "export",

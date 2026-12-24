@@ -126,26 +126,29 @@ pub enum ApprovalClaim {
 }
 
 impl ApprovalClaim {
-    /// The request's `approval_digest` and `approval_bypass_reason`. A blank
-    /// one is refused here, because on the wire it means nothing was claimed.
-    pub fn into_fields(claim: Option<Self>) -> Result<(String, String)> {
-        let (digest, reason, stated) = match claim {
-            None => return Ok((String::new(), String::new())),
-            Some(Self::Approve { digest }) => {
-                let stated = !digest.trim().is_empty();
-                (digest, String::new(), stated)
-            }
-            Some(Self::Bypass { reason }) => {
-                let stated = !reason.trim().is_empty();
-                (String::new(), reason, stated)
-            }
-        };
-        if !stated {
+    /// Refuse a blank claim, because on the wire it means nothing was
+    /// claimed. Needs no server, so a caller can run it before connecting.
+    pub fn validate(&self) -> Result<()> {
+        let (Self::Approve { digest: stated } | Self::Bypass { reason: stated }) = self;
+        if stated.trim().is_empty() {
             crate::invalid_input!(
                 "approving needs the digest a dry run returned, and bypassing needs a reason"
             );
         }
-        Ok((digest, reason))
+        Ok(())
+    }
+
+    /// The request's `approval_digest` and `approval_bypass_reason`, once
+    /// [`Self::validate`] accepts the claim.
+    pub fn into_fields(claim: Option<Self>) -> Result<(String, String)> {
+        let Some(claim) = claim else {
+            return Ok((String::new(), String::new()));
+        };
+        claim.validate()?;
+        Ok(match claim {
+            Self::Approve { digest } => (digest, String::new()),
+            Self::Bypass { reason } => (String::new(), reason),
+        })
     }
 }
 

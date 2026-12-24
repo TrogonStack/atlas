@@ -3438,6 +3438,14 @@ async fn run(
                 let operation_id = resolve_operation_id(operation_id)?;
                 *operation_id_out = Some(operation_id.clone());
                 branch::validate_branch_name(&name)?;
+                let approval = approve
+                    .map(|digest| branch::ApprovalClaim::Approve { digest })
+                    .or_else(|| {
+                        bypass_approval.map(|reason| branch::ApprovalClaim::Bypass { reason })
+                    });
+                if let Some(claim) = &approval {
+                    claim.validate()?;
+                }
                 let mut client = connect_mutating_client(
                     &endpoint,
                     auth_token.as_deref(),
@@ -3450,11 +3458,7 @@ async fn run(
                     dry_run,
                     keep_branch,
                     auto_merge,
-                    approval: approve
-                        .map(|digest| branch::ApprovalClaim::Approve { digest })
-                        .or_else(|| {
-                            bypass_approval.map(|reason| branch::ApprovalClaim::Bypass { reason })
-                        }),
+                    approval,
                 };
                 let resp =
                     branch::merge_branch(&mut client, &name, options, Some(&operation_id)).await?;
