@@ -62,7 +62,8 @@ auth:
   protectBaselineNamespaces: []
   # Namespaces whose decision records only an approver may land, by merging a
   # branch. Approvers are the principals with a matching `approves` list in the
-  # token registry; admins are not exempt. Same entry forms as above.
+  # token registry; admins are not exempt, but a `bypasses_approval` list is.
+  # Same entry forms as above.
   requireApprovalNamespaces: []
 
 config:

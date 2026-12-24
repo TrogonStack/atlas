@@ -66,6 +66,7 @@ use trogon_atlas_proto::{
 };
 
 use crate::{
+    approval::LandingApproval,
     error::{StoreError, StoreResult},
     key::{
         branch_delta_key, branch_delta_prefix, branch_meta_key, entity_key, kind_prefix,
@@ -5980,6 +5981,7 @@ fn decode_entity_revision(bytes: &[u8]) -> StoreResult<EntityRevisionRecord> {
 }
 
 fn changeset_proto(record: &ChangesetRecord) -> trogon_atlas_proto::Changeset {
+    let (approval, approval_bypass) = LandingApproval::to_proto(record.approval.as_ref());
     trogon_atlas_proto::Changeset {
         id: record.id.clone(),
         author: record.author.clone(),
@@ -5997,7 +5999,8 @@ fn changeset_proto(record: &ChangesetRecord) -> trogon_atlas_proto::Changeset {
             })
             .collect(),
         validation: record.validation.to_proto(),
-        approval: record.approval_proto(),
+        approval,
+        approval_bypass,
     }
 }
 
@@ -6073,11 +6076,7 @@ fn decode_changeset(bytes: &[u8]) -> StoreResult<ChangesetRecord> {
             Some(pb.operation_id)
         },
         validation: decode_changeset_validation(pb.validation)?,
-        approved_digest: pb
-            .approval
-            .map(|approval| approval.digest.parse())
-            .transpose()
-            .map_err(|e| StoreError::Backend(format!("decode ChangesetApproval: {e}")))?,
+        approval: LandingApproval::from_proto(pb.approval, pb.approval_bypass)?,
     })
 }
 

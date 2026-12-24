@@ -4957,6 +4957,7 @@ async fn source_apply_preserves_concurrent_recovery_settlement() {
             namespaces: Default::default(),
             parent: None,
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         });
     let recovering = server.service.recover_source_run(recover_request);
     tokio::pin!(recovering);

@@ -947,6 +947,7 @@ async fn impact_stops_at_a_relationship_and_an_out_of_scope_writer_cannot_mutate
         namespaces: NamespaceScope::parse(&["other-namespace"]).unwrap(),
         parent: None,
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     let denied = service.put_entity(request).await.unwrap_err();
     assert_eq!(denied.code(), Code::PermissionDenied);
@@ -1031,6 +1032,7 @@ async fn hidden_and_missing_targets_share_one_unavailable_status() {
         namespaces: NamespaceScope::unrestricted(),
         parent: Some(trogon_atlas_core::OwnerId::parse("acme").unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     let hidden_page = service
         .get_outgoing_references(request)
@@ -1328,6 +1330,7 @@ async fn a_hidden_relationship_referrer_blocks_delete_without_naming_itself() {
         namespaces: NamespaceScope::unrestricted(),
         parent: Some(trogon_atlas_core::OwnerId::parse("acme").unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     let blocked = service.delete_entity(request).await.unwrap_err();
     assert_eq!(blocked.code(), Code::FailedPrecondition);
@@ -4979,6 +4982,7 @@ fn tenant_request<T>(body: T, name: &str, role: Role, parent: &str) -> Request<T
         namespaces: NamespaceScope::unrestricted(),
         parent: Some(trogon_atlas_core::OwnerId::parse(parent).unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     request
 }

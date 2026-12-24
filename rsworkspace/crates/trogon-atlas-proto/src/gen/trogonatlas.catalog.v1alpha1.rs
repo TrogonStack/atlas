@@ -269,6 +269,10 @@ pub struct Changeset {
     /// grant and named the digest of exactly what landed.
     #[prost(message, optional, tag="10")]
     pub approval: ::core::option::Option<ChangesetApproval>,
+    /// Set only when `author` landed records that require approval without an
+    /// approver. Never set together with `approval`.
+    #[prost(message, optional, tag="11")]
+    pub approval_bypass: ::core::option::Option<ChangesetApprovalBypass>,
 }
 /// The approval that let a changeset land. The approver is the changeset's
 /// `author`.
@@ -277,6 +281,17 @@ pub struct ChangesetApproval {
     /// The `LandingApproval.digest` the approver named.
     #[prost(string, tag="1")]
     pub digest: ::prost::alloc::string::String,
+}
+/// A landing that required approval and went ahead without it, under the
+/// author's `bypasses_approval` grant.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChangesetApprovalBypass {
+    /// Digest of what landed, as `LandingApproval.digest` computes it.
+    #[prost(string, tag="1")]
+    pub digest: ::prost::alloc::string::String,
+    /// The reason the author gave.
+    #[prost(string, tag="2")]
+    pub reason: ::prost::alloc::string::String,
 }
 /// The validation receipt of one changeset. Exactly one outcome is set on
 /// every changeset written since receipts existed.

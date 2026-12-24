@@ -11,6 +11,7 @@ use super::{
     rollback_baseline_snapshot, validate_changeset_id, NatsStore, Revision, KV_OP_TIMEOUT,
 };
 use crate::{
+    approval::{BypassReason, LandingApproval},
     error::{StoreError, StoreResult},
     recovery::{
         BatchJournalId, BatchRecovery, BatchRecoveryReport, JournalPhase, RecoveryAction,
@@ -72,6 +73,9 @@ struct JournalHeader {
     /// write needed no approval.
     #[prost(string, tag = "16")]
     approved_digest: String,
+    /// Set when `approved_digest` names a landing that bypassed approval.
+    #[prost(string, tag = "17")]
+    approval_bypass_reason: String,
 }
 
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -241,6 +245,24 @@ impl JournalHeader {
         }
     }
 
+    fn approval(&self) -> StoreResult<Option<LandingApproval>> {
+        if self.approved_digest.is_empty() {
+            return Ok(None);
+        }
+        let digest = self
+            .approved_digest
+            .parse()
+            .map_err(|e| StoreError::Backend(format!("decode journal approval: {e}")))?;
+        Ok(Some(if self.approval_bypass_reason.is_empty() {
+            LandingApproval::Approved { digest }
+        } else {
+            LandingApproval::Bypassed {
+                digest,
+                reason: BypassReason::parse(&self.approval_bypass_reason)?,
+            }
+        }))
+    }
+
     fn attribution(&self) -> Option<ChangesetRef<'_>> {
         if self.changeset_id.is_empty() {
             return None;
@@ -250,7 +272,8 @@ impl JournalHeader {
             author: &self.author,
             rpc: &self.rpc,
             operation_id: (!self.operation_id.is_empty()).then_some(self.operation_id.as_str()),
-            approved_digest: self.approved_digest.parse().ok(),
+            // Owned, so it is read through `approval` instead.
+            approval: None,
         })
     }
 }
@@ -587,6 +610,7 @@ impl NatsStore {
                 .iter()
                 .any(|prior| prior.bucket != 0 || prior.raw_payload.is_some());
         let chunks = pack(priors);
+        let approval = attribution.and_then(|c| c.approval);
         let header = JournalHeader {
             phase: phase_code(JournalPhase::Planned, extended),
             changeset_id: attribution.map(|c| c.id.to_owned()).unwrap_or_default(),
@@ -606,9 +630,12 @@ impl NatsStore {
             branch: ctx.branch_name().unwrap_or_default().into(),
             maintenance,
             cleanup,
-            approved_digest: attribution
-                .and_then(|c| c.approved_digest)
-                .map(|digest| digest.to_hex())
+            approved_digest: approval
+                .map(|approval| approval.digest().to_hex())
+                .unwrap_or_default(),
+            approval_bypass_reason: approval
+                .and_then(LandingApproval::bypass_reason)
+                .map(ToString::to_string)
                 .unwrap_or_default(),
         };
         let created = tokio::time::timeout(
@@ -1212,7 +1239,7 @@ impl NatsStore {
             branch: header.branch().map(str::to_owned),
             operation_id: changeset.operation_id.map(str::to_owned),
             validation: ChangesetValidation::Unvalidated(UnvalidatedReason::Recovered),
-            approved_digest: changeset.approved_digest,
+            approval: header.approval().map_err(|e| e.to_string())?,
             ops: header
                 .changes
                 .iter()

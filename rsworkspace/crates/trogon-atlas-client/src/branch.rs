@@ -108,9 +108,21 @@ pub struct MergeOptions {
     /// sides touched disjoint field paths, instead of reporting them as
     /// conflicts. Same-path collisions stay conflicts regardless.
     pub auto_merge: bool,
-    /// Digest of the landing the caller read and approves. The server refuses
-    /// a merge that would land anything else.
-    pub approve: Option<String>,
+    /// How the caller gets past approval, when the merge lands records that
+    /// require it.
+    pub approval: Option<ApprovalClaim>,
+}
+
+/// What a merge says about records that require approval. One value, because
+/// a merge is approved or bypassed, never both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApprovalClaim {
+    /// The caller read and approves the landing with this digest. The server
+    /// refuses a merge that would land anything else.
+    Approve { digest: String },
+    /// The caller lands without an approver, for this reason, which the
+    /// changeset keeps.
+    Bypass { reason: String },
 }
 
 /// How many entries a merge lands, split by diff class.
@@ -183,9 +195,9 @@ impl std::fmt::Display for SeverityCounts {
 /// set: the server rejects an `operation_id` paired with `dry_run`, since a
 /// dry run never produces a write for a later replay to recover.
 ///
-/// With `options.approve` set, a server that does not advertise
+/// With `options.approval` set, a server that does not advertise
 /// `landing_approval` is refused before the merge is sent: it would ignore
-/// the digest and merge anyway.
+/// the claim and merge without recording it.
 pub async fn merge_branch(
     client: &mut Client,
     name: &str,
@@ -197,7 +209,7 @@ pub async fn merge_branch(
     } else {
         operation_id.unwrap_or_default().to_string()
     };
-    if options.approve.is_some() {
+    if options.approval.is_some() {
         compat::ensure_can_mutate_requiring(
             client,
             MutationIntent {
@@ -208,6 +220,11 @@ pub async fn merge_branch(
         )
         .await?;
     }
+    let (approval_digest, approval_bypass_reason) = match options.approval {
+        Some(ApprovalClaim::Approve { digest }) => (digest, String::new()),
+        Some(ApprovalClaim::Bypass { reason }) => (String::new(), reason),
+        None => (String::new(), String::new()),
+    };
     let resp = client
         .merge_branch(pb::MergeBranchRequest {
             name: name.to_string(),
@@ -215,7 +232,8 @@ pub async fn merge_branch(
             keep_branch: options.keep_branch,
             auto_merge: options.auto_merge,
             operation_id,
-            approval_digest: options.approve.unwrap_or_default(),
+            approval_digest,
+            approval_bypass_reason,
         })
         .await
         .context("MergeBranch failed")?

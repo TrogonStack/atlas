@@ -393,7 +393,9 @@ otherwise in advance.
 
 `approves` lists the namespaces whose decision records a principal may land.
 It is separate from `role` and `namespaces`, and it reads the other way round
-from `namespaces`: absent means none. It constrains anything only when the
+from `namespaces`: absent means none. `bypasses_approval` lists where a
+principal may land them without an approver, by giving a reason that the
+changeset keeps. Neither grant implies the other. Both matter only when the
 server runs with `--require-approval-namespaces`. See
 [authoring decision records](authoring-decision-records.md#approval).
 

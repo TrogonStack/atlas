@@ -54,7 +54,7 @@ fn record(id: &str, author: &str, branch: Option<&str>, slug: &str) -> Changeset
         }],
         operation_id: None,
         validation: ChangesetValidation::NotRecorded,
-        approved_digest: None,
+        approval: None,
     }
 }
 
@@ -370,7 +370,7 @@ async fn change_events_carry_the_changeset_that_produced_them() {
                 author: "frank",
                 rpc: "PutEntity",
                 operation_id: None,
-                approved_digest: None,
+                approval: None,
             }),
         )
         .await
@@ -423,7 +423,7 @@ async fn branch_writes_stay_off_the_change_feed_but_are_still_recordable() {
                 author: "grace",
                 rpc: "PutEntity",
                 operation_id: None,
-                approved_digest: None,
+                approval: None,
             }),
         )
         .await

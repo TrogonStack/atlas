@@ -493,7 +493,7 @@ pub async fn import_entities(
                 author: IMPORT_AUTHOR,
                 rpc: IMPORT_RPC,
                 operation_id: None,
-                approved_digest: None,
+                approval: None,
             })
         };
         let mut ops = Vec::new();
@@ -556,7 +556,7 @@ pub async fn import_entities(
             validation: trogon_atlas_store::ChangesetValidation::Unvalidated(
                 trogon_atlas_store::UnvalidatedReason::NoDeclaredCoverage,
             ),
-            approved_digest: None,
+            approval: None,
         };
         match store.append_changeset(&record).await {
             Ok(()) => report.changesets.push(changeset_id),

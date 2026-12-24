@@ -35,7 +35,7 @@ fn record(id: &str, branch: Option<&str>) -> ChangesetRecord {
         }],
         operation_id: None,
         validation: ChangesetValidation::NotRecorded,
-        approved_digest: None,
+        approval: None,
     }
 }
 

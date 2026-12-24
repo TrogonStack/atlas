@@ -958,7 +958,7 @@ impl NatsStore {
             author: "source",
             rpc: "ApplySourceRun",
             operation_id: None,
-            approved_digest: None,
+            approval: None,
         };
         let mut ops = Vec::new();
         for (index, prior) in priors.rows.iter().enumerate() {
@@ -1016,7 +1016,7 @@ impl NatsStore {
                 crate::UnvalidatedReason::NoDeclaredCoverage,
             ),
             ops,
-            approved_digest: None,
+            approval: None,
         })
         .await?;
         transaction.published = true;

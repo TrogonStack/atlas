@@ -317,6 +317,7 @@ fn bound_to<T>(owner: &str, body: T) -> Request<T> {
         namespaces: trogon_atlas_server::scope::NamespaceScope::unrestricted(),
         parent: Some(trogon_atlas_core::OwnerId::parse(owner).unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     request
 }

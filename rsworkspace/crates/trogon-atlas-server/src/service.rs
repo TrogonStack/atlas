@@ -65,14 +65,14 @@ use trogon_atlas_store::{
         WriterStatus,
     },
     ChangeKind, ChangesetOp, ChangesetPage, ChangesetRecord, ChangesetRef, ChangesetScope,
-    ChangesetValidation, EntityIdentity, EntityRevisionRecord, NamespaceTenure, ProtectionReason,
-    ProtectionRecord, ProtectionRevision, ProtectionState, ProtectionUnknown, RevisionPage, Store,
-    StoredEntity, StoredProtection, UnvalidatedReason, WriteContext,
+    ChangesetValidation, EntityIdentity, EntityRevisionRecord, LandingApproval, NamespaceTenure,
+    ProtectionReason, ProtectionRecord, ProtectionRevision, ProtectionState, ProtectionUnknown,
+    RevisionPage, Store, StoredEntity, StoredProtection, UnvalidatedReason, WriteContext,
 };
 
 use crate::{
     analysis,
-    approval::ApprovalPolicy,
+    approval::{ApprovalGrant, ApprovalPolicy, Claimed},
     as_of, consequence,
     conv::{
         entity_id, entity_kind, kind_from_i32, require_id, store_err, validate_branch_name,
@@ -318,8 +318,8 @@ struct PendingChangeset {
     /// pass a way to find and settle the claim it left pending.
     operation_key: Option<String>,
     validation: ChangesetValidation,
-    /// Digest of the landing the author approved, when it needed approval.
-    approved_digest: Option<trogon_atlas_core::ContentHash>,
+    /// How a landing that needed approval was let through.
+    approval: Option<LandingApproval>,
     /// The receipt settles only after work that follows the store write;
     /// see `WriteContext::with_deferred_settlement`.
     settlement_deferred: bool,
@@ -336,7 +336,7 @@ impl PendingChangeset {
             operation_id: None,
             operation_key: None,
             validation: ChangesetValidation::Unvalidated(UnvalidatedReason::NoDeclaredCoverage),
-            approved_digest: None,
+            approval: None,
             settlement_deferred: false,
         }
     }
@@ -369,8 +369,8 @@ impl PendingChangeset {
     }
 
     #[must_use]
-    fn approving(mut self, digest: Option<trogon_atlas_core::ContentHash>) -> Self {
-        self.approved_digest = digest;
+    fn let_through(mut self, approval: Option<LandingApproval>) -> Self {
+        self.approval = approval;
         self
     }
 
@@ -388,7 +388,7 @@ impl PendingChangeset {
             author: &self.author,
             rpc: self.rpc,
             operation_id: self.operation_id.as_deref(),
-            approved_digest: self.approved_digest,
+            approval: self.approval.as_ref(),
         });
         let ctx = match self.operation_key.as_deref() {
             Some(key) => ctx.with_operation_key(key),
@@ -452,7 +452,7 @@ impl PendingChangeset {
             ops: self.ops,
             operation_id: self.operation_id,
             validation: self.validation,
-            approved_digest: self.approved_digest,
+            approval: self.approval,
         }
     }
 }
@@ -1891,6 +1891,7 @@ impl AtlasServiceImpl {
                     namespaces: crate::scope::NamespaceScope::unrestricted(),
                     parent: None,
                     approves: Default::default(),
+                    bypasses_approval: Default::default(),
                 });
             if principal.role < crate::auth::Role::Writer {
                 return Err(Status::permission_denied(
@@ -3244,7 +3245,8 @@ impl AtlasServiceImpl {
 
     /// Refuse a baseline write to a record only an approver may land. Every
     /// write route but `MergeBranch` calls it, and it binds admins too: the
-    /// one way in is a merge whose digest an approver named. Branch writes
+    /// one way in is a merge an approver signed off or a grant holder
+    /// bypasses with a reason. Branch writes
     /// pass, because a branch is where a record is drafted. A route that
     /// replays receipts asks only when it has none to replay, since a write
     /// that landed before the requirement existed changes nothing again.
@@ -3263,19 +3265,21 @@ impl AtlasServiceImpl {
         Err(crate::conv::approval_required(&governed, None))
     }
 
-    /// Decide whether this merge is approved. A dry run that names no digest
-    /// is told what approving takes instead of being refused, because that is
-    /// how a reviewer learns the digest.
+    /// Decide whether this merge may land the records that need an approver.
+    /// A dry run that claims nothing is told what approving takes instead of
+    /// being refused, because that is how a reviewer learns the digest.
     fn judge_landing_approval(
         &self,
         principal: Option<&crate::auth::Principal>,
         metas: &[OpMetaLike],
         req: &pb::MergeBranchRequest,
     ) -> Result<LandingJudgement, Status> {
+        let claimed = Claimed::parse(&req.approval_digest, &req.approval_bypass_reason)
+            .map_err(Status::invalid_argument)?;
         let governed = self
             .approval
             .governed(metas.iter().map(|m| (m.kind, &m.id)));
-        if governed.is_empty() && req.approval_digest.is_empty() {
+        if governed.is_empty() && !matches!(claimed, Claimed::Approval(_)) {
             return Ok(LandingJudgement::default());
         }
         self.require_governed_sources(metas)?;
@@ -3285,39 +3289,39 @@ impl AtlasServiceImpl {
                 .map(|m| (m.kind, &m.id, m.entity.as_ref().filter(|_| m.is_put))),
         )
         .map_err(|e| Status::internal(format!("landing digest: {e}")))?;
-        let ungranted: Vec<pb::EntityRef> = governed
-            .iter()
-            .filter(|entity| {
-                let namespace = entity.id.as_ref().map_or("", |id| id.namespace.as_str());
-                !principal.is_some_and(|p| p.approves.covers(namespace))
-            })
-            .cloned()
-            .collect();
-        if req.approval_digest.is_empty() {
-            if !req.dry_run {
+        let beyond = |grant: fn(&crate::auth::Principal) -> &ApprovalGrant| match principal {
+            Some(principal) => grant(principal).uncovered(&governed),
+            None => governed.clone(),
+        };
+        let unapprovable = beyond(|p| &p.approves);
+        let unbypassable = beyond(|p| &p.bypasses_approval);
+        let approval = match claimed {
+            Claimed::Nothing if req.dry_run => None,
+            Claimed::Nothing => {
                 return Err(crate::conv::approval_required(&governed, Some(digest)));
             }
-        } else {
-            if !ungranted.is_empty() {
-                return Err(crate::conv::approval_not_granted(&ungranted));
+            Claimed::Approval(_) if !unapprovable.is_empty() => {
+                return Err(crate::conv::approval_not_granted(&unapprovable));
             }
-            let named: trogon_atlas_core::ContentHash = req
-                .approval_digest
-                .parse()
-                .map_err(|e| Status::invalid_argument(format!("approval_digest: {e}")))?;
-            if named != digest {
+            Claimed::Approval(named) if named != digest => {
                 return Err(crate::conv::approval_stale(named, digest));
             }
-        }
+            Claimed::Approval(digest) => Some(LandingApproval::Approved { digest }),
+            Claimed::Bypass(_) if !unbypassable.is_empty() => {
+                return Err(crate::conv::approval_bypass_not_granted(&unbypassable));
+            }
+            Claimed::Bypass(reason) => Some(LandingApproval::Bypassed { digest, reason }),
+        };
         if governed.is_empty() {
             return Ok(LandingJudgement::default());
         }
         Ok(LandingJudgement {
-            approved: (!req.approval_digest.is_empty()).then_some(digest),
+            approval,
             terms: Some(pb::LandingApproval {
                 digest: digest.to_hex(),
                 entities: governed,
-                caller_may_approve: ungranted.is_empty(),
+                caller_may_approve: unapprovable.is_empty(),
+                caller_may_bypass: unbypassable.is_empty(),
             }),
         })
     }
@@ -4192,11 +4196,11 @@ fn build_op_results(
 }
 
 /// What approval made of one merge. `terms` is set whenever the landing needs
-/// approval, `approved` only when the caller gave it.
+/// approval, `approval` only when the caller approved or bypassed it.
 #[derive(Default)]
 struct LandingJudgement {
     terms: Option<pb::LandingApproval>,
-    approved: Option<trogon_atlas_core::ContentHash>,
+    approval: Option<LandingApproval>,
 }
 
 #[derive(Clone)]
@@ -4529,31 +4533,34 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         req: Request<pb::WhoAmIRequest>,
     ) -> Result<Response<pb::WhoAmIResponse>, Status> {
         let principal = Self::principal_from_metadata(&req);
-        let (name, role, kind, is_anonymous, namespaces, parent, approves) = match principal {
-            Some(p) => (
-                p.name,
-                p.role,
-                p.kind,
-                p.is_anonymous,
-                p.namespaces,
-                p.parent,
-                p.approves,
-            ),
-            // No auth stack mounted at all: unit tests that build the
-            // service directly, or a server run without the BearerAuth
-            // interceptor. Treated the same as the synthetic principal
-            // `--insecure-allow-anonymous` authenticates every caller as,
-            // since neither case has a real identity to report.
-            None => (
-                Arc::from(UNAUTHENTICATED_PRINCIPAL),
-                crate::auth::Role::Admin,
-                crate::auth::PrincipalKind::User,
-                true,
-                crate::scope::NamespaceScope::unrestricted(),
-                None,
-                crate::approval::ApprovalGrant::default(),
-            ),
-        };
+        let (name, role, kind, is_anonymous, namespaces, parent, approves, bypasses) =
+            match principal {
+                Some(p) => (
+                    p.name,
+                    p.role,
+                    p.kind,
+                    p.is_anonymous,
+                    p.namespaces,
+                    p.parent,
+                    p.approves,
+                    p.bypasses_approval,
+                ),
+                // No auth stack mounted at all: unit tests that build the
+                // service directly, or a server run without the BearerAuth
+                // interceptor. Treated the same as the synthetic principal
+                // `--insecure-allow-anonymous` authenticates every caller as,
+                // since neither case has a real identity to report.
+                None => (
+                    Arc::from(UNAUTHENTICATED_PRINCIPAL),
+                    crate::auth::Role::Admin,
+                    crate::auth::PrincipalKind::User,
+                    true,
+                    crate::scope::NamespaceScope::unrestricted(),
+                    None,
+                    ApprovalGrant::default(),
+                    ApprovalGrant::default(),
+                ),
+            };
         Ok(Response::new(pb::WhoAmIResponse {
             name: name.to_string(),
             kind: pb::PrincipalKind::from(kind) as i32,
@@ -4564,6 +4571,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 .unwrap_or_default(),
             anonymous: is_anonymous,
             approves: approves.to_strings(),
+            bypasses_approval: bypasses.to_strings(),
         }))
     }
 
@@ -11976,6 +11984,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 keep_branch: req.keep_branch,
                 operation_id: String::new(),
                 approval_digest: req.approval_digest.clone(),
+                approval_bypass_reason: req.approval_bypass_reason.clone(),
             };
             Some(operation_receipts::OperationAttempt::new(
                 principal_name,
@@ -12450,7 +12459,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         // changeset: `branch` stays empty and the ops are the entities that
         // actually moved, not the branch's whole overlay.
         let mut changeset = PendingChangeset::mint("MergeBranch", &author, None)
-            .approving(approval.approved)
+            .let_through(approval.approval)
             .with_operation_id(claim_key.as_deref().map(|_| req.operation_id.as_str()))
             .with_operation_key(claim_key.as_deref());
         let merge_changeset_id = changeset.id.clone();
@@ -14113,8 +14122,10 @@ fn merge_replay(
 }
 
 fn changeset_to_proto(record: ChangesetRecord) -> pb::Changeset {
+    let (approval, approval_bypass) = LandingApproval::to_proto(record.approval.as_ref());
     pb::Changeset {
-        approval: record.approval_proto(),
+        approval,
+        approval_bypass,
         id: record.id,
         author: record.author,
         at: record.at,

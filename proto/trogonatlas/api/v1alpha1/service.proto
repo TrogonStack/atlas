@@ -1162,6 +1162,9 @@ message WhoAmIResponse {
   // The namespaces whose decision records this principal may approve. Empty
   // means none, unlike `namespaces`: no role implies approval.
   repeated string approves = 7;
+  // The namespaces whose decision records this principal may land without an
+  // approver. Empty means none.
+  repeated string bypasses_approval = 8;
 }
 
 // ---------- Snapshot identity ------------------------------------------------
@@ -1288,6 +1291,11 @@ message MergeBranchRequest {
   // hold the `approves` grant for that namespace. Whenever it is set, a merge
   // that would land anything else is refused.
   string approval_digest = 6;
+  // Why the caller lands records that require approval without an approver.
+  // The caller must hold the `bypasses_approval` grant for every namespace
+  // that requires approval. The changeset records the reason as a bypass, not
+  // as an approval. Mutually exclusive with `approval_digest`.
+  string approval_bypass_reason = 7;
 }
 
 // What approving a merge takes.
@@ -1300,6 +1308,8 @@ message LandingApproval {
   repeated trogonatlas.identity.v1alpha1.EntityRef entities = 2;
   // Whether the caller holds the grant for all of them.
   bool caller_may_approve = 3;
+  // Whether the caller may land all of them without an approver.
+  bool caller_may_bypass = 4;
 }
 
 message MergeBranchResponse {

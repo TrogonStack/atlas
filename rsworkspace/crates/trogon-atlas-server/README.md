@@ -220,7 +220,10 @@ against a per-RPC role table. Concretely:
   Decisions and Documents there reach baseline only when a principal with
   `approves = ["platform-decisions"]` merges their branch and names the digest
   of what it lands. Admins are refused too, and `kind = "agent"` principals
-  cannot hold the grant. See `docs/explanation/authoring-decision-records.md`.
+  cannot hold the grant. A principal with
+  `bypasses_approval = ["platform-decisions"]` may land them without an approver
+  by giving a reason, which the changeset keeps. See
+  `docs/explanation/authoring-decision-records.md`.
 
 The server refuses to start unless one of `--auth-tokens-file`,
 `--auth-token`, or `--insecure-allow-anonymous` is set.

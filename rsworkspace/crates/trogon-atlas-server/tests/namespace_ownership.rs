@@ -1653,6 +1653,7 @@ async fn shared_read_visibility_does_not_authorize_namespace_deletion() {
         namespaces: NamespaceScope::unrestricted(),
         parent: Some(OwnerId::parse("beta").unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
 
     let status = service.delete_namespace(request).await.unwrap_err();
@@ -1702,6 +1703,7 @@ async fn a_scoped_admin_cannot_delete_outside_its_namespace_allow_list() {
                 namespaces: scope,
                 parent: parent.clone(),
                 approves: Default::default(),
+                bypasses_approval: Default::default(),
             });
             request
         };

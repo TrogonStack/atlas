@@ -1,3 +1,4 @@
+pub mod approval;
 pub mod artifact_publication;
 pub mod error;
 pub mod key;
@@ -13,6 +14,7 @@ pub mod store;
 // on the storage layer. Re-exported here so existing call sites that
 // reach for `trogon_atlas_store::refs` keep compiling -- new code should
 // depend on `trogon-atlas-core` directly.
+pub use approval::{BypassReason, LandingApproval};
 pub use error::{StoreError, StoreResult};
 pub use metrics::StoreMetrics;
 pub use nats::{

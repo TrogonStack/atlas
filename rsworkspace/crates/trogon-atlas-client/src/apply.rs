@@ -526,6 +526,7 @@ pub fn insert_landing_approval(body: &mut Value, approval: Option<&pb::LandingAp
             json!({
                 "digest": approval.digest,
                 "caller_may_approve": approval.caller_may_approve,
+                "caller_may_bypass": approval.caller_may_bypass,
                 "entities": approval.entities.iter().map(approval_entity).collect::<Vec<_>>(),
             }),
         );
