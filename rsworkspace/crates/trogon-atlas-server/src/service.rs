@@ -3245,7 +3245,9 @@ impl AtlasServiceImpl {
     /// Refuse a baseline write to a record only an approver may land. Every
     /// write route but `MergeBranch` calls it, and it binds admins too: the
     /// one way in is a merge whose digest an approver named. Branch writes
-    /// pass, because a branch is where a record is drafted.
+    /// pass, because a branch is where a record is drafted. A route that
+    /// replays receipts asks only when it has none to replay, since a write
+    /// that landed before the requirement existed changes nothing again.
     fn refuse_unapproved<'a>(
         &self,
         branch: Option<&str>,
@@ -7977,7 +7979,6 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             WriteEffect::of(req.validate_only),
         )
         .await?;
-        self.refuse_unapproved(branch.as_deref(), [(kind, &id)])?;
         if let Some(name) = branch.as_deref() {
             self.require_branch(name).await?;
         }
@@ -8127,6 +8128,9 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         )
         .await?;
         let settled = operation_receipts::settled(&*self.store, attempt.as_ref()).await;
+        if settled.is_none() {
+            self.refuse_unapproved(branch.as_deref(), [(kind, &id)])?;
+        }
         let resumed = match (&protect_reason, EntityIdentity::of(kind, &id)) {
             (Some(_), Some(identity)) => self
                 .protections_resumed_by(
@@ -8529,7 +8533,6 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             ),
         )
         .await?;
-        self.refuse_unapproved(branch.as_deref(), [(kind, &id)])?;
         if let Some(name) = branch.as_deref() {
             self.require_branch(name).await?;
         }
@@ -8682,7 +8685,11 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             }
             return Err(status);
         }
-        if let Err(status) = self.refuse_protected([(kind, &id)]).await {
+        let refusal = match self.refuse_unapproved(branch.as_deref(), [(kind, &id)]) {
+            Ok(()) => self.refuse_protected([(kind, &id)]).await,
+            refused => refused,
+        };
+        if let Err(status) = refusal {
             if let Some(key) = &claim_key {
                 operation_receipts::settle_not_applied(&*self.store, key).await;
             }
@@ -9162,7 +9169,9 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                     .collect::<Vec<_>>(),
             )
             .await;
-        self.refuse_unapproved(branch.as_deref(), metas.iter().map(|m| (m.kind, &m.id)))?;
+        if settled.is_none() {
+            self.refuse_unapproved(branch.as_deref(), metas.iter().map(|m| (m.kind, &m.id)))?;
+        }
         self.refuse_protected(
             metas
                 .iter()

@@ -34,9 +34,13 @@ type Client = AtlasServiceClient<Channel>;
 
 async fn client() -> Client {
     let store = trogon_atlas_testsupport::shared().await.store().await;
-    let service = AtlasServiceImpl::try_new(Arc::new(store), ServerMetrics::default())
+    serve(Arc::new(store), &[GOVERNED]).await
+}
+
+async fn serve(store: Arc<trogon_atlas_store::NatsStore>, governed: &[&str]) -> Client {
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
-        .with_approval_policy(ApprovalPolicy::parse(&[GOVERNED]).unwrap());
+        .with_approval_policy(ApprovalPolicy::parse(governed).unwrap());
     let registry = TokenRegistry::from_file_contents(
         toml::from_str(&format!(
             r#"
@@ -746,4 +750,71 @@ async fn overlapping_retries_of_an_approval_share_its_result() {
             .collect();
         assert_eq!(changesets.len(), 1, "keep_branch={keep_branch}");
     }
+}
+
+/// Turning the requirement on must not make a write that already landed look
+/// refused to the caller that retries it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_of_a_write_from_before_the_requirement_replays_its_receipt() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let mut after = serve(store, &[GOVERNED]).await;
+    put(&mut before, AGENT, None, read_model(1)).await.unwrap();
+    let doomed = id(GOVERNED, "doomed", 1);
+    put(&mut before, AGENT, None, document(&doomed, "Doomed"))
+        .await
+        .unwrap();
+
+    let put_body = |operation_id: String| pb::PutEntityRequest {
+        entity: Some(document(&id(GOVERNED, "put", 1), "Put")),
+        operation_id,
+        ..Default::default()
+    };
+    let batch_body = |operation_id: String| pb::BatchMutateRequest {
+        ops: vec![pb::BatchMutateOp {
+            op: Some(pb::batch_mutate_op::Op::Put(pb::PutEntityRequest {
+                entity: Some(document(&id(GOVERNED, "batch", 1), "Batch")),
+                ..Default::default()
+            })),
+        }],
+        operation_id,
+        ..Default::default()
+    };
+    let delete_body = |operation_id: String| pb::DeleteEntityRequest {
+        kind: pb::EntityKind::Document as i32,
+        id: Some(doomed.clone()),
+        mode: pb::delete_entity_request::Mode::Force as i32,
+        operation_id,
+        ..Default::default()
+    };
+    let (put_id, batch_id, delete_id) = (operation_id(), operation_id(), operation_id());
+    let mut landed = Vec::new();
+    for client in [&mut before, &mut after] {
+        let put = client
+            .put_entity(request(put_body(put_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        let batch = client
+            .batch_mutate(request(batch_body(batch_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        let delete = client
+            .delete_entity(request(delete_body(delete_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        landed.push([put, batch, delete].map(|receipt| receipt.unwrap().changeset_id));
+    }
+    assert_eq!(landed[0], landed[1]);
+
+    let fresh = after
+        .put_entity(request(put_body(operation_id()), AGENT, None))
+        .await
+        .unwrap_err();
+    assert_refused(&fresh, Code::FailedPrecondition, "APPROVAL_REQUIRED");
 }

@@ -141,10 +141,6 @@ returns the first result, even though the branch is gone.
   credential.
 - Records already on baseline when an operator turns the requirement on stay
   as they are. Nothing marks them as approved.
-- A direct write that landed before the requirement was turned on is refused
-  when it is retried with the same `operation_id`, as
-  [entity protection](entity-protection.md) does. `GetOperation` still reports
-  that it landed.
 - Turning the requirement off lifts it for every record in the namespace.
 
 ## Approving by merging a pull request

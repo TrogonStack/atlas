@@ -205,6 +205,8 @@ mod tests {
                 vec![any("acme.notes.v2.ReviewNote", vec![1, 2])]
             ))
         );
+        let nameless = |value| event("A", vec![any("", value)]);
+        assert_ne!(of(&nameless(vec![1])), of(&nameless(vec![2])));
     }
 
     #[test]
