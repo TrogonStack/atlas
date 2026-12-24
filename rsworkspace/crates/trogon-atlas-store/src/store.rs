@@ -2,10 +2,13 @@ use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokio::sync::broadcast;
-use trogon_atlas_core::{ContentHash, Epoch, NamespaceId, NamespaceName, OwnerId, WriterRole};
+use trogon_atlas_core::{Epoch, NamespaceId, NamespaceName, OwnerId, WriterRole};
 use trogon_atlas_proto::{Entity, EntityKey, EntityKind, EntityRef, Id};
 
-use crate::error::{StoreError, StoreResult};
+use crate::{
+    approval::LandingApproval,
+    error::{StoreError, StoreResult},
+};
 
 /// One raw copy-on-write delta row belonging to a branch (Phase 2: Review
 /// and merge). Unlike the merged view returned by `list`/`get` when
@@ -252,8 +255,8 @@ pub struct ChangesetRef<'a> {
     /// claim produced it; the claim record itself lives in the
     /// `trogon-atlas-operations` bucket, keyed separately.
     pub operation_id: Option<&'a str>,
-    /// Digest of the landing `author` approved, when the write needed one.
-    pub approved_digest: Option<ContentHash>,
+    /// How a landing that required approval was let through.
+    pub approval: Option<&'a LandingApproval>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -539,18 +542,8 @@ pub struct ChangesetRecord {
     /// `ChangesetRef::operation_id`.
     pub operation_id: Option<String>,
     pub validation: ChangesetValidation,
-    /// See `ChangesetRef::approved_digest`.
-    pub approved_digest: Option<ContentHash>,
-}
-
-impl ChangesetRecord {
-    #[must_use]
-    pub fn approval_proto(&self) -> Option<trogon_atlas_proto::ChangesetApproval> {
-        self.approved_digest
-            .map(|digest| trogon_atlas_proto::ChangesetApproval {
-                digest: digest.to_hex(),
-            })
-    }
+    /// See `ChangesetRef::approval`.
+    pub approval: Option<LandingApproval>,
 }
 
 /// One entity as it stood on either side of one changeset's write.
@@ -1720,7 +1713,7 @@ mod tests {
             ops,
             operation_id: None,
             validation: ChangesetValidation::NotRecorded,
-            approved_digest: None,
+            approval: None,
         }
     }
 

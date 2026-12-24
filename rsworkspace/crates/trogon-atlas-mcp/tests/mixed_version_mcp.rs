@@ -133,6 +133,30 @@ async fn branch_scoped_adapter_refuses_server_that_ignores_branch_header() {
     service.cancel().await.unwrap();
 }
 
+/// Such a server drops the reason as an unknown field and merges anyway.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bypass_is_sent_only_with_a_reason_to_a_server_that_records_it() {
+    let server = DiscoveryOnlyServer::start(current_server_info())
+        .await
+        .unwrap();
+    let (client, service) = start_mcp(&server.endpoint, None).await;
+
+    for (reason, expected) in [("bulk load", "landing_approval"), ("  ", "needs a reason")] {
+        let err = client
+            .call_tool(tool(
+                "merge_branch",
+                serde_json::json!({ "name": "draft", "approval_bypass_reason": reason }),
+            ))
+            .await
+            .unwrap_err();
+        let message = refusal_message(err);
+        assert!(message.contains(expected), "{message}");
+    }
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+
+    service.cancel().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn validate_only_put_refuses_server_without_validate_only() {
     let mut info = current_server_info();

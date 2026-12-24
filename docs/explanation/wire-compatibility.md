@@ -411,7 +411,9 @@ Contract revision 36 adds `MergeBranchRequest.approval_digest` and the
 still write to a revision 36 server, and a namespace that requires approval
 refuses its writes. A client that approves a merge requires the feature before
 it sends the digest, because an older server would ignore the field and merge
-without an approval.
+without an approval. `MergeBranchRequest.approval_bypass_reason` came later
+without a new revision: a revision 36 server that does not know it refuses the
+merge with `APPROVAL_REQUIRED`.
 
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /

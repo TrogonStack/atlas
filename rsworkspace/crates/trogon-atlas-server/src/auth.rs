@@ -102,6 +102,10 @@ pub struct Principal {
     /// `role` on purpose: agents hold `admin` keys, and approving is the one
     /// step they must not take.
     pub approves: ApprovalGrant,
+    /// Where this principal may land decision records without an approver.
+    /// Unlike `approves` it may be held by an agent, because a bypass is
+    /// recorded as one and never claims that a person agreed.
+    pub bypasses_approval: ApprovalGrant,
 }
 
 impl Principal {
@@ -428,6 +432,10 @@ pub struct PrincipalConfig {
     /// `approves = ["platform-decisions"]`. Absent means none.
     #[serde(default)]
     pub approves: Vec<String>,
+    /// Namespaces whose decision records this principal may land without an
+    /// approver, by giving a reason. Absent means none.
+    #[serde(default)]
+    pub bypasses_approval: Vec<String>,
 }
 
 /// Top-level structure of the token registry TOML file.
@@ -581,11 +589,18 @@ impl TokenRegistry {
                     "principal {name:?} is kind=agent and has approves; an agent must not approve records",
                 ));
             }
-            // Approving is a merge, which takes the writer role.
-            if !approves.is_empty() && cfg.role < Role::Writer {
-                return Err(format!(
-                    "principal {name:?} has approves but role=reader; approving merges a branch, which needs role=writer",
-                ));
+            let bypasses_approval = ApprovalGrant::parse(&cfg.bypasses_approval)
+                .map_err(|e| format!("principal {name:?}: bypasses_approval: {e}"))?;
+            // Both permissions act through a merge, which takes the writer role.
+            for (field, grant) in [
+                ("approves", &approves),
+                ("bypasses_approval", &bypasses_approval),
+            ] {
+                if !grant.is_empty() && cfg.role < Role::Writer {
+                    return Err(format!(
+                        "principal {name:?} has {field} but role=reader; it applies to merging a branch, which needs role=writer",
+                    ));
+                }
             }
             let principal = Principal {
                 name: Arc::from(name.as_str()),
@@ -595,6 +610,7 @@ impl TokenRegistry {
                 namespaces,
                 parent,
                 approves,
+                bypasses_approval,
             };
             if let Some(subject) = cfg.oidc_subject {
                 if file.oidc.is_none() {
@@ -738,6 +754,7 @@ impl TokenRegistry {
                 namespaces: crate::scope::NamespaceScope::unrestricted(),
                 parent: None,
                 approves: ApprovalGrant::default(),
+                bypasses_approval: ApprovalGrant::default(),
             },
         )];
         Self {
@@ -889,6 +906,7 @@ impl TokenRegistry {
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: None,
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         }
     }
 
@@ -1297,6 +1315,7 @@ tokens = ["ccc"]
                 namespaces: Vec::new(),
                 parent: None,
                 approves: Vec::new(),
+                bypasses_approval: Vec::new(),
             },
         );
         let file = RegistryFile {
@@ -1381,6 +1400,7 @@ namespaces = ["orders/*"]
                 namespaces: Vec::new(),
                 parent: None,
                 approves: Vec::new(),
+                bypasses_approval: Vec::new(),
             },
         );
         let file = RegistryFile {
@@ -1976,6 +1996,36 @@ approves = ["decisions"]
 "#,
         );
         assert!(reader.contains("needs role=writer"), "{reader}");
+        let bypassing_reader = registry_error(
+            r#"
+[principals.viewer]
+role = "reader"
+tokens = ["aaaa"]
+bypasses_approval = ["decisions"]
+"#,
+        );
+        assert!(
+            bypassing_reader.contains("has bypasses_approval but role=reader"),
+            "{bypassing_reader}"
+        );
+    }
+
+    #[test]
+    fn an_agent_may_bypass_approval_without_being_an_approver() {
+        let r = parse_toml(
+            r#"
+[principals.loader]
+role = "writer"
+kind = "agent"
+parent = "alice"
+tokens = ["aaaa"]
+bypasses_approval = ["decisions"]
+"#,
+        );
+        let loader = r.lookup("aaaa").unwrap();
+        assert!(loader.bypasses_approval.covers("decisions"));
+        assert!(!loader.bypasses_approval.covers("orders"));
+        assert!(!loader.approves.covers("decisions"));
     }
 
     /// A user acting as the owner itself: matched by name, not by `parent`.
@@ -1989,6 +2039,7 @@ approves = ["decisions"]
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: None,
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         };
         assert!(alice.authorizes_owner(&trogon_atlas_core::OwnerId::parse("alice").unwrap()));
         assert!(!alice.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
@@ -2006,6 +2057,7 @@ approves = ["decisions"]
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: Some(trogon_atlas_core::OwnerId::parse("alice").unwrap()),
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         };
         assert!(agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("alice").unwrap()));
         assert!(!agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
@@ -2022,6 +2074,7 @@ approves = ["decisions"]
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: Some(trogon_atlas_core::OwnerId::parse("alice").unwrap()),
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         };
         assert!(!agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
     }

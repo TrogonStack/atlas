@@ -4810,6 +4810,7 @@ async fn author_from_metadata_prefers_principal_over_spoofed_header() {
         namespaces: trogon_atlas_server::scope::NamespaceScope::unrestricted(),
         parent: None,
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
 
     // The put must succeed (we are only asserting the author selection path
@@ -5036,6 +5037,7 @@ async fn owner_reverse_index_does_not_cache_scan_invalidated_by_concurrent_write
             namespaces: trogon_atlas_server::scope::NamespaceScope::unrestricted(),
             parent: Some(trogon_atlas_core::OwnerId::parse("acme").unwrap()),
             approves: Default::default(),
+            bypasses_approval: Default::default(),
         });
         request
     }
@@ -6348,6 +6350,7 @@ fn as_protecting_admin<T>(body: T) -> Request<T> {
         namespaces: trogon_atlas_server::scope::NamespaceScope::unrestricted(),
         parent: None,
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
     req
 }

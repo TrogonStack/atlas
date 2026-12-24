@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use trogon_atlas_core::BypassReason;
 use trogon_atlas_proto::{Entity, EntityKind, Id};
 
 use super::{entity_key, now_rfc3339, NatsStore, NatsStoreConfig};
 use crate::{
+    approval::LandingApproval,
     error::StoreError,
     metrics::StoreMetrics,
     recovery::{RecoveryAction, RecoveryPolicy, RecoveryResult},
@@ -134,7 +136,7 @@ impl Scenario {
             author: AUTHOR,
             rpc: RPC,
             operation_id: None,
-            approved_digest: None,
+            approval: None,
         }
     }
 
@@ -161,7 +163,7 @@ impl Scenario {
                 ops: Vec::new(),
                 operation_id: None,
                 validation: crate::ChangesetValidation::NotRecorded,
-                approved_digest: None,
+                approval: None,
             })
             .await
     }
@@ -803,10 +805,18 @@ async fn automatic_recovery_leaves_a_batch_another_writer_may_still_run_alone() 
     scenario.assert_absent(&store).await;
 }
 
-const APPROVED: trogon_atlas_core::ContentHash =
-    trogon_atlas_core::ContentHash::from_bytes([7; 32]);
+const LANDED: trogon_atlas_core::ContentHash = trogon_atlas_core::ContentHash::from_bytes([7; 32]);
 
 async fn commit_losing_its_changeset(store: &NatsStore, deferred: bool) -> (Scenario, String) {
+    let approval = LandingApproval::Approved { digest: LANDED };
+    commit_let_through(store, deferred, &approval).await
+}
+
+async fn commit_let_through(
+    store: &NatsStore,
+    deferred: bool,
+    approval: &LandingApproval,
+) -> (Scenario, String) {
     let scenario = Scenario::seed(store).await;
     let key = format!("recovery-op-{}", scenario.changeset_id);
     store
@@ -816,7 +826,7 @@ async fn commit_losing_its_changeset(store: &NatsStore, deferred: bool) -> (Scen
     store.faults.lock().fail_changeset_append = true;
     let changeset = ChangesetRef {
         operation_id: Some("op-recovery"),
-        approved_digest: Some(APPROVED),
+        approval: Some(approval),
         ..scenario.changeset()
     };
     let ctx = WriteContext::baseline()
@@ -854,7 +864,55 @@ async fn recovery_settles_a_landed_batch_applied_and_names_its_operation() {
     assert_eq!(record.status, crate::store::OperationStatus::Applied);
     let changeset = store.get_changeset(&scenario.changeset_id).await.unwrap();
     assert_eq!(changeset.operation_id.as_deref(), Some("op-recovery"));
-    assert_eq!(changeset.approved_digest, Some(APPROVED));
+    assert_eq!(
+        changeset.approval,
+        Some(LandingApproval::Approved { digest: LANDED })
+    );
+}
+
+/// What a server from before bypasses existed reads in a journal header when
+/// it recovers a batch a newer one left behind.
+#[derive(Clone, PartialEq, ::prost::Message)]
+struct HeaderBeforeBypass {
+    #[prost(string, tag = "2")]
+    changeset_id: String,
+    #[prost(string, tag = "16")]
+    approved_digest: String,
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recovery_does_not_turn_a_bypass_into_an_approval() {
+    let store = isolated_store().await;
+    let bypass = LandingApproval::Bypassed {
+        digest: LANDED,
+        reason: BypassReason::parse("bulk load").unwrap(),
+    };
+    let (scenario, _) = commit_let_through(&store, false, &bypass).await;
+
+    let mut headers = Vec::new();
+    let mut keys = store.batches_kv.keys().await.unwrap();
+    while let Some(key) = futures::StreamExt::next(&mut keys).await {
+        let entry = store.batches_kv.get(key.unwrap()).await.unwrap().unwrap();
+        if let Ok(header) = <HeaderBeforeBypass as prost::Message>::decode(entry) {
+            if header.changeset_id == scenario.changeset_id {
+                headers.push(header);
+            }
+        }
+    }
+    let unapproved = HeaderBeforeBypass {
+        changeset_id: scenario.changeset_id.clone(),
+        approved_digest: String::new(),
+    };
+    assert_eq!(
+        headers,
+        vec![unapproved],
+        "a server from before bypasses must read this batch as not approved"
+    );
+
+    repair(&store).await;
+
+    let changeset = store.get_changeset(&scenario.changeset_id).await.unwrap();
+    assert_eq!(changeset.approval, Some(bypass));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1531,7 +1589,7 @@ async fn baseline_recreation_tombstone_priors_recover_before_and_after_commit() 
                 author: AUTHOR,
                 rpc: RPC,
                 operation_id: None,
-                approved_digest: None,
+                approval: None,
             };
             if committed {
                 store.faults.lock().crash_after_commit = true;

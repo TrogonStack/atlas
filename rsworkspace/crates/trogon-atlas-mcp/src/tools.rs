@@ -1212,6 +1212,11 @@ pub struct MergeBranchParams {
     )]
     pub auto_merge: bool,
     #[serde(default)]
+    #[schemars(
+        description = "Why these decision records land without an approver. Set it only when the user asked to skip approval, and only when who_am_i lists the namespace in bypasses_approval. The changeset keeps the reason and records a bypass, not an approval."
+    )]
+    pub approval_bypass_reason: Option<String>,
+    #[serde(default)]
     pub json: Option<bool>,
     #[schemars(
         description = "Idempotency key: replaying the same operation_id with the same arguments returns the original outcome instead of merging twice. Look its status up with get_operation. Must not be set together with dry_run."

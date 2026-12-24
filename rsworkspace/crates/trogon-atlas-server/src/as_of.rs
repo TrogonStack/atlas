@@ -182,7 +182,7 @@ mod tests {
             ops,
             operation_id: None,
             validation: trogon_atlas_store::ChangesetValidation::NotRecorded,
-            approved_digest: None,
+            approval: None,
         }
     }
 

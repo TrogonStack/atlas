@@ -77,10 +77,12 @@ TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES=platform-decisions
 ```
 
 Every Decision and Document in those namespaces reaches baseline only through
-an approved merge. `PutEntity`, `DeleteEntity`, `BatchMutate`,
-`RetargetReferences`, `DeleteByQuery` and `RevertChangeset` refuse to touch one
-on baseline with `APPROVAL_REQUIRED`, for admins as well. All of them keep
-working on a branch, which is where a record is drafted, corrected or undone.
+a merge. An approver approves that merge, or a grant holder lands it
+[without an approver](#landing-without-an-approver). `PutEntity`,
+`DeleteEntity`, `BatchMutate`, `RetargetReferences`, `DeleteByQuery` and
+`RevertChangeset` refuse to touch one on baseline with `APPROVAL_REQUIRED`, for
+admins and grant holders as well. All of them keep working on a branch, which
+is where a record is drafted, corrected or undone.
 
 Documents count because they hold the text a Decision was approved with. A
 Decision whose record profile pins a Document outside these namespaces is
@@ -106,6 +108,9 @@ tokens = ["..."]
   that says otherwise.
 - `kind` defaults to `user`, so an agent registered without it is not caught.
   Set `kind = "agent"` on every agent.
+- An agent registered that way writes and merges only its owner's branches,
+  such as `@alice:adr-0007` for an agent with `parent = "alice"`. An approver
+  without a `parent` can merge any branch.
 
 The grant proves which credential approved, not that a person was present. An
 agent that can read an approver's credential can approve. Keep that credential
@@ -133,6 +138,39 @@ holds, so an undeclared annotation neither blocks an approval nor escapes it.
 The changeset records the approval next to its author, who is the approver.
 Clients cannot set it. Repeating the merge with the same `operation_id`
 returns the first result, even though the branch is gone.
+
+### Landing without an approver
+
+Some landings should not wait for an approver, such as a bulk load of existing
+records or a broken link. The token registry says who may do that, and where:
+
+```toml
+[principals.loader]
+role = "writer"
+namespaces = ["platform-decisions"]
+bypasses_approval = ["platform-decisions"]
+tokens = ["..."]
+```
+
+The holder merges the branch and gives a reason in `approval_bypass_reason`, or
+with `trogon-atlas branch merge <branch> --bypass-approval "<reason>"`.
+
+- No role implies the grant, and `approves` does not either. A merge that gives
+  no reason still needs an approver, so nobody bypasses by accident.
+- An agent may hold it, unlike `approves`. A bypass never claims that a person
+  agreed. Grant it to an agent only where you accept its records unread.
+- It applies to a merge only. Direct writes to these records stay refused, so
+  every change still arrives from a branch that can be reviewed.
+- The changeset records `approval_bypass` with the reason and the digest of
+  what landed, and leaves `approval` unset, so a bypass never reads as an
+  approval.
+- If the server crashes during a bypass before it writes the changeset, and an
+  older version without this grant recovers the merge, that changeset shows
+  neither an approval nor a bypass. It still names the author. Recover with the
+  newer version to keep the reason.
+
+To end a bypass, remove the grant. Records it landed stay as they are, and the
+changeset log lists them for a later review.
 
 ### What approval does not cover
 
@@ -186,7 +224,10 @@ Until then the repository files stay the source.
 
 Existing records load once. An agent reads each file and writes the record
 through the same tools it will use afterwards, and a person approves the
-result. After that load, the planner is not part of the workflow for the log.
+result. A large log can instead load under
+[a bypass](#landing-without-an-approver), which the changeset log keeps apart
+from approved records. After that load, the planner is not part of the workflow
+for the log.
 
 ## Delivery slices
 

@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use pb::EntityKind;
 use sha2::{Digest as _, Sha256};
-use trogon_atlas_core::{fingerprint::entity_fingerprint, transcode::TranscodeError, ContentHash};
+use trogon_atlas_core::{
+    fingerprint::entity_fingerprint, transcode::TranscodeError, BypassReason, ContentHash,
+};
 use trogon_atlas_proto as pb;
 
 use crate::scope::NamespacePatterns;
@@ -66,11 +68,12 @@ impl std::fmt::Display for ApprovalPolicy {
     }
 }
 
-/// The namespaces a principal may approve records in.
+/// The namespaces a principal holds one approval permission in: approving
+/// records there, or landing them without an approver.
 ///
 /// Empty means none, the opposite of [`crate::scope::NamespaceScope`]: no
-/// role implies approval, so a registry written before the field existed
-/// grants it to nobody.
+/// role implies either permission, so a registry written before the fields
+/// existed grants them to nobody.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ApprovalGrant(NamespacePatterns);
 
@@ -92,9 +95,56 @@ impl ApprovalGrant {
         self.0.matches_any(namespace)
     }
 
+    /// The entities among `governed` this grant does not reach.
+    #[must_use]
+    pub fn uncovered(&self, governed: &[pb::EntityRef]) -> Vec<pb::EntityRef> {
+        governed
+            .iter()
+            .filter(|entity| {
+                !entity
+                    .id
+                    .as_ref()
+                    .is_some_and(|id| self.covers(&id.namespace))
+            })
+            .cloned()
+            .collect()
+    }
+
     #[must_use]
     pub fn to_strings(&self) -> Vec<String> {
         self.0.to_strings()
+    }
+}
+
+/// What a merge request says about approval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Claimed {
+    Nothing,
+    /// The caller approves exactly the landing with this digest.
+    Approval(ContentHash),
+    /// The caller lands without an approver, for this reason.
+    Bypass(BypassReason),
+}
+
+impl Claimed {
+    /// # Errors
+    ///
+    /// A human-readable message when either field is malformed, or when both
+    /// are set: one merge is approved or bypassed, never both.
+    pub fn parse(approval_digest: &str, bypass_reason: &str) -> Result<Self, String> {
+        match (approval_digest.is_empty(), bypass_reason.is_empty()) {
+            (true, true) => Ok(Self::Nothing),
+            (false, true) => approval_digest
+                .parse()
+                .map(Self::Approval)
+                .map_err(|e| format!("approval_digest: {e}")),
+            (true, false) => BypassReason::parse(bypass_reason)
+                .map(Self::Bypass)
+                .map_err(|e| format!("approval_bypass_reason: {e}")),
+            (false, false) => Err(
+                "approval_digest and approval_bypass_reason must not be set together".to_owned(),
+            ),
+        }
     }
 }
 
@@ -182,6 +232,23 @@ mod tests {
         let grant = ApprovalGrant::parse(&["adr"]).unwrap();
         assert!(grant.covers("adr"));
         assert!(!grant.covers("adr-2"));
+    }
+
+    #[test]
+    fn a_merge_is_approved_or_bypassed_but_never_both() {
+        let digest = "ab".repeat(32);
+        assert_eq!(Claimed::parse("", "").unwrap(), Claimed::Nothing);
+        assert!(matches!(
+            Claimed::parse(&digest, "").unwrap(),
+            Claimed::Approval(_)
+        ));
+        assert!(matches!(
+            Claimed::parse("", "bulk load").unwrap(),
+            Claimed::Bypass(_)
+        ));
+        assert!(Claimed::parse(&digest, "bulk load").is_err());
+        assert!(Claimed::parse("", "  ").is_err());
+        assert!(Claimed::parse("nope", "").is_err());
     }
 
     #[test]

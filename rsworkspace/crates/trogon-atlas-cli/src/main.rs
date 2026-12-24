@@ -808,6 +808,11 @@ enum BranchCmd {
         /// The merge is refused when the branch has changed since.
         #[arg(long, value_name = "DIGEST")]
         approve: Option<String>,
+        /// Land records that require approval without an approver, and say
+        /// why. Only a principal the server lists in `bypasses_approval` may
+        /// do it, and the changeset keeps the reason.
+        #[arg(long, value_name = "REASON", conflicts_with = "approve")]
+        bypass_approval: Option<String>,
         /// Idempotency key for this merge; omit to mint a fresh one. Printed
         /// to stderr either way.
         #[arg(long)]
@@ -1312,10 +1317,12 @@ fn render_landing_approval(
         .iter()
         .map(apply::approval_entity)
         .collect();
-    let caveat = if approval.caller_may_approve {
-        ""
-    } else {
-        "this credential may not approve them\n"
+    let caveat = match (approval.caller_may_approve, approval.caller_may_bypass) {
+        (true, _) => "",
+        (false, true) => {
+            "this credential may not approve them, but may land them with --bypass-approval <REASON>\n"
+        }
+        (false, false) => "this credential may not approve them\n",
     };
     format!(
         "needs an approver:\n  {}\n\
@@ -3425,11 +3432,17 @@ async fn run(
                 keep_branch,
                 auto_merge,
                 approve,
+                bypass_approval,
                 operation_id,
             } => {
                 let operation_id = resolve_operation_id(operation_id)?;
                 *operation_id_out = Some(operation_id.clone());
                 branch::validate_branch_name(&name)?;
+                let approval = match (approve, bypass_approval) {
+                    (Some(digest), _) => Some(branch::ApprovalClaim::approve(&digest)?),
+                    (None, Some(reason)) => Some(branch::ApprovalClaim::bypass(&reason)?),
+                    (None, None) => None,
+                };
                 let mut client = connect_mutating_client(
                     &endpoint,
                     auth_token.as_deref(),
@@ -3442,7 +3455,7 @@ async fn run(
                     dry_run,
                     keep_branch,
                     auto_merge,
-                    approve,
+                    approval,
                 };
                 let resp =
                     branch::merge_branch(&mut client, &name, options, Some(&operation_id)).await?;

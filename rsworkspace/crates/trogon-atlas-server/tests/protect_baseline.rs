@@ -440,6 +440,7 @@ async fn protected_baseline_branch_merge_lifecycle_lands_on_baseline() {
             keep_branch: false,
             auto_merge: false,
             approval_digest: String::new(),
+            approval_bypass_reason: String::new(),
         })
         .await
         .expect("MergeBranch is how baseline changes under protection")
@@ -519,6 +520,7 @@ async fn protected_baseline_branch_lifecycle_rpcs_all_work() {
         keep_branch: false,
         auto_merge: false,
         approval_digest: String::new(),
+        approval_bypass_reason: String::new(),
     })
     .await
     .expect("MergeBranch must never be blocked by baseline protection");

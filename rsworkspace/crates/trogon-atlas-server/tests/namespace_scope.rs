@@ -379,6 +379,7 @@ async fn merge_cannot_launder_an_out_of_scope_write() {
                 keep_branch: true,
                 auto_merge: false,
                 approval_digest: String::new(),
+                approval_bypass_reason: String::new(),
             },
             SCOPED_TOKEN,
         ))
@@ -396,6 +397,7 @@ async fn merge_cannot_launder_an_out_of_scope_write() {
             keep_branch: true,
             auto_merge: false,
             approval_digest: String::new(),
+            approval_bypass_reason: String::new(),
         },
         UNSCOPED_TOKEN,
     ))

@@ -205,7 +205,8 @@ struct Args {
     /// Accepts exact names and a trailing wildcard (`decisions`, `adr-*`).
     /// Decisions and Documents there reach baseline only through a branch
     /// merge by a principal whose `approves` grant in the token registry
-    /// covers the namespace; admins are refused like everyone else. See
+    /// covers the namespace; admins are refused like everyone else, and only a
+    /// `bypasses_approval` grant lets a merge land without an approver. See
     /// `docs/explanation/authoring-decision-records.md`.
     #[arg(
         long,

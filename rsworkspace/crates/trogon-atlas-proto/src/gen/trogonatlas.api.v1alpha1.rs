@@ -4605,6 +4605,10 @@ pub struct WhoAmIResponse {
     /// means none, unlike `namespaces`: no role implies approval.
     #[prost(string, repeated, tag="7")]
     pub approves: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// The namespaces whose decision records this principal may land without an
+    /// approver. Empty means none.
+    #[prost(string, repeated, tag="8")]
+    pub bypasses_approval: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 // ---------- Snapshot identity ------------------------------------------------
 //
@@ -4758,6 +4762,12 @@ pub struct MergeBranchRequest {
     /// that would land anything else is refused.
     #[prost(string, tag="6")]
     pub approval_digest: ::prost::alloc::string::String,
+    /// Why the caller lands records that require approval without an approver.
+    /// The caller must hold the `bypasses_approval` grant for every namespace
+    /// that requires approval. The changeset records the reason as a bypass, not
+    /// as an approval. Mutually exclusive with `approval_digest`.
+    #[prost(string, tag="7")]
+    pub approval_bypass_reason: ::prost::alloc::string::String,
 }
 /// What approving a merge takes.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -4773,6 +4783,9 @@ pub struct LandingApproval {
     /// Whether the caller holds the grant for all of them.
     #[prost(bool, tag="3")]
     pub caller_may_approve: bool,
+    /// Whether the caller may land all of them without an approver.
+    #[prost(bool, tag="4")]
+    pub caller_may_bypass: bool,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct MergeBranchResponse {

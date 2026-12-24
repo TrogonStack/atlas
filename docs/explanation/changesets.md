@@ -56,6 +56,7 @@ message Changeset {
   string operation_id = 8;
   ChangesetValidation validation = 9;  // what was checked when it landed
   ChangesetApproval approval = 10;     // digest the author approved, if any
+  ChangesetApprovalBypass approval_bypass = 11;  // reason, when nobody approved
 }
 ```
 
@@ -72,7 +73,9 @@ from an admin that carries a `ProtectionAnnotation` records its `KIND_PUT` and
 
 `approval` is set when the author approved a merge that needed an approver. It
 holds the digest they named, so the log answers who approved a decision record
-and exactly what they approved. Crash recovery keeps it. See
+and exactly what they approved. `approval_bypass` is set instead when the
+author landed such a merge without an approver, and holds their reason. The two
+are never set together, and crash recovery keeps either. See
 [authoring decision records](authoring-decision-records.md#approval).
 
 ## Why UUIDv7

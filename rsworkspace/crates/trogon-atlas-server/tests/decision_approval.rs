@@ -26,9 +26,12 @@ use trogon_atlas_server::{
 const AGENT: &str = "approval-agent";
 const ADMIN: &str = "approval-admin";
 const APPROVER: &str = "approval-approver";
+const BYPASSER: &str = "approval-bypasser";
 const GOVERNED: &str = "decisions";
 const OPEN: &str = "notes";
-const BRANCH: &str = "draft";
+/// An owned branch, because an agent that is registered as one may write and
+/// merge only the branches of the owner that delegated to it.
+const BRANCH: &str = "@default:draft";
 
 type Client = AtlasServiceClient<Channel>;
 
@@ -46,6 +49,8 @@ async fn serve(store: Arc<trogon_atlas_store::NatsStore>, governed: &[&str]) -> 
             r#"
 [principals.agent]
 role = "writer"
+kind = "agent"
+parent = "default"
 tokens = ["{AGENT}"]
 [principals.admin]
 role = "admin"
@@ -54,6 +59,12 @@ tokens = ["{ADMIN}"]
 role = "writer"
 tokens = ["{APPROVER}"]
 approves = ["{GOVERNED}"]
+[principals.bypasser]
+role = "writer"
+kind = "agent"
+parent = "default"
+tokens = ["{BYPASSER}"]
+bypasses_approval = ["{GOVERNED}"]
 "#
         ))
         .unwrap(),
@@ -425,6 +436,7 @@ async fn only_an_approver_lands_a_record_and_the_changeset_says_so() {
         .unwrap();
     assert_eq!(changeset.author, "approver");
     assert_eq!(changeset.approval, Some(pb::ChangesetApproval { digest }));
+    assert_eq!(changeset.approval_bypass, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -508,29 +520,6 @@ async fn no_other_route_changes_an_approved_record() {
                 ))
                 .await
                 .unwrap_err(),
-            client
-                .revert_changeset(request(
-                    pb::RevertChangesetRequest {
-                        id: changeset_id.clone(),
-                        ..Default::default()
-                    },
-                    token,
-                    None,
-                ))
-                .await
-                .unwrap_err(),
-            client
-                .retarget_references(request(
-                    pb::RetargetReferencesRequest {
-                        from: Some(subject(1)),
-                        to: Some(subject(2)),
-                        ..Default::default()
-                    },
-                    token,
-                    None,
-                ))
-                .await
-                .unwrap_err(),
         ];
         for kind in [pb::EntityKind::Decision, pb::EntityKind::Document] {
             refusals.push(
@@ -540,6 +529,36 @@ async fn no_other_route_changes_an_approved_record() {
                             kind: kind as i32,
                             id: Some(source.clone()),
                             mode: pb::delete_entity_request::Mode::Force as i32,
+                            ..Default::default()
+                        },
+                        token,
+                        None,
+                    ))
+                    .await
+                    .unwrap_err(),
+            );
+        }
+        // A principal bound to an owner may call neither of these at all.
+        if token != AGENT {
+            refusals.push(
+                client
+                    .revert_changeset(request(
+                        pb::RevertChangesetRequest {
+                            id: changeset_id.clone(),
+                            ..Default::default()
+                        },
+                        token,
+                        None,
+                    ))
+                    .await
+                    .unwrap_err(),
+            );
+            refusals.push(
+                client
+                    .retarget_references(request(
+                        pb::RetargetReferencesRequest {
+                            from: Some(subject(1)),
+                            to: Some(subject(2)),
                             ..Default::default()
                         },
                         token,
@@ -685,15 +704,21 @@ async fn repeating_an_approved_merge_returns_the_first_result() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn who_am_i_reports_where_the_caller_may_approve() {
+async fn who_am_i_reports_what_the_caller_may_do_about_approval() {
     let mut client = client().await;
-    for (token, approves) in [(APPROVER, vec![GOVERNED.to_string()]), (ADMIN, vec![])] {
+    let governed = || vec![GOVERNED.to_string()];
+    for (token, approves, bypasses) in [
+        (APPROVER, governed(), vec![]),
+        (BYPASSER, vec![], governed()),
+        (ADMIN, vec![], vec![]),
+    ] {
         let me = client
             .who_am_i(request(pb::WhoAmIRequest {}, token, None))
             .await
             .unwrap()
             .into_inner();
         assert_eq!(me.approves, approves);
+        assert_eq!(me.bypasses_approval, bypasses);
     }
 }
 
@@ -817,4 +842,100 @@ async fn a_retry_of_a_write_from_before_the_requirement_replays_its_receipt() {
         .await
         .unwrap_err();
     assert_refused(&fresh, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+}
+
+fn bypassing(reason: &str) -> pb::MergeBranchRequest {
+    pb::MergeBranchRequest {
+        approval_bypass_reason: reason.into(),
+        ..merging("")
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bypass_needs_its_own_grant_and_a_reason() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+
+    let seen = terms(&mut client, BYPASSER).await;
+    assert!(seen.caller_may_bypass);
+    assert!(!seen.caller_may_approve);
+    assert!(!terms(&mut client, APPROVER).await.caller_may_bypass);
+
+    for dry_run in [true, false] {
+        for token in [AGENT, ADMIN, APPROVER] {
+            let body = pb::MergeBranchRequest {
+                dry_run,
+                ..bypassing("in a hurry")
+            };
+            let refused = merge(&mut client, token, body).await.unwrap_err();
+            assert_refused(&refused, Code::PermissionDenied, "APPROVAL_NOT_GRANTED");
+        }
+    }
+    let unasked = merge(&mut client, BYPASSER, merging("")).await.unwrap_err();
+    assert_refused(&unasked, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+    let approving = merge(&mut client, BYPASSER, merging(&seen.digest))
+        .await
+        .unwrap_err();
+    assert_refused(&approving, Code::PermissionDenied, "APPROVAL_NOT_GRANTED");
+    for body in [
+        bypassing("   "),
+        pb::MergeBranchRequest {
+            approval_digest: seen.digest.clone(),
+            ..bypassing("both at once")
+        },
+    ] {
+        let refused = merge(&mut client, BYPASSER, body).await.unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{refused:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bypassed_landing_is_recorded_as_a_bypass() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let digest = terms(&mut client, BYPASSER).await.digest;
+    let merged = merge(
+        &mut client,
+        BYPASSER,
+        pb::MergeBranchRequest {
+            operation_id: operation_id(),
+            ..bypassing(" bulk load of existing records ")
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+
+    let changeset = client
+        .get_changeset(request(
+            pb::GetChangesetRequest {
+                id: merged.operation_receipt.unwrap().changeset_id,
+            },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .changeset
+        .unwrap();
+    assert_eq!(changeset.author, "bypasser");
+    assert_eq!(changeset.approval, None);
+    assert_eq!(
+        changeset.approval_bypass,
+        Some(pb::ChangesetApprovalBypass {
+            digest,
+            reason: "bulk load of existing records".into(),
+        })
+    );
+
+    let direct = put(
+        &mut client,
+        BYPASSER,
+        None,
+        document(&id(GOVERNED, "0002", 1), "Direct"),
+    )
+    .await
+    .unwrap_err();
+    assert_refused(&direct, Code::FailedPrecondition, "APPROVAL_REQUIRED");
 }

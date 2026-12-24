@@ -19,6 +19,7 @@ use trogon_atlas_server::{
 
 const AGENT: &str = "approval-cli-agent";
 const APPROVER: &str = "approval-cli-approver";
+const BYPASSER: &str = "approval-cli-bypasser";
 
 const EVENT: &str = r"apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
 kind: Event
@@ -41,7 +42,8 @@ async fn serve() -> String {
     let registry = TokenRegistry::from_file_contents(
         serde_json::from_value(json!({"principals": {
             "agent":{"role":"writer","tokens":[AGENT]},
-            "approver":{"role":"writer","tokens":[APPROVER],"approves":["approval-cli"]}
+            "approver":{"role":"writer","tokens":[APPROVER],"approves":["approval-cli"]},
+            "bypasser":{"role":"writer","tokens":[BYPASSER],"bypasses_approval":["approval-cli"]}
         }}))
         .unwrap(),
     )
@@ -87,8 +89,8 @@ fn run(endpoint: &str, token: &str, args: &[&str]) -> (i32, Value) {
     (output.status.code().unwrap(), outcome)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_approver_merges_with_the_digest_a_dry_run_named() {
+/// A server with a document drafted on branch `draft`, as an agent leaves it.
+async fn drafted() -> String {
     let endpoint = serve().await;
     let dir = tempfile::tempdir().unwrap();
     let write = |name: &str, manifest: &str| {
@@ -107,6 +109,12 @@ async fn an_approver_merges_with_the_digest_a_dry_run_named() {
         let (code, outcome) = run(&endpoint, AGENT, &args);
         assert_eq!(code, 0, "{args:?}: {outcome}");
     }
+    endpoint
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_approver_merges_with_the_digest_a_dry_run_named() {
+    let endpoint = drafted().await;
 
     let preview = ["branch", "merge", "draft", "--dry-run"];
     let (code, outcome) = run(&endpoint, AGENT, &preview);
@@ -142,6 +150,23 @@ async fn an_approver_merges_with_the_digest_a_dry_run_named() {
     assert_eq!(outcome["failure"]["code"], "APPROVAL_NOT_GRANTED");
 
     let (code, outcome) = run(&endpoint, APPROVER, &approve);
+    assert_eq!(code, 0, "{outcome}");
+    assert_eq!(outcome["data"]["status"], "applied");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bypass_states_its_reason() {
+    let endpoint = drafted().await;
+    let preview = ["branch", "merge", "draft", "--dry-run"];
+    let text = String::from_utf8(output(&endpoint, BYPASSER, &preview).stdout).unwrap();
+    assert!(text.contains("--bypass-approval <REASON>"), "{text}");
+
+    let bypass = ["branch", "merge", "draft", "--bypass-approval", "bulk load"];
+    let (code, outcome) = run(&endpoint, APPROVER, &bypass);
+    assert_ne!(code, 0, "{outcome}");
+    assert_eq!(outcome["failure"]["code"], "APPROVAL_NOT_GRANTED");
+
+    let (code, outcome) = run(&endpoint, BYPASSER, &bypass);
     assert_eq!(code, 0, "{outcome}");
     assert_eq!(outcome["data"]["status"], "applied");
 }

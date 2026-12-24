@@ -101,7 +101,7 @@ async fn read_markers_refuse_published_branch_journal_until_changeset_append_rel
         author: "marker-test",
         rpc: "BatchMutate",
         operation_id: None,
-        approved_digest: None,
+        approval: None,
     };
     writer
         .batch_apply(
@@ -135,7 +135,7 @@ async fn read_markers_refuse_published_branch_journal_until_changeset_append_rel
             operation_id: None,
             validation: ChangesetValidation::NotRecorded,
             ops: Vec::new(),
-            approved_digest: None,
+            approval: None,
         })
         .await
         .unwrap();

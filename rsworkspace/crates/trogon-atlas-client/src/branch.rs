@@ -9,6 +9,7 @@
 // RPCs above.
 
 use anyhow::{Context as _, Result};
+use trogon_atlas_core::{BypassReason, ContentHash};
 use trogon_atlas_proto as pb;
 
 use crate::{
@@ -108,9 +109,54 @@ pub struct MergeOptions {
     /// sides touched disjoint field paths, instead of reporting them as
     /// conflicts. Same-path collisions stay conflicts regardless.
     pub auto_merge: bool,
-    /// Digest of the landing the caller read and approves. The server refuses
-    /// a merge that would land anything else.
-    pub approve: Option<String>,
+    /// How the caller gets past approval, when the merge lands records that
+    /// require it.
+    pub approval: Option<ApprovalClaim>,
+}
+
+/// What a merge says about records that require approval. One value, because
+/// a merge is approved or bypassed, never both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApprovalClaim {
+    /// The caller read and approves the landing with this digest. The server
+    /// refuses a merge that would land anything else.
+    Approve { digest: ContentHash },
+    /// The caller lands without an approver, for this reason, which the
+    /// changeset keeps.
+    Bypass { reason: BypassReason },
+}
+
+impl ApprovalClaim {
+    /// Needs no server, so a caller can report a bad digest before it
+    /// connects.
+    pub fn approve(digest: &str) -> Result<Self> {
+        digest
+            .parse()
+            .map(|digest| Self::Approve { digest })
+            .map_err(|_| {
+                invalid_input(format!(
+                    "approving needs the digest a dry run returned, got {digest:?}"
+                ))
+            })
+    }
+
+    /// Needs no server, so a caller can report a bad reason before it
+    /// connects.
+    pub fn bypass(reason: &str) -> Result<Self> {
+        BypassReason::parse(reason)
+            .map(|reason| Self::Bypass { reason })
+            .map_err(|e| invalid_input(e.to_string()))
+    }
+
+    /// The request's `approval_digest` and `approval_bypass_reason`.
+    #[must_use]
+    pub fn into_fields(claim: Option<Self>) -> (String, String) {
+        match claim {
+            None => (String::new(), String::new()),
+            Some(Self::Approve { digest }) => (digest.to_hex(), String::new()),
+            Some(Self::Bypass { reason }) => (String::new(), reason.as_str().to_owned()),
+        }
+    }
 }
 
 /// How many entries a merge lands, split by diff class.
@@ -183,9 +229,9 @@ impl std::fmt::Display for SeverityCounts {
 /// set: the server rejects an `operation_id` paired with `dry_run`, since a
 /// dry run never produces a write for a later replay to recover.
 ///
-/// With `options.approve` set, a server that does not advertise
+/// With `options.approval` set, a server that does not advertise
 /// `landing_approval` is refused before the merge is sent: it would ignore
-/// the digest and merge anyway.
+/// the claim and merge without recording it.
 pub async fn merge_branch(
     client: &mut Client,
     name: &str,
@@ -197,7 +243,9 @@ pub async fn merge_branch(
     } else {
         operation_id.unwrap_or_default().to_string()
     };
-    if options.approve.is_some() {
+    let claims_approval = options.approval.is_some();
+    let (approval_digest, approval_bypass_reason) = ApprovalClaim::into_fields(options.approval);
+    if claims_approval {
         compat::ensure_can_mutate_requiring(
             client,
             MutationIntent {
@@ -215,7 +263,8 @@ pub async fn merge_branch(
             keep_branch: options.keep_branch,
             auto_merge: options.auto_merge,
             operation_id,
-            approval_digest: options.approve.unwrap_or_default(),
+            approval_digest,
+            approval_bypass_reason,
         })
         .await
         .context("MergeBranch failed")?
@@ -423,6 +472,23 @@ mod tests {
             severity: severity as i32,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn an_approval_claim_fills_only_its_own_field() {
+        let digest = "ab".repeat(32);
+        assert_eq!(
+            ApprovalClaim::into_fields(None),
+            (String::new(), String::new())
+        );
+        assert_eq!(
+            ApprovalClaim::into_fields(Some(ApprovalClaim::approve(&digest).unwrap())),
+            (digest, String::new())
+        );
+        assert_eq!(
+            ApprovalClaim::into_fields(Some(ApprovalClaim::bypass(" bulk load ").unwrap())),
+            (String::new(), "bulk load".into())
+        );
     }
 
     #[test]

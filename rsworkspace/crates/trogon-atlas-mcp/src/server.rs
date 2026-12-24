@@ -1843,8 +1843,8 @@ impl McpServer {
 
     #[tool(
         description = "Who you are authenticated as: name, kind, role, writable namespaces, \
-                        owner, namespaces you may approve decision records in, and whether \
-                        you're the anonymous principal.",
+                        owner, namespaces you may approve decision records in or land them in \
+                        without an approver, and whether you're the anonymous principal.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -1872,6 +1872,7 @@ impl McpServer {
             "owner": resp.owner,
             "anonymous": resp.anonymous,
             "approves": resp.approves,
+            "bypasses_approval": resp.bypasses_approval,
         })
         .to_string();
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
@@ -6413,7 +6414,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it.",
+        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it. When `caller_may_bypass` is true and the user asked to skip approval, pass approval_bypass_reason instead.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -6426,8 +6427,29 @@ impl McpServer {
         Parameters(p): Parameters<MergeBranchParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let operation_id = resolve_operation_id(p.operation_id, p.dry_run)?;
+        let claim = p
+            .approval_bypass_reason
+            .as_deref()
+            .map(trogon_atlas_client::branch::ApprovalClaim::bypass)
+            .transpose()
+            .map_err(mcp_error_data)?;
+        let claims_bypass = claim.is_some();
+        let (approval_digest, approval_bypass_reason) =
+            trogon_atlas_client::branch::ApprovalClaim::into_fields(claim);
         let mut client = self.client();
         self.ensure_can_mutate(&mut client, p.dry_run).await?;
+        if claims_bypass {
+            compat::ensure_can_mutate_requiring(
+                &mut client,
+                MutationIntent {
+                    validate_only: p.dry_run,
+                    ..Default::default()
+                },
+                &[compat::Capability::LandingApproval],
+            )
+            .await
+            .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
+        }
         let resp = client
             .merge_branch(pb::MergeBranchRequest {
                 name: p.name,
@@ -6435,7 +6457,8 @@ impl McpServer {
                 keep_branch: p.keep_branch,
                 auto_merge: p.auto_merge,
                 operation_id: operation_id.clone(),
-                approval_digest: String::new(),
+                approval_digest,
+                approval_bypass_reason,
             })
             .await
             .map_err(tool_err("merge_branch"))

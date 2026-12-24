@@ -88,6 +88,9 @@ message Changeset {
   // Set only when `author` approved this landing: it held the `approves`
   // grant and named the digest of exactly what landed.
   ChangesetApproval approval = 10;
+  // Set only when `author` landed records that require approval without an
+  // approver. Never set together with `approval`.
+  ChangesetApprovalBypass approval_bypass = 11;
 }
 
 // The approval that let a changeset land. The approver is the changeset's
@@ -95,6 +98,15 @@ message Changeset {
 message ChangesetApproval {
   // The `LandingApproval.digest` the approver named.
   string digest = 1;
+}
+
+// A landing that required approval and went ahead without it, under the
+// author's `bypasses_approval` grant.
+message ChangesetApprovalBypass {
+  // Digest of what landed, as `LandingApproval.digest` computes it.
+  string digest = 1;
+  // The reason the author gave.
+  string reason = 2;
 }
 
 // The validation receipt of one changeset. Exactly one outcome is set on

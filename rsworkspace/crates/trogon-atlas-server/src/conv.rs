@@ -270,6 +270,22 @@ pub fn approval_not_granted(entities: &[pb::EntityRef]) -> Status {
     )
 }
 
+/// `PERMISSION_DENIED`: the caller asked to land these records without an
+/// approver but holds no `bypasses_approval` grant for them.
+pub fn approval_bypass_not_granted(entities: &[pb::EntityRef]) -> Status {
+    let first = first_label(entities);
+    approval_refusal(
+        Code::PermissionDenied,
+        reason::APPROVAL_NOT_GRANTED,
+        format!(
+            "the caller may not land {first} without an approver; the token registry grants \
+             that by namespace"
+        ),
+        entities,
+        HashMap::from([("entity".to_string(), first)]),
+    )
+}
+
 /// `FAILED_PRECONDITION`: the branch would land something other than what the
 /// caller read.
 pub fn approval_stale(

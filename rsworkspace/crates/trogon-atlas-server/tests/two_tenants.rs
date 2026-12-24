@@ -131,6 +131,7 @@ async fn move_namespace_refuses_a_bound_admin_even_injected_directly() {
         namespaces: NamespaceScope::unrestricted(),
         parent: Some(OwnerId::parse("acme").unwrap()),
         approves: Default::default(),
+        bypasses_approval: Default::default(),
     });
 
     let err = svc
