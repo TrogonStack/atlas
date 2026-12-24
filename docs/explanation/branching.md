@@ -369,9 +369,12 @@ atomic batch, then deletes the branch.
   edit/delete and delete/edit: keeping versus dropping a key has no
   field-level reading to combine.
 - **Anyone with write access may resolve and merge.** Review gates are team
-  convention, not mechanism, until proven otherwise. The exception is a
-  protected identity, which no merge or resolution may change; see
-  [entity protection](entity-protection.md).
+  convention, not mechanism, until proven otherwise. There are two
+  exceptions. A protected identity cannot be changed by any merge or
+  resolution; see [entity protection](entity-protection.md). A decision
+  record in a namespace that requires approval lands only when an approver
+  merges it; see
+  [authoring decision records](authoring-decision-records.md#approval).
 - **Baseline protection: opt-in server flag; when on, only merges and
   admin principals change baseline.** It is consultable per namespace
   (`--protect-baseline-namespaces=orders,shop-*`), so a context under review

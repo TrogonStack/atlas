@@ -935,6 +935,7 @@ message GetServerInfoResponse {
     bool impact_classification = 20; // ClassifyImpact
     bool as_of_time = 21; // GetEventModelProjection.as_of_time; an older server would return the current model
     bool explore_vocabularies = 22; // ExploreVocabularies
+    bool landing_approval = 24; // MergeBranchRequest.approval_digest is checked; an older server would ignore it and merge
   }
   Features features = 3;
 
@@ -1158,6 +1159,9 @@ message WhoAmIResponse {
   // True for the synthetic principal auth-disabled mode authenticates every
   // caller as. Mirrors `Principal.is_anonymous`.
   bool anonymous = 6;
+  // The namespaces whose decision records this principal may approve. Empty
+  // means none, unlike `namespaces`: no role implies approval.
+  repeated string approves = 7;
 }
 
 // ---------- Snapshot identity ------------------------------------------------
@@ -1278,6 +1282,24 @@ message MergeBranchRequest {
   // Idempotency key for this call. See PutEntityRequest.operation_id.
   // Mutually exclusive with dry_run.
   string operation_id = 5;
+  // Digest of the landing the caller read and approves, as a dry run returns
+  // it in `approval.digest`. Required when the merge lands a Decision or
+  // Document in a namespace that requires approval, and the caller must then
+  // hold the `approves` grant for that namespace. Whenever it is set, a merge
+  // that would land anything else is refused.
+  string approval_digest = 6;
+}
+
+// What approving a merge takes.
+message LandingApproval {
+  // Lowercase hex SHA-256 over every entity the merge lands or deletes. It
+  // moves when any of them changes and does not depend on the rest of
+  // baseline.
+  string digest = 1;
+  // The entities that need an approver.
+  repeated trogonatlas.identity.v1alpha1.EntityRef entities = 2;
+  // Whether the caller holds the grant for all of them.
+  bool caller_may_approve = 3;
 }
 
 message MergeBranchResponse {
@@ -1344,6 +1366,9 @@ message MergeBranchResponse {
   // limited by the caller's visibility, or the report reached its referrer
   // budget, so `unbridged_removals` may be missing entries.
   bool unbridged_removals_incomplete = 14;
+  // Set only on a dry run that reached validation and would land an entity
+  // that requires approval.
+  LandingApproval approval = 15;
 }
 
 message UpdateBranchRequest {

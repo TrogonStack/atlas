@@ -672,6 +672,7 @@ async fn a_branch_cannot_overwrite_or_strip_protection_on_merge() {
             keep_branch: true,
             auto_merge: false,
             operation_id: String::new(),
+            approval_digest: String::new(),
         };
         assert_protected(
             c.merge_branch(as_token(req, ADMIN)).await,
@@ -954,6 +955,7 @@ async fn concurrent_protect_and_merge() {
                     keep_branch: true,
                     auto_merge: false,
                     operation_id: String::new(),
+                    approval_digest: String::new(),
                 },
                 ADMIN,
             ))

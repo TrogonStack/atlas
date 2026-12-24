@@ -162,6 +162,10 @@ pub mod reason {
     pub const INVARIANT_STALE: &str = "INVARIANT_STALE";
     pub const EXPORT_INCOMPLETE: &str = "EXPORT_INCOMPLETE";
     pub const SIGNING_KEY_UNAVAILABLE: &str = "SIGNING_KEY_UNAVAILABLE";
+    pub const APPROVAL_REQUIRED: &str = "APPROVAL_REQUIRED";
+    pub const APPROVAL_NOT_GRANTED: &str = "APPROVAL_NOT_GRANTED";
+    pub const APPROVAL_STALE: &str = "APPROVAL_STALE";
+    pub const APPROVAL_SOURCE_UNGOVERNED: &str = "APPROVAL_SOURCE_UNGOVERNED";
 }
 
 /// `FAILED_PRECONDITION`: the write would change an identity an admin has
@@ -193,6 +197,116 @@ pub fn entity_protected(records: &[trogon_atlas_store::ProtectionRecord]) -> Sta
         );
     }
     Status::with_error_details(Code::FailedPrecondition, message, details)
+}
+
+fn entity_label(entity: &pb::EntityRef) -> String {
+    let kind = pb::EntityKind::try_from(entity.kind).unwrap_or(pb::EntityKind::Unspecified);
+    let id = entity.id.clone().unwrap_or_default();
+    format!(
+        "{}/{}",
+        trogon_atlas_proto::canonical::kind_short(kind),
+        id_label(&id)
+    )
+}
+
+fn id_label(id: &pb::Id) -> String {
+    format!("{}/{}@{}", id.namespace, id.slug, id.version)
+}
+
+/// One refusal about approving `entities`, each named as its own violation.
+fn approval_refusal(
+    code: Code,
+    reason: &str,
+    message: String,
+    entities: &[pb::EntityRef],
+    metadata: HashMap<String, String>,
+) -> Status {
+    let mut details = ErrorDetails::with_error_info(reason, ERROR_DOMAIN, metadata);
+    for entity in entities {
+        details.add_precondition_failure_violation(reason, entity_label(entity), String::new());
+    }
+    Status::with_error_details(code, message, details)
+}
+
+fn first_label(entities: &[pb::EntityRef]) -> String {
+    entities.first().map(entity_label).unwrap_or_default()
+}
+
+/// `FAILED_PRECONDITION`: the write would change a record that reaches
+/// baseline only through an approved merge. `digest` is what an approver
+/// would name, known only when the refused write is itself a merge.
+pub fn approval_required(
+    entities: &[pb::EntityRef],
+    digest: Option<trogon_atlas_core::ContentHash>,
+) -> Status {
+    let first = first_label(entities);
+    let message = format!(
+        "{first} needs an approver: write it on a branch, and have an approver merge the \
+         branch with the approval_digest a merge dry run returns"
+    );
+    let mut metadata = HashMap::from([("entity".to_string(), first)]);
+    if let Some(digest) = digest {
+        metadata.insert("approval_digest".to_string(), digest.to_hex());
+    }
+    approval_refusal(
+        Code::FailedPrecondition,
+        reason::APPROVAL_REQUIRED,
+        message,
+        entities,
+        metadata,
+    )
+}
+
+/// `PERMISSION_DENIED`: the caller named a digest but holds no `approves`
+/// grant for these records.
+pub fn approval_not_granted(entities: &[pb::EntityRef]) -> Status {
+    let first = first_label(entities);
+    approval_refusal(
+        Code::PermissionDenied,
+        reason::APPROVAL_NOT_GRANTED,
+        format!("the caller may not approve {first}; the token registry grants that by namespace"),
+        entities,
+        HashMap::from([("entity".to_string(), first)]),
+    )
+}
+
+/// `FAILED_PRECONDITION`: the branch would land something other than what the
+/// caller read.
+pub fn approval_stale(
+    named: trogon_atlas_core::ContentHash,
+    current: trogon_atlas_core::ContentHash,
+) -> Status {
+    approval_refusal(
+        Code::FailedPrecondition,
+        reason::APPROVAL_STALE,
+        "the branch no longer lands what approval_digest names; read it again and approve the \
+         new digest"
+            .to_string(),
+        &[],
+        HashMap::from([
+            ("approval_digest".to_string(), named.to_hex()),
+            ("current_digest".to_string(), current.to_hex()),
+        ]),
+    )
+}
+
+/// `FAILED_PRECONDITION`: the record's text is a Document that needs no
+/// approval to change.
+pub fn approval_source_ungoverned(record: &pb::Id, source: &pb::Id) -> Status {
+    let (record, source) = (id_label(record), id_label(source));
+    approval_refusal(
+        Code::FailedPrecondition,
+        reason::APPROVAL_SOURCE_UNGOVERNED,
+        format!(
+            "decision {record} needs approval but its source document {source} does not; move \
+             the document into a namespace that requires approval"
+        ),
+        &[],
+        HashMap::from([
+            ("entity".to_string(), record),
+            ("source".to_string(), source),
+        ]),
+    )
 }
 
 /// `FAILED_PRECONDITION`: the write would break, or cannot be checked

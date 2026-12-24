@@ -95,6 +95,7 @@ fn writer_of<T>(owner: Option<&str>, body: T, branch: Option<&str>) -> Request<T
         is_anonymous: false,
         namespaces: NamespaceScope::unrestricted(),
         parent: owner.map(|owner| OwnerId::parse(owner).unwrap()),
+        approves: Default::default(),
     });
     if let Some(branch) = branch {
         request

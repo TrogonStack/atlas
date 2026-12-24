@@ -753,6 +753,7 @@ async fn retarget_references_is_branch_scoped() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1228,6 +1229,7 @@ async fn merge_branch_clean_merge_lands_and_deletes_branch() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1294,6 +1296,7 @@ async fn merge_branch_keep_branch_true_retains_empty_branch() {
         dry_run: false,
         keep_branch: true,
         auto_merge: false,
+        approval_digest: String::new(),
     })
     .await
     .unwrap();
@@ -1362,6 +1365,7 @@ async fn merge_branch_converged_entry_drops_silently() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1442,6 +1446,7 @@ async fn merge_branch_skips_create_then_delete_that_never_existed_on_baseline() 
             dry_run: true,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .expect("dry-run merge must skip the create-then-delete delta")
@@ -1459,6 +1464,7 @@ async fn merge_branch_skips_create_then_delete_that_never_existed_on_baseline() 
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .expect("merge must land the rest of the branch after skipping the delta")
@@ -1522,6 +1528,7 @@ async fn merge_branch_conflict_edit_edit_blocks_everything() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1613,6 +1620,7 @@ async fn merge_branch_conflict_edit_edit_reports_array_field_paths() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1734,6 +1742,7 @@ async fn merge_branch_conflict_edit_delete_and_delete_edit() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1770,6 +1779,7 @@ async fn merge_branch_dry_run_validates_without_persisting() {
             dry_run: true,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1866,6 +1876,7 @@ async fn merge_branch_dry_run_splits_counts_by_class_and_reports_findings() {
             dry_run: true,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1917,6 +1928,7 @@ async fn merge_branch_dry_run_splits_counts_by_class_and_reports_findings() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -1973,6 +1985,7 @@ async fn merge_branch_dry_run_validates_a_pending_delete() {
             dry_run: true,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -2049,6 +2062,7 @@ fn merge_req(name: &str, dry_run: bool) -> pb::MergeBranchRequest {
         dry_run,
         keep_branch: true,
         auto_merge: false,
+        approval_digest: String::new(),
     }
 }
 
@@ -2225,6 +2239,7 @@ async fn merge_branch_invalid_via_dangling_reference() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -2341,6 +2356,7 @@ async fn update_branch_rebases_non_conflicting_and_surfaces_conflicts() {
             dry_run: true,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -2465,6 +2481,7 @@ async fn resolve_branch_entry_take_theirs_and_keep_ours() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -2513,6 +2530,7 @@ async fn reader_token_allowed_diff_denied_mutations() {
                 dry_run: true,
                 keep_branch: true,
                 auto_merge: false,
+                approval_digest: String::new(),
             },
             READER_TOKEN,
         ))
@@ -2590,6 +2608,7 @@ async fn writer_token_allowed_on_phase2_branch_rpcs() {
             dry_run: true,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         },
         WRITER_TOKEN,
     ))
@@ -3527,6 +3546,7 @@ async fn auto_merge_off_still_blocks_a_disjoint_conflict() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -3555,6 +3575,7 @@ async fn auto_merge_lands_the_combined_entity() {
             dry_run: false,
             keep_branch: true,
             auto_merge: true,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -3613,6 +3634,7 @@ async fn auto_merge_leaves_a_same_path_collision_blocked() {
             dry_run: false,
             keep_branch: true,
             auto_merge: true,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -3672,6 +3694,7 @@ async fn auto_merge_does_not_reach_an_edit_delete_conflict() {
             dry_run: false,
             keep_branch: true,
             auto_merge: true,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()
@@ -3738,6 +3761,7 @@ async fn taking_the_merge_clears_the_conflict_on_the_branch() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()

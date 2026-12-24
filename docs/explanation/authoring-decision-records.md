@@ -1,0 +1,209 @@
+# Authoring decision records in Atlas
+
+Status: [approval](#approval) is implemented. The rest of this page is
+proposed. [Architecture decision records](architecture-decision-records.md)
+describes the workflow in use until then, where Markdown files are the source
+and Atlas plans manifests from them.
+
+## Product intent
+
+Agents write decision records through Atlas, a person approves them, and the
+repository holds generated Markdown that people and tools can read without
+Atlas.
+
+This applies [backend authority](principles/backend-authority.md) to decision
+logs. The files are a projection. An edit made to a generated file is never
+read back as a change to the record.
+
+A person or agent should be able to ask:
+
+- Which rules apply now?
+- Which rules applied on a given date, and who approved them?
+- What changed between revisions, and why?
+- Which catalog resources still point at an older revision?
+
+## Life of a record
+
+1. An agent drafts a record, or the next revision of one, on an Atlas branch.
+2. Atlas renders the branch as Markdown into a pull request.
+3. A person reads the pull request and approves it.
+4. Atlas lands the revision and marks the previous one superseded, in one
+   changeset.
+
+A record that nobody has approved stays on its branch. Baseline always answers
+with the guidance in force.
+
+## Revisions
+
+A revision of a record is a version of its Decision, so revision 2 of `0007`
+is version 2 of that Decision family. Its text is the matching version of the
+source Document.
+
+| Question | Answer |
+| --- | --- |
+| What applies now? | The latest version on baseline, which is the one the decision log already lists. |
+| What applied on a date? | The version with the latest `decided_on` on or before that date. |
+| When is the answer unknown? | When a version that could change the answer has no `decided_on`. Atlas says so and does not guess. |
+| What did an old citation mean? | The exact version it names, which stays readable. |
+
+The date is the approval date the record states. It is not the time Atlas
+stored the record, which is what [changesets](changesets.md) use for as-of
+reads.
+
+Numbered rules need no new field. Each rule is a declared anchor of the source
+Document, such as `rule-5`, so a Decision or Document can already select one
+rule. A revision that drops a rule must not give its anchor to a different
+rule.
+
+## Approval
+
+### Why the existing roles are not enough
+
+`MergeBranch` needs the `writer` role, and so does a branch write. An agent
+that can draft a record could therefore also land it as ACCEPTED. Baseline
+protection sends writers through a branch, but it does not stop them from
+merging that branch.
+
+The `admin` role does not solve this either. Agents hold `admin` keys, and the
+role grants far more than approving a record.
+
+### Which records need an approver
+
+The operator names the namespaces, with exact names or a trailing wildcard:
+
+```text
+--require-approval-namespaces=platform-decisions
+TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES=platform-decisions
+```
+
+Every Decision and Document in those namespaces reaches baseline only through
+an approved merge. `PutEntity`, `DeleteEntity`, `BatchMutate`,
+`RetargetReferences`, `DeleteByQuery` and `RevertChangeset` refuse to touch one
+on baseline with `APPROVAL_REQUIRED`, for admins as well. All of them keep
+working on a branch, which is where a record is drafted, corrected or undone.
+
+Documents count because they hold the text a Decision was approved with. A
+Decision whose record profile pins a Document outside these namespaces is
+refused with `APPROVAL_SOURCE_UNGOVERNED`, since anyone could rewrite that text
+later. Keep unrelated documents in another namespace.
+
+### The approver grant
+
+Approving is a separate grant on a principal, listed by namespace in the token
+registry:
+
+```toml
+[principals.maintainer]
+role = "writer"
+namespaces = ["platform-decisions"]
+approves = ["platform-decisions"]
+tokens = ["..."]
+```
+
+- No role implies the grant, including `admin`.
+- A principal with `kind = "agent"` cannot hold it, and neither can a reader,
+  because approving is a merge. The server refuses to start with a registry
+  that says otherwise.
+- `kind` defaults to `user`, so an agent registered without it is not caught.
+  Set `kind = "agent"` on every agent.
+
+The grant proves which credential approved, not that a person was present. An
+agent that can read an approver's credential can approve. Keep that credential
+where agents do not run.
+
+### Approving is a merge that names what was read
+
+1. A merge dry run by any writer returns `approval`: the entities that need an
+   approver, whether the caller may approve them, and a `digest` of everything
+   the merge would land or delete.
+2. The approver merges with that value in `approval_digest`.
+
+The merge is refused with `APPROVAL_STALE` when the branch would land anything
+else, so nobody approves text they have not seen. The digest depends only on
+what lands, so unrelated writes to baseline do not disturb a review.
+
+The draft states its own outcome: status ACCEPTED, `decided_on`, and the
+previous revision marked SUPERSEDED with `replaced_by`. The server adds
+nothing at approval. What the approver read is what lands, and a file rendered
+from the branch is still correct after the merge.
+
+The digest covers content whose type Atlas cannot resolve as the bytes it
+holds, so an undeclared annotation neither blocks an approval nor escapes it.
+
+The changeset records the approval next to its author, who is the approver.
+Clients cannot set it. Repeating the merge with the same `operation_id`
+returns the first result, even though the branch is gone.
+
+### What approval does not cover
+
+- `import-git`, `seed` and a restore write to the store without the server's
+  policy. They need store access, so treat that access like an approver
+  credential.
+- Records already on baseline when an operator turns the requirement on stay
+  as they are. Nothing marks them as approved.
+- Turning the requirement off lifts it for every record in the namespace.
+
+## Approving by merging a pull request
+
+Status: proposed.
+
+Merging the generated pull request is the approval. The reader gets a familiar
+diff and discussion, and Studio stays read-only.
+
+| Step | Who acts | Outcome |
+| --- | --- | --- |
+| Pull request opens or updates | Repository workflow | Checks that the files match the Atlas branch and records the digest of the dry run. A hand-edited file fails. |
+| Pull request merges | Repository workflow, with the approver credential | Merges the Atlas branch with the digest that was checked. |
+| Approval fails after the merge | Repository workflow | The run fails and names the reason. Repeating it is safe. |
+
+The credential is a secret of the repository workflow, so agents never hold it.
+Atlas knows nothing about the pull request: the workflow is one client of
+`MergeBranch`, and the CLI is another. The Git host decides who may merge, so
+the repository must restrict that to its approvers.
+
+## Generated files
+
+The renderer writes the current revision at the record's usual path and keeps
+older revisions beside it. The same model state always renders the same bytes,
+so a check can compare them.
+
+Front matter comes from the Decision and its record profile. The body is the
+retained text of the source Document, unchanged.
+
+## Data that must survive
+
+The [development policy](wire-compatibility.md#current-development-policy)
+allows development data to be recreated. A decision log cannot be, because its
+history is the reason it exists. Before a log treats Atlas as its source:
+
+- its namespaces are exempt from that policy
+- a restore is tested from a backup, including the changesets that hold the
+  approvals
+
+Until then the repository files stay the source.
+
+## Loading existing records
+
+Existing records load once. An agent reads each file and writes the record
+through the same tools it will use afterwards, and a person approves the
+result. After that load, the planner is not part of the workflow for the log.
+
+## Delivery slices
+
+Each slice is reviewable alone and leaves Atlas coherent.
+
+| Slice | Delivers | Complete when |
+| --- | --- | --- |
+| Approval (shipped) | The grant, the digest on `MergeBranch`, the approval on the changeset and refusals on every write route, with CLI support. | A writer and an admin without the grant are refused on each route, and an approver lands a record. |
+| Revisions | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
+| Rendering | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
+| Pull requests | The repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
+| Durability | The policy exemption and a tested restore. | A restored server answers with the same revisions and approvals. |
+| Loading | A real log moved into Atlas. | Rendered files match the reviewed text of every record. |
+
+## Out of scope
+
+- Editing records in Studio.
+- Reading edits back from generated files.
+- Approval for entity kinds other than Decision and its source Document.
+- Several approvers per record.

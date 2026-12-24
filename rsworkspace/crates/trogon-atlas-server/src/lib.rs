@@ -1,5 +1,6 @@
 pub mod analysis;
 mod annotation_type;
+pub mod approval;
 pub mod artifacts;
 pub mod as_of;
 pub mod assessment;

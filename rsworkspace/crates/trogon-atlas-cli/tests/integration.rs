@@ -8,6 +8,7 @@
 mod adr_plan_cli_integration;
 mod agent_metadata_cli_integration;
 mod apply_integration;
+mod approval_cli_integration;
 mod architectural_relationship_cli_integration;
 mod artifact_local_validation;
 mod artifact_roundtrip;

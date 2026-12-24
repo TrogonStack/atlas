@@ -20,6 +20,7 @@ pub enum Capability {
     EntityProtection,
     AsOfTime,
     ExploreVocabularies,
+    LandingApproval,
 }
 
 impl Capability {
@@ -35,6 +36,7 @@ impl Capability {
             Capability::EntityProtection => features.entity_protection,
             Capability::AsOfTime => features.as_of_time,
             Capability::ExploreVocabularies => features.explore_vocabularies,
+            Capability::LandingApproval => features.landing_approval,
         }
     }
 
@@ -51,6 +53,7 @@ impl Capability {
             Capability::EntityProtection => "entity_protection",
             Capability::AsOfTime => "as_of_time",
             Capability::ExploreVocabularies => "explore_vocabularies",
+            Capability::LandingApproval => "landing_approval",
         }
     }
 }
@@ -383,7 +386,7 @@ mod tests {
     #[test]
     fn schema_version_is_the_api_package() {
         assert_eq!(pb::SCHEMA_VERSION, "trogonatlas.api.v1alpha1");
-        assert_eq!(pb::CONTRACT_REVISION, 35);
+        assert_eq!(pb::CONTRACT_REVISION, 36);
         assert_eq!(pb::MIN_SERVER_CONTRACT_REVISION, 35);
         assert_eq!(pb::MIN_CLIENT_CONTRACT_REVISION, 35);
     }

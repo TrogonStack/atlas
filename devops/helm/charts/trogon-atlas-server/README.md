@@ -52,6 +52,8 @@ A token registry grants each principal a role (`reader`, `writer`, `admin`) and,
 
 Independently, `auth.protectBaseline=true` refuses direct writes to baseline so changes arrive by branch and merge. `auth.protectBaselineNamespaces={orders,shop-*}` narrows that to named namespaces: with a non-empty list, only those are protected and the rest keep accepting direct writes.
 
+`auth.requireApprovalNamespaces={platform-decisions}` lets only an approver land decision records in the named namespaces. An approver is a principal whose token registry entry lists the namespace in `approves`; no role implies it, including `admin`. See `docs/explanation/authoring-decision-records.md`.
+
 ## The store is the other half of the boundary
 
 **An authenticated server needs an authenticated store.** The chart refuses to render otherwise.

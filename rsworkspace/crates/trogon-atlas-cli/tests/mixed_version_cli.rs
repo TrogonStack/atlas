@@ -180,6 +180,27 @@ async fn branch_apply_refuses_server_that_ignores_branch_header() {
     assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
 }
 
+/// Such a server drops the digest as an unknown field and merges anyway.
+#[tokio::test(flavor = "multi_thread")]
+async fn approving_refuses_a_server_that_would_ignore_the_digest() {
+    let server = DiscoveryOnlyServer::start(current_server_info())
+        .await
+        .unwrap();
+    let digest = "ab".repeat(32);
+    let out = run_cli(
+        &server.endpoint,
+        &["branch", "merge", "draft", "--approve", &digest],
+    )
+    .await;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "approving must fail: {stderr}");
+    assert!(
+        stderr.contains("landing_approval"),
+        "refusal must name the missing capability: {stderr}"
+    );
+    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn supported_server_passes_the_gate() {
     let server = DiscoveryOnlyServer::start(current_server_info())

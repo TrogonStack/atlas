@@ -55,6 +55,7 @@ message Changeset {
   string rpc = 7;                // "PutEntity", "BatchMutate", "MergeBranch", ...
   string operation_id = 8;
   ChangesetValidation validation = 9;  // what was checked when it landed
+  ChangesetApproval approval = 10;     // digest the author approved, if any
 }
 ```
 
@@ -68,6 +69,11 @@ entity that actually moved.
 protecting is `UnprotectEntity`, an admin decision, not an undo. A `PutEntity`
 from an admin that carries a `ProtectionAnnotation` records its `KIND_PUT` and
 `KIND_PROTECTED` ops in one changeset. See [entity protection](entity-protection.md).
+
+`approval` is set when the author approved a merge that needed an approver. It
+holds the digest they named, so the log answers who approved a decision record
+and exactly what they approved. Crash recovery keeps it. See
+[authoring decision records](authoring-decision-records.md#approval).
 
 ## Why UUIDv7
 

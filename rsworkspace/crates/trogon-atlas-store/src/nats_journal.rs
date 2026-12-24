@@ -67,6 +67,11 @@ struct JournalHeader {
     maintenance: bool,
     #[prost(message, repeated, tag = "15")]
     cleanup: Vec<BranchCleanup>,
+    /// Lowercase hex of the approved landing's digest, so a changeset
+    /// completed by recovery still says it was approved. Empty when the
+    /// write needed no approval.
+    #[prost(string, tag = "16")]
+    approved_digest: String,
 }
 
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -245,6 +250,7 @@ impl JournalHeader {
             author: &self.author,
             rpc: &self.rpc,
             operation_id: (!self.operation_id.is_empty()).then_some(self.operation_id.as_str()),
+            approved_digest: self.approved_digest.parse().ok(),
         })
     }
 }
@@ -600,6 +606,10 @@ impl NatsStore {
             branch: ctx.branch_name().unwrap_or_default().into(),
             maintenance,
             cleanup,
+            approved_digest: attribution
+                .and_then(|c| c.approved_digest)
+                .map(|digest| digest.to_hex())
+                .unwrap_or_default(),
         };
         let created = tokio::time::timeout(
             KV_OP_TIMEOUT,
@@ -1202,6 +1212,7 @@ impl NatsStore {
             branch: header.branch().map(str::to_owned),
             operation_id: changeset.operation_id.map(str::to_owned),
             validation: ChangesetValidation::Unvalidated(UnvalidatedReason::Recovered),
+            approved_digest: changeset.approved_digest,
             ops: header
                 .changes
                 .iter()

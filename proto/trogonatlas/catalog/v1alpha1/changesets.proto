@@ -85,6 +85,16 @@ message Changeset {
   // changesets recorded before receipts existed: nothing is known about
   // them, which is not the same as a clean result.
   ChangesetValidation validation = 9;
+  // Set only when `author` approved this landing: it held the `approves`
+  // grant and named the digest of exactly what landed.
+  ChangesetApproval approval = 10;
+}
+
+// The approval that let a changeset land. The approver is the changeset's
+// `author`.
+message ChangesetApproval {
+  // The `LandingApproval.digest` the approver named.
+  string digest = 1;
 }
 
 // The validation receipt of one changeset. Exactly one outcome is set on

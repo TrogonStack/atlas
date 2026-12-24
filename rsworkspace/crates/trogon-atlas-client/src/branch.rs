@@ -13,6 +13,7 @@ use trogon_atlas_proto as pb;
 
 use crate::{
     client::Client,
+    compat::{self, Capability, MutationIntent},
     failure::invalid_input,
     manifest::entity_to_json,
     precondition::{BranchEntryState, StaleResolution},
@@ -97,7 +98,7 @@ pub async fn diff_branch(client: &mut Client, name: &str) -> Result<Vec<pb::Bran
 /// How a merge should behave, separate from which branch it merges. Every
 /// knob defaults to the conservative reading: persist the result, delete the
 /// merged branch, and treat every conflict class as a conflict.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MergeOptions {
     /// Run full detection and validation, persist nothing even on success.
     pub dry_run: bool,
@@ -107,6 +108,9 @@ pub struct MergeOptions {
     /// sides touched disjoint field paths, instead of reporting them as
     /// conflicts. Same-path collisions stay conflicts regardless.
     pub auto_merge: bool,
+    /// Digest of the landing the caller read and approves. The server refuses
+    /// a merge that would land anything else.
+    pub approve: Option<String>,
 }
 
 /// How many entries a merge lands, split by diff class.
@@ -178,6 +182,10 @@ impl std::fmt::Display for SeverityCounts {
 /// an applied merge included, and never block it. `operation_id` is dropped when `options.dry_run` is
 /// set: the server rejects an `operation_id` paired with `dry_run`, since a
 /// dry run never produces a write for a later replay to recover.
+///
+/// With `options.approve` set, a server that does not advertise
+/// `landing_approval` is refused before the merge is sent: it would ignore
+/// the digest and merge anyway.
 pub async fn merge_branch(
     client: &mut Client,
     name: &str,
@@ -189,6 +197,17 @@ pub async fn merge_branch(
     } else {
         operation_id.unwrap_or_default().to_string()
     };
+    if options.approve.is_some() {
+        compat::ensure_can_mutate_requiring(
+            client,
+            MutationIntent {
+                validate_only: options.dry_run,
+                ..Default::default()
+            },
+            &[Capability::LandingApproval],
+        )
+        .await?;
+    }
     let resp = client
         .merge_branch(pb::MergeBranchRequest {
             name: name.to_string(),
@@ -196,6 +215,7 @@ pub async fn merge_branch(
             keep_branch: options.keep_branch,
             auto_merge: options.auto_merge,
             operation_id,
+            approval_digest: options.approve.unwrap_or_default(),
         })
         .await
         .context("MergeBranch failed")?

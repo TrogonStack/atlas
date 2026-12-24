@@ -934,6 +934,7 @@ async fn land_branch_merge_ignores_context_branch_and_preserves_attribution() {
                 author: "merge-reviewer",
                 rpc: "MergeBranch",
                 operation_id: Some("merge-context-operation"),
+                approved_digest: None,
             })
             .with_operation_key(&operation_key);
         let ctx = if deferred {

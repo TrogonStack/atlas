@@ -401,6 +401,7 @@ fn merge_req(branch: &str, dry_run: bool) -> pb::MergeBranchRequest {
         auto_merge: false,
         keep_branch: false,
         operation_id: String::new(),
+        approval_digest: String::new(),
     }
 }
 

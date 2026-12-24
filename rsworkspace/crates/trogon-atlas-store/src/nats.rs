@@ -5997,6 +5997,7 @@ fn changeset_proto(record: &ChangesetRecord) -> trogon_atlas_proto::Changeset {
             })
             .collect(),
         validation: record.validation.to_proto(),
+        approval: record.approval_proto(),
     }
 }
 
@@ -6072,6 +6073,11 @@ fn decode_changeset(bytes: &[u8]) -> StoreResult<ChangesetRecord> {
             Some(pb.operation_id)
         },
         validation: decode_changeset_validation(pb.validation)?,
+        approved_digest: pb
+            .approval
+            .map(|approval| approval.digest.parse())
+            .transpose()
+            .map_err(|e| StoreError::Backend(format!("decode ChangesetApproval: {e}")))?,
     })
 }
 

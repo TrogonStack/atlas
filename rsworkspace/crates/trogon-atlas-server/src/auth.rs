@@ -11,6 +11,8 @@ use subtle::ConstantTimeEq;
 use tonic::{Request, Status};
 use tower::{Layer, Service};
 
+use crate::approval::ApprovalGrant;
+
 mod oidc;
 pub use oidc::OidcConfig;
 
@@ -96,6 +98,10 @@ pub struct Principal {
     /// namespaces exist as far as this caller is concerned, and `namespaces`
     /// then decides which of those it may write.
     pub parent: Option<trogon_atlas_core::OwnerId>,
+    /// Where this principal may approve decision records. Separate from
+    /// `role` on purpose: agents hold `admin` keys, and approving is the one
+    /// step they must not take.
+    pub approves: ApprovalGrant,
 }
 
 impl Principal {
@@ -418,6 +424,10 @@ pub struct PrincipalConfig {
     /// owner rather than another principal, so the bare name is correct.
     #[serde(default)]
     pub parent: Option<String>,
+    /// Namespaces whose decision records this principal may approve, e.g.
+    /// `approves = ["platform-decisions"]`. Absent means none.
+    #[serde(default)]
+    pub approves: Vec<String>,
 }
 
 /// Top-level structure of the token registry TOML file.
@@ -564,6 +574,19 @@ impl TokenRegistry {
                     "principal {name:?} is kind=agent and has no parent; an agent must be delegated by an owner",
                 ));
             }
+            let approves = ApprovalGrant::parse(&cfg.approves)
+                .map_err(|e| format!("principal {name:?}: approves: {e}"))?;
+            if !approves.is_empty() && cfg.kind == PrincipalKind::Agent {
+                return Err(format!(
+                    "principal {name:?} is kind=agent and has approves; an agent must not approve records",
+                ));
+            }
+            // Approving is a merge, which takes the writer role.
+            if !approves.is_empty() && cfg.role < Role::Writer {
+                return Err(format!(
+                    "principal {name:?} has approves but role=reader; approving merges a branch, which needs role=writer",
+                ));
+            }
             let principal = Principal {
                 name: Arc::from(name.as_str()),
                 role: cfg.role,
@@ -571,6 +594,7 @@ impl TokenRegistry {
                 is_anonymous: false,
                 namespaces,
                 parent,
+                approves,
             };
             if let Some(subject) = cfg.oidc_subject {
                 if file.oidc.is_none() {
@@ -713,6 +737,7 @@ impl TokenRegistry {
                 is_anonymous: false,
                 namespaces: crate::scope::NamespaceScope::unrestricted(),
                 parent: None,
+                approves: ApprovalGrant::default(),
             },
         )];
         Self {
@@ -863,6 +888,7 @@ impl TokenRegistry {
             is_anonymous: true,
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: None,
+            approves: Default::default(),
         }
     }
 
@@ -1270,6 +1296,7 @@ tokens = ["ccc"]
                 token_files: Vec::new(),
                 namespaces: Vec::new(),
                 parent: None,
+                approves: Vec::new(),
             },
         );
         let file = RegistryFile {
@@ -1353,6 +1380,7 @@ namespaces = ["orders/*"]
                 token_files: Vec::new(),
                 namespaces: Vec::new(),
                 parent: None,
+                approves: Vec::new(),
             },
         );
         let file = RegistryFile {
@@ -1902,6 +1930,54 @@ parent = "alice"
         );
     }
 
+    fn registry_error(raw: &str) -> String {
+        let file: RegistryFile = toml::from_str(raw).expect("valid TOML");
+        TokenRegistry::from_file_contents(file).expect_err("refused registry")
+    }
+
+    #[test]
+    fn no_role_implies_approval() {
+        let r = parse_toml(
+            r#"
+[principals.admin]
+role = "admin"
+tokens = ["aaaa"]
+[principals.maintainer]
+role = "writer"
+tokens = ["bbbb"]
+approves = ["decisions"]
+"#,
+        );
+        assert!(!r.lookup("aaaa").unwrap().approves.covers("decisions"));
+        let maintainer = r.lookup("bbbb").unwrap();
+        assert!(maintainer.approves.covers("decisions"));
+        assert!(!maintainer.approves.covers("orders"));
+    }
+
+    #[test]
+    fn an_agent_or_a_reader_cannot_hold_approves() {
+        let agent = registry_error(
+            r#"
+[principals.bot]
+role = "writer"
+kind = "agent"
+parent = "alice"
+tokens = ["aaaa"]
+approves = ["decisions"]
+"#,
+        );
+        assert!(agent.contains("an agent must not approve"), "{agent}");
+        let reader = registry_error(
+            r#"
+[principals.viewer]
+role = "reader"
+tokens = ["aaaa"]
+approves = ["decisions"]
+"#,
+        );
+        assert!(reader.contains("needs role=writer"), "{reader}");
+    }
+
     /// A user acting as the owner itself: matched by name, not by `parent`.
     #[test]
     fn user_authorizes_the_owner_it_is_literally_named() {
@@ -1912,6 +1988,7 @@ parent = "alice"
             is_anonymous: false,
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: None,
+            approves: Default::default(),
         };
         assert!(alice.authorizes_owner(&trogon_atlas_core::OwnerId::parse("alice").unwrap()));
         assert!(!alice.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
@@ -1928,6 +2005,7 @@ parent = "alice"
             is_anonymous: false,
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: Some(trogon_atlas_core::OwnerId::parse("alice").unwrap()),
+            approves: Default::default(),
         };
         assert!(agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("alice").unwrap()));
         assert!(!agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
@@ -1943,6 +2021,7 @@ parent = "alice"
             is_anonymous: false,
             namespaces: crate::scope::NamespaceScope::unrestricted(),
             parent: Some(trogon_atlas_core::OwnerId::parse("alice").unwrap()),
+            approves: Default::default(),
         };
         assert!(!agent.authorizes_owner(&trogon_atlas_core::OwnerId::parse("bob").unwrap()));
     }

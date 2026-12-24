@@ -1,0 +1,820 @@
+//! Approval of decision records over the production auth stack
+//! (`--require-approval-namespaces` and the `approves` grant, see
+//! docs/explanation/authoring-decision-records.md): records in a governed
+//! namespace reach baseline only through a merge an approver signed off.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+
+use prost::Message as _;
+use tokio::net::TcpListener;
+use tonic::{service::interceptor::InterceptedService, transport::Channel, Code, Request, Status};
+use tonic_types::StatusExt as _;
+use trogon_atlas_proto as pb;
+use trogon_atlas_proto::{
+    atlas_service_client::AtlasServiceClient, atlas_service_server::AtlasServiceServer,
+    merge_branch_response::Status as MergeStatus,
+};
+use trogon_atlas_server::{
+    approval::ApprovalPolicy,
+    auth::{AuthzLayer, BearerAuth, TokenRegistry},
+    metrics::ServerMetrics,
+    service::AtlasServiceImpl,
+};
+
+const AGENT: &str = "approval-agent";
+const ADMIN: &str = "approval-admin";
+const APPROVER: &str = "approval-approver";
+const GOVERNED: &str = "decisions";
+const OPEN: &str = "notes";
+const BRANCH: &str = "draft";
+
+type Client = AtlasServiceClient<Channel>;
+
+async fn client() -> Client {
+    let store = trogon_atlas_testsupport::shared().await.store().await;
+    serve(Arc::new(store), &[GOVERNED]).await
+}
+
+async fn serve(store: Arc<trogon_atlas_store::NatsStore>, governed: &[&str]) -> Client {
+    let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
+        .unwrap()
+        .with_approval_policy(ApprovalPolicy::parse(governed).unwrap());
+    let registry = TokenRegistry::from_file_contents(
+        toml::from_str(&format!(
+            r#"
+[principals.agent]
+role = "writer"
+tokens = ["{AGENT}"]
+[principals.admin]
+role = "admin"
+tokens = ["{ADMIN}"]
+[principals.approver]
+role = "writer"
+tokens = ["{APPROVER}"]
+approves = ["{GOVERNED}"]
+"#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let service = InterceptedService::new(
+        tower::ServiceBuilder::new()
+            .layer(AuthzLayer)
+            .service(AtlasServiceServer::new(service)),
+        BearerAuth::new(Arc::new(registry)),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        tonic::transport::Server::builder()
+            .add_service(service)
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
+            .await
+            .unwrap();
+    });
+    Client::connect(address).await.unwrap()
+}
+
+fn request<T>(body: T, token: &str, branch: Option<&str>) -> Request<T> {
+    let mut req = Request::new(body);
+    req.metadata_mut()
+        .insert("authorization", format!("Bearer {token}").parse().unwrap());
+    if let Some(branch) = branch {
+        req.metadata_mut()
+            .insert("x-trogon-atlas-branch", branch.parse().unwrap());
+    }
+    req
+}
+
+fn id(namespace: &str, slug: &str, version: u64) -> pb::Id {
+    pb::Id {
+        namespace: namespace.into(),
+        slug: slug.into(),
+        version,
+    }
+}
+
+fn entity(kind: pb::entity::Kind) -> pb::Entity {
+    pb::Entity {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+fn text(value: &str) -> pb::CatalogText {
+    pb::CatalogText {
+        value: value.into(),
+    }
+}
+
+fn title(value: &str) -> pb::CatalogTitle {
+    pb::CatalogTitle {
+        value: value.into(),
+    }
+}
+
+fn read_model(version: u64) -> pb::Entity {
+    entity(pb::entity::Kind::ReadModel(pb::ReadModel {
+        id: Some(id(GOVERNED, "subject", version)),
+        title: "Subject".into(),
+        ..Default::default()
+    }))
+}
+
+fn subject(version: u64) -> pb::EntityRef {
+    pb::EntityRef {
+        kind: pb::EntityKind::ReadModel as i32,
+        id: Some(id(GOVERNED, "subject", version)),
+    }
+}
+
+fn about_subject() -> Vec<pb::SubjectAssociation> {
+    vec![pb::SubjectAssociation {
+        subject: Some(pb::CatalogSubject {
+            selection: Some(pb::catalog_subject::Selection::Entity(subject(1))),
+        }),
+        ..Default::default()
+    }]
+}
+
+fn document(id: &pb::Id, content: &str) -> pb::Entity {
+    entity(pb::entity::Kind::Document(pb::Document {
+        id: Some(id.clone()),
+        title: Some(title("Text")),
+        subjects: about_subject(),
+        body: Some(pb::document::Body::Retained(pb::RetainedDocumentText {
+            media_type: Some(pb::MediaType {
+                value: "text/markdown".into(),
+            }),
+            content: content.into(),
+            digest: Some(trogon_atlas_core::specification::content_digest(content)),
+        })),
+        ..Default::default()
+    }))
+}
+
+struct Record<'a> {
+    id: pb::Id,
+    source: &'a pb::Id,
+    text: &'a str,
+}
+
+fn decision(record: &Record<'_>) -> pb::Entity {
+    let option = pb::LocalValueId {
+        value: "018f0000-0000-7000-8000-000000000001".into(),
+    };
+    let source = Some(pb::DocumentRef {
+        id: Some(record.source.clone()),
+    });
+    let profile = pb::RecordAnnotation {
+        log: Some(pb::LogName {
+            value: "platform".into(),
+        }),
+        record_id: Some(pb::RecordId {
+            value: record.id.slug.clone(),
+        }),
+        source: Some(pb::RecordSource {
+            document: source.clone(),
+            digest: Some(pb::Sha256Digest {
+                value: trogon_atlas_core::specification::content_digest(record.text).sha256,
+            }),
+        }),
+        ..Default::default()
+    };
+    entity(pb::entity::Kind::Decision(pb::Decision {
+        id: Some(record.id.clone()),
+        title: Some(title("Decision")),
+        subjects: about_subject(),
+        status: pb::DecisionStatus::Accepted as i32,
+        context: Some(text("Choose")),
+        rationale: Some(text("Because")),
+        options: vec![pb::DecisionOption {
+            option_id: Some(option.clone()),
+            title: Some(title("Only")),
+            description: Some(text("The option")),
+        }],
+        selected_option: Some(option),
+        consequences: vec![pb::DecisionConsequence {
+            kind: pb::decision_consequence::Kind::Benefit as i32,
+            text: Some(text("Simpler")),
+        }],
+        decided_on: Some(pb::CalendarDate {
+            value: "2026-12-01".into(),
+        }),
+        documents: vec![pb::SupportingDocument {
+            document: Some(pb::DocumentSelection {
+                selection: source.map(pb::document_selection::Selection::Document),
+            }),
+            ..Default::default()
+        }],
+        metadata: vec![prost_types::Any {
+            type_url: "type.googleapis.com/trogonatlas.adr.v1alpha1.RecordAnnotation".into(),
+            value: profile.encode_to_vec(),
+        }],
+        ..Default::default()
+    }))
+}
+
+async fn put(
+    client: &mut Client,
+    token: &str,
+    branch: Option<&str>,
+    entity: pb::Entity,
+) -> Result<pb::Entity, Status> {
+    client
+        .put_entity(request(
+            pb::PutEntityRequest {
+                entity: Some(entity),
+                ..Default::default()
+            },
+            token,
+            branch,
+        ))
+        .await
+        .map(|response| response.into_inner().entity.unwrap())
+}
+
+/// Draft revision `version` of record 0001 with its text, as an agent does.
+async fn draft(client: &mut Client, document_namespace: &str, version: u64) {
+    if version == 1 {
+        put(client, AGENT, None, read_model(1)).await.unwrap();
+    }
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    let source = id(document_namespace, "0001", version);
+    let body = format!("Rule 1 of revision {version}");
+    put(client, AGENT, Some(BRANCH), document(&source, &body))
+        .await
+        .unwrap();
+    let record = Record {
+        id: id(GOVERNED, "0001", version),
+        source: &source,
+        text: &body,
+    };
+    put(client, AGENT, Some(BRANCH), decision(&record))
+        .await
+        .unwrap();
+}
+
+/// Stores in one test process share a receipts bucket, so ids must not repeat.
+fn operation_id() -> String {
+    uuid::Uuid::now_v7().to_string()
+}
+
+fn merging(digest: &str) -> pb::MergeBranchRequest {
+    pb::MergeBranchRequest {
+        name: BRANCH.into(),
+        approval_digest: digest.into(),
+        ..Default::default()
+    }
+}
+
+async fn merge(
+    client: &mut Client,
+    token: &str,
+    body: pb::MergeBranchRequest,
+) -> Result<pb::MergeBranchResponse, Status> {
+    client
+        .merge_branch(request(body, token, None))
+        .await
+        .map(tonic::Response::into_inner)
+}
+
+/// What a dry run tells `token` about approving the branch.
+async fn terms(client: &mut Client, token: &str) -> pb::LandingApproval {
+    let preview = merge(
+        client,
+        token,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(preview.status(), MergeStatus::Validated, "{preview:?}");
+    preview.approval.expect("the landing needs approval")
+}
+
+async fn approve(client: &mut Client) -> String {
+    let digest = terms(client, APPROVER).await.digest;
+    let merged = merge(
+        client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            operation_id: operation_id(),
+            ..merging(&digest)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+    merged.operation_receipt.unwrap().changeset_id
+}
+
+async fn stored(client: &mut Client, kind: pb::EntityKind, id: pb::Id) -> Option<pb::Entity> {
+    stored_on(client, None, kind, id).await
+}
+
+/// Change what the branch holds, keeping the identities the server assigned.
+async fn edit_draft(
+    client: &mut Client,
+    kind: pb::EntityKind,
+    id: pb::Id,
+    change: impl FnOnce(&mut pb::entity::Kind),
+) {
+    let mut entity = stored_on(client, Some(BRANCH), kind, id).await.unwrap();
+    change(entity.kind.as_mut().unwrap());
+    put(client, AGENT, Some(BRANCH), entity).await.unwrap();
+}
+
+async fn stored_on(
+    client: &mut Client,
+    branch: Option<&str>,
+    kind: pb::EntityKind,
+    id: pb::Id,
+) -> Option<pb::Entity> {
+    match client
+        .get_entity(request(
+            pb::GetEntityRequest {
+                kind: kind as i32,
+                id: Some(id),
+            },
+            ADMIN,
+            branch,
+        ))
+        .await
+    {
+        Ok(response) => response.into_inner().entity,
+        Err(status) if status.code() == Code::NotFound => None,
+        Err(status) => panic!("{status:?}"),
+    }
+}
+
+#[track_caller]
+fn assert_refused(status: &Status, code: Code, reason: &str) {
+    assert_eq!(status.code(), code, "{status:?}");
+    assert_eq!(
+        status.get_details_error_info().map(|info| info.reason),
+        Some(reason.to_string()),
+        "{status:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_approver_lands_a_record_and_the_changeset_says_so() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+
+    let seen_by_agent = terms(&mut client, AGENT).await;
+    assert!(!seen_by_agent.caller_may_approve);
+    assert_eq!(seen_by_agent.entities.len(), 2);
+    assert!(!terms(&mut client, ADMIN).await.caller_may_approve);
+    let seen_by_approver = terms(&mut client, APPROVER).await;
+    assert!(seen_by_approver.caller_may_approve);
+    assert_eq!(seen_by_approver.digest, seen_by_agent.digest);
+    let digest = seen_by_agent.digest;
+
+    for token in [AGENT, ADMIN, APPROVER] {
+        let refused = merge(&mut client, token, merging("")).await.unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+    }
+    for token in [AGENT, ADMIN] {
+        let refused = merge(&mut client, token, merging(&digest))
+            .await
+            .unwrap_err();
+        assert_refused(&refused, Code::PermissionDenied, "APPROVAL_NOT_GRANTED");
+    }
+    assert!(stored(
+        &mut client,
+        pb::EntityKind::Decision,
+        id(GOVERNED, "0001", 1)
+    )
+    .await
+    .is_none());
+
+    let changeset_id = approve(&mut client).await;
+    assert!(stored(
+        &mut client,
+        pb::EntityKind::Decision,
+        id(GOVERNED, "0001", 1)
+    )
+    .await
+    .is_some());
+    let changeset = client
+        .get_changeset(request(
+            pb::GetChangesetRequest { id: changeset_id },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .changeset
+        .unwrap();
+    assert_eq!(changeset.author, "approver");
+    assert_eq!(changeset.approval, Some(pb::ChangesetApproval { digest }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_names_the_text_that_was_read() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let read = terms(&mut client, APPROVER).await.digest;
+
+    put(&mut client, AGENT, None, read_model(2)).await.unwrap();
+    assert_eq!(terms(&mut client, APPROVER).await.digest, read);
+
+    edit_draft(
+        &mut client,
+        pb::EntityKind::Document,
+        id(GOVERNED, "0001", 1),
+        |kind| {
+            let pb::entity::Kind::Document(document) = kind else {
+                panic!("expected a document");
+            };
+            document.title = Some(title("Quietly renamed"));
+        },
+    )
+    .await;
+    for dry_run in [true, false] {
+        let refused = merge(
+            &mut client,
+            APPROVER,
+            pb::MergeBranchRequest {
+                dry_run,
+                ..merging(&read)
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "APPROVAL_STALE");
+    }
+    let refused = merge(&mut client, APPROVER, merging("not-a-digest"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_other_route_changes_an_approved_record() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let changeset_id = approve(&mut client).await;
+    put(&mut client, AGENT, None, read_model(2)).await.unwrap();
+
+    let source = id(GOVERNED, "0001", 1);
+    let next = id(GOVERNED, "0001", 2);
+    let record = decision(&Record {
+        id: next.clone(),
+        source: &source,
+        text: "Rule 1 of revision 1",
+    });
+    for token in [AGENT, ADMIN, APPROVER] {
+        let mut refusals = vec![
+            put(&mut client, token, None, record.clone())
+                .await
+                .unwrap_err(),
+            put(&mut client, token, None, document(&source, "Rewritten"))
+                .await
+                .unwrap_err(),
+            put(&mut client, token, None, document(&next, "Added"))
+                .await
+                .unwrap_err(),
+            client
+                .batch_mutate(request(
+                    pb::BatchMutateRequest {
+                        ops: vec![pb::BatchMutateOp {
+                            op: Some(pb::batch_mutate_op::Op::Put(pb::PutEntityRequest {
+                                entity: Some(record.clone()),
+                                ..Default::default()
+                            })),
+                        }],
+                        ..Default::default()
+                    },
+                    token,
+                    None,
+                ))
+                .await
+                .unwrap_err(),
+            client
+                .revert_changeset(request(
+                    pb::RevertChangesetRequest {
+                        id: changeset_id.clone(),
+                        ..Default::default()
+                    },
+                    token,
+                    None,
+                ))
+                .await
+                .unwrap_err(),
+            client
+                .retarget_references(request(
+                    pb::RetargetReferencesRequest {
+                        from: Some(subject(1)),
+                        to: Some(subject(2)),
+                        ..Default::default()
+                    },
+                    token,
+                    None,
+                ))
+                .await
+                .unwrap_err(),
+        ];
+        for kind in [pb::EntityKind::Decision, pb::EntityKind::Document] {
+            refusals.push(
+                client
+                    .delete_entity(request(
+                        pb::DeleteEntityRequest {
+                            kind: kind as i32,
+                            id: Some(source.clone()),
+                            mode: pb::delete_entity_request::Mode::Force as i32,
+                            ..Default::default()
+                        },
+                        token,
+                        None,
+                    ))
+                    .await
+                    .unwrap_err(),
+            );
+        }
+        for refused in &refusals {
+            assert_refused(refused, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+        }
+    }
+    let refused = client
+        .delete_by_query(request(
+            pb::DeleteByQueryRequest {
+                kind: pb::EntityKind::Decision as i32,
+                namespace: GOVERNED.into(),
+                mode: pb::delete_entity_request::Mode::Force as i32,
+                max_deletes: 10,
+                ..Default::default()
+            },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap_err();
+    assert_refused(&refused, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_revision_and_the_one_it_replaces_land_together() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    approve(&mut client).await;
+
+    draft(&mut client, GOVERNED, 2).await;
+    edit_draft(
+        &mut client,
+        pb::EntityKind::Decision,
+        id(GOVERNED, "0001", 1),
+        |kind| {
+            let pb::entity::Kind::Decision(decision) = kind else {
+                panic!("expected a decision");
+            };
+            decision.status = pb::DecisionStatus::Superseded as i32;
+            decision.replaced_by = Some(pb::DecisionReplacement {
+                decision: Some(pb::DecisionRef {
+                    id: Some(id(GOVERNED, "0001", 2)),
+                }),
+                ..Default::default()
+            });
+        },
+    )
+    .await;
+    let digest = terms(&mut client, APPROVER).await.digest;
+    let merged = merge(&mut client, APPROVER, merging(&digest))
+        .await
+        .unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+
+    for (version, status) in [
+        (1, pb::DecisionStatus::Superseded),
+        (2, pb::DecisionStatus::Accepted),
+    ] {
+        let entity = stored(
+            &mut client,
+            pb::EntityKind::Decision,
+            id(GOVERNED, "0001", version),
+        )
+        .await;
+        let Some(pb::entity::Kind::Decision(decision)) = entity.unwrap().kind else {
+            panic!("expected a decision");
+        };
+        assert_eq!(decision.status(), status);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_cannot_pin_text_that_needs_no_approval() {
+    let mut client = client().await;
+    draft(&mut client, OPEN, 1).await;
+    let refused = merge(
+        &mut client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_refused(
+        &refused,
+        Code::FailedPrecondition,
+        "APPROVAL_SOURCE_UNGOVERNED",
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn records_elsewhere_and_other_kinds_need_no_approval() {
+    let mut client = client().await;
+    put(&mut client, AGENT, None, read_model(1)).await.unwrap();
+    let elsewhere = id(OPEN, "runbook", 1);
+    put(&mut client, AGENT, None, document(&elsewhere, "Steps"))
+        .await
+        .unwrap();
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    put(&mut client, AGENT, Some(BRANCH), read_model(2))
+        .await
+        .unwrap();
+    let merged = merge(&mut client, AGENT, merging("")).await.unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+    assert_eq!(merged.approval, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn repeating_an_approved_merge_returns_the_first_result() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let digest = terms(&mut client, APPROVER).await.digest;
+    let body = pb::MergeBranchRequest {
+        operation_id: operation_id(),
+        ..merging(&digest)
+    };
+    let first = merge(&mut client, APPROVER, body.clone()).await.unwrap();
+    let again = merge(&mut client, APPROVER, body).await.unwrap();
+    assert_eq!(again.status(), MergeStatus::Applied);
+    assert_eq!(
+        again.operation_receipt.unwrap().changeset_id,
+        first.operation_receipt.unwrap().changeset_id
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_am_i_reports_where_the_caller_may_approve() {
+    let mut client = client().await;
+    for (token, approves) in [(APPROVER, vec![GOVERNED.to_string()]), (ADMIN, vec![])] {
+        let me = client
+            .who_am_i(request(pb::WhoAmIRequest {}, token, None))
+            .await
+            .unwrap()
+            .into_inner();
+        assert_eq!(me.approves, approves);
+    }
+}
+
+/// Atlas stores an annotation whose type no library declares, so approving
+/// must not depend on resolving it.
+#[tokio::test(flavor = "multi_thread")]
+async fn content_of_an_unresolvable_type_can_be_approved_and_is_covered() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let annotated = |note: &str| {
+        entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(OPEN, "noted", 1)),
+            title: "Noted".into(),
+            metadata: vec![prost_types::Any {
+                type_url: "type.googleapis.com/acme.notes.v1.ReviewNote".into(),
+                value: note.to_string().encode_to_vec(),
+            }],
+            ..Default::default()
+        }))
+    };
+    put(&mut client, AGENT, Some(BRANCH), annotated("first"))
+        .await
+        .unwrap();
+    let read = terms(&mut client, APPROVER).await.digest;
+    put(&mut client, AGENT, Some(BRANCH), annotated("second"))
+        .await
+        .unwrap();
+    let digest = terms(&mut client, APPROVER).await.digest;
+    assert_ne!(digest, read);
+    let merged = merge(&mut client, APPROVER, merging(&digest))
+        .await
+        .unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn overlapping_retries_of_an_approval_share_its_result() {
+    for keep_branch in [true, false] {
+        let mut client = client().await;
+        draft(&mut client, GOVERNED, 1).await;
+        let body = pb::MergeBranchRequest {
+            operation_id: operation_id(),
+            keep_branch,
+            ..merging(&terms(&mut client, APPROVER).await.digest)
+        };
+        let attempts = (0..8).map(|_| {
+            let (mut client, body) = (client.clone(), body.clone());
+            async move { merge(&mut client, APPROVER, body).await }
+        });
+        let changesets: std::collections::BTreeSet<String> = futures::future::join_all(attempts)
+            .await
+            .into_iter()
+            .map(|merged| merged.unwrap().operation_receipt.unwrap().changeset_id)
+            .collect();
+        assert_eq!(changesets.len(), 1, "keep_branch={keep_branch}");
+    }
+}
+
+/// Turning the requirement on must not make a write that already landed look
+/// refused to the caller that retries it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_of_a_write_from_before_the_requirement_replays_its_receipt() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let mut after = serve(store, &[GOVERNED]).await;
+    put(&mut before, AGENT, None, read_model(1)).await.unwrap();
+    let doomed = id(GOVERNED, "doomed", 1);
+    put(&mut before, AGENT, None, document(&doomed, "Doomed"))
+        .await
+        .unwrap();
+
+    let put_body = |operation_id: String| pb::PutEntityRequest {
+        entity: Some(document(&id(GOVERNED, "put", 1), "Put")),
+        operation_id,
+        ..Default::default()
+    };
+    let batch_body = |operation_id: String| pb::BatchMutateRequest {
+        ops: vec![pb::BatchMutateOp {
+            op: Some(pb::batch_mutate_op::Op::Put(pb::PutEntityRequest {
+                entity: Some(document(&id(GOVERNED, "batch", 1), "Batch")),
+                ..Default::default()
+            })),
+        }],
+        operation_id,
+        ..Default::default()
+    };
+    let delete_body = |operation_id: String| pb::DeleteEntityRequest {
+        kind: pb::EntityKind::Document as i32,
+        id: Some(doomed.clone()),
+        mode: pb::delete_entity_request::Mode::Force as i32,
+        operation_id,
+        ..Default::default()
+    };
+    let (put_id, batch_id, delete_id) = (operation_id(), operation_id(), operation_id());
+    let mut landed = Vec::new();
+    for client in [&mut before, &mut after] {
+        let put = client
+            .put_entity(request(put_body(put_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        let batch = client
+            .batch_mutate(request(batch_body(batch_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        let delete = client
+            .delete_entity(request(delete_body(delete_id.clone()), AGENT, None))
+            .await
+            .unwrap()
+            .into_inner()
+            .operation_receipt;
+        landed.push([put, batch, delete].map(|receipt| receipt.unwrap().changeset_id));
+    }
+    assert_eq!(landed[0], landed[1]);
+
+    let fresh = after
+        .put_entity(request(put_body(operation_id()), AGENT, None))
+        .await
+        .unwrap_err();
+    assert_refused(&fresh, Code::FailedPrecondition, "APPROVAL_REQUIRED");
+}

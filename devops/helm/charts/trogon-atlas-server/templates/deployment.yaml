@@ -204,6 +204,10 @@ spec:
             - name: TROGON_ATLAS_PROTECT_BASELINE_NAMESPACES
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- with $server.auth.requireApprovalNamespaces }}
+            - name: TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if $server.tls.existingSecret }}
             - name: TROGON_ATLAS_TLS_CERT
               value: /etc/trogon-atlas/tls/tls.crt

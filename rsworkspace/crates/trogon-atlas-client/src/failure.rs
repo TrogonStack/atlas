@@ -166,6 +166,9 @@ pub enum NextAction {
     /// The target identity is protected; an admin must lift the protection
     /// with `UnprotectEntity` before any change to it can land.
     RequestUnprotect,
+    /// Only an approver can land this; put the change on a branch and ask one
+    /// to merge it.
+    RequestApproval,
     /// No retry helps.
     None,
 }
@@ -180,6 +183,7 @@ impl fmt::Display for NextAction {
             NextAction::UseNewOperationId => "use_new_operation_id",
             NextAction::RestartListing => "restart_listing",
             NextAction::RequestUnprotect => "request_unprotect",
+            NextAction::RequestApproval => "request_approval",
             NextAction::None => "none",
         })
     }
@@ -446,6 +450,26 @@ impl Failure {
                     "PROTECTION_STATE_UNKNOWN",
                     None,
                 ),
+                "APPROVAL_REQUIRED" => (
+                    FailureCategory::Precondition,
+                    "APPROVAL_REQUIRED",
+                    Some(NextAction::RequestApproval),
+                ),
+                "APPROVAL_NOT_GRANTED" => (
+                    FailureCategory::Unauthorized,
+                    "APPROVAL_NOT_GRANTED",
+                    Some(NextAction::RequestApproval),
+                ),
+                "APPROVAL_STALE" => (
+                    FailureCategory::StaleState,
+                    "APPROVAL_STALE",
+                    Some(NextAction::Replan),
+                ),
+                "APPROVAL_SOURCE_UNGOVERNED" => (
+                    FailureCategory::Precondition,
+                    "APPROVAL_SOURCE_UNGOVERNED",
+                    Some(NextAction::FixInput),
+                ),
                 _ => return None,
             };
         // Single-entity stale refusals carry the same revision pair BatchMutate
@@ -459,7 +483,7 @@ impl Failure {
                     "expected_etag": revision_detail(expected),
                     "actual_etag": revision_detail(actual),
                 }))
-            } else if code.starts_with("INVARIANT_") {
+            } else if code.starts_with("INVARIANT_") || code.starts_with("APPROVAL_") {
                 FailureDetails::from_json(json!(metadata))
             } else if code == "EXPORT_INCOMPLETE" {
                 // Comma-joined by the server, like `did_you_mean`, and named as the
@@ -616,6 +640,7 @@ mod tests {
             NextAction::UseNewOperationId,
             NextAction::RestartListing,
             NextAction::RequestUnprotect,
+            NextAction::RequestApproval,
             NextAction::None,
         ] {
             let serialized: String = serde_json::from_value(json!(action)).unwrap();
@@ -941,6 +966,52 @@ mod tests {
         assert_eq!(failure.category, FailureCategory::Unavailable);
         assert_eq!(failure.next_action, NextAction::Retry);
         assert_eq!(failure.code.unwrap().as_str(), "NOT_WRITER");
+    }
+
+    #[test]
+    fn approval_refusals_say_who_or_what_moves_them_forward() {
+        use std::collections::HashMap;
+
+        use tonic_types::{ErrorDetails, StatusExt};
+
+        for (code, reason, category, next_action) in [
+            (
+                Code::FailedPrecondition,
+                "APPROVAL_REQUIRED",
+                FailureCategory::Precondition,
+                NextAction::RequestApproval,
+            ),
+            (
+                Code::PermissionDenied,
+                "APPROVAL_NOT_GRANTED",
+                FailureCategory::Unauthorized,
+                NextAction::RequestApproval,
+            ),
+            (
+                Code::FailedPrecondition,
+                "APPROVAL_STALE",
+                FailureCategory::StaleState,
+                NextAction::Replan,
+            ),
+            (
+                Code::FailedPrecondition,
+                "APPROVAL_SOURCE_UNGOVERNED",
+                FailureCategory::Precondition,
+                NextAction::FixInput,
+            ),
+        ] {
+            let details = ErrorDetails::with_error_info(
+                reason,
+                SERVER_ERROR_DOMAIN,
+                HashMap::from([("entity".to_string(), "decision/adr/0001@1".to_string())]),
+            );
+            let failure =
+                Failure::from_status(&Status::with_error_details(code, "refused", details));
+            assert_eq!(failure.category, category, "{reason}");
+            assert_eq!(failure.next_action, next_action, "{reason}");
+            assert_eq!(failure.code.unwrap().as_str(), reason);
+            assert_eq!(failure.details.0["entity"], json!("decision/adr/0001@1"));
+        }
     }
 
     #[test]
