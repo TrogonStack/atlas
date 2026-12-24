@@ -164,6 +164,9 @@ with `trogon-atlas branch merge <branch> --bypass-approval "<reason>"`.
 - The changeset records `approval_bypass` with the reason and the digest of
   what landed, and leaves `approval` unset, so a bypass never reads as an
   approval.
+- If the server crashes during a bypass and an older version without this grant
+  recovers the merge, the changeset shows neither an approval nor a bypass. It
+  still names the author. Recover with the newer version to keep the reason.
 
 To end a bypass, remove the grant. Records it landed stay as they are, and the
 changeset log lists them for a later review.
