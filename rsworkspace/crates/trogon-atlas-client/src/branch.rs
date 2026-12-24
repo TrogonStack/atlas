@@ -13,6 +13,7 @@ use trogon_atlas_proto as pb;
 
 use crate::{
     client::Client,
+    compat::{self, Capability, MutationIntent},
     failure::invalid_input,
     manifest::entity_to_json,
     precondition::{BranchEntryState, StaleResolution},
@@ -181,6 +182,10 @@ impl std::fmt::Display for SeverityCounts {
 /// an applied merge included, and never block it. `operation_id` is dropped when `options.dry_run` is
 /// set: the server rejects an `operation_id` paired with `dry_run`, since a
 /// dry run never produces a write for a later replay to recover.
+///
+/// With `options.approve` set, a server that does not advertise
+/// `landing_approval` is refused before the merge is sent: it would ignore
+/// the digest and merge anyway.
 pub async fn merge_branch(
     client: &mut Client,
     name: &str,
@@ -192,6 +197,17 @@ pub async fn merge_branch(
     } else {
         operation_id.unwrap_or_default().to_string()
     };
+    if options.approve.is_some() {
+        compat::ensure_can_mutate_requiring(
+            client,
+            MutationIntent {
+                validate_only: options.dry_run,
+                ..Default::default()
+            },
+            &[Capability::LandingApproval],
+        )
+        .await?;
+    }
     let resp = client
         .merge_branch(pb::MergeBranchRequest {
             name: name.to_string(),

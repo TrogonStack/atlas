@@ -11977,11 +11977,6 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 &digest_req,
             )?)
         };
-        // A merge deletes its branch, so a retry of one that landed has to be
-        // answered before anything reads the branch.
-        if let Some(record) = operation_receipts::settled(&*self.store, attempt.as_ref()).await {
-            return merge_replay(&req.operation_id, &record);
-        }
         if !self
             .store
             .list_branches()
@@ -11990,6 +11985,12 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             .iter()
             .any(|b| b.name == req.name)
         {
+            // A merge deletes its branch, so this may be a retry of one that
+            // landed.
+            if let Some(record) = operation_receipts::settled(&*self.store, attempt.as_ref()).await
+            {
+                return merge_replay(&req.operation_id, &record);
+            }
             return Err(branch_not_found(&req.name));
         }
         let invariant_scope = InvariantScope::Landing(&req.name);
@@ -12012,6 +12013,11 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         };
 
         let guard = self.lock_mutations().await;
+        // An overlapping retry waits here while the first call lands the
+        // branch, and what is left of the branch says nothing about it.
+        if let Some(record) = operation_receipts::settled(&*self.store, attempt.as_ref()).await {
+            return merge_replay(&req.operation_id, &record);
+        }
 
         let deltas = self
             .store

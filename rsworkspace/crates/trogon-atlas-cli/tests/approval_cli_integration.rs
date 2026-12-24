@@ -118,12 +118,18 @@ async fn an_approver_merges_with_the_digest_a_dry_run_named() {
         json!(["document/approval-cli/note@1"])
     );
     let digest = approval["digest"].as_str().unwrap();
-    let text = output(&endpoint, AGENT, &preview);
-    let text = String::from_utf8(text.stdout).unwrap();
-    assert!(
-        text.contains(&format!("branch merge draft --approve {digest}")),
-        "{text}"
-    );
+    for flags in ["", " --auto-merge"] {
+        let args: Vec<&str> = preview
+            .iter()
+            .copied()
+            .chain(flags.split_whitespace())
+            .collect();
+        let text = String::from_utf8(output(&endpoint, AGENT, &args).stdout).unwrap();
+        assert!(
+            text.contains(&format!("branch merge draft{flags} --approve {digest}")),
+            "{text}"
+        );
+    }
 
     let (code, outcome) = run(&endpoint, AGENT, &["branch", "merge", "draft"]);
     assert_ne!(code, 0, "{outcome}");

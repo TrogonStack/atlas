@@ -263,6 +263,11 @@ async fn draft(client: &mut Client, document_namespace: &str, version: u64) {
         .unwrap();
 }
 
+/// Stores in one test process share a receipts bucket, so ids must not repeat.
+fn operation_id() -> String {
+    uuid::Uuid::now_v7().to_string()
+}
+
 fn merging(digest: &str) -> pb::MergeBranchRequest {
     pb::MergeBranchRequest {
         name: BRANCH.into(),
@@ -304,7 +309,7 @@ async fn approve(client: &mut Client) -> String {
         client,
         APPROVER,
         pb::MergeBranchRequest {
-            operation_id: "approve-1".into(),
+            operation_id: operation_id(),
             ..merging(&digest)
         },
     )
@@ -663,7 +668,7 @@ async fn repeating_an_approved_merge_returns_the_first_result() {
     draft(&mut client, GOVERNED, 1).await;
     let digest = terms(&mut client, APPROVER).await.digest;
     let body = pb::MergeBranchRequest {
-        operation_id: "approve-once".into(),
+        operation_id: operation_id(),
         ..merging(&digest)
     };
     let first = merge(&mut client, APPROVER, body.clone()).await.unwrap();
@@ -685,5 +690,60 @@ async fn who_am_i_reports_where_the_caller_may_approve() {
             .unwrap()
             .into_inner();
         assert_eq!(me.approves, approves);
+    }
+}
+
+/// Atlas stores an annotation whose type no library declares, so approving
+/// must not depend on resolving it.
+#[tokio::test(flavor = "multi_thread")]
+async fn content_of_an_unresolvable_type_can_be_approved_and_is_covered() {
+    let mut client = client().await;
+    draft(&mut client, GOVERNED, 1).await;
+    let annotated = |note: &str| {
+        entity(pb::entity::Kind::Event(pb::Event {
+            id: Some(id(OPEN, "noted", 1)),
+            title: "Noted".into(),
+            metadata: vec![prost_types::Any {
+                type_url: "type.googleapis.com/acme.notes.v1.ReviewNote".into(),
+                value: note.to_string().encode_to_vec(),
+            }],
+            ..Default::default()
+        }))
+    };
+    put(&mut client, AGENT, Some(BRANCH), annotated("first"))
+        .await
+        .unwrap();
+    let read = terms(&mut client, APPROVER).await.digest;
+    put(&mut client, AGENT, Some(BRANCH), annotated("second"))
+        .await
+        .unwrap();
+    let digest = terms(&mut client, APPROVER).await.digest;
+    assert_ne!(digest, read);
+    let merged = merge(&mut client, APPROVER, merging(&digest))
+        .await
+        .unwrap();
+    assert_eq!(merged.status(), MergeStatus::Applied, "{merged:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn overlapping_retries_of_an_approval_share_its_result() {
+    for keep_branch in [true, false] {
+        let mut client = client().await;
+        draft(&mut client, GOVERNED, 1).await;
+        let body = pb::MergeBranchRequest {
+            operation_id: operation_id(),
+            keep_branch,
+            ..merging(&terms(&mut client, APPROVER).await.digest)
+        };
+        let attempts = (0..8).map(|_| {
+            let (mut client, body) = (client.clone(), body.clone());
+            async move { merge(&mut client, APPROVER, body).await }
+        });
+        let changesets: std::collections::BTreeSet<String> = futures::future::join_all(attempts)
+            .await
+            .into_iter()
+            .map(|merged| merged.unwrap().operation_receipt.unwrap().changeset_id)
+            .collect();
+        assert_eq!(changesets.len(), 1, "keep_branch={keep_branch}");
     }
 }

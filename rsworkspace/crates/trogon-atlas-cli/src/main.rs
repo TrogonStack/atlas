@@ -1301,7 +1301,12 @@ async fn connect_decision_log_client(
 
 /// What a dry run says about approval: which records need it, and the command
 /// an approver runs after reading them.
-fn render_landing_approval(branch: &str, approval: &pb::LandingApproval) -> String {
+fn render_landing_approval(
+    branch: &str,
+    auto_merge: bool,
+    approval: &pb::LandingApproval,
+) -> String {
+    let auto_merge = if auto_merge { " --auto-merge" } else { "" };
     let entities: Vec<String> = approval
         .entities
         .iter()
@@ -1314,7 +1319,7 @@ fn render_landing_approval(branch: &str, approval: &pb::LandingApproval) -> Stri
     };
     format!(
         "needs an approver:\n  {}\n\
-         approve with: trogon-atlas branch merge {branch} --approve {}\n{caveat}",
+         approve with: trogon-atlas branch merge {branch}{auto_merge} --approve {}\n{caveat}",
         entities.join("\n  "),
         approval.digest
     )
@@ -3433,14 +3438,6 @@ async fn run(
                     dry_run,
                 )
                 .await?;
-                if approve.is_some() {
-                    compat::ensure_can_mutate_requiring(
-                        &mut client,
-                        compat::MutationIntent::default(),
-                        &[compat::Capability::LandingApproval],
-                    )
-                    .await?;
-                }
                 let options = branch::MergeOptions {
                     dry_run,
                     keep_branch,
@@ -3493,7 +3490,7 @@ async fn run(
                                 println!("{}", apply::format_issue(issue));
                             }
                             if let Some(approval) = &resp.approval {
-                                print!("{}", render_landing_approval(&name, approval));
+                                print!("{}", render_landing_approval(&name, auto_merge, approval));
                             }
                         }
                         let mut data = json!({

@@ -32,6 +32,7 @@ pub mod design_topology;
 mod design_topology_refs;
 pub mod document_catalog_context;
 pub mod enumeration;
+pub mod fingerprint;
 pub mod glossary;
 pub mod id_component;
 pub mod message_claims;

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use pb::EntityKind;
 use sha2::{Digest as _, Sha256};
-use trogon_atlas_core::{entity_content_hash, ContentHash, ContentHashError};
+use trogon_atlas_core::{fingerprint::entity_fingerprint, transcode::TranscodeError, ContentHash};
 use trogon_atlas_proto as pb;
 
 use crate::scope::NamespacePatterns;
@@ -106,14 +106,14 @@ pub type LandingEntry<'a> = (EntityKind, &'a pb::Id, Option<&'a pb::Entity>);
 ///
 /// # Errors
 ///
-/// Fails when an entity has no canonical content, so nothing is approved on
-/// a digest that does not cover it.
+/// Only when the embedded schema itself cannot be read. A payload of a type
+/// Atlas cannot resolve is covered as the bytes it holds.
 pub fn landing_digest<'a>(
     entries: impl IntoIterator<Item = LandingEntry<'a>>,
-) -> Result<ContentHash, ContentHashError> {
+) -> Result<ContentHash, TranscodeError> {
     let mut content = BTreeMap::new();
     for (kind, id, entity) in entries {
-        let hash = entity.map(entity_content_hash).transpose()?;
+        let hash = entity.map(entity_fingerprint).transpose()?;
         content.insert(sort_key(kind, id), hash);
     }
     let mut hasher = Sha256::new();

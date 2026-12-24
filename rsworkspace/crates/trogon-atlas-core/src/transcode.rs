@@ -198,6 +198,10 @@ impl TranscodePool {
         self.message_json_value(ENTITY_MESSAGE, entity)
     }
 
+    pub(crate) fn entity_dynamic(&self, entity: &Entity) -> Result<DynamicMessage, TranscodeError> {
+        self.to_dynamic(ENTITY_MESSAGE, entity)
+    }
+
     fn to_dynamic<M: Message>(
         &self,
         full_name: &str,
