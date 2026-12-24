@@ -1,10 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use trogon_atlas_core::BypassReason;
 use trogon_atlas_proto::{Entity, EntityKind, Id};
 
 use super::{entity_key, now_rfc3339, NatsStore, NatsStoreConfig};
 use crate::{
-    approval::{BypassReason, LandingApproval},
+    approval::LandingApproval,
     error::StoreError,
     metrics::StoreMetrics,
     recovery::{RecoveryAction, RecoveryPolicy, RecoveryResult},

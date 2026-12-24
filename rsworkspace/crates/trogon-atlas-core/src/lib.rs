@@ -14,6 +14,7 @@
 //! single `use` swap.
 
 pub mod agent_metadata;
+pub mod approval;
 pub mod architectural_relationships;
 pub mod attested_bundle;
 pub mod attested_signing;
@@ -57,6 +58,7 @@ pub mod timestamp;
 pub mod transcode;
 pub mod writer_lease;
 
+pub use approval::{BypassReason, BypassReasonError};
 pub use content_hash::{
     canonical_json, entity_content_hash, ContentHash, ContentHashError, NamespaceSelection,
     SnapshotHasher, SnapshotReader, SnapshotScope, CONTENT_HASH_LEN, SNAPSHOT_IDENTITY_VERSION,

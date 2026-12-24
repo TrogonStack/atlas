@@ -6429,11 +6429,13 @@ impl McpServer {
         let operation_id = resolve_operation_id(p.operation_id, p.dry_run)?;
         let claim = p
             .approval_bypass_reason
-            .map(|reason| trogon_atlas_client::branch::ApprovalClaim::Bypass { reason });
+            .as_deref()
+            .map(trogon_atlas_client::branch::ApprovalClaim::bypass)
+            .transpose()
+            .map_err(mcp_error_data)?;
         let claims_bypass = claim.is_some();
         let (approval_digest, approval_bypass_reason) =
-            trogon_atlas_client::branch::ApprovalClaim::into_fields(claim)
-                .map_err(mcp_error_data)?;
+            trogon_atlas_client::branch::ApprovalClaim::into_fields(claim);
         let mut client = self.client();
         self.ensure_can_mutate(&mut client, p.dry_run).await?;
         if claims_bypass {

@@ -1,48 +1,7 @@
-use std::fmt;
-
-use trogon_atlas_core::ContentHash;
+use trogon_atlas_core::{BypassReason, ContentHash};
 use trogon_atlas_proto::{ChangesetApproval, ChangesetApprovalBypass};
 
 use crate::error::{StoreError, StoreResult};
-
-/// Why someone landed a record that requires approval without an approver.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BypassReason(String);
-
-impl BypassReason {
-    pub const MAX_LEN: usize = 1024;
-
-    /// # Errors
-    ///
-    /// `InvalidArgument` when the reason is blank or longer than
-    /// [`Self::MAX_LEN`] bytes.
-    pub fn parse(raw: &str) -> StoreResult<Self> {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Err(StoreError::InvalidArgument(
-                "bypassing approval requires a reason".into(),
-            ));
-        }
-        if trimmed.len() > Self::MAX_LEN {
-            return Err(StoreError::InvalidArgument(format!(
-                "approval bypass reason exceeds {} bytes",
-                Self::MAX_LEN
-            )));
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for BypassReason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// How a changeset that lands records requiring approval was let through.
 /// One value rather than two flags, so a bypass can never read as an approval.
@@ -111,16 +70,6 @@ impl LandingApproval {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_reason_is_trimmed_bounded_and_required() {
-        assert!(BypassReason::parse("  ").is_err());
-        assert!(BypassReason::parse(&"x".repeat(BypassReason::MAX_LEN + 1)).is_err());
-        assert_eq!(
-            BypassReason::parse(" bulk load ").unwrap().as_str(),
-            "bulk load"
-        );
-    }
 
     #[test]
     fn each_shape_round_trips_and_both_at_once_is_corrupt() {

@@ -118,13 +118,19 @@ fn branch_create_reserved_meta_errors_without_connecting() {
 }
 
 #[test]
-fn merge_blank_approval_claim_errors_without_connecting() {
-    for flag in ["--approve", "--bypass-approval"] {
-        let out = trogon_atlas(&["branch", "merge", "any-branch", flag, "   "]);
+fn merge_invalid_approval_claim_errors_without_connecting() {
+    let too_long = "x".repeat(1025);
+    for (flag, value, expected) in [
+        ("--approve", "   ", "digest"),
+        ("--approve", "not-a-digest", "digest"),
+        ("--bypass-approval", "   ", "needs a reason"),
+        ("--bypass-approval", too_long.as_str(), "exceeds 1024 bytes"),
+    ] {
+        let out = trogon_atlas(&["branch", "merge", "any-branch", flag, value]);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(5), "{flag}: {stderr}");
         assert!(
-            stderr.contains("bypassing needs a reason"),
+            stderr.contains(expected),
             "local claim validation must win over connect errors; {flag} got: {stderr}"
         );
         assert!(
@@ -132,6 +138,23 @@ fn merge_blank_approval_claim_errors_without_connecting() {
             "must not attempt gRPC connect before local claim validation; {flag} got: {stderr}"
         );
     }
+}
+
+#[test]
+fn merge_bypass_reason_at_the_limit_passes_local_validation() {
+    let padded = format!(" {} ", "x".repeat(1024));
+    let out = trogon_atlas(&[
+        "branch",
+        "merge",
+        "any-branch",
+        "--bypass-approval",
+        &padded,
+    ]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("connecting to"),
+        "surrounding spaces must not count towards the limit; got: {stderr}"
+    );
 }
 
 #[test]

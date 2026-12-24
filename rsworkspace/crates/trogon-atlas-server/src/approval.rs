@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 
 use pb::EntityKind;
 use sha2::{Digest as _, Sha256};
-use trogon_atlas_core::{fingerprint::entity_fingerprint, transcode::TranscodeError, ContentHash};
+use trogon_atlas_core::{
+    fingerprint::entity_fingerprint, transcode::TranscodeError, BypassReason, ContentHash,
+};
 use trogon_atlas_proto as pb;
-use trogon_atlas_store::BypassReason;
 
 use crate::scope::NamespacePatterns;
 
