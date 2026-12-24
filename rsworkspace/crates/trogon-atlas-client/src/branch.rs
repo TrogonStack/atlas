@@ -125,6 +125,30 @@ pub enum ApprovalClaim {
     Bypass { reason: String },
 }
 
+impl ApprovalClaim {
+    /// The request's `approval_digest` and `approval_bypass_reason`. A blank
+    /// one is refused here, because on the wire it means nothing was claimed.
+    pub fn into_fields(claim: Option<Self>) -> Result<(String, String)> {
+        let (digest, reason, stated) = match claim {
+            None => return Ok((String::new(), String::new())),
+            Some(Self::Approve { digest }) => {
+                let stated = !digest.trim().is_empty();
+                (digest, String::new(), stated)
+            }
+            Some(Self::Bypass { reason }) => {
+                let stated = !reason.trim().is_empty();
+                (String::new(), reason, stated)
+            }
+        };
+        if !stated {
+            crate::invalid_input!(
+                "approving needs the digest a dry run returned, and bypassing needs a reason"
+            );
+        }
+        Ok((digest, reason))
+    }
+}
+
 /// How many entries a merge lands, split by diff class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MergeCounts {
@@ -209,7 +233,9 @@ pub async fn merge_branch(
     } else {
         operation_id.unwrap_or_default().to_string()
     };
-    if options.approval.is_some() {
+    let claims_approval = options.approval.is_some();
+    let (approval_digest, approval_bypass_reason) = ApprovalClaim::into_fields(options.approval)?;
+    if claims_approval {
         compat::ensure_can_mutate_requiring(
             client,
             MutationIntent {
@@ -220,11 +246,6 @@ pub async fn merge_branch(
         )
         .await?;
     }
-    let (approval_digest, approval_bypass_reason) = match options.approval {
-        Some(ApprovalClaim::Approve { digest }) => (digest, String::new()),
-        Some(ApprovalClaim::Bypass { reason }) => (String::new(), reason),
-        None => (String::new(), String::new()),
-    };
     let resp = client
         .merge_branch(pb::MergeBranchRequest {
             name: name.to_string(),
@@ -441,6 +462,29 @@ mod tests {
             severity: severity as i32,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_blank_approval_claim_is_refused_instead_of_dropped() {
+        for claim in [
+            ApprovalClaim::Approve { digest: " ".into() },
+            ApprovalClaim::Bypass {
+                reason: String::new(),
+            },
+        ] {
+            assert!(ApprovalClaim::into_fields(Some(claim)).is_err());
+        }
+        assert_eq!(
+            ApprovalClaim::into_fields(None).unwrap(),
+            (String::new(), String::new())
+        );
+        assert_eq!(
+            ApprovalClaim::into_fields(Some(ApprovalClaim::Bypass {
+                reason: "bulk load".into()
+            }))
+            .unwrap(),
+            (String::new(), "bulk load".into())
+        );
     }
 
     #[test]

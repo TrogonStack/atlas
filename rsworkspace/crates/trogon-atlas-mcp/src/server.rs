@@ -6427,8 +6427,27 @@ impl McpServer {
         Parameters(p): Parameters<MergeBranchParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let operation_id = resolve_operation_id(p.operation_id, p.dry_run)?;
+        let claim = p
+            .approval_bypass_reason
+            .map(|reason| trogon_atlas_client::branch::ApprovalClaim::Bypass { reason });
+        let claims_bypass = claim.is_some();
+        let (approval_digest, approval_bypass_reason) =
+            trogon_atlas_client::branch::ApprovalClaim::into_fields(claim)
+                .map_err(mcp_error_data)?;
         let mut client = self.client();
         self.ensure_can_mutate(&mut client, p.dry_run).await?;
+        if claims_bypass {
+            compat::ensure_can_mutate_requiring(
+                &mut client,
+                MutationIntent {
+                    validate_only: p.dry_run,
+                    ..Default::default()
+                },
+                &[compat::Capability::LandingApproval],
+            )
+            .await
+            .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
+        }
         let resp = client
             .merge_branch(pb::MergeBranchRequest {
                 name: p.name,
@@ -6436,8 +6455,8 @@ impl McpServer {
                 keep_branch: p.keep_branch,
                 auto_merge: p.auto_merge,
                 operation_id: operation_id.clone(),
-                approval_digest: String::new(),
-                approval_bypass_reason: p.approval_bypass_reason.unwrap_or_default(),
+                approval_digest,
+                approval_bypass_reason,
             })
             .await
             .map_err(tool_err("merge_branch"))

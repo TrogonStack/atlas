@@ -77,11 +77,12 @@ TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES=platform-decisions
 ```
 
 Every Decision and Document in those namespaces reaches baseline only through
-an approved merge. `PutEntity`, `DeleteEntity`, `BatchMutate`,
-`RetargetReferences`, `DeleteByQuery` and `RevertChangeset` refuse to touch one
-on baseline with `APPROVAL_REQUIRED`, for admins as well. The one exception is
-[a bypass](#landing-without-an-approver). All of them keep
-working on a branch, which is where a record is drafted, corrected or undone.
+a merge. An approver approves that merge, or a grant holder lands it
+[without an approver](#landing-without-an-approver). `PutEntity`,
+`DeleteEntity`, `BatchMutate`, `RetargetReferences`, `DeleteByQuery` and
+`RevertChangeset` refuse to touch one on baseline with `APPROVAL_REQUIRED`, for
+admins and grant holders as well. All of them keep working on a branch, which
+is where a record is drafted, corrected or undone.
 
 Documents count because they hold the text a Decision was approved with. A
 Decision whose record profile pins a Document outside these namespaces is

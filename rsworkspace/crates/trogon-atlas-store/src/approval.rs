@@ -58,21 +58,6 @@ pub enum LandingApproval {
 }
 
 impl LandingApproval {
-    #[must_use]
-    pub fn digest(&self) -> ContentHash {
-        match self {
-            Self::Approved { digest } | Self::Bypassed { digest, .. } => *digest,
-        }
-    }
-
-    #[must_use]
-    pub fn bypass_reason(&self) -> Option<&BypassReason> {
-        match self {
-            Self::Approved { .. } => None,
-            Self::Bypassed { reason, .. } => Some(reason),
-        }
-    }
-
     /// The two wire fields of a changeset, at most one of them set.
     #[must_use]
     pub fn to_proto(
