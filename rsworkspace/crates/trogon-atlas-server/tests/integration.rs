@@ -49,6 +49,7 @@ mod consequence_delta;
 mod cross_tenant_reads;
 mod data_product_backend;
 mod data_product_fixture;
+mod decision_approval;
 mod decision_document_backend;
 mod decision_document_fixture;
 mod decision_document_replacement_diagnostics;

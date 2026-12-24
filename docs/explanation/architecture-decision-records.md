@@ -76,12 +76,15 @@ Out of scope:
 
 - A second decision resource. A record is a Decision. It does not copy
   Decision fields into another entity kind.
-- Replacing a team's Markdown authoring workflow.
+- Replacing a team's Markdown authoring workflow. A
+  [separate proposal](authoring-decision-records.md) covers logs written in
+  Atlas.
 - Reading a repository, following links or watching for changes from the
   server. Source material is always supplied by the caller.
 - Inferring a status, consequence kind or subject that the source does not
   state.
-- Approval workflow, signatories or votes.
+- Signatories or votes. A server can require
+  [an approver](authoring-decision-records.md#approval) to land a record.
 - EventCatalog-specific readers or conversion. That work stays deferred under
   the [native-first scope](../reference/eventcatalog-coverage.md#native-first-scope).
   The planner here reads plain ADR Markdown conventions.

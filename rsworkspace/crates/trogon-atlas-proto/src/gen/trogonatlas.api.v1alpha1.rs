@@ -4313,6 +4313,9 @@ pub mod get_server_info_response {
         /// ExploreVocabularies
         #[prost(bool, tag="22")]
         pub explore_vocabularies: bool,
+        /// MergeBranchRequest.approval_digest is checked; an older server would ignore it and merge
+        #[prost(bool, tag="24")]
+        pub landing_approval: bool,
     }
     /// Numeric limits the server applies. Clients use these to size their
     /// requests appropriately and to know when a single call cannot return
@@ -4598,6 +4601,10 @@ pub struct WhoAmIResponse {
     /// caller as. Mirrors `Principal.is_anonymous`.
     #[prost(bool, tag="6")]
     pub anonymous: bool,
+    /// The namespaces whose decision records this principal may approve. Empty
+    /// means none, unlike `namespaces`: no role implies approval.
+    #[prost(string, repeated, tag="7")]
+    pub approves: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 // ---------- Snapshot identity ------------------------------------------------
 //
@@ -4744,6 +4751,28 @@ pub struct MergeBranchRequest {
     /// Mutually exclusive with dry_run.
     #[prost(string, tag="5")]
     pub operation_id: ::prost::alloc::string::String,
+    /// Digest of the landing the caller read and approves, as a dry run returns
+    /// it in `approval.digest`. Required when the merge lands a Decision or
+    /// Document in a namespace that requires approval, and the caller must then
+    /// hold the `approves` grant for that namespace. Whenever it is set, a merge
+    /// that would land anything else is refused.
+    #[prost(string, tag="6")]
+    pub approval_digest: ::prost::alloc::string::String,
+}
+/// What approving a merge takes.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct LandingApproval {
+    /// Lowercase hex SHA-256 over every entity the merge lands or deletes. It
+    /// moves when any of them changes and does not depend on the rest of
+    /// baseline.
+    #[prost(string, tag="1")]
+    pub digest: ::prost::alloc::string::String,
+    /// The entities that need an approver.
+    #[prost(message, repeated, tag="2")]
+    pub entities: ::prost::alloc::vec::Vec<super::super::identity::v1alpha1::EntityRef>,
+    /// Whether the caller holds the grant for all of them.
+    #[prost(bool, tag="3")]
+    pub caller_may_approve: bool,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct MergeBranchResponse {
@@ -4809,6 +4838,10 @@ pub struct MergeBranchResponse {
     /// budget, so `unbridged_removals` may be missing entries.
     #[prost(bool, tag="14")]
     pub unbridged_removals_incomplete: bool,
+    /// Set only on a dry run that reached validation and would land an entity
+    /// that requires approval.
+    #[prost(message, optional, tag="15")]
+    pub approval: ::core::option::Option<LandingApproval>,
 }
 /// Nested message and enum types in `MergeBranchResponse`.
 pub mod merge_branch_response {

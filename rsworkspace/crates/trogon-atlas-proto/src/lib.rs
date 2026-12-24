@@ -58,7 +58,7 @@ impl AutomationScenario {
 /// Wire contract revision this build speaks, advertised by the server as
 /// `GetServerInfoResponse.contract_revision` and checked by clients before
 /// mutating. See `docs/explanation/wire-compatibility.md` for when it changes.
-pub const CONTRACT_REVISION: u32 = 35;
+pub const CONTRACT_REVISION: u32 = 36;
 
 /// Oldest server contract revision clients built from this tree mutate
 /// against.
@@ -824,7 +824,7 @@ mod namespace_contract {
     #[test]
     fn crate_identity_and_generated_service_modules_match_the_new_contract() {
         assert_eq!(SCHEMA_VERSION, "trogonatlas.api.v1alpha1");
-        assert_eq!(CONTRACT_REVISION, 35);
+        assert_eq!(CONTRACT_REVISION, 36);
         assert_eq!(MIN_SERVER_CONTRACT_REVISION, 35);
         assert_eq!(MIN_CLIENT_CONTRACT_REVISION, 35);
         let _: Option<atlas_service_client::AtlasServiceClient<()>> = None;

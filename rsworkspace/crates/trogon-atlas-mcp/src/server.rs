@@ -1732,6 +1732,24 @@ fn with_change_assessment(
     result
 }
 
+/// Add what approving a merge takes to an already-built JSON tool result
+/// body, so an agent learns that a person has to land the branch.
+fn with_landing_approval(
+    mut result: CallToolResult,
+    approval: Option<&pb::LandingApproval>,
+) -> CallToolResult {
+    let body = result
+        .content
+        .first()
+        .and_then(|block| block.as_text())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text.text).ok());
+    if let (Some(mut body), Some(_)) = (body, approval) {
+        trogon_atlas_client::apply::insert_landing_approval(&mut body, approval);
+        result.content[0] = ContentBlock::text(body.to_string());
+    }
+    result
+}
+
 fn with_issues(mut result: CallToolResult, issues: Vec<serde_json::Value>) -> CallToolResult {
     let body = result
         .content
@@ -1825,7 +1843,8 @@ impl McpServer {
 
     #[tool(
         description = "Who you are authenticated as: name, kind, role, writable namespaces, \
-                        owner, and whether you're the anonymous principal.",
+                        owner, namespaces you may approve decision records in, and whether \
+                        you're the anonymous principal.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -1852,6 +1871,7 @@ impl McpServer {
             "namespaces": resp.namespaces,
             "owner": resp.owner,
             "anonymous": resp.anonymous,
+            "approves": resp.approves,
         })
         .to_string();
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
@@ -6393,7 +6413,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves.",
+        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -6415,27 +6435,31 @@ impl McpServer {
                 keep_branch: p.keep_branch,
                 auto_merge: p.auto_merge,
                 operation_id: operation_id.clone(),
+                approval_digest: String::new(),
             })
             .await
             .map_err(tool_err("merge_branch"))
             .map_err(|e| attach_operation_id(e, &operation_id))?
             .into_inner();
-        Ok(with_change_assessment(
-            with_consequence_delta(
-                with_coverage(
-                    with_issues(
-                        ok_response(
-                            "trogonatlas.api.v1alpha1.MergeBranchResponse",
-                            &resp,
-                            p.json.unwrap_or(false),
+        Ok(with_landing_approval(
+            with_change_assessment(
+                with_consequence_delta(
+                    with_coverage(
+                        with_issues(
+                            ok_response(
+                                "trogonatlas.api.v1alpha1.MergeBranchResponse",
+                                &resp,
+                                p.json.unwrap_or(false),
+                            ),
+                            issues_json(&resp.validation),
                         ),
-                        issues_json(&resp.validation),
+                        resp.coverage.as_ref(),
                     ),
-                    resp.coverage.as_ref(),
+                    resp.consequence_delta.as_ref(),
                 ),
-                resp.consequence_delta.as_ref(),
+                resp.change_assessment.as_ref(),
             ),
-            resp.change_assessment.as_ref(),
+            resp.approval.as_ref(),
         ))
     }
 

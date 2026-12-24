@@ -517,6 +517,35 @@ pub fn insert_change_assessment(body: &mut Value, assessment: Option<&pb::Change
     }
 }
 
+/// Add what approving a merge takes to a JSON body. A merge that needs no
+/// approver leaves the body untouched.
+pub fn insert_landing_approval(body: &mut Value, approval: Option<&pb::LandingApproval>) {
+    if let (Some(fields), Some(approval)) = (body.as_object_mut(), approval) {
+        fields.insert(
+            "approval".into(),
+            json!({
+                "digest": approval.digest,
+                "caller_may_approve": approval.caller_may_approve,
+                "entities": approval.entities.iter().map(approval_entity).collect::<Vec<_>>(),
+            }),
+        );
+    }
+}
+
+/// `kind/namespace/slug@version`, the label the server's refusals use.
+#[must_use]
+pub fn approval_entity(entity: &pb::EntityRef) -> String {
+    let kind = pb::EntityKind::try_from(entity.kind).unwrap_or(pb::EntityKind::Unspecified);
+    let id = entity.id.clone().unwrap_or_default();
+    format!(
+        "{}/{}/{}@{}",
+        pb::canonical::kind_short(kind),
+        id.namespace,
+        id.slug,
+        id.version
+    )
+}
+
 /// JSON shape for [`pb::ChangeAssessment`]: the verdict and reason codes as
 /// lowercase names without their enum prefix, e.g. `needs_review`.
 #[must_use]

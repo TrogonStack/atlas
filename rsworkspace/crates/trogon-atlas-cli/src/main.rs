@@ -802,6 +802,12 @@ enum BranchCmd {
         /// where both sides changed the same field still block.
         #[arg(long)]
         auto_merge: bool,
+        /// Approve what the merge lands, by the digest a dry run printed.
+        /// Needed for decision records in a namespace that requires approval,
+        /// and only a principal the server lists as an approver may do it.
+        /// The merge is refused when the branch has changed since.
+        #[arg(long, value_name = "DIGEST")]
+        approve: Option<String>,
         /// Idempotency key for this merge; omit to mint a fresh one. Printed
         /// to stderr either way.
         #[arg(long)]
@@ -1291,6 +1297,27 @@ async fn connect_decision_log_client(
         },
     )
     .await
+}
+
+/// What a dry run says about approval: which records need it, and the command
+/// an approver runs after reading them.
+fn render_landing_approval(branch: &str, approval: &pb::LandingApproval) -> String {
+    let entities: Vec<String> = approval
+        .entities
+        .iter()
+        .map(apply::approval_entity)
+        .collect();
+    let caveat = if approval.caller_may_approve {
+        ""
+    } else {
+        "this credential may not approve them\n"
+    };
+    format!(
+        "needs an approver:\n  {}\n\
+         approve with: trogon-atlas branch merge {branch} --approve {}\n{caveat}",
+        entities.join("\n  "),
+        approval.digest
+    )
 }
 
 async fn connect_mutating_client(
@@ -3392,6 +3419,7 @@ async fn run(
                 dry_run,
                 keep_branch,
                 auto_merge,
+                approve,
                 operation_id,
             } => {
                 let operation_id = resolve_operation_id(operation_id)?;
@@ -3405,10 +3433,19 @@ async fn run(
                     dry_run,
                 )
                 .await?;
+                if approve.is_some() {
+                    compat::ensure_can_mutate_requiring(
+                        &mut client,
+                        compat::MutationIntent::default(),
+                        &[compat::Capability::LandingApproval],
+                    )
+                    .await?;
+                }
                 let options = branch::MergeOptions {
                     dry_run,
                     keep_branch,
                     auto_merge,
+                    approve,
                 };
                 let resp =
                     branch::merge_branch(&mut client, &name, options, Some(&operation_id)).await?;
@@ -3455,6 +3492,9 @@ async fn run(
                             for issue in &resp.validation {
                                 println!("{}", apply::format_issue(issue));
                             }
+                            if let Some(approval) = &resp.approval {
+                                print!("{}", render_landing_approval(&name, approval));
+                            }
                         }
                         let mut data = json!({
                             "status": "validated",
@@ -3472,6 +3512,7 @@ async fn run(
                         apply::insert_coverage(&mut data, resp.coverage.as_ref());
                         apply::insert_consequence_delta(&mut data, resp.consequence_delta.as_ref());
                         apply::insert_change_assessment(&mut data, resp.change_assessment.as_ref());
+                        apply::insert_landing_approval(&mut data, resp.approval.as_ref());
                         Ok((ExitCode::SUCCESS, Some(data)))
                     }
                     Status::Conflicts => {

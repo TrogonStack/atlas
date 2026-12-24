@@ -41,6 +41,7 @@ for the full list. The key ones:
 | `--insecure-allow-anonymous`      | `TROGON_ATLAS_INSECURE_ALLOW_ANONYMOUS`| `false`                |
 | `--protect-baseline`              | `TROGON_ATLAS_PROTECT_BASELINE`        | `false`                |
 | `--protect-baseline-namespaces`   | `TROGON_ATLAS_PROTECT_BASELINE_NAMESPACES` | (unset)            |
+| `--require-approval-namespaces`   | `TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES` | (unset)            |
 | `--mcp`                           | `TROGON_ATLAS_MCP`                     | `false`                |
 | `--mcp-allowed-hosts`             | `TROGON_ATLAS_MCP_ALLOWED_HOSTS`       | `localhost,127.0.0.1,::1` |
 | `--mcp-profile`                   | `TROGON_ATLAS_MCP_PROFILE`             | unset                  |
@@ -215,6 +216,11 @@ against a per-RPC role table. Concretely:
   (non-anonymous) Admin. Merging a branch is then the way baseline changes.
   `--protect-baseline-namespaces=orders,shop-*` narrows that to named
   namespaces, leaving the rest open.
+- **Approval.** With `--require-approval-namespaces=platform-decisions`,
+  Decisions and Documents there reach baseline only when a principal with
+  `approves = ["platform-decisions"]` merges their branch and names the digest
+  of what it lands. Admins are refused too, and `kind = "agent"` principals
+  cannot hold the grant. See `docs/explanation/authoring-decision-records.md`.
 
 The server refuses to start unless one of `--auth-tokens-file`,
 `--auth-token`, or `--insecure-allow-anonymous` is set.

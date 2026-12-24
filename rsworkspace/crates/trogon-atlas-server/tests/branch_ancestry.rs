@@ -248,6 +248,7 @@ async fn merging_with_keep_branch_catches_the_branch_up_to_its_own_merge() {
             dry_run: false,
             keep_branch: true,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .unwrap()

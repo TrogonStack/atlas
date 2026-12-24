@@ -45,6 +45,10 @@ instead of re-deriving category from code or reason on its own.
 | `INVARIANT_STALE` | `ABORTED` | `stale_state` | none. A write landed in the judged scope after the verdict; read again and retry |
 | `EXPORT_INCOMPLETE` | `FAILED_PRECONDITION` | `precondition` | `reasons`, the comma-separated incomplete reasons of the refused bundle, such as `REASON_SNAPSHOT_TRUNCATED`. The client gives it as a list in the failure details (MCP `next_action_detail.incomplete_reasons`). |
 | `SIGNING_KEY_UNAVAILABLE` | `FAILED_PRECONDITION` | `precondition` | `source`, the kind of key reference the server is configured with: `file` or `env` |
+| `APPROVAL_REQUIRED` | `FAILED_PRECONDITION` | `precondition` | `entity` (`kind/namespace/slug@version`), the first record that needs an approver, and `approval_digest` when the refused write is a merge. Every such record is also listed as a `PreconditionFailure` violation of type `APPROVAL_REQUIRED`. |
+| `APPROVAL_NOT_GRANTED` | `PERMISSION_DENIED` | `unauthorized` | `entity`, the first record the caller may not approve. Every such record is also listed as a `PreconditionFailure` violation of type `APPROVAL_NOT_GRANTED`. |
+| `APPROVAL_STALE` | `FAILED_PRECONDITION` | `stale_state` | `approval_digest`, the digest the caller named, and `current_digest`, the digest of what the branch lands now |
+| `APPROVAL_SOURCE_UNGOVERNED` | `FAILED_PRECONDITION` | `precondition` | `entity`, the record (`namespace/slug@version`), and `source`, the Document it pins |
 
 `PARTIAL_APPLY` and `UNAVAILABLE` share the `UNAVAILABLE` gRPC code on
 purpose: both mean "retry later", but only `PARTIAL_APPLY` means a batch
@@ -107,6 +111,15 @@ apart from `ENTITY_PROTECTED` because the recovery differs: retry first. When
 `row_revision` is present the row itself is unreadable and retrying will not
 help, so the next action is `request_unprotect`: an admin reads it with
 `GetEntityProtection` and removes it with `UnprotectEntity` at that revision.
+
+`APPROVAL_REQUIRED` means the write would change a decision record that only an
+approver can land (see
+`docs/explanation/authoring-decision-records.md`). Nothing was written. Its
+next action is `request_approval`: put the change on a branch and ask an
+approver to merge it. `APPROVAL_NOT_GRANTED` has the same next action and means
+the caller tried to approve without the grant. After `APPROVAL_STALE`, read the
+branch again and approve the new digest. After `APPROVAL_SOURCE_UNGOVERNED`,
+move the source Document into a namespace that requires approval.
 
 `EXPORT_INCOMPLETE` is `ExportAttestedModel` refusing a bundle that would
 not cover its whole scope. Retrying returns the same refusal while the

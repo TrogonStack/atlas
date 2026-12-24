@@ -389,6 +389,14 @@ an unfiltered `DeleteByQuery`) is treated as protected whenever protection is
 on at all: it could land in a protected namespace and nothing can prove
 otherwise in advance.
 
+### Approving decision records
+
+`approves` lists the namespaces whose decision records a principal may land.
+It is separate from `role` and `namespaces`, and it reads the other way round
+from `namespaces`: absent means none. It constrains anything only when the
+server runs with `--require-approval-namespaces`. See
+[authoring decision records](authoring-decision-records.md#approval).
+
 ### Where the file lives
 
 The server takes a path via `--auth-tokens-file` /

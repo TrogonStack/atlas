@@ -134,6 +134,7 @@ impl Scenario {
             author: AUTHOR,
             rpc: RPC,
             operation_id: None,
+            approved_digest: None,
         }
     }
 
@@ -160,6 +161,7 @@ impl Scenario {
                 ops: Vec::new(),
                 operation_id: None,
                 validation: crate::ChangesetValidation::NotRecorded,
+                approved_digest: None,
             })
             .await
     }
@@ -801,6 +803,9 @@ async fn automatic_recovery_leaves_a_batch_another_writer_may_still_run_alone() 
     scenario.assert_absent(&store).await;
 }
 
+const APPROVED: trogon_atlas_core::ContentHash =
+    trogon_atlas_core::ContentHash::from_bytes([7; 32]);
+
 async fn commit_losing_its_changeset(store: &NatsStore, deferred: bool) -> (Scenario, String) {
     let scenario = Scenario::seed(store).await;
     let key = format!("recovery-op-{}", scenario.changeset_id);
@@ -811,6 +816,7 @@ async fn commit_losing_its_changeset(store: &NatsStore, deferred: bool) -> (Scen
     store.faults.lock().fail_changeset_append = true;
     let changeset = ChangesetRef {
         operation_id: Some("op-recovery"),
+        approved_digest: Some(APPROVED),
         ..scenario.changeset()
     };
     let ctx = WriteContext::baseline()
@@ -848,6 +854,7 @@ async fn recovery_settles_a_landed_batch_applied_and_names_its_operation() {
     assert_eq!(record.status, crate::store::OperationStatus::Applied);
     let changeset = store.get_changeset(&scenario.changeset_id).await.unwrap();
     assert_eq!(changeset.operation_id.as_deref(), Some("op-recovery"));
+    assert_eq!(changeset.approved_digest, Some(APPROVED));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1524,6 +1531,7 @@ async fn baseline_recreation_tombstone_priors_recover_before_and_after_commit() 
                 author: AUTHOR,
                 rpc: RPC,
                 operation_id: None,
+                approved_digest: None,
             };
             if committed {
                 store.faults.lock().crash_after_commit = true;

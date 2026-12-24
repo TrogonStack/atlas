@@ -112,6 +112,7 @@ Understand how Atlas works and why:
 - [Architecture decision records](explanation/architecture-decision-records.md)
 - [Architecture resource roadmap](explanation/architecture-resource-roadmap.md)
 - [Attested export](explanation/attested-export.md)
+- [Authoring decision records in Atlas](explanation/authoring-decision-records.md)
 - [Authorization design](explanation/authorization.md)
 - [Backing evidence](explanation/backing-evidence.md)
 - [Board renderer performance](explanation/board-renderer-performance.md)

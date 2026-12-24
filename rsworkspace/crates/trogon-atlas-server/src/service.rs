@@ -71,7 +71,9 @@ use trogon_atlas_store::{
 };
 
 use crate::{
-    analysis, as_of, consequence,
+    analysis,
+    approval::ApprovalPolicy,
+    as_of, consequence,
     conv::{
         entity_id, entity_kind, kind_from_i32, require_id, store_err, validate_branch_name,
         validate_entity_content,
@@ -316,6 +318,8 @@ struct PendingChangeset {
     /// pass a way to find and settle the claim it left pending.
     operation_key: Option<String>,
     validation: ChangesetValidation,
+    /// Digest of the landing the author approved, when it needed approval.
+    approved_digest: Option<trogon_atlas_core::ContentHash>,
     /// The receipt settles only after work that follows the store write;
     /// see `WriteContext::with_deferred_settlement`.
     settlement_deferred: bool,
@@ -332,6 +336,7 @@ impl PendingChangeset {
             operation_id: None,
             operation_key: None,
             validation: ChangesetValidation::Unvalidated(UnvalidatedReason::NoDeclaredCoverage),
+            approved_digest: None,
             settlement_deferred: false,
         }
     }
@@ -364,6 +369,12 @@ impl PendingChangeset {
     }
 
     #[must_use]
+    fn approving(mut self, digest: Option<trogon_atlas_core::ContentHash>) -> Self {
+        self.approved_digest = digest;
+        self
+    }
+
+    #[must_use]
     fn deferring_settlement(mut self, deferred: bool) -> Self {
         self.settlement_deferred = deferred;
         self
@@ -377,6 +388,7 @@ impl PendingChangeset {
             author: &self.author,
             rpc: self.rpc,
             operation_id: self.operation_id.as_deref(),
+            approved_digest: self.approved_digest,
         });
         let ctx = match self.operation_key.as_deref() {
             Some(key) => ctx.with_operation_key(key),
@@ -440,6 +452,7 @@ impl PendingChangeset {
             ops: self.ops,
             operation_id: self.operation_id,
             validation: self.validation,
+            approved_digest: self.approved_digest,
         }
     }
 }
@@ -593,6 +606,10 @@ pub struct AtlasServiceImpl {
     /// "Baseline protection"). Defaults to `Off`, matching the behavior
     /// before protection existed.
     baseline_protection: BaselineProtection,
+    /// Which decision records reach baseline only through a merge an
+    /// approver signed off. Every baseline write route consults it, and
+    /// `MergeBranch` is the only one that can satisfy it.
+    approval: ApprovalPolicy,
     /// Cached view of the namespace registry: which namespace belongs to
     /// which owner, and which human name resolves to which id.
     ///
@@ -750,6 +767,7 @@ impl AtlasServiceImpl {
             )),
             attested_signing_key: None,
             baseline_protection: BaselineProtection::Off,
+            approval: ApprovalPolicy::default(),
             directory: directory.clone(),
             authorizer: Arc::new(RegistryAuthorizer::new(directory, store_for_authorizer)),
             type_libraries: crate::type_libraries::TypeLibraryGate::default(),
@@ -1872,6 +1890,7 @@ impl AtlasServiceImpl {
                     is_anonymous: true,
                     namespaces: crate::scope::NamespaceScope::unrestricted(),
                     parent: None,
+                    approves: Default::default(),
                 });
             if principal.role < crate::auth::Role::Writer {
                 return Err(Status::permission_denied(
@@ -1957,6 +1976,15 @@ impl AtlasServiceImpl {
     #[must_use]
     pub fn with_baseline_protection(mut self, protection: BaselineProtection) -> Self {
         self.baseline_protection = protection;
+        self
+    }
+
+    /// Require an approver to land decision records in these namespaces
+    /// (`--require-approval-namespaces` /
+    /// `TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES`).
+    #[must_use]
+    pub fn with_approval_policy(mut self, policy: ApprovalPolicy) -> Self {
+        self.approval = policy;
         self
     }
 
@@ -3214,6 +3242,110 @@ impl AtlasServiceImpl {
         Ok(())
     }
 
+    /// Refuse a baseline write to a record only an approver may land. Every
+    /// write route but `MergeBranch` calls it, and it binds admins too: the
+    /// one way in is a merge whose digest an approver named. Branch writes
+    /// pass, because a branch is where a record is drafted.
+    fn refuse_unapproved<'a>(
+        &self,
+        branch: Option<&str>,
+        refs: impl IntoIterator<Item = (pb::EntityKind, &'a pb::Id)>,
+    ) -> Result<(), Status> {
+        if branch.is_some() || self.approval.is_off() {
+            return Ok(());
+        }
+        let governed = self.approval.governed(refs);
+        if governed.is_empty() {
+            return Ok(());
+        }
+        Err(crate::conv::approval_required(&governed, None))
+    }
+
+    /// Decide whether this merge is approved. A dry run that names no digest
+    /// is told what approving takes instead of being refused, because that is
+    /// how a reviewer learns the digest.
+    fn judge_landing_approval(
+        &self,
+        principal: Option<&crate::auth::Principal>,
+        metas: &[OpMetaLike],
+        req: &pb::MergeBranchRequest,
+    ) -> Result<LandingJudgement, Status> {
+        let governed = self
+            .approval
+            .governed(metas.iter().map(|m| (m.kind, &m.id)));
+        if governed.is_empty() && req.approval_digest.is_empty() {
+            return Ok(LandingJudgement::default());
+        }
+        self.require_governed_sources(metas)?;
+        let digest = crate::approval::landing_digest(
+            metas
+                .iter()
+                .map(|m| (m.kind, &m.id, m.entity.as_ref().filter(|_| m.is_put))),
+        )
+        .map_err(|e| Status::internal(format!("landing digest: {e}")))?;
+        let ungranted: Vec<pb::EntityRef> = governed
+            .iter()
+            .filter(|entity| {
+                let namespace = entity.id.as_ref().map_or("", |id| id.namespace.as_str());
+                !principal.is_some_and(|p| p.approves.covers(namespace))
+            })
+            .cloned()
+            .collect();
+        if req.approval_digest.is_empty() {
+            if !req.dry_run {
+                return Err(crate::conv::approval_required(&governed, Some(digest)));
+            }
+        } else {
+            if !ungranted.is_empty() {
+                return Err(crate::conv::approval_not_granted(&ungranted));
+            }
+            let named: trogon_atlas_core::ContentHash = req
+                .approval_digest
+                .parse()
+                .map_err(|e| Status::invalid_argument(format!("approval_digest: {e}")))?;
+            if named != digest {
+                return Err(crate::conv::approval_stale(named, digest));
+            }
+        }
+        if governed.is_empty() {
+            return Ok(LandingJudgement::default());
+        }
+        Ok(LandingJudgement {
+            approved: (!req.approval_digest.is_empty()).then_some(digest),
+            terms: Some(pb::LandingApproval {
+                digest: digest.to_hex(),
+                entities: governed,
+                caller_may_approve: ungranted.is_empty(),
+            }),
+        })
+    }
+
+    /// A governed record whose text lives in a namespace that needs no
+    /// approval could be rewritten after it was approved.
+    fn require_governed_sources(&self, metas: &[OpMetaLike]) -> Result<(), Status> {
+        for meta in metas {
+            if !meta.is_put || !self.approval.governs(meta.kind, &meta.id.namespace) {
+                continue;
+            }
+            let source = meta
+                .entity
+                .as_ref()
+                .map(trogon_atlas_core::agent_metadata::record_source_document)
+                .transpose()
+                .map_err(|e| Status::invalid_argument(e.to_string()))?
+                .flatten();
+            if let Some(source) = source {
+                if !self
+                    .approval
+                    .governs(pb::EntityKind::Document, &source.namespace)
+                {
+                    return Err(crate::conv::approval_source_ungoverned(&meta.id, &source));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Strip any `ProtectionAnnotation` from a proposed entity and decide
     /// whether to act on it. Only an authenticated admin writing baseline is
     /// heard; anyone else's annotation is dropped, so an imported model
@@ -4057,6 +4189,14 @@ fn build_op_results(
         .collect()
 }
 
+/// What approval made of one merge. `terms` is set whenever the landing needs
+/// approval, `approved` only when the caller gave it.
+#[derive(Default)]
+struct LandingJudgement {
+    terms: Option<pb::LandingApproval>,
+    approved: Option<trogon_atlas_core::ContentHash>,
+}
+
 #[derive(Clone)]
 struct OpMetaLike {
     kind: pb::EntityKind,
@@ -4364,6 +4504,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 entity_protection: true,
                 as_of_time: true,
                 explore_vocabularies: true,
+                landing_approval: true,
             }),
             limits: Some(pb::get_server_info_response::Limits {
                 max_page_size: ADVERTISED_MAX_PAGE_SIZE,
@@ -4386,7 +4527,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         req: Request<pb::WhoAmIRequest>,
     ) -> Result<Response<pb::WhoAmIResponse>, Status> {
         let principal = Self::principal_from_metadata(&req);
-        let (name, role, kind, is_anonymous, namespaces, parent) = match principal {
+        let (name, role, kind, is_anonymous, namespaces, parent, approves) = match principal {
             Some(p) => (
                 p.name,
                 p.role,
@@ -4394,6 +4535,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 p.is_anonymous,
                 p.namespaces,
                 p.parent,
+                p.approves,
             ),
             // No auth stack mounted at all: unit tests that build the
             // service directly, or a server run without the BearerAuth
@@ -4407,6 +4549,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 true,
                 crate::scope::NamespaceScope::unrestricted(),
                 None,
+                crate::approval::ApprovalGrant::default(),
             ),
         };
         Ok(Response::new(pb::WhoAmIResponse {
@@ -4418,6 +4561,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 .map(|owner| owner.as_str().to_owned())
                 .unwrap_or_default(),
             anonymous: is_anonymous,
+            approves: approves.to_strings(),
         }))
     }
 
@@ -6853,6 +6997,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             })
             .collect();
 
+        self.refuse_unapproved(branch.as_deref(), metas.iter().map(|m| (m.kind, &m.id)))?;
         self.refuse_protected(metas.iter().map(|m| (m.kind, &m.id)))
             .await?;
         self.validate_architecture_writes(&metas, branch.as_deref(), &vis)
@@ -7832,6 +7977,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             WriteEffect::of(req.validate_only),
         )
         .await?;
+        self.refuse_unapproved(branch.as_deref(), [(kind, &id)])?;
         if let Some(name) = branch.as_deref() {
             self.require_branch(name).await?;
         }
@@ -8383,6 +8529,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             ),
         )
         .await?;
+        self.refuse_unapproved(branch.as_deref(), [(kind, &id)])?;
         if let Some(name) = branch.as_deref() {
             self.require_branch(name).await?;
         }
@@ -9015,6 +9162,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                     .collect::<Vec<_>>(),
             )
             .await;
+        self.refuse_unapproved(branch.as_deref(), metas.iter().map(|m| (m.kind, &m.id)))?;
         self.refuse_protected(
             metas
                 .iter()
@@ -10251,6 +10399,10 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             WriteEffect::of(req.dry_run),
         )
         .await?;
+        self.refuse_unapproved(
+            branch.as_deref(),
+            inverse.iter().map(|(kind, id, _)| (*kind, id)),
+        )?;
         self.refuse_protected(inverse.iter().map(|(kind, id, _)| (*kind, id)))
             .await?;
 
@@ -11259,6 +11411,10 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 req.max_deletes,
             )));
         }
+        self.refuse_unapproved(
+            branch.as_deref(),
+            victims.iter().map(|(kind, id)| (*kind, id)),
+        )?;
         self.refuse_protected(victims.iter().map(|(kind, id)| (*kind, id)))
             .await?;
 
@@ -11798,6 +11954,34 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         // scope below, via `require_namespace_scope` over `targets`.
         Self::authorize_branch_write(principal.as_ref(), &req.name, "merging a branch")?;
         operation_receipts::reject_operation_id_with_dry_run(&req.operation_id, req.dry_run)?;
+        let attempt = if req.operation_id.is_empty() {
+            None
+        } else {
+            let principal_name = principal
+                .as_ref()
+                .map_or(UNAUTHENTICATED_PRINCIPAL, |p| p.name.as_ref());
+            let digest_req = pb::MergeBranchRequest {
+                name: req.name.clone(),
+                dry_run: false,
+                auto_merge: req.auto_merge,
+                keep_branch: req.keep_branch,
+                operation_id: String::new(),
+                approval_digest: req.approval_digest.clone(),
+            };
+            Some(operation_receipts::OperationAttempt::new(
+                principal_name,
+                &req.operation_id,
+                "MergeBranch",
+                None,
+                "trogonatlas.api.v1alpha1.MergeBranchRequest",
+                &digest_req,
+            )?)
+        };
+        // A merge deletes its branch, so a retry of one that landed has to be
+        // answered before anything reads the branch.
+        if let Some(record) = operation_receipts::settled(&*self.store, attempt.as_ref()).await {
+            return merge_replay(&req.operation_id, &record);
+        }
         if !self
             .store
             .list_branches()
@@ -11966,6 +12150,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         .await?;
         self.refuse_protected(op_metas.iter().map(|m| (m.kind, &m.id)))
             .await?;
+        let approval = self.judge_landing_approval(principal.as_ref(), &op_metas, &req)?;
 
         let mut type_library_changes = crate::type_libraries::TypeLibraryChanges::default();
         for meta in &op_metas {
@@ -12074,6 +12259,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                     consequence_delta,
                     unbridged_removals: unbridged.removals,
                     unbridged_removals_incomplete: unbridged_incomplete,
+                    approval: approval.terms,
                     ..landed.into_response()
                 }));
             }
@@ -12101,6 +12287,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 consequence_delta,
                 unbridged_removals: unbridged.removals,
                 unbridged_removals_incomplete: unbridged_incomplete,
+                approval: approval.terms,
                 ..landed.into_response()
             }));
         }
@@ -12178,51 +12365,13 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         // nothing-to-land check below: "nothing to land" is a sibling
         // success outcome to the real merge, not a validation failure, so
         // it is settled Applied (with an empty changeset_id) the same way.
-        let attempt = if req.operation_id.is_empty() {
-            None
-        } else {
-            let principal_name = principal
-                .as_ref()
-                .map_or(UNAUTHENTICATED_PRINCIPAL, |p| p.name.as_ref());
-            let digest_req = pb::MergeBranchRequest {
-                name: req.name.clone(),
-                dry_run: false,
-                auto_merge: req.auto_merge,
-                keep_branch: req.keep_branch,
-                operation_id: String::new(),
-            };
-            Some(operation_receipts::OperationAttempt::new(
-                principal_name,
-                &req.operation_id,
-                "MergeBranch",
-                None,
-                "trogonatlas.api.v1alpha1.MergeBranchRequest",
-                &digest_req,
-            )?)
-        };
-
         let claim_key = match &attempt {
             None => None,
             Some(attempt) => {
                 match operation_receipts::claim(&*self.store, attempt, "MergeBranch", None).await? {
                     operation_receipts::Claim::Proceed => Some(attempt.claim_key.clone()),
                     operation_receipts::Claim::Replay(record) => {
-                        if record.status == OperationStatus::Rejected {
-                            return Err(operation_receipts::replay_rejected_status(&record));
-                        }
-                        // Applied: the merge already landed (or there was
-                        // nothing to land). `applied_count` from the
-                        // original call is not retained on the receipt, so
-                        // it is reported as 0 here; `changeset_id` is the
-                        // caller's proof the merge is settled.
-                        return Ok(Response::new(pb::MergeBranchResponse {
-                            status: pb::merge_branch_response::Status::Applied as i32,
-                            operation_receipt: Some(operation_receipts::replay_receipt(
-                                &req.operation_id,
-                                &record,
-                            )),
-                            ..Default::default()
-                        }));
+                        return merge_replay(&req.operation_id, &record);
                     }
                 }
             }
@@ -12286,6 +12435,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         // changeset: `branch` stays empty and the ops are the entities that
         // actually moved, not the branch's whole overlay.
         let mut changeset = PendingChangeset::mint("MergeBranch", &author, None)
+            .approving(approval.approved)
             .with_operation_id(claim_key.as_deref().map(|_| req.operation_id.as_str()))
             .with_operation_key(claim_key.as_deref());
         let merge_changeset_id = changeset.id.clone();
@@ -13930,8 +14080,26 @@ fn change_kind_to_proto(kind: ChangeKind) -> i32 {
     kind.to_proto()
 }
 
+/// Answer a retried `MergeBranch` from its receipt. `applied_count` is not
+/// retained there, so it reads 0; the receipt's `changeset_id` is the proof
+/// that the merge landed.
+fn merge_replay(
+    operation_id: &str,
+    record: &trogon_atlas_store::OperationRecord,
+) -> Result<Response<pb::MergeBranchResponse>, Status> {
+    if record.status == OperationStatus::Rejected {
+        return Err(operation_receipts::replay_rejected_status(record));
+    }
+    Ok(Response::new(pb::MergeBranchResponse {
+        status: pb::merge_branch_response::Status::Applied as i32,
+        operation_receipt: Some(operation_receipts::replay_receipt(operation_id, record)),
+        ..Default::default()
+    }))
+}
+
 fn changeset_to_proto(record: ChangesetRecord) -> pb::Changeset {
     pb::Changeset {
+        approval: record.approval_proto(),
         id: record.id,
         author: record.author,
         at: record.at,

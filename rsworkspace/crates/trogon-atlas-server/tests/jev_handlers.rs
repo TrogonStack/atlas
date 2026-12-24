@@ -432,6 +432,7 @@ async fn cached_evaluation_cannot_reveal_an_invisible_scope() {
         is_anonymous: false,
         namespaces: Default::default(),
         parent: Some(OwnerId::parse("other-owner").unwrap()),
+        approves: Default::default(),
     });
     let response = svc.infer_data_flow(restricted).await.unwrap().into_inner();
     assert_eq!(

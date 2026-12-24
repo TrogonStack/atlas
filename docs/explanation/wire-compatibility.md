@@ -406,6 +406,13 @@ the server and write clients together before authoring Enumeration entities
 or `EnumType.ref`. Inline `EnumType.values` keep their previous meaning
 when `ref` is unset.
 
+Contract revision 36 adds `MergeBranchRequest.approval_digest` and the
+`landing_approval` feature flag. The floors stay at 35. An older client can
+still write to a revision 36 server, and a namespace that requires approval
+refuses its writes. A client that approves a merge requires the feature before
+it sends the digest, because an older server would ignore the field and merge
+without an approval.
+
 Revision 19 adds descriptive `DataProduct.resource_associations`, independent
 `Specification.message_channels`, and `SchemaBinding.environments` /
 `is_default`. `CONTRACT_REVISION`, `MIN_CLIENT_CONTRACT_REVISION`, and

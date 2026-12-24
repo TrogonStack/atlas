@@ -60,6 +60,10 @@ auth:
   # prefix (`shop-*`). A non-empty list wins over protectBaseline: only these
   # namespaces are protected, the rest still accept direct baseline writes.
   protectBaselineNamespaces: []
+  # Namespaces whose decision records only an approver may land, by merging a
+  # branch. Approvers are the principals with a matching `approves` list in the
+  # token registry; admins are not exempt. Same entry forms as above.
+  requireApprovalNamespaces: []
 
 config:
   # Credentials may be embedded as userinfo (nats://user:pass@host:4222).

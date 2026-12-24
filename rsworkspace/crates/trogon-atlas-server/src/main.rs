@@ -201,6 +201,18 @@ struct Args {
         value_delimiter = ','
     )]
     protect_baseline_namespaces: Vec<String>,
+    /// Require an approver to land decision records in these namespaces.
+    /// Accepts exact names and a trailing wildcard (`decisions`, `adr-*`).
+    /// Decisions and Documents there reach baseline only through a branch
+    /// merge by a principal whose `approves` grant in the token registry
+    /// covers the namespace; admins are refused like everyone else. See
+    /// `docs/explanation/authoring-decision-records.md`.
+    #[arg(
+        long,
+        env = "TROGON_ATLAS_REQUIRE_APPROVAL_NAMESPACES",
+        value_delimiter = ','
+    )]
+    require_approval_namespaces: Vec<String>,
     /// PEM certificate chain for serving TLS. Requires --tls-key.
     #[arg(long, env = "TROGON_ATLAS_TLS_CERT")]
     tls_cert: Option<PathBuf>,
@@ -721,6 +733,9 @@ async fn run(
         &args.protect_baseline_namespaces,
     )
     .map_err(|e| anyhow::anyhow!("invalid --protect-baseline-namespaces: {e}"))?;
+    let approval_policy =
+        trogon_atlas_server::approval::ApprovalPolicy::parse(&args.require_approval_namespaces)
+            .map_err(|e| anyhow::anyhow!("invalid --require-approval-namespaces: {e}"))?;
     let directory = Arc::new(
         trogon_atlas_server::ownership::NamespaceDirectory::with_freshness(
             args.namespace_registry_reload_interval,
@@ -732,7 +747,8 @@ async fn run(
         server_metrics.clone(),
     )
     .context("constructing event modeling service")?
-    .with_baseline_protection(baseline_protection.clone());
+    .with_baseline_protection(baseline_protection.clone())
+    .with_approval_policy(approval_policy.clone());
     if let Some(artifacts) = args
         .artifacts
         .open(
@@ -782,6 +798,13 @@ async fn run(
             ),
         }
         svc = svc.with_attested_signing_key(source);
+    }
+    if !approval_policy.is_off() {
+        tracing::info!(
+            namespaces = %approval_policy,
+            "approval required: decision records in these namespaces land only through a \
+             branch merge by a principal with an `approves` grant"
+        );
     }
     if !baseline_protection.is_off() {
         tracing::info!(

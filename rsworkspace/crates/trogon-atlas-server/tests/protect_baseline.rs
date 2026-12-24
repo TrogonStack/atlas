@@ -439,6 +439,7 @@ async fn protected_baseline_branch_merge_lifecycle_lands_on_baseline() {
             dry_run: false,
             keep_branch: false,
             auto_merge: false,
+            approval_digest: String::new(),
         })
         .await
         .expect("MergeBranch is how baseline changes under protection")
@@ -517,6 +518,7 @@ async fn protected_baseline_branch_lifecycle_rpcs_all_work() {
         dry_run: false,
         keep_branch: false,
         auto_merge: false,
+        approval_digest: String::new(),
     })
     .await
     .expect("MergeBranch must never be blocked by baseline protection");
