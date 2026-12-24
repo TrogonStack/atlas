@@ -873,6 +873,8 @@ async fn recovery_settles_a_landed_batch_applied_and_names_its_operation() {
 /// it recovers a batch a newer one left behind.
 #[derive(Clone, PartialEq, ::prost::Message)]
 struct HeaderBeforeBypass {
+    #[prost(string, tag = "2")]
+    changeset_id: String,
     #[prost(string, tag = "16")]
     approved_digest: String,
 }
@@ -886,18 +888,24 @@ async fn recovery_does_not_turn_a_bypass_into_an_approval() {
     };
     let (scenario, _) = commit_let_through(&store, false, &bypass).await;
 
-    let mut read_as_approved = Vec::new();
+    let mut headers = Vec::new();
     let mut keys = store.batches_kv.keys().await.unwrap();
     while let Some(key) = futures::StreamExt::next(&mut keys).await {
         let entry = store.batches_kv.get(key.unwrap()).await.unwrap().unwrap();
         if let Ok(header) = <HeaderBeforeBypass as prost::Message>::decode(entry) {
-            read_as_approved.push(header.approved_digest);
+            if header.changeset_id == scenario.changeset_id {
+                headers.push(header);
+            }
         }
     }
-    assert_ne!(read_as_approved.len(), 0, "no journal header was read");
-    assert!(
-        read_as_approved.iter().all(String::is_empty),
-        "a server from before bypasses would record an approval: {read_as_approved:?}"
+    let unapproved = HeaderBeforeBypass {
+        changeset_id: scenario.changeset_id.clone(),
+        approved_digest: String::new(),
+    };
+    assert_eq!(
+        headers,
+        vec![unapproved],
+        "a server from before bypasses must read this batch as not approved"
     );
 
     repair(&store).await;
