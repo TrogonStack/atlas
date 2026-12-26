@@ -53,6 +53,25 @@ reads. `ListDecisionRevisions` answers these questions for one record; the
 [decision log contract](../reference/decision-log-contracts.md#listdecisionrevisions)
 has the exact rules.
 
+### What a landing may do to a history
+
+These questions have an answer only while every landing keeps the revisions in
+order. In a namespace that [requires approval](#approval), a merge is refused
+with `RECORD_HISTORY_BROKEN` when it would break one of these rules:
+
+| Rule | Reason |
+| --- | --- |
+| Only the newest revision is in force. The one before it is marked SUPERSEDED in the same merge, and a proposal stays on its branch. | Otherwise two texts claim to apply, or a draft hides the one that does. |
+| An approved revision states `decided_on`, and no revision was decided before the one it follows. | The day is known when someone approves. Left out, it can only be guessed later. |
+| The text and files an older revision was approved with do not change. | A correction is a new version, so an old citation keeps its meaning. |
+| An adopted revision is deleted only together with its whole record. | A gap would read as a revision that never existed. |
+
+A landing [without an approver](#landing-without-an-approver) may leave
+`decided_on` out, because a bulk load can hold records whose day nobody wrote
+down. A later merge can then supersede such a revision without inventing its
+day. The other rules still hold. A record that already breaks a rule is not
+touched until a merge writes to it, and that merge may repair it.
+
 Numbered rules need no new field. Each rule is a declared anchor of the source
 Document, such as `rule-5`, so a Decision or Document can already select one
 rule. A revision that drops a rule must not give its anchor to a different
@@ -242,7 +261,7 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | Slice | Delivers | Complete when |
 | --- | --- | --- |
 | Approval (shipped) | The grant, the digest on `MergeBranch`, the approval on the changeset and refusals on every write route, with CLI support. | A writer and an admin without the grant are refused on each route, and an approver lands a record. |
-| Revisions | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
+| Revisions (shipped, except anchor reuse) | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
 | Rendering | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
 | Pull requests | The repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
 | Durability | The policy exemption and a tested restore. | A restored server answers with the same revisions and approvals. |

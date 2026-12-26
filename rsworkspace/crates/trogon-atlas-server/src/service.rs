@@ -3283,6 +3283,8 @@ impl AtlasServiceImpl {
             return Ok(LandingJudgement::default());
         }
         self.require_governed_sources(metas).await?;
+        self.require_ordered_history(metas, !matches!(claimed, Claimed::Bypass(_)))
+            .await?;
         let digest = crate::approval::landing_digest(
             metas
                 .iter()
@@ -3364,6 +3366,33 @@ impl AtlasServiceImpl {
             }
         }
         Ok(())
+    }
+
+    /// Hold the landing to what the history of a record depends on. Reads the
+    /// whole baseline, whoever asks, because a record the caller cannot see can
+    /// still depend on what they change.
+    async fn require_ordered_history(
+        &self,
+        metas: &[OpMetaLike],
+        dates_required: bool,
+    ) -> Result<(), Status> {
+        let baseline = self.baseline_snapshot_with_truncation().await?;
+        if baseline.truncated {
+            return Err(Status::resource_exhausted(
+                "the history of the records cannot be checked: baseline exceeds the entity cap",
+            ));
+        }
+        let writes: Vec<_> = metas
+            .iter()
+            .map(|meta| crate::record_history::Write {
+                kind: meta.kind,
+                id: &meta.id,
+                entity: meta.entity.as_ref().filter(|_| meta.is_put),
+            })
+            .collect();
+        let stored = baseline.entities.iter().map(|row| &row.entity);
+        crate::record_history::check(&self.approval, stored, &writes, dates_required)
+            .map_err(|broken| crate::conv::record_history_broken(&broken))
     }
 
     /// The Documents this entity vouches for, once each of them needs approval

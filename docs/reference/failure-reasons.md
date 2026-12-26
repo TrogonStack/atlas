@@ -49,6 +49,7 @@ instead of re-deriving category from code or reason on its own.
 | `APPROVAL_NOT_GRANTED` | `PERMISSION_DENIED` | `unauthorized` | `entity`, the first record the caller may not approve, or may not land without an approver. Every such record is also listed as a `PreconditionFailure` violation of type `APPROVAL_NOT_GRANTED`. |
 | `APPROVAL_STALE` | `FAILED_PRECONDITION` | `stale_state` | `approval_digest`, the digest the caller named, and `current_digest`, the digest of what the branch lands now |
 | `APPROVAL_SOURCE_UNGOVERNED` | `FAILED_PRECONDITION` | `precondition` | `entity`, the record, or the Document that lists a file (`namespace/slug@version`), and `source`, the Document it pins or lists |
+| `RECORD_HISTORY_BROKEN` | `FAILED_PRECONDITION` | `precondition` | `entity` (`kind/namespace/slug@version`), the revision or Document at fault, and `rule`: `one_in_force`, `date_missing`, `date_order`, `older_revision_in_use` or `revision_deleted` |
 
 `PARTIAL_APPLY` and `UNAVAILABLE` share the `UNAVAILABLE` gRPC code on
 purpose: both mean "retry later", but only `PARTIAL_APPLY` means a batch
@@ -120,7 +121,9 @@ approver to merge it. `APPROVAL_NOT_GRANTED` has the same next action and means
 the caller tried to approve, or to bypass approval, without the grant for it. After `APPROVAL_STALE`, read the
 branch again and approve the new digest. After `APPROVAL_SOURCE_UNGOVERNED`,
 move the source Document, or the listed file, into a namespace that requires
-approval.
+approval. `RECORD_HISTORY_BROKEN` means a merge would leave a decision record
+whose revisions no longer say what applied when. The message says what to change
+on the branch, and nothing was written.
 
 `EXPORT_INCOMPLETE` is `ExportAttestedModel` refusing a bundle that would
 not cover its whole scope. Retrying returns the same refusal while the

@@ -813,6 +813,53 @@ async fn a_record_cannot_pin_an_older_text_that_lists_an_open_file() {
     assert_eq!(info.metadata["source"], "notes/diagram@1");
 }
 
+/// The rules themselves are tested in `record_history`; this proves a merge
+/// applies them, to a bypass as well, and leaves out dates only for a bypass.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_keeps_the_history_of_a_record_in_order() {
+    let mut client = client().await;
+    let undate = |kind: &mut pb::entity::Kind| {
+        let pb::entity::Kind::Decision(record) = kind else {
+            panic!("a Decision");
+        };
+        record.decided_on = None;
+    };
+    let record = |version| id(GOVERNED, "0001", version);
+    draft(&mut client, GOVERNED, 1).await;
+    edit_draft(&mut client, pb::EntityKind::Decision, record(1), undate).await;
+    let preview = pb::MergeBranchRequest {
+        dry_run: true,
+        ..merging("")
+    };
+    let refused = merge(&mut client, APPROVER, preview.clone())
+        .await
+        .unwrap_err();
+    assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["rule"], "date_missing");
+    assert_eq!(info.metadata["entity"], "decision/decisions/0001@1");
+    let bypass = || pb::MergeBranchRequest {
+        approval_bypass_reason: "Bulk load".into(),
+        operation_id: operation_id(),
+        ..merging("")
+    };
+    let loaded = merge(&mut client, BYPASSER, bypass()).await.unwrap();
+    assert_eq!(loaded.status(), MergeStatus::Applied, "{loaded:?}");
+
+    // Revision 2 without marking revision 1 superseded leaves two in force.
+    draft(&mut client, GOVERNED, 2).await;
+    for (token, body) in [(APPROVER, preview), (BYPASSER, bypass())] {
+        let refused = merge(&mut client, token, body).await.unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+        let info = refused.get_details_error_info().unwrap();
+        assert_eq!(info.metadata["rule"], "one_in_force");
+        assert_eq!(info.metadata["entity"], "decision/decisions/0001@1");
+    }
+    assert!(stored(&mut client, pb::EntityKind::Decision, record(2))
+        .await
+        .is_none());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn records_elsewhere_and_other_kinds_need_no_approval() {
     let mut client = client().await;
