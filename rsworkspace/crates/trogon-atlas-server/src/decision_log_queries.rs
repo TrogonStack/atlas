@@ -190,6 +190,14 @@ impl RecordKey {
     }
 }
 
+/// Whether a revision with this status can have applied. One this server does
+/// not know reads as unspecified and counts, because skipping it would claim
+/// it never did.
+fn may_be_adopted(status: pb::DecisionStatus) -> bool {
+    use pb::DecisionStatus::{Accepted, Deprecated, Superseded, Unspecified};
+    matches!(status, Accepted | Superseded | Deprecated | Unspecified)
+}
+
 /// A stated date. Admission checks the format, so one that does not parse is
 /// as good as none.
 fn stated(date: Option<&pb::CalendarDate>) -> Option<AuthoredDate> {
@@ -891,12 +899,14 @@ impl AtlasServiceImpl {
             let record = Self::decision_record(&row, profile.as_ref(), state)?;
             Self::charge_record(&mut scan.query.budget, &record)?;
             let decision = decision_of(&row)?;
-            if let Some(end) = self.revision_end(&mut scan.query, id, decision).await? {
+            // Only the day needs to know what ended a revision, and finding
+            // out can read records elsewhere.
+            if day.is_some() && may_be_adopted(decision.status()) {
                 let readable = decision.status() != pb::DecisionStatus::Unspecified;
                 adopted.push(AdoptedRevision {
                     number: id.version,
                     decided_on: stated(decision.decided_on.as_ref()).filter(|_| readable),
-                    end,
+                    end: self.revision_end(&mut scan.query, id, decision).await?,
                 });
             }
             revisions.push(api::DecisionRevision {
@@ -942,20 +952,18 @@ impl AtlasServiceImpl {
     }
 
     /// What ended an adopted revision, other than the next revision of the
-    /// same record. None for one that was never adopted. A replacement the
-    /// caller cannot see answers like one with no date. A status this server
-    /// does not know reads as unspecified and may be an adopted one, so it is
-    /// kept, with no date anyone could rely on.
+    /// same record. A replacement the caller cannot see answers like one with
+    /// no date.
     async fn revision_end(
         &self,
         query: &mut CatalogQuery,
         id: &pb::Id,
         decision: &pb::Decision,
-    ) -> Result<Option<End>, Status> {
+    ) -> Result<End, Status> {
         let dated = |date: Option<AuthoredDate>| date.map_or(End::Undated, End::On);
         Ok(match decision.status() {
-            pb::DecisionStatus::Accepted => Some(End::Open),
-            pb::DecisionStatus::Deprecated => Some(dated(deprecated_on(decision))),
+            pb::DecisionStatus::Accepted => End::Open,
+            pb::DecisionStatus::Deprecated => dated(deprecated_on(decision)),
             pb::DecisionStatus::Superseded => {
                 let target = decision
                     .replaced_by
@@ -963,29 +971,31 @@ impl AtlasServiceImpl {
                     .and_then(|replaced| replaced.decision.as_ref()?.id.as_ref())
                     .filter(|target| target.version > 0);
                 let Some(target) = target else {
-                    return Ok(Some(End::Undated));
+                    return Ok(End::Undated);
                 };
-                if target.namespace == id.namespace && target.slug == id.slug {
-                    return Ok(Some(End::Open));
-                }
                 if !query.lens.admits(&target.namespace) {
-                    return Ok(Some(End::Undated));
+                    return Ok(End::Undated);
                 }
                 let reference = pb::EntityRef {
                     kind: pb::EntityKind::Decision as i32,
                     id: Some(target.clone()),
                 };
                 let replacement = self.catalog_read(query, &reference).await?;
+                if target.namespace == id.namespace && target.slug == id.slug {
+                    // A later revision ends this one by its own date, but only
+                    // while it is one that applies.
+                    let successor = replacement.as_ref().map(decision_of).transpose()?;
+                    let follows = target.version > id.version
+                        && successor.is_some_and(|value| may_be_adopted(value.status()));
+                    return Ok(if follows { End::Open } else { End::Undated });
+                }
                 let date = match &replacement {
                     Some(row) => stated(decision_of(row)?.decided_on.as_ref()),
                     None => None,
                 };
-                Some(dated(date))
+                dated(date)
             }
-            pb::DecisionStatus::Unspecified => Some(End::Undated),
-            pb::DecisionStatus::Proposed
-            | pb::DecisionStatus::Rejected
-            | pb::DecisionStatus::Withdrawn => None,
+            _ => End::Undated,
         })
     }
 

@@ -53,33 +53,56 @@ pub fn applied_on(revisions: &[AdoptedRevision], date: &AuthoredDate) -> Applied
         })
         .collect();
 
+    // A revision with no date of its own that ended by then had started too,
+    // unless its end contradicts the revisions before it.
+    let mut before: Option<&AuthoredDate> = None;
+    let ended: Vec<bool> = revisions
+        .iter()
+        .zip(&starts)
+        .map(|(revision, start)| {
+            before = start.or(before);
+            matches!(&revision.end, End::On(end)
+                if start.is_none() && end <= date && before.is_none_or(|before| before <= end))
+        })
+        .collect();
     let started = starts
         .iter()
-        .rposition(|start| start.is_some_and(|start| start <= date));
-    let after = started.map_or(0, |index| index + 1);
+        .zip(&ended)
+        .rposition(|(start, ended)| *ended || start.is_some_and(|start| start <= date));
+
     // Undated revisions between the last one known to have started and the
     // next one known not to have could have started by then.
-    let unclear: Vec<u64> = starts[after..]
+    let after = started.map_or(0, |index| index + 1);
+    let mut unclear: Vec<u64> = starts[after..]
         .iter()
         .zip(&revisions[after..])
         .take_while(|(start, _)| start.is_none())
         .map(|(_, revision)| revision.number)
         .collect();
-    if !unclear.is_empty() {
-        return Applied::Unknown(unclear);
-    }
-    let Some(current) = started.map(|index| &revisions[index]) else {
-        return Applied::Nothing;
-    };
-    match &current.end {
-        End::Open => Applied::Revision(current.number),
-        End::On(end) if current.decided_on.as_ref().is_some_and(|start| end < start) => {
-            Applied::Unknown(vec![current.number])
+
+    let last = started.map_or(Applied::Nothing, |index| {
+        let revision = &revisions[index];
+        match (&revision.end, starts[index]) {
+            _ if ended[index] => Applied::Nothing,
+            (End::Open, _) => Applied::Revision(revision.number),
+            (End::On(end), Some(start)) if start <= end => {
+                if date < end {
+                    Applied::Revision(revision.number)
+                } else {
+                    Applied::Nothing
+                }
+            }
+            (End::On(_) | End::Undated, _) => Applied::Unknown(vec![revision.number]),
         }
-        End::On(end) if date < end => Applied::Revision(current.number),
-        End::On(_) => Applied::Nothing,
-        End::Undated => Applied::Unknown(vec![current.number]),
+    });
+    if unclear.is_empty() {
+        return last;
     }
+    // Were none of them decided by then, the last one's own end would matter.
+    if let Applied::Unknown(numbers) = last {
+        unclear.splice(0..0, numbers);
+    }
+    Applied::Unknown(unclear)
 }
 
 #[cfg(test)]
@@ -162,6 +185,34 @@ mod tests {
 
         revisions[0].end = End::On(day("2019-01-01"));
         assert_eq!(on(&revisions, "2020-12-31"), Applied::Unknown(vec![1]));
+    }
+
+    #[test]
+    fn an_undated_revision_that_ended_had_started_by_then() {
+        let mut lone = history(&[None]);
+        lone[0].end = End::On(day("2021-01-01"));
+        assert_eq!(on(&lone, "2020-06-01"), Applied::Unknown(vec![1]));
+        assert_eq!(on(&lone, "2021-01-01"), Applied::Nothing);
+
+        // It took over from revision 1 before it ended.
+        let mut second = history(&[Some("2020-01-01"), None]);
+        second[1].end = End::On(day("2021-01-01"));
+        assert_eq!(on(&second, "2020-06-01"), Applied::Unknown(vec![2]));
+        assert_eq!(on(&second, "2022-01-01"), Applied::Nothing);
+
+        // An end before the revision it follows contradicts the order.
+        second[1].end = End::On(day("2019-01-01"));
+        assert_eq!(on(&second, "2022-01-01"), Applied::Unknown(vec![2]));
+    }
+
+    #[test]
+    fn an_unknown_names_every_revision_that_could_settle_it() {
+        let mut revisions = history(&[Some("2020-01-01"), None]);
+        revisions[0].end = End::Undated;
+        // Revision 2 may have started later, and then the end of 1 matters.
+        assert_eq!(on(&revisions, "2021-01-01"), Applied::Unknown(vec![1, 2]));
+        revisions[0].end = End::On(day("2020-06-01"));
+        assert_eq!(on(&revisions, "2021-01-01"), Applied::Unknown(vec![2]));
     }
 
     #[test]

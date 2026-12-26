@@ -170,7 +170,14 @@ them:
    revisions around it, so it makes only the days in that gap unknown. A date
    earlier than a previous revision's counts as missing.
 5. An end with no date makes every day after the revision began unknown. A
-   replacement the caller cannot see answers as one with no date.
+   replacement the caller cannot see answers as one with no date, and so does a
+   revision that names a successor in its own record that is earlier or was
+   never adopted.
+6. A revision with no `decided_on` that ended had been decided by that day.
+
+`unclear` names every revision whose date could settle the answer, so asking
+about all of them once is enough. Without `applied_on`, no replacement is read,
+and a failure to read one cannot affect the list.
 
 ## Source state
 

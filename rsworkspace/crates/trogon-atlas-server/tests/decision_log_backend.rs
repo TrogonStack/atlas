@@ -700,6 +700,52 @@ async fn a_record_stops_applying_when_it_is_replaced_or_retired() {
     );
 }
 
+/// A replacement is checked when it is written, and can be withdrawn later.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revision_whose_successor_was_never_adopted_does_not_read_as_open() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    let next = id_in(NS, "platform-0007", 2);
+    let stored = |decided, replaced, version| build(&revised("0007", decided, replaced), version);
+    let mut withdrawn = stored(None, None, 2);
+    if let Some(pb::entity::Kind::Decision(decision)) = &mut withdrawn.kind {
+        decision.status = pb::DecisionStatus::Withdrawn as i32;
+        decision.selected_option = None;
+        decision.consequences.clear();
+    }
+    // Admission checks this order of writes, so store what it leaves behind.
+    for entity in [stored(Some("2020-01-01"), Some(next), 1), withdrawn] {
+        fx.store
+            .create(pb::EntityKind::Decision, &entity, WriteContext::baseline())
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        fx.applied("0007", "2023-01-01").await,
+        (Outcome::Unknown, vec![1])
+    );
+    assert_eq!(
+        fx.applied("0007", "2019-01-01").await,
+        (Outcome::None, vec![])
+    );
+}
+
+/// The newest revision says an earlier one replaced it, so the order of the
+/// revisions and what they state contradict each other.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revision_replaced_by_an_earlier_one_does_not_read_as_open() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    let first = id_in(NS, "platform-0007", 1);
+    fx.record(&revised("0007", Some("2020-01-01"), None)).await;
+    fx.revision(&revised("0007", Some("2022-01-01"), Some(first)), 2, None)
+        .await;
+    assert_eq!(
+        fx.applied("0007", "2023-01-01").await,
+        (Outcome::Unknown, vec![2])
+    );
+}
+
 /// A newer server can store a status this one does not know. Whether that
 /// revision applied is then unknown, and skipping it would claim it did not.
 #[tokio::test(flavor = "multi_thread")]
