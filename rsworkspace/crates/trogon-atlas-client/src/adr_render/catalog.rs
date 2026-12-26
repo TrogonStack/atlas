@@ -5,16 +5,16 @@ use trogon_atlas_core::agent_metadata;
 use trogon_atlas_proto as pb;
 
 use super::Layout;
-use crate::client::Client;
+use crate::{artifacts::MAX_MESSAGE_BYTES, client::Client};
 
-/// An entity can be 1 MiB and one response 36 MiB, so a page of the largest
-/// entities still fits.
+/// An entity can be 1 MiB, so a page of the largest ones fits one message.
 const PAGE_SIZE: usize = 32;
+const MAX_READS: usize = 4;
 
 type Key = (String, String, u64);
 
 /// Every Decision and Document a render reads, by exact identity.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Catalog {
     decisions: BTreeMap<Key, pb::Entity>,
     documents: BTreeMap<Key, pb::Document>,
@@ -68,14 +68,14 @@ impl Catalog {
         families.into_values().collect()
     }
 
-    /// Exact entities the log's records need that are not here yet.
+    /// Exact Documents the log's records need that are not here yet.
     fn missing(&self, namespace: &str) -> Result<Vec<pb::EntityRef>> {
         let mut missing = BTreeMap::new();
-        let mut need = |kind: pb::EntityKind, id: &pb::Id| {
+        let mut need = |id: &pb::Id| {
             missing.insert(
-                (kind as i32, key(id)),
+                key(id),
                 pb::EntityRef {
-                    kind: kind as i32,
+                    kind: pb::EntityKind::Document as i32,
                     id: Some(id.clone()),
                 },
             );
@@ -88,18 +88,13 @@ impl Catalog {
                 continue;
             };
             match self.document(&source) {
-                None => need(pb::EntityKind::Document, &source),
+                None => need(&source),
                 Some(document) => {
                     for attached in attachments(document) {
                         if self.document(attached).is_none() {
-                            need(pb::EntityKind::Document, attached);
+                            need(attached);
                         }
                     }
-                }
-            }
-            if let Some(replacement) = replacement(current) {
-                if self.decision(replacement).is_none() {
-                    need(pb::EntityKind::Decision, replacement);
                 }
             }
         }
@@ -107,33 +102,64 @@ impl Catalog {
     }
 }
 
-/// The Documents a text lists as related content, in its order.
-pub fn attachments(document: &pb::Document) -> impl Iterator<Item = &pb::Id> {
+/// The Documents a text lists as related content, in its order. One that is
+/// listed through several of its anchors counts once.
+pub fn attachments(document: &pb::Document) -> Vec<&pb::Id> {
     use pb::document_selection::Selection;
-    document.related_content.iter().filter_map(|related| {
-        match related.document.as_ref()?.selection.as_ref()? {
-            Selection::Document(whole) => whole.id.as_ref(),
-            Selection::Anchor(anchor) => anchor.document.as_ref()?.id.as_ref(),
+    let mut found: Vec<&pb::Id> = Vec::new();
+    for related in &document.related_content {
+        let selection = related.document.as_ref().and_then(|d| d.selection.as_ref());
+        let id = match selection {
+            Some(Selection::Document(whole)) => whole.id.as_ref(),
+            Some(Selection::Anchor(anchor)) => anchor
+                .document
+                .as_ref()
+                .and_then(|document| document.id.as_ref()),
+            None => None,
+        };
+        if let Some(id) = id.filter(|id| !found.contains(id)) {
+            found.push(id);
         }
-    })
-}
-
-/// The Decision that replaced this one.
-pub fn replacement(entity: &pb::Entity) -> Option<&pb::Id> {
-    let Some(pb::entity::Kind::Decision(decision)) = &entity.kind else {
-        return None;
-    };
-    decision
-        .replaced_by
-        .as_ref()?
-        .decision
-        .as_ref()?
-        .id
-        .as_ref()
+    }
+    found
 }
 
 /// Read what the log needs from the client's branch.
-pub async fn fetch(client: &mut Client, layout: &Layout) -> Result<Catalog> {
+pub async fn fetch(client: &Client, layout: &Layout) -> Result<Catalog> {
+    let client = client
+        .clone()
+        .max_decoding_message_size(MAX_MESSAGE_BYTES)
+        .max_encoding_message_size(MAX_MESSAGE_BYTES);
+    settled(|| {
+        let mut client = client.clone();
+        async move { read(&mut client, &layout.namespace).await }
+    })
+    .await
+}
+
+/// Read until two reads in a row agree. A read takes several requests, and
+/// each one sees Atlas as it is at that moment, so a write in between can hide
+/// a revision or pair a record with another revision's files.
+pub(super) async fn settled<F, R>(mut read: F) -> Result<Catalog>
+where
+    F: FnMut() -> R,
+    R: std::future::Future<Output = Result<Catalog>>,
+{
+    let mut previous = read().await?;
+    for _ in 1..MAX_READS {
+        let next = read().await?;
+        if next == previous {
+            return Ok(next);
+        }
+        previous = next;
+    }
+    Err(tonic::Status::unavailable(
+        "the decision log kept changing while it was read; run the command again",
+    )
+    .into())
+}
+
+async fn read(client: &mut Client, namespace: &str) -> Result<Catalog> {
     let mut catalog = Catalog::default();
     let mut page_token = String::new();
     loop {
@@ -143,7 +169,7 @@ pub async fn fetch(client: &mut Client, layout: &Layout) -> Result<Catalog> {
                     pb::EntityKind::Decision as i32,
                     pb::EntityKind::Document as i32,
                 ],
-                namespaces: vec![layout.namespace.clone()],
+                namespaces: vec![namespace.to_string()],
                 latest_versions_only: false,
                 page_size: i32::try_from(PAGE_SIZE)?,
                 page_token,
@@ -155,8 +181,7 @@ pub async fn fetch(client: &mut Client, layout: &Layout) -> Result<Catalog> {
             .into_inner();
         if page.snapshot_truncated {
             crate::invalid_input!(
-                "namespace {:?} cannot be read completely: the server snapshot exceeds its entity cap",
-                layout.namespace
+                "namespace {namespace:?} cannot be read completely: the server snapshot exceeds its entity cap"
             );
         }
         catalog.extend(page.entities);
@@ -170,7 +195,7 @@ pub async fn fetch(client: &mut Client, layout: &Layout) -> Result<Catalog> {
     // the second round reads what the first one revealed. Whatever is still
     // missing after that is reported by the render.
     for _ in 0..2 {
-        for keys in catalog.missing(&layout.namespace)?.chunks(PAGE_SIZE) {
+        for keys in catalog.missing(namespace)?.chunks(PAGE_SIZE) {
             let found = client
                 .batch_get_entities(pb::BatchGetEntitiesRequest {
                     keys: keys.to_vec(),

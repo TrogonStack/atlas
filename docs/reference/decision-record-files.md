@@ -7,6 +7,10 @@ The command reads one decision log from one Atlas branch, baseline by default,
 and compares it with a repository. The same records always render to the same
 bytes. It never changes Atlas, and it does not run Git.
 
+The log is read until two reads in a row agree, so a change that lands meanwhile
+cannot mix two states. If it never settles, the command writes nothing and exits
+with the code for an unavailable server.
+
 ## Options
 
 | Option | Meaning |
@@ -38,6 +42,7 @@ Unknown keys are rejected.
 | `revision_url` | Optional `https://` address of one revision. `{revision}` is required and `{record_id}` is optional. Without it, older revisions are listed with no link. |
 | `states` | Optional names to print for each native status: `proposed`, `accepted`, `rejected`, `superseded`, `withdrawn` and `deprecated`. Without it, the native names are printed. |
 | `tag_fields` | Optional tag prefixes that become front matter fields. With `category`, the tag `category:Platform` is written as `category: Platform`. |
+| `complete` | Optional, `false` by default. Set it to `true` once every record of the log is in Atlas. A folder with no record then fails the check instead of counting as not loaded yet. |
 
 The native status decides the state. When a status has several names, the
 record's `source_status` picks one, and the first is used when it has none. A
@@ -48,6 +53,7 @@ label can never contradict the status.
 
 A record is written to `<directory>/<record_id>/`. The identifier must be usable
 as a folder name: letters, digits, `-`, `_` and `.`, not starting with a dot.
+Two identifiers that differ only in case are refused.
 
 | Path | Content |
 | --- | --- |
@@ -75,12 +81,14 @@ anywhere in the path is refused.
 | `created` | `authored_on`, left out when unset |
 | `decided` | `decided_on`, left out when unset |
 | `deciders` | Slugs of `decision_makers`, left out when there are none |
-| `replaced_by` | `record_id` of the Decision in `replaced_by` |
+| `replaced_by` | `record_id` of the Decision in `replaced_by`, which must be in the same log |
 | `tags` | `TagAnnotation`, without the tags that became fields |
 | each `tag_fields` entry | The matching tag |
 
 The text must not have front matter or a `## Revisions` section of its own,
-because the command writes both.
+because the command writes both. It must also match the digest in the record
+profile's `source`. A text that was edited without updating that digest is
+refused, because the record no longer vouches for it.
 
 ## Revisions section
 

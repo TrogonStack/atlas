@@ -22,6 +22,8 @@ struct LayoutFile {
     states: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     tag_fields: Vec<String>,
+    #[serde(default)]
+    complete: bool,
 }
 
 /// How one repository presents a decision log. It lives in that repository,
@@ -37,6 +39,9 @@ pub struct Layout {
     /// Tag prefixes that become fields of their own: with `category`, the tag
     /// `category:Platform` is written as `category: Platform`.
     pub tag_fields: Vec<String>,
+    /// Every record of the log is in Atlas, so a folder without one is wrong
+    /// instead of waiting to be loaded.
+    pub complete: bool,
 }
 
 impl Layout {
@@ -72,6 +77,7 @@ impl Layout {
             revision_url: file.revision_url.map(RevisionUrl::parse).transpose()?,
             states: parse_states(file.states)?,
             tag_fields: file.tag_fields,
+            complete: file.complete,
         })
     }
 

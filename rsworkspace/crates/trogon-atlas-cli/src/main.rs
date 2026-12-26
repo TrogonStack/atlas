@@ -1752,9 +1752,9 @@ async fn run(
             if !repository.is_dir() {
                 trogon_atlas_client::invalid_input!("{} is not a directory", repository.display());
             }
-            let mut client =
+            let client =
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
-            let catalog = adr_render::fetch(&mut client, &layout).await?;
+            let catalog = adr_render::fetch(&client, &layout).await?;
             let records = adr_render::render_log(&layout, &catalog)?;
             let mode = if check {
                 adr_render::Mode::Check

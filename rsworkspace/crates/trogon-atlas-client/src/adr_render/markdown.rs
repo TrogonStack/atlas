@@ -80,7 +80,9 @@ pub fn has_section(text: &str, title: &str) -> bool {
             .into_iter()
             .map(|c| &line[..line.len() - line.trim_start_matches(c).len()])
             .find(|run| run.len() >= 3);
-        let heading = line.strip_prefix("## ").map(str::trim);
+        let heading = line
+            .strip_prefix("## ")
+            .map(|heading| heading.trim_end_matches('#').trim());
         if heading.is_some_and(|heading| heading.eq_ignore_ascii_case(title)) {
             return true;
         }

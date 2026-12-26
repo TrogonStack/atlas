@@ -28,6 +28,8 @@ use crate::export::entity_label;
 /// record: a partial set of files would read as the whole log.
 pub fn render_log(layout: &Layout, catalog: &Catalog) -> Result<Vec<RenderedRecord>> {
     let mut rendered = BTreeMap::new();
+    // By lowercase name: some file systems hold only one of `ADR-A` and `adr-a`.
+    let mut folders = BTreeMap::new();
     let mut problems = Vec::new();
     for versions in catalog.families(&layout.namespace) {
         let Some(current) = versions.last() else {
@@ -41,6 +43,14 @@ pub fn render_log(layout: &Layout, catalog: &Catalog) -> Result<Vec<RenderedReco
         match outcome {
             Ok(None) => {}
             Ok(Some(record)) => {
+                let folder = record.record_id.to_lowercase();
+                if let Some(taken) = folders.insert(folder, record.record_id.clone()) {
+                    problems.push(format!(
+                        "{}: its folder {} collides with {taken}",
+                        entity_label(current),
+                        record.record_id
+                    ));
+                }
                 rendered.insert(record.record_id.clone(), record);
             }
             Err(problem) => problems.push(format!("{}: {problem}", entity_label(current))),

@@ -99,7 +99,7 @@ fn decision(slug: &str, record_id: &str, version: u64, extra: &Value) -> Value {
                 "recordId": {"value": record_id},
                 "source": {
                     "document": exact(slug, version),
-                    "digest": {"value": "0".repeat(64)},
+                    "digest": {"value": content_digest(BODY).sha256},
                 },
             },
             {
@@ -119,7 +119,34 @@ fn decision(slug: &str, record_id: &str, version: u64, extra: &Value) -> Value {
     })
 }
 
+/// Pin every record to the text it names, the way an author would.
+fn pinned(manifests: &[Value]) -> Vec<Value> {
+    let mut manifests = manifests.to_vec();
+    let digests: Vec<(Value, Value)> = manifests
+        .iter()
+        .filter_map(|doc| {
+            let digest = doc["spec"]["retained"]["digest"]["sha256"].as_str()?;
+            let id = exact(
+                doc["metadata"]["name"].as_str()?,
+                doc["metadata"]["version"].as_u64()?,
+            );
+            Some((id, json!(digest)))
+        })
+        .collect();
+    for record in manifests.iter_mut().filter(|doc| doc["kind"] == "Decision") {
+        let source = &mut record["spec"]["metadata"][0]["source"];
+        if let Some((_, digest)) = digests.iter().find(|(id, _)| *id == source["document"]) {
+            source["digest"]["value"] = digest.clone();
+        }
+    }
+    manifests
+}
+
 fn catalog(manifests: &[Value]) -> Catalog {
+    unpinned_catalog(&pinned(manifests))
+}
+
+fn unpinned_catalog(manifests: &[Value]) -> Catalog {
     let stream = manifests
         .iter()
         .map(Value::to_string)
@@ -352,6 +379,10 @@ fn text_that_repeats_what_atlas_writes_is_refused() {
             "# Use queues\n\n## Revisions\n\n- One\n",
             "\"Revisions\" section",
         ),
+        (
+            "# Use queues\n\n## Revisions ##\n\n- One\n",
+            "\"Revisions\" section",
+        ),
     ] {
         let error = problem(&[
             document("queues", 1, &text(content), None),
@@ -411,7 +442,142 @@ fn a_replaced_record_names_its_replacement() {
     assert!(readme.contains("\nreplaced_by: '0009'\n"), "{readme}");
 
     let error = problem(&manifests[..2]);
-    assert!(error.contains("not a readable record"), "{error}");
+    assert!(error.contains("which cannot be read"), "{error}");
+}
+
+fn replaced_by_streams() -> Vec<Value> {
+    let replaced = json!({
+        "status": "DECISION_STATUS_SUPERSEDED",
+        "replacedBy": {"decision": exact("streams", 1)},
+    });
+    vec![
+        document("queues", 1, &text(BODY), None),
+        decision("queues", "0007", 1, &replaced),
+        document("streams", 1, &text(BODY), None),
+        decision("streams", "0009", 1, &json!({})),
+    ]
+}
+
+#[test]
+fn a_replacement_keeps_its_name_after_it_gets_a_new_revision() {
+    let mut manifests = replaced_by_streams();
+    manifests.push(document("streams", 2, &text(BODY), None));
+    manifests.push(decision(
+        "streams",
+        "0009",
+        2,
+        &json!({"doc": "Added a retry."}),
+    ));
+    let records = render_log(&layout(), &catalog(&manifests)).unwrap();
+    assert!(readme(&records[0]).contains("\nreplaced_by: '0009'\n"));
+}
+
+#[test]
+fn a_replacement_from_another_log_is_not_named_as_if_it_were_in_this_one() {
+    let mut manifests = replaced_by_streams();
+    manifests[3]["spec"]["metadata"][0]["log"]["value"] = json!("elsewhere");
+    let error = problem(&manifests);
+    assert!(
+        error.contains("replaced by decisions/streams@1, which is not a record of this log"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_unreadable_replacement_says_so() {
+    let mut entities: Vec<pb::Entity> = replaced_by_streams()
+        .iter()
+        .flat_map(|manifest| manifest::parse_str(&manifest.to_string(), "test").unwrap())
+        .map(|loaded| loaded.entity)
+        .collect();
+    let Some(pb::entity::Kind::Decision(streams)) = &mut entities[3].kind else {
+        panic!("a Decision");
+    };
+    streams.metadata[0].value = vec![0xff];
+    let error = render_log(&layout(), &Catalog::from_entities(entities))
+        .unwrap_err()
+        .to_string();
+    let queues = error
+        .lines()
+        .find(|line| line.contains("decisions/queues@1:"))
+        .unwrap();
+    assert!(
+        queues.contains("the record that replaced it: its record profile cannot be read"),
+        "{error}"
+    );
+}
+
+#[test]
+fn two_records_with_one_identifier_are_refused() {
+    let mut manifests = one_record();
+    manifests.push(document("streams", 1, &text(BODY), None));
+    manifests.push(decision("streams", "0007", 1, &json!({})));
+    let error = problem(&manifests);
+    assert!(
+        error.contains("decisions/streams@1: its folder 0007 collides with 0007"),
+        "{error}"
+    );
+}
+
+#[test]
+fn identifiers_that_differ_only_in_case_are_refused() {
+    let error = problem(&[
+        document("queues", 1, &text(BODY), None),
+        decision("queues", "ADR-A", 1, &json!({})),
+        document("streams", 1, &text(BODY), None),
+        decision("streams", "adr-a", 1, &json!({})),
+    ]);
+    assert!(
+        error.contains("decisions/streams@1: its folder adr-a collides with ADR-A"),
+        "{error}"
+    );
+}
+
+#[test]
+fn text_edited_after_it_was_approved_is_refused() {
+    let mut manifests = pinned(&one_record());
+    manifests[0] = document("queues", 1, &text("# Use topics\n"), None);
+    let error = render_log(&layout(), &unpinned_catalog(&manifests))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("its text decisions/queues@1 changed after the record was pinned to it"),
+        "{error}"
+    );
+}
+
+#[test]
+fn one_file_listed_through_two_anchors_is_written_once() {
+    let notes = text("Notes");
+    let mut body = text_with_files(BODY, &["notes", "notes"]);
+    for (index, anchor) in [
+        "0f6a3f0c-8a11-4a53-9b0e-6f0f7f0e5d5b",
+        "1f6a3f0c-8a11-4a53-9b0e-6f0f7f0e5d5b",
+    ]
+    .iter()
+    .enumerate()
+    {
+        body["relatedContent"][index]["document"] = json!({"anchor": {
+            "document": exact("notes", 1),
+            "ownerUid": "2f6a3f0c-8a11-4a53-9b0e-6f0f7f0e5d5b",
+            "anchorId": {"value": anchor},
+        }});
+    }
+    let records = render_log(
+        &layout(),
+        &catalog(&[
+            document("queues", 1, &body, None),
+            document(
+                "notes",
+                1,
+                &notes,
+                Some("src/adrs/0007/references/notes.md"),
+            ),
+            decision("queues", "0007", 1, &json!({})),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(records[0].files.len(), 2);
 }
 
 #[test]
@@ -562,6 +728,61 @@ fn files_atlas_does_not_have_stay_until_pruned() {
 }
 
 #[test]
+fn a_file_can_take_the_place_of_a_directory_and_back() {
+    let root = tempfile::tempdir().unwrap();
+    let with_file = |path: &str| {
+        render_log(
+            &layout(),
+            &catalog(&[
+                document("queues", 1, &text_with_files(BODY, &["flow"]), None),
+                document("flow", 1, &image(), Some(&format!("src/adrs/0007/{path}"))),
+                decision("queues", "0007", 1, &json!({})),
+            ]),
+        )
+        .unwrap()
+    };
+    for path in ["assets/flow/one.png", "assets/flow", "assets/flow/one.png"] {
+        let records = with_file(path);
+        let check = sync(root.path(), &layout(), &records, Mode::Check).unwrap();
+        assert!(!check.matches, "{path}");
+        let written = sync(
+            root.path(),
+            &layout(),
+            &records,
+            Mode::Write { prune: true },
+        )
+        .unwrap();
+        assert!(written.matches, "{path}: {written:?}");
+        assert!(root.path().join("src/adrs/0007").join(path).is_file());
+    }
+}
+
+#[tokio::test]
+async fn a_read_counts_only_once_it_repeats() {
+    let first = catalog(&one_record());
+    let second = Catalog::default();
+    let run = |reads: Vec<Catalog>| {
+        let mut reads = reads.into_iter();
+        catalog::settled(move || std::future::ready(Ok(reads.next().unwrap())))
+    };
+    let settled = run(vec![first.clone(), first.clone()]).await.unwrap();
+    assert_eq!(settled, first);
+    let settled = run(vec![second.clone(), first.clone(), first.clone()])
+        .await
+        .unwrap();
+    assert_eq!(settled, first);
+    let error = run(vec![
+        first.clone(),
+        second.clone(),
+        first.clone(),
+        second.clone(),
+    ])
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("kept changing"), "{error}");
+}
+
+#[test]
 fn a_generated_folder_whose_record_is_gone_is_reported_and_kept() {
     let root = tempfile::tempdir().unwrap();
     let mut records = render_log(&layout(), &catalog(&one_record())).unwrap();
@@ -570,8 +791,32 @@ fn a_generated_folder_whose_record_is_gone_is_reported_and_kept() {
     records[0].record_id = "0008".to_string();
     let report = sync(root.path(), &layout(), &records, write).unwrap();
     assert!(!report.matches);
-    assert!(outcomes(&report).contains(&("src/adrs/0007", Outcome::RecordGone)));
+    assert!(outcomes(&report).contains(&("src/adrs/0007", Outcome::NoRecord)));
     assert!(root.path().join("src/adrs/0007/README.md").exists());
+}
+
+#[test]
+fn a_complete_log_has_no_room_for_a_folder_atlas_does_not_have() {
+    let root = tempfile::tempdir().unwrap();
+    let records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    sync(
+        root.path(),
+        &layout(),
+        &records,
+        Mode::Write { prune: false },
+    )
+    .unwrap();
+    write(root.path(), "src/adrs/0001/README.md", "Written by hand");
+    assert!(
+        sync(root.path(), &layout(), &records, Mode::Check)
+            .unwrap()
+            .matches
+    );
+
+    let complete = Layout::parse(&format!("{LAYOUT}complete: true\n")).unwrap();
+    let report = sync(root.path(), &complete, &records, Mode::Check).unwrap();
+    assert_eq!(outcomes(&report), [("src/adrs/0001", Outcome::NoRecord)]);
+    assert!(!report.matches && report.not_loaded.is_empty());
 }
 
 #[cfg(unix)]
@@ -584,6 +829,7 @@ fn a_link_is_never_followed() {
         "src/adrs",
         "src/adrs/0007",
         "src/adrs/0007/README.md",
+        "src/adrs/0001/README.md",
     ] {
         let root = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
@@ -606,5 +852,6 @@ fn a_link_is_never_followed() {
         assert!(error.to_string().contains("symbolic link"), "{error}");
         let untouched = fs::read_dir(outside.path()).unwrap().count();
         assert_eq!(untouched, usize::from(target.is_file()));
+        assert!(!root.path().join("src/adrs/0007/README.md").is_file() || target.is_file());
     }
 }

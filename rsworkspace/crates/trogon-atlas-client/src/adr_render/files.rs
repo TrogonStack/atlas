@@ -26,8 +26,8 @@ pub enum Outcome {
     Differs,
     /// Atlas has no such file for the record.
     NotInAtlas,
-    /// The folder was generated, and Atlas no longer has its record.
-    RecordGone,
+    /// The folder should have a record, and Atlas has none by that name.
+    NoRecord,
 }
 
 impl Outcome {
@@ -41,7 +41,7 @@ impl Outcome {
             Self::Removed => "removed",
             Self::Differs => "differs from Atlas",
             Self::NotInAtlas => "not in Atlas",
-            Self::RecordGone => "its record is no longer in Atlas",
+            Self::NoRecord => "no record in Atlas",
         }
     }
 }
@@ -109,7 +109,22 @@ pub fn sync(
         .map(|record| files_under(&directory.join(&record.record_id)))
         .collect::<Result<Vec<_>>>()?;
 
+    let mut not_loaded = Vec::new();
     let mut files = Vec::new();
+    for name in folders_in(&directory)? {
+        if records.iter().any(|record| record.record_id == name) {
+            continue;
+        }
+        if layout.complete || is_generated(&directory.join(&name).join("README.md"))? {
+            files.push(FileOutcome {
+                path: layout.folder(&name),
+                outcome: Outcome::NoRecord,
+            });
+        } else {
+            not_loaded.push(name);
+        }
+    }
+
     for (record, present) in records.iter().zip(folders) {
         let folder = directory.join(&record.record_id);
         let mut push = |path: &str, outcome| {
@@ -131,6 +146,7 @@ pub fn sync(
                 let target = folder.join(path);
                 fs::remove_file(&target)
                     .with_context(|| format!("removing {}", target.display()))?;
+                remove_empty_parents(&folder, &target);
                 push(path, Outcome::Removed);
             } else {
                 push(path, Outcome::NotInAtlas);
@@ -154,20 +170,6 @@ pub fn sync(
         }
     }
 
-    let mut not_loaded = Vec::new();
-    for name in folders_in(&directory)? {
-        if records.iter().any(|record| record.record_id == name) {
-            continue;
-        }
-        if is_generated(&directory.join(&name).join("README.md"))? {
-            files.push(FileOutcome {
-                path: layout.folder(&name),
-                outcome: Outcome::RecordGone,
-            });
-        } else {
-            not_loaded.push(name);
-        }
-    }
     let matches = files.iter().all(|file| file.outcome.is_settled());
     Ok(Report {
         records: records.len(),
@@ -177,10 +179,24 @@ pub fn sync(
     })
 }
 
+/// A new file can need the name of a directory whose last file just went.
+fn remove_empty_parents(folder: &Path, removed: &Path) {
+    for parent in removed.ancestors().skip(1) {
+        // Removing a directory that still holds something fails, which is the
+        // sign to stop.
+        if parent == folder || fs::remove_dir(parent).is_err() {
+            break;
+        }
+    }
+}
+
+/// The file's content, or none when there is no file by that name, even if
+/// something else is in its way.
 fn read(path: &Path) -> Result<Option<Vec<u8>>> {
+    use io::ErrorKind::{IsADirectory, NotADirectory, NotFound};
     match fs::read(path) {
         Ok(content) => Ok(Some(content)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) if matches!(e.kind(), NotFound | IsADirectory | NotADirectory) => Ok(None),
         Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
     }
 }
@@ -247,6 +263,7 @@ fn entries(directory: &Path) -> Result<Vec<(String, bool)>> {
 }
 
 fn is_generated(readme: &Path) -> Result<bool> {
+    refuse_link(readme)?;
     let content = read(readme)?.unwrap_or_default();
     Ok(content.starts_with(format!("---\n{GENERATED_MARK}\n").as_bytes()))
 }

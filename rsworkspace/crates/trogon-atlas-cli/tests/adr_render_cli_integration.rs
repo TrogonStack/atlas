@@ -62,7 +62,7 @@ impl Atlas {
         );
     }
 
-    /// Exit code and report of `adr render`.
+    /// Exit code of `adr render`, and its report or its error.
     fn render(&self, extra: &[&str]) -> (i32, Value) {
         let mut args = vec!["--format", "json", "adr", "render", "--layout", "adr.yaml"];
         args.extend_from_slice(extra);
@@ -70,7 +70,8 @@ impl Atlas {
         let report: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| {
             panic!("{args:?}: {}", String::from_utf8_lossy(&out.stderr));
         });
-        (out.status.code().unwrap(), report["data"].clone())
+        let shown = report.get("data").filter(|data| !data.is_null());
+        (out.status.code().unwrap(), shown.unwrap_or(&report).clone())
     }
 
     fn read(&self, path: &str) -> String {
@@ -278,4 +279,23 @@ async fn a_layout_that_matches_no_record_never_reads_as_a_match() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(5), "{stderr}");
     assert!(stderr.contains("has no records"), "{stderr}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_log_larger_than_one_default_message_is_read() {
+    let atlas = atlas_with_one_record().await;
+    let largest = "x".repeat(256 * 1024);
+    let files: Vec<Value> = (0..16)
+        .map(|index| {
+            let mut file = notes(&largest);
+            file["metadata"]["namespace"] = json!("decisions");
+            file["metadata"]["name"] = json!(format!("notes-{index}"));
+            file
+        })
+        .collect();
+    for some in files.chunks(8) {
+        atlas.apply(None, some);
+    }
+    let (code, report) = atlas.render(&[]);
+    assert_eq!(code, 0, "{report}");
 }

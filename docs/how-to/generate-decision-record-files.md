@@ -49,8 +49,13 @@ trogon-atlas adr render --layout adr.yaml
 ```
 
 Each record gets a folder named after its identifier, with a `README.md` and
-the record's other files. Folders you wrote by hand and have not loaded into
-Atlas are left alone, so a log can move one record at a time.
+the record's other files. Commit your own work first: the command replaces what
+is in a record's folder, including a version you wrote by hand before the record
+was in Atlas.
+
+Folders whose records are not in Atlas are left alone, so a log can move one
+record at a time. After the last one has moved, add `complete: true` to the
+layout. The check then fails for any folder that Atlas does not have.
 
 If the command lists a file as `not in Atlas`, someone added it to the folder by
 hand, or it was left out when the record was loaded. Attach it in Atlas to keep
@@ -58,7 +63,9 @@ it, or delete it with `--prune`.
 
 ## Add an image or another file
 
-1. Create a Document with the file's bytes in `retainedContent`.
+1. Create a Document with the file's bytes in `retainedContent`, in a namespace
+   that [requires approval](../explanation/authoring-decision-records.md#which-records-need-an-approver).
+   In any other namespace, the file can change later without one.
 2. Give it a `CodeRefAnnotation` whose `path` is where the file belongs, such as
    `docs/adrs/0007/assets/flow.png`.
 3. List it in `relatedContent` of the Document that holds the record's text.

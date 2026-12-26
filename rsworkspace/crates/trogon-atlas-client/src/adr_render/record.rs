@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use trogon_atlas_core::{agent_metadata, id_component::validate_id_component, schema};
+use trogon_atlas_core::{
+    agent_metadata, id_component::validate_id_component, schema, specification::content_digest,
+};
 use trogon_atlas_proto as pb;
 
 use super::{
-    catalog::{attachments, replacement, Catalog},
+    catalog::{attachments, Catalog},
     markdown,
     path::RecordPath,
     Layout,
@@ -64,8 +66,15 @@ pub fn render(
         .document(source)
         .ok_or_else(|| format!("its text {} cannot be read", label(source)))?;
     let text = markdown_text(document)?;
+    let pinned = record.source.as_ref().and_then(|s| s.digest.as_ref());
+    if pinned.is_none_or(|digest| digest.value != content_digest(text).sha256) {
+        return Err(format!(
+            "its text {} changed after the record was pinned to it; update the digest in the record profile and approve both",
+            label(source)
+        ));
+    }
 
-    let mut readme = front_matter(layout, catalog, record, versions, current)?;
+    let mut readme = front_matter(layout, catalog, record, current)?;
     readme.push('\n');
     readme.push_str(text.trim_end());
     readme.push('\n');
@@ -145,7 +154,6 @@ fn front_matter(
     layout: &Layout,
     catalog: &Catalog,
     record: &pb::RecordAnnotation,
-    versions: &[&pb::Entity],
     current: &Revision,
 ) -> Result<String, String> {
     let decision = current.decision;
@@ -179,16 +187,12 @@ fn front_matter(
     if !deciders.is_empty() {
         lines.push(format!("deciders: {}", markdown::list(&deciders)));
     }
-    if let Some(id) = versions.last().and_then(|entity| replacement(entity)) {
-        let replacement = catalog
-            .decision(id)
-            .and_then(|entity| agent_metadata::record_profile(entity).ok().flatten())
-            .ok_or_else(|| {
-                format!(
-                    "it is replaced by {}, which is not a readable record",
-                    label(id)
-                )
-            })?;
+    let replaced_by = decision
+        .replaced_by
+        .as_ref()
+        .and_then(|replaced| replaced.decision.as_ref()?.id.as_ref());
+    if let Some(id) = replaced_by {
+        let replacement = replacement(layout, catalog, id)?;
         lines.push(format!(
             "replaced_by: {}",
             markdown::scalar(record_id(&replacement))
@@ -201,6 +205,32 @@ fn front_matter(
     }
     lines.push("---\n".to_string());
     Ok(lines.join("\n"))
+}
+
+/// The record that replaced one of this log's. It must be in the same log,
+/// because the front matter gives only its identifier. Every version of a
+/// record has the same identifier, so the pinned version is enough even after
+/// the replacement was revised.
+fn replacement(
+    layout: &Layout,
+    catalog: &Catalog,
+    id: &pb::Id,
+) -> Result<pb::RecordAnnotation, String> {
+    let foreign = || {
+        format!(
+            "it is replaced by {}, which is not a record of this log",
+            label(id)
+        )
+    };
+    if id.namespace != layout.namespace {
+        return Err(foreign());
+    }
+    let decision = catalog
+        .decision(id)
+        .ok_or_else(|| format!("it is replaced by {}, which cannot be read", label(id)))?;
+    record_of(layout, decision)
+        .map_err(|e| format!("the record that replaced it: {e}"))?
+        .ok_or_else(foreign)
 }
 
 fn decision_maker(maker: &pb::DecisionMaker) -> Option<String> {
