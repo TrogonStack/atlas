@@ -118,6 +118,34 @@ fn branch_create_reserved_meta_errors_without_connecting() {
 }
 
 #[test]
+fn owned_branch_names_pass_local_validation() {
+    for args in [
+        ["branch", "create", "@acme:draft"],
+        ["branch", "diff", "@acme:draft"],
+        ["branch", "merge", "@acme:team/draft"],
+        ["branch", "update", "@acme:draft"],
+        ["branch", "delete", "@acme:draft"],
+    ] {
+        let out = trogon_atlas(&args);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("connecting to"),
+            "the server accepts this name, so {args:?} must reach it; got: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn malformed_owned_branch_names_error_without_connecting() {
+    for name in ["@acme", "@:draft", "@acme:", "@acme:a/b/c", "@acme:meta"] {
+        let out = trogon_atlas(&["branch", "merge", name]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(5), "{name}: {stderr}");
+        assert!(!stderr.contains("connecting to"), "{name}: {stderr}");
+    }
+}
+
+#[test]
 fn merge_invalid_approval_claim_errors_without_connecting() {
     let too_long = "x".repeat(1025);
     for (flag, value, expected) in [

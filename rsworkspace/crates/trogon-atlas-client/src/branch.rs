@@ -20,11 +20,23 @@ use crate::{
     precondition::{BranchEntryState, StaleResolution},
 };
 
-/// Validate a branch name the same way the server does (Phase 1: Isolation):
-/// at most one `/`-separated segment pair, each segment a safe id component,
-/// and not the reserved value `"meta"` (case-insensitive). Surfaces authoring
-/// errors before a gRPC connect so an unreachable endpoint cannot mask them.
+/// Validate a branch name the same way the server does: a classic name, or an
+/// owned one written `@<owner>:<name>`, whose name half is a classic name.
+/// Surfaces authoring errors before a gRPC connect so an unreachable endpoint
+/// cannot mask them.
 pub fn validate_branch_name(name: &str) -> Result<()> {
+    let owned = name.strip_prefix('@').and_then(|rest| rest.split_once(':'));
+    if let Some((owner, name)) = owned {
+        trogon_atlas_core::OwnerId::parse(owner)
+            .map_err(|e| invalid_input(format!("branch owner {e}")))?;
+        return validate_classic_branch_name(name);
+    }
+    validate_classic_branch_name(name)
+}
+
+/// At most one `/`-separated segment pair, each segment a safe id component,
+/// and not the reserved value `"meta"` (case-insensitive).
+fn validate_classic_branch_name(name: &str) -> Result<()> {
     if name.is_empty() {
         crate::invalid_input!("branch name must not be empty");
     }
