@@ -29,6 +29,7 @@ pub mod data_product;
 mod data_product_refs;
 pub mod decision_document;
 mod decision_document_refs;
+pub mod decision_history;
 pub mod design_topology;
 mod design_topology_refs;
 pub mod document_catalog_context;

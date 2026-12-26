@@ -74,6 +74,7 @@ const EXPECTED_ROLES: &[(&str, Role)] = &[
     ("ListDecisionLogs", Role::Reader),
     ("ListDecisionRecords", Role::Reader),
     ("GetDecisionRecord", Role::Reader),
+    ("ListDecisionRevisions", Role::Reader),
     ("GetDocumentDetail", Role::Reader),
     ("ListTermDomainDeclarations", Role::Reader),
     ("ListGlossaryPointers", Role::Reader),
@@ -184,7 +185,10 @@ fn renamed_service_keeps_method_roles_and_rejects_the_retired_prefix() {
     for &(method, role) in EXPECTED_ROLES {
         let service = if matches!(
             method,
-            "ListDecisionLogs" | "ListDecisionRecords" | "GetDecisionRecord"
+            "ListDecisionLogs"
+                | "ListDecisionRecords"
+                | "GetDecisionRecord"
+                | "ListDecisionRevisions"
         ) {
             DECISION_LOG_SERVICE
         } else {
@@ -245,7 +249,10 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
         .filter(|(method, _)| {
             !matches!(
                 *method,
-                "ListDecisionLogs" | "ListDecisionRecords" | "GetDecisionRecord"
+                "ListDecisionLogs"
+                    | "ListDecisionRecords"
+                    | "GetDecisionRecord"
+                    | "ListDecisionRevisions"
             )
         })
         .map(|(method, _)| (*method).to_owned())
@@ -277,7 +284,8 @@ fn descriptors_match_roles_request_types_and_stream_direction() {
         [
             "GetDecisionRecord".to_owned(),
             "ListDecisionLogs".to_owned(),
-            "ListDecisionRecords".to_owned()
+            "ListDecisionRecords".to_owned(),
+            "ListDecisionRevisions".to_owned()
         ]
     );
 }

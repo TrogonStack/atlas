@@ -143,6 +143,23 @@ async fn decision_log_tools_list_logs_records_and_one_record() {
     assert_eq!(record["record"]["profile"]["recordId"]["value"], "9");
     assert!(record["etag"].is_string());
 
+    let history = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("list_decision_revisions").with_arguments(
+                args(json!({
+                    "namespace": "log-surfaces",
+                    "log": {"value": "platform"},
+                    "recordId": {"value": "9"},
+                    "appliedOn": {"value": "2026-01-01"},
+                })),
+            ),
+        )
+        .await
+        .unwrap();
+    let history = text(&history);
+    assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
+    assert_eq!(history["applied"]["outcome"], "OUTCOME_NONE");
+
     // An absent record is a tool failure the caller can classify, never an
     // empty success.
     let missing = client

@@ -158,6 +158,25 @@ async fn decision_log_cli_lists_logs_and_records_and_gets_one_record() {
     .unwrap();
     assert_eq!(detail["record"]["profile"]["recordId"]["value"], "10");
     assert!(detail["etag"].is_string());
+
+    let history: Value = serde_json::from_str(&cli(
+        &endpoint,
+        &[
+            "list-decision-revisions",
+            "--request",
+            &json!({
+                "namespace": "log-surfaces",
+                "log": {"value": "platform"},
+                "recordId": {"value": "10"},
+                "appliedOn": {"value": "2026-01-01"},
+            })
+            .to_string(),
+        ],
+    ))
+    .unwrap();
+    assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
+    // The record is only proposed, so nothing ever applied.
+    assert_eq!(history["applied"]["outcome"], "OUTCOME_NONE");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -189,6 +208,7 @@ fn malformed_decision_log_query_fails_before_connecting() {
         ("list-decision-logs", "{not json"),
         ("list-decision-records", r#"{"status":"TYPO"}"#),
         ("get-decision-record", r#"{"unknownField":1}"#),
+        ("list-decision-revisions", r#"{"appliedOn":"2026"}"#),
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_trogon-atlas"))
             .args([

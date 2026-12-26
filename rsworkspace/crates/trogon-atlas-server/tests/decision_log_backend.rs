@@ -14,7 +14,8 @@ use trogon_atlas_proto::{
     atlas_service_client::AtlasServiceClient,
     atlas_service_server::AtlasServiceServer,
     decision_log::{
-        self as api, decision_log_service_client::DecisionLogServiceClient,
+        self as api, applied_revision::Outcome,
+        decision_log_service_client::DecisionLogServiceClient,
         decision_log_service_server::DecisionLogServiceServer,
     },
 };
@@ -463,6 +464,333 @@ impl Fixture {
             ))
             .await
             .map(tonic::Response::into_inner)
+    }
+}
+
+fn history_of(record: &str, applied_on: Option<&str>) -> api::ListDecisionRevisionsRequest {
+    api::ListDecisionRevisionsRequest {
+        namespace: NS.into(),
+        log: Some(log_name("platform")),
+        record_id: Some(pb::RecordId {
+            value: record.into(),
+        }),
+        applied_on: applied_on.map(date),
+    }
+}
+
+impl Fixture {
+    async fn history(
+        &mut self,
+        body: api::ListDecisionRevisionsRequest,
+        token: &str,
+        branch: Option<&str>,
+    ) -> Result<api::ListDecisionRevisionsResponse, tonic::Status> {
+        self.logs
+            .list_decision_revisions(request(body, token, branch))
+            .await
+            .map(tonic::Response::into_inner)
+    }
+
+    /// The outcome for one day, with the revisions it names.
+    async fn applied(&mut self, record: &str, day: &str) -> (Outcome, Vec<u64>) {
+        let answer = self
+            .history(history_of(record, Some(day)), READER, None)
+            .await
+            .unwrap()
+            .applied
+            .unwrap();
+        let versions = answer
+            .decision
+            .iter()
+            .chain(&answer.unclear)
+            .map(|decision| decision.id.as_ref().unwrap().version)
+            .collect();
+        (answer.outcome(), versions)
+    }
+
+    /// Store one revision. `doc` says what it changed.
+    async fn revision(&mut self, value: &Spec, version: u64, doc: Option<&str>) {
+        let mut entity = build(value, version);
+        let Some(pb::entity::Kind::Decision(decision)) = &mut entity.kind else {
+            unreachable!()
+        };
+        decision.doc = doc.map(Into::into);
+        self.put(entity).await;
+    }
+}
+
+fn revised(record: &str, decided_on: Option<&'static str>, replaced_by: Option<pb::Id>) -> Spec {
+    Spec {
+        status: if replaced_by.is_some() {
+            pb::DecisionStatus::Superseded
+        } else {
+            pb::DecisionStatus::Accepted
+        },
+        decided_on,
+        replaced_by,
+        ..spec(&format!("platform-{record}"), "platform", record)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_history_lists_every_revision_and_says_which_one_applied() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    let slug = "platform-0007";
+    fx.revision(
+        &revised("0007", Some("2024-03-01"), None),
+        3,
+        Some("Raised the limit."),
+    )
+    .await;
+    fx.revision(
+        &revised("0007", Some("2022-02-01"), Some(id_in(NS, slug, 3))),
+        2,
+        Some("Added a limit."),
+    )
+    .await;
+    fx.revision(
+        &revised("0007", Some("2020-01-01"), Some(id_in(NS, slug, 2))),
+        1,
+        None,
+    )
+    .await;
+
+    let history = fx
+        .history(history_of("0007", None), READER, None)
+        .await
+        .unwrap();
+    assert!(history.applied.is_none() && !history.incomplete);
+    let listed: Vec<_> = history
+        .revisions
+        .iter()
+        .map(|revision| {
+            let record = revision.record.as_ref().unwrap();
+            let id = record.decision.as_ref().unwrap().id.as_ref().unwrap();
+            let decided = record.decided_on.as_ref().unwrap().value.as_str();
+            (id.version, decided, revision.change.as_str())
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (3, "2024-03-01", "Raised the limit."),
+            (2, "2022-02-01", "Added a limit."),
+            (1, "2020-01-01", ""),
+        ]
+    );
+
+    for (day, expected) in [
+        ("2019-12-31", (Outcome::None, vec![])),
+        ("2020-01-01", (Outcome::Applied, vec![1])),
+        ("2024-02-29", (Outcome::Applied, vec![2])),
+        ("2026-01-01", (Outcome::Applied, vec![3])),
+    ] {
+        assert_eq!(fx.applied("0007", day).await, expected, "{day}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_date_is_unknown_only_where_it_could_change_the_answer() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    let slug = "platform-0007";
+    fx.revision(&revised("0007", Some("2024-03-01"), None), 3, None)
+        .await;
+    fx.revision(&revised("0007", None, Some(id_in(NS, slug, 3))), 2, None)
+        .await;
+    fx.revision(
+        &revised("0007", Some("2020-01-01"), Some(id_in(NS, slug, 2))),
+        1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        fx.applied("0007", "2022-01-01").await,
+        (Outcome::Unknown, vec![2])
+    );
+    assert_eq!(
+        fx.applied("0007", "2024-03-01").await,
+        (Outcome::Applied, vec![3])
+    );
+    assert_eq!(
+        fx.applied("0007", "2019-01-01").await,
+        (Outcome::None, vec![])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_stops_applying_when_it_is_replaced_or_retired() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    // Replaced by another record: it ends the day that one was decided.
+    fx.record(&revised("0009", Some("2023-01-01"), None)).await;
+    fx.record(&revised("0010", None, None)).await;
+    fx.record(&revised(
+        "0007",
+        Some("2020-01-01"),
+        Some(id("platform-0009")),
+    ))
+    .await;
+    fx.record(&revised(
+        "0008",
+        Some("2020-01-01"),
+        Some(id("platform-0010")),
+    ))
+    .await;
+    assert_eq!(
+        fx.applied("0007", "2022-12-31").await,
+        (Outcome::Applied, vec![1])
+    );
+    assert_eq!(
+        fx.applied("0007", "2023-01-01").await,
+        (Outcome::None, vec![])
+    );
+    assert_eq!(
+        fx.applied("0008", "2023-01-01").await,
+        (Outcome::Unknown, vec![1])
+    );
+
+    // Deprecated: it ends on the stated day, and is unknown without one.
+    for (record, day) in [("0011", Some("2021-01-01")), ("0012", None)] {
+        let mut entity = build(
+            &Spec {
+                status: pb::DecisionStatus::Deprecated,
+                ..revised(record, Some("2020-01-01"), None)
+            },
+            1,
+        );
+        let Some(pb::entity::Kind::Decision(decision)) = &mut entity.kind else {
+            unreachable!()
+        };
+        decision.metadata.push(prost_types::Any {
+            type_url: "type.googleapis.com/trogonatlas.annotation.v1alpha1.LifecycleAnnotation"
+                .into(),
+            value: pb::LifecycleAnnotation {
+                status: "deprecated".into(),
+                deprecated_on: day.map(date),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        });
+        fx.put(entity).await;
+    }
+    assert_eq!(
+        fx.applied("0011", "2020-12-31").await,
+        (Outcome::Applied, vec![1])
+    );
+    assert_eq!(
+        fx.applied("0011", "2021-01-01").await,
+        (Outcome::None, vec![])
+    );
+    assert_eq!(
+        fx.applied("0012", "2020-12-31").await,
+        (Outcome::Unknown, vec![1])
+    );
+
+    // A proposal never applied.
+    fx.record(&Spec {
+        decided_on: Some("2020-01-01"),
+        ..spec("platform-0013", "platform", "0013")
+    })
+    .await;
+    assert_eq!(
+        fx.applied("0013", "2024-01-01").await,
+        (Outcome::None, vec![])
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_replacement_answers_like_one_with_no_date() {
+    let mut fx = fixture().await;
+    let Pair {
+        visible,
+        private: hidden,
+    } = register_pair(&mut fx).await;
+    let hidden_record = Spec {
+        status: pb::DecisionStatus::Accepted,
+        decided_on: Some("2023-01-01"),
+        ..spec("secret", "platform", "0009")
+    };
+    let mut target = build(&hidden_record, 1);
+    let mut source = build(
+        &revised(
+            "0007",
+            Some("2020-01-01"),
+            Some(id_in(&hidden, "secret", 1)),
+        ),
+        1,
+    );
+    for (entity, namespace) in [(&mut target, &hidden), (&mut source, &visible)] {
+        fx.put(read_model(namespace)).await;
+        let Some(pb::entity::Kind::Decision(decision)) = &mut entity.kind else {
+            unreachable!()
+        };
+        decision.id.as_mut().unwrap().namespace = namespace.into();
+        decision.subjects[0].subject = Some(subject(namespace));
+    }
+    fx.put(target).await;
+    fx.put(source).await;
+    let ask = |day: &str| api::ListDecisionRevisionsRequest {
+        namespace: visible.clone(),
+        ..history_of("0007", Some(day))
+    };
+    let seen = fx.history(ask("2024-01-01"), ADMIN, None).await.unwrap();
+    assert_eq!(seen.applied.unwrap().outcome(), Outcome::None);
+    let limited = fx.history(ask("2024-01-01"), LIMITED, None).await.unwrap();
+    leak(
+        &format!("{:?}", limited.applied),
+        &[&hidden, "secret", "2023"],
+    );
+    assert_eq!(limited.applied.unwrap().outcome(), Outcome::Unknown);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_history_reads_the_branch_and_refuses_what_it_cannot_answer() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    fx.record(&revised("0007", Some("2020-01-01"), None)).await;
+    fx.events
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: "draft".into(),
+                ..Default::default()
+            },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap();
+    fx.try_put(
+        build(&revised("0007", Some("2024-01-01"), None), 2),
+        Some("draft"),
+    )
+    .await
+    .unwrap();
+    for (branch, count) in [(None, 1), (Some("draft"), 2)] {
+        let history = fx
+            .history(history_of("0007", None), READER, branch)
+            .await
+            .unwrap();
+        assert_eq!(history.revisions.len(), count, "{branch:?}");
+    }
+    for (body, code) in [
+        (history_of("0404", None), Code::NotFound),
+        (
+            history_of("0007", Some("2024-02-30")),
+            Code::InvalidArgument,
+        ),
+        (history_of(" ", None), Code::InvalidArgument),
+        (
+            api::ListDecisionRevisionsRequest {
+                namespace: "elsewhere".into(),
+                ..history_of("0007", None)
+            },
+            Code::NotFound,
+        ),
+    ] {
+        let refused = fx.history(body.clone(), READER, None).await.unwrap_err();
+        assert_eq!(refused.code(), code, "{body:?}: {refused}");
     }
 }
 
@@ -1652,6 +1980,19 @@ async fn authentication_and_roles_gate_every_decision_log_rpc() {
             client.get_decision_record(req).await.unwrap_err().code(),
             Code::Unauthenticated
         );
+        let mut req = Request::new(history_of("0001", None));
+        if let Some(token) = token {
+            req.metadata_mut()
+                .insert("authorization", format!("Bearer {token}").parse().unwrap());
+        }
+        assert_eq!(
+            client
+                .list_decision_revisions(req)
+                .await
+                .unwrap_err()
+                .code(),
+            Code::Unauthenticated
+        );
     }
     // Read permission is the same Reader role the Decision queries need, so
     // every role that can read can call these.
@@ -1717,6 +2058,10 @@ async fn a_caller_without_any_role_is_refused_on_every_decision_log_rpc() {
                     value: "0001".into(),
                 }),
             }))
+            .await
+            .unwrap_err(),
+        client
+            .list_decision_revisions(Request::new(history_of("0001", None)))
             .await
             .unwrap_err(),
     ];

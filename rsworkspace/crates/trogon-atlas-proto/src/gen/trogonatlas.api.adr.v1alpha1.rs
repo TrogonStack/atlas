@@ -177,6 +177,96 @@ pub struct GetDecisionRecordResponse {
     #[prost(message, repeated, tag="8")]
     pub failures: ::prost::alloc::vec::Vec<super::super::super::catalog::v1alpha1::CatalogQueryFailure>,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListDecisionRevisionsRequest {
+    #[prost(string, tag="1")]
+    pub namespace: ::prost::alloc::string::String,
+    #[prost(message, optional, tag="2")]
+    pub log: ::core::option::Option<super::super::super::adr::v1alpha1::LogName>,
+    #[prost(message, optional, tag="3")]
+    pub record_id: ::core::option::Option<super::super::super::adr::v1alpha1::RecordId>,
+    /// Ask which revision applied on this day. Unset asks only for the list.
+    #[prost(message, optional, tag="4")]
+    pub applied_on: ::core::option::Option<super::super::super::r#type::v1alpha1::CalendarDate>,
+}
+/// One revision of a record: one version of its Decision. `record.profile` is
+/// absent when that version carries no record profile.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct DecisionRevision {
+    #[prost(message, optional, tag="1")]
+    pub record: ::core::option::Option<DecisionRecord>,
+    /// What this revision changed and why, as the Decision's `doc` states it.
+    /// Empty when the Decision does not say.
+    #[prost(string, tag="2")]
+    pub change: ::prost::alloc::string::String,
+}
+/// Which revision applied on the requested day, from the dates the record
+/// states. A revision applies from its `decided_on` until the next adopted
+/// revision's, or until it was replaced or deprecated.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct AppliedRevision {
+    #[prost(enumeration="applied_revision::Outcome", tag="1")]
+    pub outcome: i32,
+    #[prost(message, optional, tag="2")]
+    pub decision: ::core::option::Option<super::super::super::identity::v1alpha1::DecisionRef>,
+    #[prost(message, repeated, tag="3")]
+    pub unclear: ::prost::alloc::vec::Vec<super::super::super::identity::v1alpha1::DecisionRef>,
+}
+/// Nested message and enum types in `AppliedRevision`.
+pub mod applied_revision {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+    #[repr(i32)]
+    pub enum Outcome {
+        Unspecified = 0,
+        /// `decision` applied on that day.
+        Applied = 1,
+        /// Nothing applied: the day is before the first decision or after the
+        /// record stopped applying.
+        None = 2,
+        /// A missing or contradictory date could change the answer. `unclear` names
+        /// the revisions whose dates would settle it.
+        Unknown = 3,
+    }
+    impl Outcome {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "OUTCOME_UNSPECIFIED",
+                Self::Applied => "OUTCOME_APPLIED",
+                Self::None => "OUTCOME_NONE",
+                Self::Unknown => "OUTCOME_UNKNOWN",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "OUTCOME_UNSPECIFIED" => Some(Self::Unspecified),
+                "OUTCOME_APPLIED" => Some(Self::Applied),
+                "OUTCOME_NONE" => Some(Self::None),
+                "OUTCOME_UNKNOWN" => Some(Self::Unknown),
+                _ => None,
+            }
+        }
+    }
+}
+/// `revisions` is ordered newest first and is never truncated. `applied` is
+/// present exactly when the request set `applied_on`.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListDecisionRevisionsResponse {
+    #[prost(message, repeated, tag="1")]
+    pub revisions: ::prost::alloc::vec::Vec<DecisionRevision>,
+    #[prost(message, optional, tag="2")]
+    pub applied: ::core::option::Option<AppliedRevision>,
+    #[prost(message, optional, tag="3")]
+    pub scope: ::core::option::Option<super::super::super::catalog::v1alpha1::CatalogCheckedScope>,
+    #[prost(bool, tag="4")]
+    pub incomplete: bool,
+    #[prost(message, repeated, tag="5")]
+    pub failures: ::prost::alloc::vec::Vec<super::super::super::catalog::v1alpha1::CatalogQueryFailure>,
+}
 /// How a record's retained source compares with its pinned digest. Computed on
 /// every read from the current view and never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]

@@ -215,6 +215,7 @@ pub fn required_role(grpc_path: &str) -> Option<Role> {
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionLogs"
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRecords"
         | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/GetDecisionRecord"
+        | "/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRevisions"
         | "/trogonatlas.api.v1alpha1.AtlasService/GetDocumentDetail"
         | "/trogonatlas.api.v1alpha1.AtlasService/ListTermDomainDeclarations"
         | "/trogonatlas.api.v1alpha1.AtlasService/ListGlossaryPointers"
@@ -1608,7 +1609,7 @@ namespaces = ["orders/*"]
             );
             assert_eq!(required_role(&path), Some(Role::Reader), "{path}");
         }
-        assert_eq!(methods, 3);
+        assert_eq!(methods, 4);
         assert_eq!(
             required_role("/trogonatlas.api.v1alpha1.AtlasService/GetDecisionDetail"),
             Some(Role::Reader)

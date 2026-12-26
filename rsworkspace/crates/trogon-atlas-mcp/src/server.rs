@@ -360,6 +360,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         area: ToolArea::Model,
     },
     ToolPolicy {
+        tool: "list_decision_revisions",
+        rpcs: &["ListDecisionRevisions"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
         tool: "get_document_detail",
         rpcs: &["GetDocumentDetail"],
         min_role: ToolRole::Reader,
@@ -3449,6 +3455,43 @@ impl McpServer {
             trogon_atlas_client::decision_log::parse_request("GetDecisionRecordRequest", &json)
                 .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
         let result = trogon_atlas_client::decision_log::get_decision_record(
+            &mut self.decision_log_client(),
+            request,
+        )
+        .await
+        .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            result.to_string(),
+        )]))
+    }
+
+    #[tool(
+        description = "ListDecisionRevisions: list every revision of one decision record, newest first, with what each one changed. Set applied_on to ask which revision applied on a day. The answer is OUTCOME_UNKNOWN when a missing or contradictory date could change it, and names the revisions to ask about: never guess one.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_decision_revisions(
+        &self,
+        Parameters(p): Parameters<CatalogQueryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let text = p.request_json.to_json_text();
+        if text.len() > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                "request_json exceeds the 4 MiB limit",
+                None,
+            ));
+        }
+        let json = serde_json::from_str(&text).map_err(|error| {
+            rmcp::ErrorData::invalid_params(format!("invalid request JSON: {error}"), None)
+        })?;
+        let request =
+            trogon_atlas_client::decision_log::parse_request("ListDecisionRevisionsRequest", &json)
+                .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        let result = trogon_atlas_client::decision_log::list_decision_revisions(
             &mut self.decision_log_client(),
             request,
         )

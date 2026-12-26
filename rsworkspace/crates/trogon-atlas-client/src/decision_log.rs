@@ -58,3 +58,15 @@ pub async fn get_decision_record(
         .into_inner();
     encode("GetDecisionRecordResponse", &response)
 }
+
+pub async fn list_decision_revisions(
+    client: &mut DecisionLogClient,
+    request: pb::ListDecisionRevisionsRequest,
+) -> Result<Value> {
+    let response = client
+        .list_decision_revisions(request)
+        .await
+        .context("ListDecisionRevisions failed")?
+        .into_inner();
+    encode("ListDecisionRevisionsResponse", &response)
+}

@@ -135,6 +135,42 @@ hidden Decision never appears. Finding them scans every namespace the caller
 can see, so a large view can exceed the catalog work budget even when the
 record's own namespace is small.
 
+## ListDecisionRevisions
+
+Input is a namespace, a log name and a `record_id`, all required, and an
+optional `applied_on` day. A record that is absent, or hidden from the caller,
+is `NOT_FOUND`, and an unreadable profile answers as it does for
+`GetDecisionRecord`.
+
+The answer lists every revision of the record, newest first and never
+truncated. A revision is one version of the record's Decision. Each carries the
+same row as the list, and `change`, the Decision's `doc`, which says what the
+revision changed. A version with no record profile is listed without one.
+
+With `applied_on`, `applied` says which revision applied on that day:
+
+| Outcome | Meaning |
+| --- | --- |
+| `OUTCOME_APPLIED` | `decision` applied. |
+| `OUTCOME_NONE` | Nothing applied. The day is before the first decision, or after the record stopped applying. |
+| `OUTCOME_UNKNOWN` | A date that is missing or contradictory could change the answer. `unclear` names the revisions whose dates would settle it. |
+
+The answer uses only the dates the records state, never the time Atlas stored
+them:
+
+1. Only an adopted revision applies: ACCEPTED, SUPERSEDED or DEPRECATED. A
+   proposal never does.
+2. It applies from its `decided_on` until the next adopted revision's. When two
+   share a day, the later revision applies.
+3. A record replaced by another record stops applying on the day the
+   replacement was decided. A deprecated one stops on the `deprecated_on` of its
+   `LifecycleAnnotation`.
+4. A revision with no `decided_on` was decided at some point between the
+   revisions around it, so it makes only the days in that gap unknown. A date
+   earlier than a previous revision's counts as missing.
+5. An end with no date makes every day after the revision began unknown. A
+   replacement the caller cannot see answers as one with no date.
+
 ## Source state
 
 Source state is computed on every read and never stored.
