@@ -658,6 +658,87 @@ async fn a_record_cannot_pin_text_that_needs_no_approval() {
     );
 }
 
+/// List `file` in the drafted text of record 0001, as an image it shows.
+async fn list_file(client: &mut Client, selection: pb::document_selection::Selection) {
+    edit_draft(
+        client,
+        pb::EntityKind::Document,
+        id(GOVERNED, "0001", 1),
+        |kind| {
+            let pb::entity::Kind::Document(text) = kind else {
+                panic!("a Document");
+            };
+            text.related_content = vec![pb::RelatedContent {
+                document: Some(pb::DocumentSelection {
+                    selection: Some(selection),
+                }),
+                role: pb::RelatedContentRole::Attachment as i32,
+                ..Default::default()
+            }];
+        },
+    )
+    .await;
+}
+
+fn whole(id: &pb::Id) -> pb::document_selection::Selection {
+    pb::document_selection::Selection::Document(pb::DocumentRef {
+        id: Some(id.clone()),
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_cannot_list_a_file_that_needs_no_approval() {
+    let mut client = client().await;
+    let open = id(OPEN, "diagram", 1);
+    draft(&mut client, GOVERNED, 1).await;
+    put(&mut client, AGENT, None, document(&open, "Diagram"))
+        .await
+        .unwrap();
+    list_file(&mut client, whole(&open)).await;
+
+    for (token, body) in [
+        (
+            APPROVER,
+            pb::MergeBranchRequest {
+                dry_run: true,
+                ..merging("")
+            },
+        ),
+        (
+            BYPASSER,
+            pb::MergeBranchRequest {
+                approval_bypass_reason: "Bulk load".into(),
+                ..merging("")
+            },
+        ),
+    ] {
+        let refused = merge(&mut client, token, body).await.unwrap_err();
+        assert_refused(
+            &refused,
+            Code::FailedPrecondition,
+            "APPROVAL_SOURCE_UNGOVERNED",
+        );
+        let info = refused.get_details_error_info().unwrap();
+        assert_eq!(info.metadata["entity"], "decisions/0001@1");
+        assert_eq!(info.metadata["source"], "notes/diagram@1");
+    }
+
+    let governed = id(GOVERNED, "diagram", 1);
+    put(
+        &mut client,
+        AGENT,
+        Some(BRANCH),
+        document(&governed, "Diagram"),
+    )
+    .await
+    .unwrap();
+    list_file(&mut client, whole(&governed)).await;
+    approve(&mut client).await;
+    assert!(stored(&mut client, pb::EntityKind::Document, governed)
+        .await
+        .is_some());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn records_elsewhere_and_other_kinds_need_no_approval() {
     let mut client = client().await;

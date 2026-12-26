@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use pb::EntityKind;
 use sha2::{Digest as _, Sha256};
 use trogon_atlas_core::{
-    fingerprint::entity_fingerprint, transcode::TranscodeError, BypassReason, ContentHash,
+    agent_metadata, decision_document, fingerprint::entity_fingerprint, transcode::TranscodeError,
+    BypassReason, ContentHash,
 };
 use trogon_atlas_proto as pb;
 
@@ -65,6 +66,32 @@ impl std::fmt::Display for ApprovalPolicy {
         } else {
             std::fmt::Display::fmt(&self.0, f)
         }
+    }
+}
+
+/// The Documents that approving this entity vouches for: a record's text, or
+/// the files a text lists.
+///
+/// # Errors
+///
+/// When the record profile or a selection cannot be read.
+pub fn vouched_documents(entity: &pb::Entity) -> Result<Vec<pb::Id>, String> {
+    match &entity.kind {
+        Some(pb::entity::Kind::Decision(_)) => agent_metadata::record_source_document(entity)
+            .map(|source| source.into_iter().collect())
+            .map_err(|e| e.to_string()),
+        Some(pb::entity::Kind::Document(document)) => document
+            .related_content
+            .iter()
+            .filter_map(|related| related.document.as_ref())
+            .map(|selection| {
+                decision_document::document_owner(selection)
+                    .map_err(|e| e.to_string())?
+                    .id
+                    .ok_or_else(|| "a listed file has no id".to_string())
+            })
+            .collect(),
+        _ => Ok(Vec::new()),
     }
 }
 

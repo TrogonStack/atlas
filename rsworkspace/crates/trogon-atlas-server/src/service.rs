@@ -3326,26 +3326,27 @@ impl AtlasServiceImpl {
         })
     }
 
-    /// A governed record whose text lives in a namespace that needs no
-    /// approval could be rewritten after it was approved.
+    /// A record is approved together with its text and the files that text
+    /// lists. One kept in a namespace that needs no approval could change
+    /// afterwards, so it is refused.
     fn require_governed_sources(&self, metas: &[OpMetaLike]) -> Result<(), Status> {
         for meta in metas {
             if !meta.is_put || !self.approval.governs(meta.kind, &meta.id.namespace) {
                 continue;
             }
-            let source = meta
-                .entity
-                .as_ref()
-                .map(trogon_atlas_core::agent_metadata::record_source_document)
-                .transpose()
-                .map_err(|e| Status::invalid_argument(e.to_string()))?
-                .flatten();
-            if let Some(source) = source {
+            let Some(entity) = &meta.entity else {
+                continue;
+            };
+            let vouched =
+                crate::approval::vouched_documents(entity).map_err(Status::invalid_argument)?;
+            for source in vouched {
                 if !self
                     .approval
                     .governs(pb::EntityKind::Document, &source.namespace)
                 {
-                    return Err(crate::conv::approval_source_ungoverned(&meta.id, &source));
+                    return Err(crate::conv::approval_source_ungoverned(
+                        meta.kind, &meta.id, &source,
+                    ));
                 }
             }
         }

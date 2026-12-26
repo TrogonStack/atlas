@@ -306,20 +306,25 @@ pub fn approval_stale(
     )
 }
 
-/// `FAILED_PRECONDITION`: the record's text is a Document that needs no
-/// approval to change.
-pub fn approval_source_ungoverned(record: &pb::Id, source: &pb::Id) -> Status {
-    let (record, source) = (id_label(record), id_label(source));
+/// `FAILED_PRECONDITION`: the record's text, or a file that text lists, is a
+/// Document that needs no approval to change.
+pub fn approval_source_ungoverned(kind: pb::EntityKind, owner: &pb::Id, source: &pb::Id) -> Status {
+    let (owner, source) = (id_label(owner), id_label(source));
+    let role = match kind {
+        pb::EntityKind::Document => "listed file",
+        _ => "source document",
+    };
+    let kind = pb::canonical::kind_short(kind);
     approval_refusal(
         Code::FailedPrecondition,
         reason::APPROVAL_SOURCE_UNGOVERNED,
         format!(
-            "decision {record} needs approval but its source document {source} does not; move \
-             the document into a namespace that requires approval"
+            "{kind} {owner} needs approval but its {role} {source} does not; move it into a \
+             namespace that requires approval"
         ),
         &[],
         HashMap::from([
-            ("entity".to_string(), record),
+            ("entity".to_string(), owner),
             ("source".to_string(), source),
         ]),
     )
