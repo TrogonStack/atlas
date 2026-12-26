@@ -1179,6 +1179,20 @@ describe('?branch= query param', () => {
     expect(receivedMeta?.get?.('x-trogon-atlas-branch')).toEqual(['alex/retention-rework']);
   });
 
+  it('forwards the longest owned branch name the server accepts', async () => {
+    let receivedMeta;
+    const original = fakeClient.listEntities;
+    fakeClient.listEntities = (_req, meta, _opts, cb) => {
+      receivedMeta = meta;
+      cb(null, { entities: [], nextPageToken: '' });
+    };
+    const branch = `@${'o'.repeat(200)}:${'a'.repeat(200)}/${'b'.repeat(200)}`;
+    const res = await request(app).get('/api/model').query({ branch });
+    fakeClient.listEntities = original;
+    expect(res.status).toBe(200);
+    expect(receivedMeta?.get?.('x-trogon-atlas-branch')).toEqual([branch]);
+  });
+
   it('does not set x-trogon-atlas-branch metadata when the param is absent (baseline)', async () => {
     let receivedMeta;
     const original = fakeClient.listEntities;

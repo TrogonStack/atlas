@@ -80,6 +80,11 @@ describe('readBranchFromUrl / readAsOfFromUrl', () => {
     expect(readAsOfFromUrl()).toBeUndefined();
     expect(readBranchFromUrl()).toBe('alex/x');
   });
+
+  it('reads an owned branch instead of falling back to baseline', () => {
+    window.history.replaceState({}, '', '/em/acme/checkout?branch=%40acme%3Adraft');
+    expect(readBranchFromUrl()).toBe('@acme:draft');
+  });
 });
 
 describe('useAsOfParam / useBranchParam', () => {

@@ -34,4 +34,11 @@ describe('isSafeBranchName', () => {
     expect(isSafeBranchName('')).toBe(false);
     expect(isSafeBranchName(/** @type {any} */ (null))).toBe(false);
   });
+
+  it('accepts owned names and checks both halves', () => {
+    expect(isSafeBranchName('@acme:draft')).toBe(true);
+    expect(isSafeBranchName('@acme:team/draft')).toBe(true);
+    const refused = ['@acme', '@:draft', '@acme:', '@acme:a/b/c', '@acme:meta', '@a b:draft', '@a:@b:c', 'a:b'];
+    expect(refused.filter(isSafeBranchName)).toEqual([]);
+  });
 });

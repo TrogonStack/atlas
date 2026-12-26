@@ -21,7 +21,7 @@ import { validateCatalogRequest } from "./decision-document-request.mjs";
 import { validateSourceRequest } from "./source-request.mjs";
 import { DECISION_LOG_QUERIES, validateDecisionLogRequest } from "./decision-log-request.mjs";
 import { validateResponsibilityRequest } from "./responsibility-request.mjs";
-import { isChangesetId, isSafeBranchName, isSafeNamespace } from "../shared/safe-namespace.mjs";
+import { BRANCH_NAME_MAX_LENGTH, isChangesetId, isSafeBranchName, isSafeNamespace } from "../shared/safe-namespace.mjs";
 import { defaultServiceProtoPath, resolveProtoLayout } from "./proto-paths.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -466,8 +466,6 @@ async function paginateList(buildRequest) {
   return entities;
 }
 
-const BRANCH_QUERY_MAX_LENGTH = 402; // two 200-char segments + one '/'
-
 /**
  * Parses and validates the optional branch context shared by every read
  * endpoint. Prefers `?branch=` (Studio URL idiom) and falls back to the
@@ -484,9 +482,9 @@ function parseBranchQuery(req) {
   const raw = req.query?.branch ?? headerValue;
   if (raw == null || raw === "") return undefined;
   const value = String(raw);
-  if (value.length > BRANCH_QUERY_MAX_LENGTH) {
+  if (value.length > BRANCH_NAME_MAX_LENGTH) {
     const err = /** @type {HttpError} */ (new Error(
-      `branch query value too long (max ${BRANCH_QUERY_MAX_LENGTH} chars)`,
+      `branch query value too long (max ${BRANCH_NAME_MAX_LENGTH} chars)`,
     ));
     err.status = 400;
     throw err;
@@ -1393,9 +1391,9 @@ app.get(
       throw err;
     }
     const name = String(raw);
-    if (name.length > BRANCH_QUERY_MAX_LENGTH) {
+    if (name.length > BRANCH_NAME_MAX_LENGTH) {
       const err = /** @type {HttpError} */ (new Error(
-        `name query value too long (max ${BRANCH_QUERY_MAX_LENGTH} chars)`,
+        `name query value too long (max ${BRANCH_NAME_MAX_LENGTH} chars)`,
       ));
       err.status = 400;
       throw err;

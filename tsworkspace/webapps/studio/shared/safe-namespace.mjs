@@ -27,18 +27,36 @@ export function isSafeNamespace(value) {
 }
 
 /**
+ * Longest name `isSafeBranchName` accepts: `@owner:first/second`, each part up
+ * to 200 chars.
+ */
+export const BRANCH_NAME_MAX_LENGTH = 603;
+
+/**
  * Mirrors the server's branch-name rule (`validate_branch_name` in
- * `trogon-atlas-server/src/conv.rs`): at most one '/' separator (an
- * owner-prefixed name like "alex/retention-rework"), each segment
- * validated by the same `isSafeNamespace` charset, and the reserved
- * name "meta" (case-insensitive) rejected outright since the store uses
- * it internally.
+ * `trogon-atlas-server/src/conv.rs`): a classic name such as
+ * "alex/retention-rework", or an owned one written `@owner:name`, whose name
+ * half is a classic name.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isSafeBranchName(value) {
+  if (typeof value !== 'string') return false;
+  const split = value.startsWith('@') ? value.indexOf(':') : -1;
+  if (split === -1) return isSafeClassicBranchName(value);
+  return isSafeNamespace(value.slice(1, split)) && isSafeClassicBranchName(value.slice(split + 1));
+}
+
+/**
+ * At most one '/' separator, each segment validated by the same
+ * `isSafeNamespace` charset, and the reserved name "meta" (case-insensitive)
+ * rejected outright since the store uses it internally.
  *
  * @param {string} value
  * @returns {boolean}
  */
-export function isSafeBranchName(value) {
-  if (typeof value !== 'string' || value.length === 0) return false;
+function isSafeClassicBranchName(value) {
   if (value.toLowerCase() === 'meta') return false;
   const segments = value.split('/');
   if (segments.length > 2) return false;
