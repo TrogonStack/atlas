@@ -52,6 +52,9 @@ pub struct Broken {
     pub kind: EntityKind,
     pub id: pb::Id,
     pub message: String,
+    /// The revision that uses the Document at fault. The caller may not be
+    /// allowed to see it, so the message does not name it.
+    pub used_by: Option<pb::Id>,
 }
 
 type Name = (String, String);
@@ -136,7 +139,7 @@ pub fn check<'a>(
     }
 
     let mut touched: BTreeMap<Name, Written> = BTreeMap::new();
-    let mut deleted: Vec<(&pb::Id, &pb::Entity)> = Vec::new();
+    let mut replaced: Vec<(Write, &pb::Entity)> = Vec::new();
     for write in writes {
         if governed(policy, write.kind, Some(write.id)).is_none()
             || write.kind != EntityKind::Decision
@@ -153,24 +156,13 @@ pub fn check<'a>(
             .entry(name(write.id))
             .or_default()
             .insert(write.id.version, undated);
-        if let (None, Some(before)) = (write.entity, before) {
-            deleted.push((write.id, before));
+        if let Some(before) = before.filter(|before| adopted(before) && is_record(before)) {
+            replaced.push((*write, before));
         }
     }
 
-    for (id, before) in deleted {
-        let survives = families.get(&name(id)).is_some_and(|left| !left.is_empty());
-        if survives && adopted(before) && is_record(before) {
-            return Err(Broken {
-                rule: Rule::RevisionDeleted,
-                kind: EntityKind::Decision,
-                id: id.clone(),
-                message: format!(
-                    "{} was adopted, so it stays in the history of its record",
-                    label(id)
-                ),
-            });
-        }
+    for (write, before) in replaced {
+        check_replaced(&families, write, before)?;
     }
     for (family, written) in &touched {
         if let Some(versions) = families.get(family) {
@@ -178,6 +170,50 @@ pub fn check<'a>(
         }
     }
     check_older_revisions(&families, &documents, writes)
+}
+
+/// What may replace a revision that was adopted. `before` is what is stored.
+fn check_replaced(
+    families: &BTreeMap<Name, BTreeMap<u64, &pb::Entity>>,
+    write: Write,
+    before: &pb::Entity,
+) -> Result<(), Broken> {
+    let broken = |rule, message: &str| {
+        Err(Broken {
+            rule,
+            kind: EntityKind::Decision,
+            id: write.id.clone(),
+            message: format!("{} {message}", label(write.id)),
+            used_by: None,
+        })
+    };
+    let newest = families
+        .get(&name(write.id))
+        .and_then(|versions| versions.keys().next_back());
+    match write.entity {
+        // Without any version left, the whole record goes.
+        None if newest.is_none() => Ok(()),
+        None => broken(
+            Rule::RevisionDeleted,
+            "was adopted, so it stays in the history of its record",
+        ),
+        Some(after) if !adopted(after) => broken(
+            Rule::RevisionDeleted,
+            "was adopted, and any other status would claim it never applied; mark it deprecated \
+             to retire it",
+        ),
+        Some(after)
+            if newest != Some(&write.id.version)
+                && vouched_documents(before) != vouched_documents(after) =>
+        {
+            broken(
+                Rule::OlderRevisionInUse,
+                "is an older revision and was approved with another text; change the text in a new \
+                 revision",
+            )
+        }
+        Some(_) => Ok(()),
+    }
 }
 
 fn governed<'a>(
@@ -206,6 +242,7 @@ fn check_family(
             kind: EntityKind::Decision,
             message: format!("{} {message}", label(&id)),
             id,
+            used_by: None,
         })
     };
     let revisions: Vec<(u64, &pb::Entity)> = versions
@@ -284,7 +321,7 @@ fn check_older_revisions(
         return Ok(());
     }
     for versions in families.values() {
-        for (version, entity) in versions.iter().rev().skip(1) {
+        for entity in versions.values().rev().skip(1) {
             if !adopted(entity) {
                 continue;
             }
@@ -299,19 +336,15 @@ fn check_older_revisions(
                 .chain(files)
                 .find_map(|document| changed.get(&exact(&document)));
             if let Some(id) = used {
-                let record = decision(entity)
-                    .and_then(|value| value.id.as_ref())
-                    .map(label)
-                    .unwrap_or_default();
                 return Err(Broken {
                     rule: Rule::OlderRevisionInUse,
                     kind: EntityKind::Document,
                     id: (*id).clone(),
                     message: format!(
-                        "{} is what revision {version} of {record} was approved with; change it as \
-                         a new version",
+                        "{} is what an older revision was approved with; change it as a new version",
                         label(id)
                     ),
+                    used_by: decision(entity).and_then(|value| value.id.clone()),
                 });
             }
         }

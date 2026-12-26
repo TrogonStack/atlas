@@ -3273,6 +3273,7 @@ impl AtlasServiceImpl {
         principal: Option<&crate::auth::Principal>,
         metas: &[OpMetaLike],
         req: &pb::MergeBranchRequest,
+        vis: &Visibility,
     ) -> Result<LandingJudgement, Status> {
         let claimed = Claimed::parse(&req.approval_digest, &req.approval_bypass_reason)
             .map_err(Status::invalid_argument)?;
@@ -3283,7 +3284,7 @@ impl AtlasServiceImpl {
             return Ok(LandingJudgement::default());
         }
         self.require_governed_sources(metas).await?;
-        self.require_ordered_history(metas, !matches!(claimed, Claimed::Bypass(_)))
+        self.require_ordered_history(metas, !matches!(claimed, Claimed::Bypass(_)), vis)
             .await?;
         let digest = crate::approval::landing_digest(
             metas
@@ -3365,6 +3366,7 @@ impl AtlasServiceImpl {
         &self,
         metas: &[OpMetaLike],
         dates_required: bool,
+        vis: &Visibility,
     ) -> Result<(), Status> {
         let stored = self.records_behind(metas).await?;
         let writes: Vec<_> = metas
@@ -3375,8 +3377,17 @@ impl AtlasServiceImpl {
                 entity: meta.entity.as_ref().filter(|_| meta.is_put),
             })
             .collect();
-        crate::record_history::check(&self.approval, &stored, &writes, dates_required)
-            .map_err(|broken| crate::conv::record_history_broken(&broken))
+        let Err(broken) =
+            crate::record_history::check(&self.approval, &stored, &writes, dates_required)
+        else {
+            return Ok(());
+        };
+        let lens = self.lens(vis).await?;
+        let used_by = broken
+            .used_by
+            .as_ref()
+            .filter(|id| lens.admits(&id.namespace));
+        Err(crate::conv::record_history_broken(&broken, used_by))
     }
 
     /// What is stored of the records a landing can affect. It reads the store
@@ -3450,7 +3461,9 @@ impl AtlasServiceImpl {
     }
 
     /// Every stored version of the Decisions that need approval, in the given
-    /// namespaces (all of them when empty).
+    /// namespaces (all of them when empty). There is no cap: a partial answer
+    /// would miss a record, and a refusal would let the size of the catalog
+    /// decide whether records can land.
     async fn stored_decisions(
         &self,
         namespaces: &[String],
@@ -3465,16 +3478,11 @@ impl AtlasServiceImpl {
                     slug,
                     latest_versions_only: false,
                 },
-                Some(MAX_PROJECTION_ENTITIES + 1),
+                None,
                 None,
             )
             .await
             .map_err(store_err)?;
-        if rows.len() > MAX_PROJECTION_ENTITIES {
-            return Err(Status::resource_exhausted(
-                "the history of the records cannot be checked: too many Decisions",
-            ));
-        }
         Ok(rows
             .into_iter()
             .map(|row| row.entity)
@@ -12331,7 +12339,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         self.refuse_protected(op_metas.iter().map(|m| (m.kind, &m.id)))
             .await?;
         let approval = self
-            .judge_landing_approval(principal.as_ref(), &op_metas, &req)
+            .judge_landing_approval(principal.as_ref(), &op_metas, &req, &vis)
             .await?;
 
         let mut type_library_changes = crate::type_libraries::TypeLibraryChanges::default();

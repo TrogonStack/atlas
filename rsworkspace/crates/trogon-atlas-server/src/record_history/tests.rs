@@ -205,6 +205,9 @@ fn what_an_older_revision_was_approved_with_cannot_change() {
     let refused = check(&policy(), &stored, &[gone], true).unwrap_err();
     assert_eq!(refused.rule, Rule::OlderRevisionInUse);
     assert_eq!(refused.id, image);
+    // Whoever changes the image may not be allowed to see who uses it.
+    assert_eq!(refused.used_by, Some(id("queues", 1)));
+    assert!(!refused.message.contains("queues"), "{}", refused.message);
 
     // The current revision can still be corrected, and a new title changes
     // nothing that was approved.
@@ -256,6 +259,55 @@ fn an_adopted_revision_is_deleted_only_with_its_whole_record() {
     let refused = check(&policy(), &stored, &[delete(&first)], true).unwrap_err();
     assert_eq!(refused.rule, Rule::RevisionDeleted);
     assert!(check(&policy(), &stored, &[delete(&first), delete(&second)], true).is_ok());
+}
+
+#[test]
+fn an_adopted_revision_cannot_claim_it_never_applied() {
+    use DecisionStatus::{Deprecated, Proposed, Withdrawn};
+    let stored = [superseded(1, "2024-01-01"), accepted(2, "2025-01-01")];
+    for status in [Proposed, Withdrawn] {
+        for version in [1, 2] {
+            assert_eq!(
+                land(&stored, &[revision(version, status, None)]),
+                Err(Rule::RevisionDeleted),
+                "{version} {status:?}"
+            );
+        }
+    }
+    assert_eq!(
+        land(&stored, &[revision(2, Deprecated, Some("2025-01-01"))]),
+        Ok(())
+    );
+}
+
+#[test]
+fn an_older_revision_keeps_the_text_it_names() {
+    let repinned = |status, day| {
+        let mut entity = revision(1, status, Some(day));
+        let Some(pb::entity::Kind::Decision(value)) = &mut entity.kind else {
+            unreachable!()
+        };
+        let other = revision(9, status, Some(day));
+        value
+            .metadata
+            .clone_from(&decision(&other).unwrap().metadata);
+        entity
+    };
+    let stored = [superseded(1, "2024-01-01"), accepted(2, "2025-01-01")];
+    let moved = repinned(DecisionStatus::Superseded, "2024-01-01");
+    assert_eq!(
+        land(&stored, std::slice::from_ref(&moved)),
+        Err(Rule::OlderRevisionInUse)
+    );
+    // It becomes an older revision in the very merge that adds the next one.
+    let stored = [accepted(1, "2024-01-01")];
+    assert_eq!(
+        land(&stored, &[moved, accepted(2, "2025-01-01")]),
+        Err(Rule::OlderRevisionInUse)
+    );
+    // The current one can still name a corrected text.
+    let corrected = repinned(DecisionStatus::Accepted, "2024-01-01");
+    assert_eq!(land(&stored, &[corrected]), Ok(()));
 }
 
 #[test]

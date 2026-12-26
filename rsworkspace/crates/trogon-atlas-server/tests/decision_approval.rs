@@ -947,6 +947,110 @@ async fn a_catalog_over_its_snapshot_cap_keeps_the_history_rules() {
     assert_eq!(info.metadata["entity"], "document/decisions/diagram@1");
 }
 
+/// A record the caller cannot see still protects the file it uses, and the
+/// refusal does not tell them it exists.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_record_protects_its_file_without_being_named() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let theirs = before
+        .register_namespace(request(
+            pb::RegisterNamespaceRequest {
+                name: "their-decisions".into(),
+                parent: "someone-else".into(),
+            },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .namespace
+        .unwrap()
+        .id;
+    let image = id(GOVERNED, "diagram", 1);
+    for entity in [read_model(1), document(&image, "Diagram")] {
+        put(&mut before, AGENT, None, entity).await.unwrap();
+    }
+    for version in [2, 1] {
+        let source = id(&theirs, "0007", version);
+        let body = format!("Rule 1 of revision {version}");
+        let mut text = document(&source, &body);
+        if let Some(pb::entity::Kind::Document(text)) = &mut text.kind {
+            text.related_content = vec![pb::RelatedContent {
+                document: Some(pb::DocumentSelection {
+                    selection: Some(whole(&image)),
+                }),
+                role: pb::RelatedContentRole::Attachment as i32,
+                ..Default::default()
+            }];
+        }
+        put(&mut before, ADMIN, None, text).await.unwrap();
+        let mut record = decision(&Record {
+            id: source.clone(),
+            source: &source,
+            text: &body,
+        });
+        if let Some(pb::entity::Kind::Decision(record)) =
+            record.kind.as_mut().filter(|_| version == 1)
+        {
+            record.status = pb::DecisionStatus::Superseded as i32;
+            record.replaced_by = Some(pb::DecisionReplacement {
+                decision: Some(pb::DecisionRef {
+                    id: Some(id(&theirs, "0007", 2)),
+                }),
+                ..Default::default()
+            });
+        }
+        put(&mut before, ADMIN, None, record).await.unwrap();
+    }
+
+    let mut client = serve(store, &[GOVERNED, &theirs]).await;
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    edit_draft(&mut client, pb::EntityKind::Document, image, |kind| {
+        let pb::entity::Kind::Document(image) = kind else {
+            panic!("a Document");
+        };
+        image.title = Some(title("Renamed"));
+        image.related_content.clear();
+        let body = "Another diagram";
+        image.body = Some(pb::document::Body::Retained(pb::RetainedDocumentText {
+            media_type: Some(pb::MediaType {
+                value: "text/markdown".into(),
+            }),
+            content: body.into(),
+            digest: Some(trogon_atlas_core::specification::content_digest(body)),
+        }));
+    })
+    .await;
+    for (token, named) in [(APPROVER, true), (AGENT, false)] {
+        let refused = merge(
+            &mut client,
+            token,
+            pb::MergeBranchRequest {
+                dry_run: true,
+                ..merging("")
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+        let told = format!("{} {:?}", refused.message(), refused.get_error_details());
+        assert_eq!(told.contains(&theirs), named, "{told}");
+        assert_eq!(told.contains("0007"), named, "{told}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn records_elsewhere_and_other_kinds_need_no_approval() {
     let mut client = client().await;

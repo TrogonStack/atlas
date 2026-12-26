@@ -63,8 +63,8 @@ with `RECORD_HISTORY_BROKEN` when it would break one of these rules:
 | --- | --- |
 | Only the newest revision is in force. The one before it is marked SUPERSEDED in the same merge, and a proposal stays on its branch. | Otherwise two texts claim to apply, or a draft hides the one that does. |
 | An approved revision states `decided_on`, and no revision was decided before the one it follows. | The day is known when someone approves. Left out, it can only be guessed later. |
-| The text and files an older revision was approved with do not change. | A correction is a new version, so an old citation keeps its meaning. |
-| An adopted revision is deleted only together with its whole record. | A gap would read as a revision that never existed. |
+| The text and files an older revision was approved with do not change, and it keeps naming the same text. | A correction is a new version, so an old citation keeps its meaning. |
+| An adopted revision stays one. It is deleted only together with its whole record, and retired by marking it DEPRECATED. | A gap, or a status that was never adopted, would claim the revision never applied. |
 
 A landing [without an approver](#landing-without-an-approver) may leave
 `decided_on` out, because a bulk load can hold records whose day nobody wrote

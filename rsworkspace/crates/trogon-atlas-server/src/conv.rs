@@ -332,12 +332,20 @@ pub fn approval_source_ungoverned(kind: pb::EntityKind, owner: &pb::Id, source: 
 }
 
 /// `FAILED_PRECONDITION`: the landing would leave a record whose history no
-/// longer says what applied when.
-pub fn record_history_broken(broken: &crate::record_history::Broken) -> Status {
+/// longer says what applied when. `used_by` is the revision that uses the
+/// Document at fault, when the caller may see it.
+pub fn record_history_broken(
+    broken: &crate::record_history::Broken,
+    used_by: Option<&pb::Id>,
+) -> Status {
+    let message = match used_by {
+        Some(revision) => format!("{} (used by {})", broken.message, id_label(revision)),
+        None => broken.message.clone(),
+    };
     approval_refusal(
         Code::FailedPrecondition,
         reason::RECORD_HISTORY_BROKEN,
-        broken.message.clone(),
+        message,
         &[],
         HashMap::from([
             (
