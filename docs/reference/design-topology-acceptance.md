@@ -196,10 +196,8 @@ Client and surface evidence:
   Document owners.
 - The resource-row budget cannot be reached through traversal because the work
   budget is exhausted first. Only the work and output budgets are exercised.
-- The owned branch lifecycle through the CLI stops at apply and branch-scoped
-  reads: `branch create`, `diff` and `merge` reject owned branch names on the
-  client, so creation, diff and merge are driven through the public gRPC
-  service in the same test.
+- The owned branch test drives apply and branch-scoped reads through the CLI,
+  and creation, diff and merge through the public gRPC service.
 - MCP tool discovery by role depends on the tool policy rows in the MCP
   server and is proved separately by that crate's role map test. The
   authenticated MCP test proves role forwarding on calls, not discovery.
