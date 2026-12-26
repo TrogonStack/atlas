@@ -700,6 +700,32 @@ async fn a_record_stops_applying_when_it_is_replaced_or_retired() {
     );
 }
 
+/// A newer server can store a status this one does not know. Whether that
+/// revision applied is then unknown, and skipping it would claim it did not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_status_this_server_does_not_know_is_unknown_and_never_skipped() {
+    let mut fx = fixture().await;
+    fx.seed(NS).await;
+    fx.record(&revised("0007", Some("2020-01-01"), None)).await;
+    let mut newer = build(&revised("0007", Some("2022-01-01"), None), 2);
+    let Some(pb::entity::Kind::Decision(decision)) = &mut newer.kind else {
+        unreachable!()
+    };
+    decision.status = 99;
+    fx.store
+        .create(pb::EntityKind::Decision, &newer, WriteContext::baseline())
+        .await
+        .unwrap();
+    assert_eq!(
+        fx.applied("0007", "2023-01-01").await,
+        (Outcome::Unknown, vec![2])
+    );
+    assert_eq!(
+        fx.applied("0007", "2019-01-01").await,
+        (Outcome::None, vec![])
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hidden_replacement_answers_like_one_with_no_date() {
     let mut fx = fixture().await;

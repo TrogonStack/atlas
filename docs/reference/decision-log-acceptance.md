@@ -69,7 +69,7 @@ Covered by the gateway contract and bridge tests.
 
 | Case | Required assertion |
 | --- | --- |
-| Service | The canonical proto loads with exactly the three read methods, and every browser query name maps to one. |
+| Service | The canonical proto loads with exactly the service's read methods, and every browser query name maps to one. |
 | Read only | No mutation field or method is reachable, and a non-read HTTP method is refused. |
 | Request fidelity | Every request field survives the serializer. An enum typo is refused before the serializer can coerce it. |
 | Decoding | Responses decode with string enums and absent unset fields. `Any` metadata on the record Decision is decoded. |

@@ -892,9 +892,10 @@ impl AtlasServiceImpl {
             Self::charge_record(&mut scan.query.budget, &record)?;
             let decision = decision_of(&row)?;
             if let Some(end) = self.revision_end(&mut scan.query, id, decision).await? {
+                let readable = decision.status() != pb::DecisionStatus::Unspecified;
                 adopted.push(AdoptedRevision {
                     number: id.version,
-                    decided_on: stated(decision.decided_on.as_ref()),
+                    decided_on: stated(decision.decided_on.as_ref()).filter(|_| readable),
                     end,
                 });
             }
@@ -942,7 +943,9 @@ impl AtlasServiceImpl {
 
     /// What ended an adopted revision, other than the next revision of the
     /// same record. None for one that was never adopted. A replacement the
-    /// caller cannot see answers like one with no date.
+    /// caller cannot see answers like one with no date. A status this server
+    /// does not know reads as unspecified and may be an adopted one, so it is
+    /// kept, with no date anyone could rely on.
     async fn revision_end(
         &self,
         query: &mut CatalogQuery,
@@ -979,7 +982,10 @@ impl AtlasServiceImpl {
                 };
                 Some(dated(date))
             }
-            _ => None,
+            pb::DecisionStatus::Unspecified => Some(End::Undated),
+            pb::DecisionStatus::Proposed
+            | pb::DecisionStatus::Rejected
+            | pb::DecisionStatus::Withdrawn => None,
         })
     }
 

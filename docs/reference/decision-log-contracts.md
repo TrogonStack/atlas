@@ -159,7 +159,8 @@ The answer uses only the dates the records state, never the time Atlas stored
 them:
 
 1. Only an adopted revision applies: ACCEPTED, SUPERSEDED or DEPRECATED. A
-   proposal never does.
+   proposal never does. A status the server does not know could be either, so
+   that revision's date counts as missing.
 2. It applies from its `decided_on` until the next adopted revision's. When two
    share a day, the later revision applies.
 3. A record replaced by another record stops applying on the day the
@@ -193,6 +194,7 @@ pin.
 | `ListDecisionLogs` | `list-decision-logs` | `list_decision_logs` |
 | `ListDecisionRecords` | `list-decision-records` | `list_decision_records` |
 | `GetDecisionRecord` | `get-decision-record` | `get_decision_record` |
+| `ListDecisionRevisions` | `list-decision-revisions` | `list_decision_revisions` |
 
 Each CLI command takes `--request` with the proto3 JSON request and prints the
 proto3 JSON response. Each MCP tool takes `request_json` in the same form. A
@@ -215,7 +217,8 @@ and a log page links back to the dashboard.
 The gateway exposes three read-only routes, `GET /api/decision-log/logs`,
 `/records` and `/record`. Each takes the request as JSON in the `request`
 query parameter, forwards the caller's credential and branch, and validates the
-request before it reaches the server.
+request before it reaches the server. The pages do not show a record's
+revisions yet, so `ListDecisionRevisions` has no route.
 
 - **Rendered Decision text.** The structured Decision's context, rationale,
   option descriptions and consequence text are Markdown and are rendered as
