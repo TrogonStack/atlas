@@ -739,6 +739,80 @@ async fn a_text_cannot_list_a_file_that_needs_no_approval() {
         .is_some());
 }
 
+/// Turning the requirement on does not look at what is already stored, so a
+/// record that pins an older text is where its files are first checked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_cannot_pin_an_older_text_that_lists_an_open_file() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let mut client = serve(store, &[GOVERNED]).await;
+    draft(&mut before, GOVERNED, 1).await;
+    let open = id(OPEN, "diagram", 1);
+    put(&mut before, AGENT, None, document(&open, "Diagram"))
+        .await
+        .unwrap();
+    list_file(&mut before, whole(&open)).await;
+    // Only the text lands while nothing needs approval.
+    let text = stored_on(
+        &mut before,
+        Some(BRANCH),
+        pb::EntityKind::Document,
+        id(GOVERNED, "0001", 1),
+    )
+    .await
+    .unwrap();
+    put(&mut before, AGENT, None, text).await.unwrap();
+    before
+        .delete_branch(request(
+            pb::DeleteBranchRequest {
+                name: BRANCH.into(),
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+
+    before
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    let source = id(GOVERNED, "0001", 1);
+    let record = Record {
+        id: id(GOVERNED, "0001", 1),
+        source: &source,
+        text: "Rule 1 of revision 1",
+    };
+    put(&mut client, AGENT, Some(BRANCH), decision(&record))
+        .await
+        .unwrap();
+    let refused = merge(
+        &mut client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_refused(
+        &refused,
+        Code::FailedPrecondition,
+        "APPROVAL_SOURCE_UNGOVERNED",
+    );
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["entity"], "decisions/0001@1");
+    assert_eq!(info.metadata["source"], "notes/diagram@1");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn records_elsewhere_and_other_kinds_need_no_approval() {
     let mut client = client().await;

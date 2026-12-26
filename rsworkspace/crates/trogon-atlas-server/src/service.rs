@@ -3268,7 +3268,7 @@ impl AtlasServiceImpl {
     /// Decide whether this merge may land the records that need an approver.
     /// A dry run that claims nothing is told what approving takes instead of
     /// being refused, because that is how a reviewer learns the digest.
-    fn judge_landing_approval(
+    async fn judge_landing_approval(
         &self,
         principal: Option<&crate::auth::Principal>,
         metas: &[OpMetaLike],
@@ -3282,7 +3282,7 @@ impl AtlasServiceImpl {
         if governed.is_empty() && !matches!(claimed, Claimed::Approval(_)) {
             return Ok(LandingJudgement::default());
         }
-        self.require_governed_sources(metas)?;
+        self.require_governed_sources(metas).await?;
         let digest = crate::approval::landing_digest(
             metas
                 .iter()
@@ -3328,8 +3328,9 @@ impl AtlasServiceImpl {
 
     /// A record is approved together with its text and the files that text
     /// lists. One kept in a namespace that needs no approval could change
-    /// afterwards, so it is refused.
-    fn require_governed_sources(&self, metas: &[OpMetaLike]) -> Result<(), Status> {
+    /// afterwards, so it is refused. A text this merge does not write may be
+    /// older than the requirement, so its files are checked as stored.
+    async fn require_governed_sources(&self, metas: &[OpMetaLike]) -> Result<(), Status> {
         for meta in metas {
             if !meta.is_put || !self.approval.governs(meta.kind, &meta.id.namespace) {
                 continue;
@@ -3337,20 +3338,53 @@ impl AtlasServiceImpl {
             let Some(entity) = &meta.entity else {
                 continue;
             };
-            let vouched =
-                crate::approval::vouched_documents(entity).map_err(Status::invalid_argument)?;
-            for source in vouched {
-                if !self
-                    .approval
-                    .governs(pb::EntityKind::Document, &source.namespace)
-                {
-                    return Err(crate::conv::approval_source_ungoverned(
-                        meta.kind, &meta.id, &source,
-                    ));
+            let vouched = self.require_governed_documents(meta.kind, &meta.id, entity)?;
+            if meta.kind != pb::EntityKind::Decision {
+                continue;
+            }
+            for text in vouched {
+                let lands = metas
+                    .iter()
+                    .any(|other| other.kind == pb::EntityKind::Document && other.id == text);
+                if lands {
+                    continue;
+                }
+                match self.store.get(pb::EntityKind::Document, &text, None).await {
+                    Ok(stored) => {
+                        self.require_governed_documents(
+                            pb::EntityKind::Document,
+                            &text,
+                            &stored.entity,
+                        )?;
+                    }
+                    // Admission refuses a record whose text is missing.
+                    Err(trogon_atlas_store::error::StoreError::NotFound) => {}
+                    Err(error) => return Err(store_err(error)),
                 }
             }
         }
         Ok(())
+    }
+
+    /// The Documents this entity vouches for, once each of them needs approval
+    /// to change.
+    fn require_governed_documents(
+        &self,
+        kind: pb::EntityKind,
+        id: &pb::Id,
+        entity: &pb::Entity,
+    ) -> Result<Vec<pb::Id>, Status> {
+        let vouched =
+            crate::approval::vouched_documents(entity).map_err(Status::invalid_argument)?;
+        let open = vouched.iter().find(|document| {
+            !self
+                .approval
+                .governs(pb::EntityKind::Document, &document.namespace)
+        });
+        match open {
+            Some(open) => Err(crate::conv::approval_source_ungoverned(kind, id, open)),
+            None => Ok(vouched),
+        }
     }
 
     /// Strip any `ProtectionAnnotation` from a proposed entity and decide
@@ -12175,7 +12209,9 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         .await?;
         self.refuse_protected(op_metas.iter().map(|m| (m.kind, &m.id)))
             .await?;
-        let approval = self.judge_landing_approval(principal.as_ref(), &op_metas, &req)?;
+        let approval = self
+            .judge_landing_approval(principal.as_ref(), &op_metas, &req)
+            .await?;
 
         let mut type_library_changes = crate::type_libraries::TypeLibraryChanges::default();
         for meta in &op_metas {

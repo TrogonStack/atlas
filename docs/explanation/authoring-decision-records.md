@@ -88,8 +88,9 @@ Documents count because they hold the text a Decision was approved with, and
 the images and other files that text lists as `related_content`. A Decision
 whose record profile pins a Document outside these namespaces is refused with
 `APPROVAL_SOURCE_UNGOVERNED`, and so is a Document that lists one, since anyone
-could rewrite that text or replace that image later. Keep unrelated documents in
-another namespace.
+could rewrite that text or replace that image later. A text that was stored
+before the requirement is checked when a Decision pins it. Keep unrelated
+documents in another namespace.
 
 ### The approver grant
 
