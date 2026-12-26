@@ -1,9 +1,10 @@
 # Authoring decision records in Atlas
 
-Status: [approval](#approval) is implemented. The rest of this page is
-proposed. [Architecture decision records](architecture-decision-records.md)
-describes the workflow in use until then, where Markdown files are the source
-and Atlas plans manifests from them.
+Status: [approval](#approval) and [generated files](#generated-files) are
+implemented. The rest of this page is proposed.
+[Architecture decision records](architecture-decision-records.md) describes the
+workflow in use until then, where Markdown files are the source and Atlas plans
+manifests from them.
 
 ## Product intent
 
@@ -201,12 +202,29 @@ the repository must restrict that to its approvers.
 
 ## Generated files
 
-The renderer writes the current revision at the record's usual path and keeps
-older revisions beside it. The same model state always renders the same bytes,
-so a check can compare them.
+`trogon-atlas adr render` writes the log into a repository, one folder per
+record with its text, images and other files. The same model state always
+renders the same bytes, so `--check` can tell when a file is not what Atlas
+holds. The [reference](../reference/decision-record-files.md) has the exact
+rules.
 
-Front matter comes from the Decision and its record profile. The body is the
-retained text of the source Document, unchanged.
+### Only the current revision is a file
+
+Git already keeps older text, so each approved revision is one commit with its
+own tag, and the generated file links the tags. Older revisions could also be
+kept as files next to the current one. They are not, because a search of the
+repository would then return rules that no longer apply beside the ones that do,
+and a person or an agent could follow the wrong one.
+
+Atlas keeps every revision, so the files can still be generated later if a log
+needs them.
+
+### A file belongs to the revision that uses it
+
+An image or a schema is a Document of its own, pinned at an exact version by the
+text that uses it. A new version of the file therefore leaves the older revision
+as it was approved. An edit in place does not: it changes every revision that
+pins that version.
 
 ## Data that must survive
 
@@ -237,7 +255,7 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | --- | --- | --- |
 | Approval (shipped) | The grant, the digest on `MergeBranch`, the approval on the changeset and refusals on every write route, with CLI support. | A writer and an admin without the grant are refused on each route, and an approver lands a record. |
 | Revisions | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
-| Rendering | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
+| Rendering (shipped) | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
 | Pull requests | The repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
 | Durability | The policy exemption and a tested restore. | A restored server answers with the same revisions and approvals. |
 | Loading | A real log moved into Atlas. | Rendered files match the reviewed text of every record. |

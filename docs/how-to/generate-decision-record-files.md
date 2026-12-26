@@ -1,0 +1,104 @@
+# Generate decision record files from Atlas
+
+Write a decision log that lives in Atlas into a repository as Markdown, so
+people can read, search and diff it without Atlas. Then check in CI that nobody
+edited the files by hand.
+
+For why the files are a projection, read
+[Authoring decision records in Atlas](../explanation/authoring-decision-records.md).
+For the exact rules, read the
+[decision record files reference](../reference/decision-record-files.md).
+
+## Before you start
+
+You need:
+
+- records in Atlas that carry a
+  [record profile](../reference/decision-record-profile-contracts.md) with a
+  source Document in `text/markdown`
+- a credential with the `reader` role, in `TROGON_ATLAS_AUTH_TOKEN`
+- a checkout of the repository
+
+## Describe the layout
+
+Add a layout file to the repository. It says which log the repository shows and
+how it names things:
+
+```yaml
+version: 1
+log: platform
+namespace: platform-decisions
+directory: docs/adrs
+revision_url: https://github.com/example/platform/tree/adr-{record_id}-r{revision}/docs/adrs/{record_id}
+states:
+  proposed: [Reviewing, Draft]
+  accepted: [Approved]
+  rejected: [Rejected]
+  withdrawn: [Withdrawn]
+  superseded: [Replaced]
+  deprecated: [Withdrawn]
+tag_fields: [category]
+```
+
+## Write the files
+
+From the root of the repository:
+
+```sh
+trogon-atlas adr render --layout adr.yaml
+```
+
+Each record gets a folder named after its identifier, with a `README.md` and
+the record's other files. Folders you wrote by hand and have not loaded into
+Atlas are left alone, so a log can move one record at a time.
+
+If the command lists a file as `not in Atlas`, someone added it to the folder by
+hand, or it was left out when the record was loaded. Attach it in Atlas to keep
+it, or delete it with `--prune`.
+
+## Add an image or another file
+
+1. Create a Document with the file's bytes in `retainedContent`.
+2. Give it a `CodeRefAnnotation` whose `path` is where the file belongs, such as
+   `docs/adrs/0007/assets/flow.png`.
+3. List it in `relatedContent` of the Document that holds the record's text.
+4. Link it from the text with a relative path, such as
+   `![Message flow](./assets/flow.png)`.
+
+To change a file that an earlier revision already uses, create a new version of
+its Document. An edit in place also changes the earlier revision.
+
+## Review a draft as files
+
+Render the Atlas branch that holds the draft into a Git branch:
+
+```sh
+git switch -c adr-0007-revision-2
+trogon-atlas --branch @alice:adr-0007 adr render --layout adr.yaml
+git diff
+```
+
+After the draft lands in Atlas, the same files match baseline, so what was
+reviewed is what landed.
+
+## Check the files in CI
+
+```sh
+trogon-atlas adr render --layout adr.yaml --check
+```
+
+The command changes nothing. It exits 1 and lists every file that is not what
+Atlas would write.
+
+## Keep a link to every revision
+
+Give each approved revision its own commit, and tag that commit with the name
+that `revision_url` uses:
+
+```sh
+git tag adr-0007-r2
+git push origin adr-0007-r2
+```
+
+The `Revisions` section of a record links its older revisions through those
+tags. `git log -- docs/adrs/0007` shows what changed between them.
