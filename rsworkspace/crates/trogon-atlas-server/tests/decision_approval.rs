@@ -41,9 +41,18 @@ async fn client() -> Client {
 }
 
 async fn serve(store: Arc<trogon_atlas_store::NatsStore>, governed: &[&str]) -> Client {
+    serve_with(store, governed, |service| service).await
+}
+
+async fn serve_with(
+    store: Arc<trogon_atlas_store::NatsStore>,
+    governed: &[&str],
+    configure: impl FnOnce(AtlasServiceImpl) -> AtlasServiceImpl,
+) -> Client {
     let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_approval_policy(ApprovalPolicy::parse(governed).unwrap());
+    let service = configure(service);
     let registry = TokenRegistry::from_file_contents(
         toml::from_str(&format!(
             r#"
@@ -858,6 +867,84 @@ async fn a_merge_keeps_the_history_of_a_record_in_order() {
     assert!(stored(&mut client, pb::EntityKind::Decision, record(2))
         .await
         .is_none());
+}
+
+/// A catalog can outgrow the snapshot that other checks read. Records must
+/// still land, and their history must still be checked in full.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_catalog_over_its_snapshot_cap_keeps_the_history_rules() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut client = serve_with(store, &[GOVERNED], |service| service.with_snapshot_cap(1)).await;
+    let record = |version| id(GOVERNED, "0001", version);
+    draft(&mut client, GOVERNED, 1).await;
+    let image = id(GOVERNED, "diagram", 1);
+    put(
+        &mut client,
+        AGENT,
+        Some(BRANCH),
+        document(&image, "Diagram"),
+    )
+    .await
+    .unwrap();
+    list_file(&mut client, whole(&image)).await;
+    approve(&mut client).await;
+
+    let second = record(2);
+    draft(&mut client, GOVERNED, 2).await;
+    edit_draft(&mut client, pb::EntityKind::Decision, record(1), |kind| {
+        let pb::entity::Kind::Decision(first) = kind else {
+            panic!("a Decision");
+        };
+        first.status = pb::DecisionStatus::Superseded as i32;
+        first.replaced_by = Some(pb::DecisionReplacement {
+            decision: Some(pb::DecisionRef { id: Some(second) }),
+            ..Default::default()
+        });
+    })
+    .await;
+    approve(&mut client).await;
+
+    // Revision 1 is reached from its image through its text, neither of which
+    // the merge writes.
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    edit_draft(&mut client, pb::EntityKind::Document, image, |kind| {
+        let pb::entity::Kind::Document(image) = kind else {
+            panic!("a Document");
+        };
+        let replaced = "Another diagram";
+        image.body = Some(pb::document::Body::Retained(pb::RetainedDocumentText {
+            media_type: Some(pb::MediaType {
+                value: "text/markdown".into(),
+            }),
+            content: replaced.into(),
+            digest: Some(trogon_atlas_core::specification::content_digest(replaced)),
+        }));
+    })
+    .await;
+    let refused = merge(
+        &mut client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["rule"], "older_revision_in_use");
+    assert_eq!(info.metadata["entity"], "document/decisions/diagram@1");
 }
 
 #[tokio::test(flavor = "multi_thread")]

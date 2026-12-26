@@ -98,7 +98,10 @@ fn is_record(entity: &pb::Entity) -> bool {
 }
 
 /// Refuse a landing that would break the history of a record in a namespace
-/// that requires approval. `stored` is baseline before the landing. Dates are
+/// that requires approval. `stored` holds, as they are before the landing,
+/// every version of the Decisions it writes and the Documents it writes. When
+/// it changes one of those Documents, it holds every Decision that needs
+/// approval, with its text, since any of them can use that Document. Dates are
 /// required only of a landing someone approves: the day is then known, while a
 /// bulk load can hold records whose day nobody wrote down.
 ///
@@ -271,11 +274,9 @@ fn check_older_revisions(
         .iter()
         .filter(|write| write.kind == EntityKind::Document)
         .filter(|write| {
-            documents.get(&exact(write.id)).is_some_and(|before| {
-                write
-                    .entity
-                    .is_none_or(|after| !same_content(before, after))
-            })
+            documents
+                .get(&exact(write.id))
+                .is_some_and(|before| changes_content(before, write.entity))
         })
         .map(|write| (exact(write.id), write.id))
         .collect();
@@ -318,17 +319,18 @@ fn check_older_revisions(
     Ok(())
 }
 
-/// Whether both hold the same bytes and list the same files. A title, a
-/// subject or an annotation can change without changing what was approved.
-fn same_content(before: &pb::Entity, after: &pb::Entity) -> bool {
-    let (
-        Some(pb::entity::Kind::Document(before_text)),
-        Some(pb::entity::Kind::Document(after_text)),
-    ) = (&before.kind, &after.kind)
-    else {
-        return false;
+/// Whether a write changes a Document's bytes or the files it lists, or
+/// deletes it. A title, a subject or an annotation can change without changing
+/// what was approved.
+#[must_use]
+pub fn changes_content(before: &pb::Entity, after: Option<&pb::Entity>) -> bool {
+    let body = |entity: &pb::Entity| match &entity.kind {
+        Some(pb::entity::Kind::Document(document)) => document.body.clone(),
+        _ => None,
     };
-    before_text.body == after_text.body && vouched_documents(before) == vouched_documents(after)
+    after.is_none_or(|after| {
+        body(before) != body(after) || vouched_documents(before) != vouched_documents(after)
+    })
 }
 
 #[cfg(test)]

@@ -3351,37 +3351,22 @@ impl AtlasServiceImpl {
                 if lands {
                     continue;
                 }
-                match self.store.get(pb::EntityKind::Document, &text, None).await {
-                    Ok(stored) => {
-                        self.require_governed_documents(
-                            pb::EntityKind::Document,
-                            &text,
-                            &stored.entity,
-                        )?;
-                    }
-                    // Admission refuses a record whose text is missing.
-                    Err(trogon_atlas_store::error::StoreError::NotFound) => {}
-                    Err(error) => return Err(store_err(error)),
+                // Admission refuses a record whose text is missing.
+                if let Some(stored) = self.stored_document(&text).await? {
+                    self.require_governed_documents(pb::EntityKind::Document, &text, &stored)?;
                 }
             }
         }
         Ok(())
     }
 
-    /// Hold the landing to what the history of a record depends on. Reads the
-    /// whole baseline, whoever asks, because a record the caller cannot see can
-    /// still depend on what they change.
+    /// Hold the landing to what the history of a record depends on.
     async fn require_ordered_history(
         &self,
         metas: &[OpMetaLike],
         dates_required: bool,
     ) -> Result<(), Status> {
-        let baseline = self.baseline_snapshot_with_truncation().await?;
-        if baseline.truncated {
-            return Err(Status::resource_exhausted(
-                "the history of the records cannot be checked: baseline exceeds the entity cap",
-            ));
-        }
+        let stored = self.records_behind(metas).await?;
         let writes: Vec<_> = metas
             .iter()
             .map(|meta| crate::record_history::Write {
@@ -3390,9 +3375,116 @@ impl AtlasServiceImpl {
                 entity: meta.entity.as_ref().filter(|_| meta.is_put),
             })
             .collect();
-        let stored = baseline.entities.iter().map(|row| &row.entity);
-        crate::record_history::check(&self.approval, stored, &writes, dates_required)
+        crate::record_history::check(&self.approval, &stored, &writes, dates_required)
             .map_err(|broken| crate::conv::record_history_broken(&broken))
+    }
+
+    /// What is stored of the records a landing can affect. It reads the store
+    /// and not the snapshot, whose entity cap would otherwise decide whether
+    /// records can land at all, and it reads for every caller alike, because a
+    /// record the caller cannot see can still depend on what they change.
+    async fn records_behind(&self, metas: &[OpMetaLike]) -> Result<Vec<pb::Entity>, Status> {
+        let governed = |kind| {
+            metas
+                .iter()
+                .filter(move |meta| meta.kind == kind)
+                .filter(|meta| self.approval.governs(meta.kind, &meta.id.namespace))
+        };
+        let mut stored = Vec::new();
+        let mut rewrites = false;
+        for meta in governed(pb::EntityKind::Document) {
+            let Some(before) = self.stored_document(&meta.id).await? else {
+                continue;
+            };
+            let after = meta.entity.as_ref().filter(|_| meta.is_put);
+            rewrites |= crate::record_history::changes_content(&before, after);
+            stored.push(before);
+        }
+
+        if !rewrites {
+            let families: std::collections::BTreeSet<(&str, &str)> =
+                governed(pb::EntityKind::Decision)
+                    .map(|meta| (meta.id.namespace.as_str(), meta.id.slug.as_str()))
+                    .collect();
+            for (namespace, slug) in families {
+                stored.extend(
+                    self.stored_decisions(&[namespace.to_string()], Some(slug))
+                        .await?,
+                );
+            }
+            return Ok(stored);
+        }
+        // Any record can use a Document that changes, as its text or through
+        // the files its text lists.
+        let decisions = self.stored_decisions(&[], None).await?;
+        let mut texts: std::collections::BTreeMap<(String, String, u64), pb::Id> = decisions
+            .iter()
+            .filter_map(|decision| crate::approval::vouched_documents(decision).ok())
+            .flatten()
+            .map(|id| ((id.namespace.clone(), id.slug.clone(), id.version), id))
+            .collect();
+        for meta in governed(pb::EntityKind::Document) {
+            texts.remove(&(
+                meta.id.namespace.clone(),
+                meta.id.slug.clone(),
+                meta.id.version,
+            ));
+        }
+        let texts: Vec<pb::Id> = texts.into_values().collect();
+        for chunk in texts.chunks(PROTECTION_LOOKUP_CONCURRENCY) {
+            let reads = chunk.iter().map(|id| self.stored_document(id));
+            for text in futures::future::join_all(reads).await {
+                stored.extend(text?);
+            }
+        }
+        stored.extend(decisions);
+        Ok(stored)
+    }
+
+    async fn stored_document(&self, id: &pb::Id) -> Result<Option<pb::Entity>, Status> {
+        match self.store.get(pb::EntityKind::Document, id, None).await {
+            Ok(row) => Ok(Some(row.entity)),
+            Err(trogon_atlas_store::error::StoreError::NotFound) => Ok(None),
+            Err(error) => Err(store_err(error)),
+        }
+    }
+
+    /// Every stored version of the Decisions that need approval, in the given
+    /// namespaces (all of them when empty).
+    async fn stored_decisions(
+        &self,
+        namespaces: &[String],
+        slug: Option<&str>,
+    ) -> Result<Vec<pb::Entity>, Status> {
+        let rows = self
+            .store
+            .list(
+                ListFilter {
+                    kinds: &[pb::EntityKind::Decision],
+                    namespaces,
+                    slug,
+                    latest_versions_only: false,
+                },
+                Some(MAX_PROJECTION_ENTITIES + 1),
+                None,
+            )
+            .await
+            .map_err(store_err)?;
+        if rows.len() > MAX_PROJECTION_ENTITIES {
+            return Err(Status::resource_exhausted(
+                "the history of the records cannot be checked: too many Decisions",
+            ));
+        }
+        Ok(rows
+            .into_iter()
+            .map(|row| row.entity)
+            .filter(|entity| {
+                entity_id(entity).is_ok_and(|id| {
+                    self.approval
+                        .governs(pb::EntityKind::Decision, &id.namespace)
+                })
+            })
+            .collect())
     }
 
     /// The Documents this entity vouches for, once each of them needs approval
