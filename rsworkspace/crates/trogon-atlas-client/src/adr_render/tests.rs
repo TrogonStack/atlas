@@ -687,6 +687,17 @@ fn a_long_link_is_never_split() {
     );
 }
 
+/// What a reader sees in each code span.
+fn shown_code(text: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Parser};
+    Parser::new(text)
+        .filter_map(|event| match event {
+            Event::Code(code) => Some(code.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn wrapping_keeps_the_spaces_inside_code() {
     for (text, expected) in [
@@ -696,9 +707,12 @@ fn wrapping_keeps_the_spaces_inside_code() {
             "- **R** Use ``a ` b  c``, not `d\n",
         ),
         ("Not \\`a  b\\` code", "- **R** Not \\`a b\\` code\n"),
-        ("Use `a\n  b` now.", "- **R** Use `a b` now.\n"),
+        ("Use `a\n  b` now.", "- **R** Use `a   b` now.\n"),
+        ("Use `a  \nb`  \n  now.", "- **R** Use `a   b` now.\n"),
     ] {
-        assert_eq!(markdown::list_item("**R**", text), expected);
+        let item = markdown::list_item("**R**", text);
+        assert_eq!(item, expected);
+        assert_eq!(shown_code(&item), shown_code(text), "{text}");
     }
     let filler = "x".repeat(74);
     assert_eq!(

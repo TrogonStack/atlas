@@ -102,10 +102,11 @@ impl Catalog {
         Ok(missing.into_values().collect())
     }
 
-    /// Whether this is what one state of Atlas holds for the log, given that
-    /// state's entries in the namespaces this was read from. A read takes
-    /// several requests, so a write in between can hide a revision or pair a
-    /// record with another revision's files.
+    /// Whether this is all the log needs from `state`, the entries of the
+    /// namespaces it was read from. A read takes several requests, so a write
+    /// in between can hide a revision or pair a record with another revision's
+    /// files. The entries are read last, so whatever agrees was in Atlas
+    /// together at the moment between the two.
     pub(super) fn agrees_with(&self, namespace: &str, state: &[pb::SnapshotEntry]) -> Result<bool> {
         let mut decisions = BTreeMap::new();
         let mut documents = BTreeMap::new();

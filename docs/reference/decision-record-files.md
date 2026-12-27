@@ -7,9 +7,10 @@ The command reads one decision log from one Atlas branch, baseline by default,
 and compares it with a repository. The same records always render to the same
 bytes. It never changes Atlas, and it does not run Git.
 
-A read takes several requests. The command compares what it read with the
-content hashes of one state of Atlas, and reads again when a change landed
-meanwhile, so the files never mix two states. If the log never settles, the
+A read takes several requests. The command then compares what it read with the
+content hashes Atlas reports, and reads again when they differ, so a change that
+lands meanwhile does not mix old and new records. Only a change that is undone
+again during the same read can go unnoticed. If the log never settles, the
 command writes nothing and exits with the code for an unavailable server.
 
 A write that fails partway leaves the files it already changed. Run the command

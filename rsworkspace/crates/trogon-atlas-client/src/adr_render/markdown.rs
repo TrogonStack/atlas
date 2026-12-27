@@ -60,7 +60,7 @@ pub fn list_item(lead: &str, text: &str) -> String {
 /// The words of `text` when it follows `lead`. Code counts as part of a word,
 /// because the spaces inside it are shown.
 fn words(lead: &str, text: &str) -> Vec<String> {
-    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let lines: Vec<&str> = text.lines().collect();
     let line = format!("{lead} {}", lines.join(" "));
     let code: Vec<Range<usize>> = Parser::new(&line)
         .into_offset_iter()
