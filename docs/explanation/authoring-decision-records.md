@@ -84,10 +84,13 @@ a merge. An approver approves that merge, or a grant holder lands it
 admins and grant holders as well. All of them keep working on a branch, which
 is where a record is drafted, corrected or undone.
 
-Documents count because they hold the text a Decision was approved with. A
-Decision whose record profile pins a Document outside these namespaces is
-refused with `APPROVAL_SOURCE_UNGOVERNED`, since anyone could rewrite that text
-later. Keep unrelated documents in another namespace.
+Documents count because they hold the text a Decision was approved with, and
+the images and other files that text lists as `related_content`. A Decision
+whose record profile pins a Document outside these namespaces is refused with
+`APPROVAL_SOURCE_UNGOVERNED`, and so is a Document that lists one, since anyone
+could rewrite that text or replace that image later. A text that was stored
+before the requirement is checked when a Decision pins it. Keep unrelated
+documents in another namespace.
 
 ### The approver grant
 

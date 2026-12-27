@@ -48,7 +48,7 @@ instead of re-deriving category from code or reason on its own.
 | `APPROVAL_REQUIRED` | `FAILED_PRECONDITION` | `precondition` | `entity` (`kind/namespace/slug@version`), the first record that needs an approver, and `approval_digest` when the refused write is a merge. Every such record is also listed as a `PreconditionFailure` violation of type `APPROVAL_REQUIRED`. |
 | `APPROVAL_NOT_GRANTED` | `PERMISSION_DENIED` | `unauthorized` | `entity`, the first record the caller may not approve, or may not land without an approver. Every such record is also listed as a `PreconditionFailure` violation of type `APPROVAL_NOT_GRANTED`. |
 | `APPROVAL_STALE` | `FAILED_PRECONDITION` | `stale_state` | `approval_digest`, the digest the caller named, and `current_digest`, the digest of what the branch lands now |
-| `APPROVAL_SOURCE_UNGOVERNED` | `FAILED_PRECONDITION` | `precondition` | `entity`, the record (`namespace/slug@version`), and `source`, the Document it pins |
+| `APPROVAL_SOURCE_UNGOVERNED` | `FAILED_PRECONDITION` | `precondition` | `entity`, the record, or the Document that lists a file (`namespace/slug@version`), and `source`, the Document it pins or lists |
 
 `PARTIAL_APPLY` and `UNAVAILABLE` share the `UNAVAILABLE` gRPC code on
 purpose: both mean "retry later", but only `PARTIAL_APPLY` means a batch
@@ -119,7 +119,8 @@ next action is `request_approval`: put the change on a branch and ask an
 approver to merge it. `APPROVAL_NOT_GRANTED` has the same next action and means
 the caller tried to approve, or to bypass approval, without the grant for it. After `APPROVAL_STALE`, read the
 branch again and approve the new digest. After `APPROVAL_SOURCE_UNGOVERNED`,
-move the source Document into a namespace that requires approval.
+move the source Document, or the listed file, into a namespace that requires
+approval.
 
 `EXPORT_INCOMPLETE` is `ExportAttestedModel` refusing a bundle that would
 not cover its whole scope. Retrying returns the same refusal while the
