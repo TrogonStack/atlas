@@ -299,3 +299,19 @@ async fn a_log_larger_than_one_default_message_is_read() {
     let (code, report) = atlas.render(&[]);
     assert_eq!(code, 0, "{report}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_linked_directory_is_refused_before_atlas_is_asked() {
+    let atlas = Atlas {
+        endpoint: "http://127.0.0.1:1".to_string(),
+        repository: tempfile::tempdir().unwrap(),
+    };
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(atlas.repository.path().join("adr.yaml"), LAYOUT).unwrap();
+    std::os::unix::fs::symlink(outside.path(), atlas.repository.path().join("src")).unwrap();
+    let out = atlas.run(&["adr", "render", "--layout", "adr.yaml"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(5), "{stderr}");
+    assert!(stderr.contains("symbolic link"), "{stderr}");
+}

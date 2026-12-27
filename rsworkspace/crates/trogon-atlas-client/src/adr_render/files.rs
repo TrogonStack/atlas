@@ -7,7 +7,11 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 
-use super::{path::RecordPath, record::GENERATED_MARK, Layout, RenderedRecord};
+use super::{
+    path::{collision_key, RecordPath},
+    record::GENERATED_MARK,
+    Layout, RenderedRecord,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -90,6 +94,19 @@ impl Report {
     }
 }
 
+/// The directory of the record folders. It does not have to exist yet.
+pub fn destination(repository: &Path, layout: &Layout) -> Result<PathBuf> {
+    if !repository.is_dir() {
+        crate::invalid_input!("{} is not a directory", repository.display());
+    }
+    let mut directory = repository.to_path_buf();
+    for part in layout.directory.split('/') {
+        directory.push(part);
+        refuse_link(&directory)?;
+    }
+    Ok(directory)
+}
+
 /// Bring the repository in line with the rendered records, or say where it
 /// is not.
 pub fn sync(
@@ -98,11 +115,7 @@ pub fn sync(
     records: &[RenderedRecord],
     mode: Mode,
 ) -> Result<Report> {
-    let mut directory = repository.to_path_buf();
-    for part in layout.directory.split('/') {
-        directory.push(part);
-        refuse_link(&directory)?;
-    }
+    let directory = destination(repository, layout)?;
     // Read every folder first, so a problem in one leaves all untouched.
     let folders = records
         .iter()
@@ -114,6 +127,17 @@ pub fn sync(
     for name in folders_in(&directory)? {
         if records.iter().any(|record| record.record_id == name) {
             continue;
+        }
+        let taken = collision_key(&name);
+        if let Some(record) = records
+            .iter()
+            .find(|record| collision_key(&record.record_id) == taken)
+        {
+            crate::invalid_input!(
+                "{} and record {} differ only in case, and some file systems hold only one of them; rename or remove the folder",
+                layout.folder(&name),
+                record.record_id
+            );
         }
         if layout.complete || is_generated(&directory.join(&name).join("README.md"))? {
             files.push(FileOutcome {
@@ -253,10 +277,17 @@ fn entries(directory: &Path) -> Result<Vec<(String, bool)>> {
     let mut found = Vec::new();
     for entry in listing {
         let entry = entry.with_context(|| format!("reading {}", directory.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
-            found.push((name, entry.file_type()?.is_dir()));
+        let name = entry.file_name();
+        if name.as_encoded_bytes().starts_with(b".") {
+            continue;
         }
+        let name = name.into_string().or_else(|name| {
+            crate::invalid_input!(
+                "{} holds {name:?}, whose name is not UTF-8; rename or remove it",
+                directory.display()
+            )
+        })?;
+        found.push((name, entry.file_type()?.is_dir()));
     }
     found.sort();
     Ok(found)

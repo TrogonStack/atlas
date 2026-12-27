@@ -142,9 +142,16 @@ fn markdown_text(document: &pb::Document) -> Result<&str, String> {
     if text.content.lines().next().map(str::trim_end) == Some("---") {
         return Err("its text starts with front matter, which Atlas writes itself".into());
     }
-    if markdown::has_section(&text.content, REVISIONS) {
+    let is_revisions = |title: &String| title.eq_ignore_ascii_case(REVISIONS);
+    if markdown::sections(&text.content).iter().any(is_revisions) {
         return Err(format!(
             "its text has a \"{REVISIONS}\" section, which Atlas writes itself"
+        ));
+    }
+    let followed = format!("{}\n\n## {REVISIONS}\n", text.content.trim_end());
+    if !markdown::sections(&followed).iter().any(is_revisions) {
+        return Err(format!(
+            "its text ends in a code block or comment that is still open, which would hide the \"{REVISIONS}\" section"
         ));
     }
     Ok(&text.content)

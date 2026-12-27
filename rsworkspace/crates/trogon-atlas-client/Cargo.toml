@@ -34,6 +34,8 @@ http-body = "1"
 bytes = { workspace = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
+unicode-normalization = "0.1"
+pulldown-cmark = { version = "0.13", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [dev-dependencies]

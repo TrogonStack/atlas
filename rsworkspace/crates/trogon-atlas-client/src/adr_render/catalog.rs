@@ -1,7 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
-use trogon_atlas_core::agent_metadata;
+use trogon_atlas_core::{
+    agent_metadata, entity_content_hash,
+    refs::{entity_id, entity_kind},
+};
 use trogon_atlas_proto as pb;
 
 use super::Layout;
@@ -17,7 +20,7 @@ type Key = (String, String, u64);
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Catalog {
     decisions: BTreeMap<Key, pb::Entity>,
-    documents: BTreeMap<Key, pb::Document>,
+    documents: BTreeMap<Key, pb::Entity>,
 }
 
 fn key(id: &pb::Id) -> Key {
@@ -33,24 +36,22 @@ impl Catalog {
 
     fn extend(&mut self, entities: impl IntoIterator<Item = pb::Entity>) {
         for entity in entities {
-            match &entity.kind {
-                Some(pb::entity::Kind::Decision(decision)) => {
-                    if let Some(id) = &decision.id {
-                        self.decisions.insert(key(id), entity);
-                    }
-                }
-                Some(pb::entity::Kind::Document(document)) => {
-                    if let Some(id) = &document.id {
-                        self.documents.insert(key(id), document.clone());
-                    }
-                }
-                _ => {}
-            }
+            let Some(key) = entity_id(&entity).map(key) else {
+                continue;
+            };
+            match entity_kind(&entity) {
+                Some(pb::EntityKind::Decision) => self.decisions.insert(key, entity),
+                Some(pb::EntityKind::Document) => self.documents.insert(key, entity),
+                _ => continue,
+            };
         }
     }
 
     pub fn document(&self, id: &pb::Id) -> Option<&pb::Document> {
-        self.documents.get(&key(id))
+        match &self.documents.get(&key(id))?.kind {
+            Some(pb::entity::Kind::Document(document)) => Some(document),
+            _ => None,
+        }
     }
 
     pub fn decision(&self, id: &pb::Id) -> Option<&pb::Entity> {
@@ -100,6 +101,51 @@ impl Catalog {
         }
         Ok(missing.into_values().collect())
     }
+
+    /// Whether this is what one state of Atlas holds for the log, given that
+    /// state's entries in the namespaces this was read from. A read takes
+    /// several requests, so a write in between can hide a revision or pair a
+    /// record with another revision's files.
+    pub(super) fn agrees_with(&self, namespace: &str, state: &[pb::SnapshotEntry]) -> Result<bool> {
+        let mut decisions = BTreeMap::new();
+        let mut documents = BTreeMap::new();
+        for entry in state {
+            let Some(id) = entry.entity.as_ref().and_then(|entity| entity.id.as_ref()) else {
+                continue;
+            };
+            match entry.entity.as_ref().map(pb::EntityRef::kind) {
+                Some(pb::EntityKind::Decision) => decisions.insert(key(id), &entry.content_hash),
+                Some(pb::EntityKind::Document) => documents.insert(key(id), &entry.content_hash),
+                _ => continue,
+            };
+        }
+        let unread = self
+            .missing(namespace)?
+            .iter()
+            .filter_map(|missing| missing.id.as_ref())
+            .any(|id| documents.contains_key(&key(id)));
+        Ok(!unread
+            && same(namespace, &self.decisions, &decisions)?
+            && same(namespace, &self.documents, &documents)?)
+    }
+}
+
+/// Whether everything read is still there unchanged, and nothing else is in
+/// the log's own namespace.
+fn same(
+    namespace: &str,
+    read: &BTreeMap<Key, pb::Entity>,
+    state: &BTreeMap<Key, &String>,
+) -> Result<bool> {
+    for (key, entity) in read {
+        let hash = entity_content_hash(entity)?.to_hex();
+        if state.get(key).is_none_or(|current| **current != hash) {
+            return Ok(false);
+        }
+    }
+    Ok(state
+        .keys()
+        .all(|key| key.0 != namespace || read.contains_key(key)))
 }
 
 /// The Documents a text lists as related content, in its order. One that is
@@ -137,29 +183,25 @@ pub async fn fetch(client: &Client, layout: &Layout) -> Result<Catalog> {
     .await
 }
 
-/// Read until two reads in a row agree. A read takes several requests, and
-/// each one sees Atlas as it is at that moment, so a write in between can hide
-/// a revision or pair a record with another revision's files.
+/// Read until everything read belongs to one state of Atlas.
 pub(super) async fn settled<F, R>(mut read: F) -> Result<Catalog>
 where
     F: FnMut() -> R,
-    R: std::future::Future<Output = Result<Catalog>>,
+    R: std::future::Future<Output = Result<Option<Catalog>>>,
 {
-    let mut previous = read().await?;
-    for _ in 1..MAX_READS {
-        let next = read().await?;
-        if next == previous {
-            return Ok(next);
+    for _ in 0..MAX_READS {
+        if let Some(catalog) = read().await? {
+            return Ok(catalog);
         }
-        previous = next;
     }
     Err(tonic::Status::unavailable(
-        "the decision log kept changing while it was read; run the command again",
+        "the decision log kept changing while it was read; run the command again, and update it if Atlas is newer",
     )
     .into())
 }
 
-async fn read(client: &mut Client, namespace: &str) -> Result<Catalog> {
+/// One read, or none when Atlas changed before it was complete.
+async fn read(client: &mut Client, namespace: &str) -> Result<Option<Catalog>> {
     let mut catalog = Catalog::default();
     let mut page_token = String::new();
     loop {
@@ -179,11 +221,7 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Catalog> {
             .await
             .context("ListEntities failed")?
             .into_inner();
-        if page.snapshot_truncated {
-            crate::invalid_input!(
-                "namespace {namespace:?} cannot be read completely: the server snapshot exceeds its entity cap"
-            );
-        }
+        refuse_partial(namespace, page.snapshot_truncated)?;
         catalog.extend(page.entities);
         if page.next_page_token.is_empty() {
             break;
@@ -207,5 +245,37 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Catalog> {
             catalog.extend(found.entities);
         }
     }
-    Ok(catalog)
+
+    let namespaces: BTreeSet<String> = catalog
+        .documents
+        .keys()
+        .map(|(owner, ..)| owner.clone())
+        .chain(
+            catalog
+                .missing(namespace)?
+                .into_iter()
+                .filter_map(|missing| Some(missing.id?.namespace)),
+        )
+        .chain([namespace.to_string()])
+        .collect();
+    let state = client
+        .get_snapshot_id(pb::GetSnapshotIdRequest {
+            namespaces: namespaces.into_iter().collect(),
+            include_entries: true,
+        })
+        .await
+        .context("GetSnapshotId failed")?
+        .into_inner();
+    refuse_partial(namespace, state.truncated)?;
+    let agrees = catalog.agrees_with(namespace, &state.entries)?;
+    Ok(agrees.then_some(catalog))
+}
+
+fn refuse_partial(namespace: &str, truncated: bool) -> Result<()> {
+    if truncated {
+        crate::invalid_input!(
+            "namespace {namespace:?} cannot be read completely: the server snapshot exceeds its entity cap"
+        );
+    }
+    Ok(())
 }

@@ -1756,9 +1756,7 @@ async fn run(
                     ))
                 })
                 .and_then(|text| adr_render::Layout::parse(&text))?;
-            if !repository.is_dir() {
-                trogon_atlas_client::invalid_input!("{} is not a directory", repository.display());
-            }
+            adr_render::destination(&repository, &layout)?;
             let client =
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
             let catalog = adr_render::fetch(&client, &layout).await?;

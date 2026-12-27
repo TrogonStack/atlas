@@ -7,9 +7,13 @@ The command reads one decision log from one Atlas branch, baseline by default,
 and compares it with a repository. The same records always render to the same
 bytes. It never changes Atlas, and it does not run Git.
 
-The log is read until two reads in a row agree, so a change that lands meanwhile
-cannot mix two states. If it never settles, the command writes nothing and exits
-with the code for an unavailable server.
+A read takes several requests. The command compares what it read with the
+content hashes of one state of Atlas, and reads again when a change landed
+meanwhile, so the files never mix two states. If the log never settles, the
+command writes nothing and exits with the code for an unavailable server.
+
+A write that fails partway leaves the files it already changed. Run the command
+again to finish.
 
 ## Options
 
@@ -25,7 +29,7 @@ with the code for an unavailable server.
 | --- | --- |
 | 0 | The repository matches Atlas, after writing when `--check` is not set. |
 | 1 | It does not match. The output lists why. |
-| 5 | The layout is invalid, the log has no visible record, or a record cannot be rendered. Nothing was written. |
+| 5 | The layout is invalid, the log has no visible record, a record cannot be rendered, or a path in the repository cannot be used. Nothing was written. |
 
 Other codes are those of every `trogon-atlas` command.
 
@@ -53,7 +57,8 @@ label can never contradict the status.
 
 A record is written to `<directory>/<record_id>/`. The identifier must be usable
 as a folder name: letters, digits, `-`, `_` and `.`, not starting with a dot.
-Two identifiers that differ only in case are refused.
+Two identifiers that differ only in case are refused, and so is a folder in the
+repository whose name differs from a record's only in case.
 
 | Path | Content |
 | --- | --- |
@@ -63,12 +68,12 @@ Two identifiers that differ only in case are refused.
 A related Document needs exactly one `CodeRefAnnotation` whose `path` is inside
 the record's folder, under one of those directories. Code references to other
 places are ignored. A related Document whose body is an external link has no
-file and is skipped. Two files that differ only in case are refused, because
-some file systems cannot hold both. File modes are not kept: a new script is not
-executable.
+file and is skipped. Two files whose names differ only in case, or in how an
+accent is encoded, are refused, because some file systems cannot hold both. File
+modes are not kept: a new script is not executable.
 
 Files and folders whose names start with a dot are ignored. A symbolic link
-anywhere in the path is refused.
+anywhere in the path is refused, and so is a name that is not UTF-8.
 
 ## Front matter
 
@@ -86,9 +91,10 @@ anywhere in the path is refused.
 | each `tag_fields` entry | The matching tag |
 
 The text must not have front matter or a `## Revisions` section of its own,
-because the command writes both. It must also match the digest in the record
-profile's `source`. A text that was edited without updating that digest is
-refused, because the record no longer vouches for it.
+because the command writes both. It must not end in a code block or comment that
+is still open, which would hide the revisions. It must also match the digest in
+the record profile's `source`. A text that was edited without updating that
+digest is refused, because the record no longer vouches for it.
 
 ## Revisions section
 

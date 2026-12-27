@@ -1,5 +1,7 @@
 use std::fmt;
 
+use unicode_normalization::UnicodeNormalization as _;
+
 const README: &str = "README.md";
 const FOLDERS: [&str; 3] = ["assets", "references", "scripts"];
 
@@ -40,12 +42,18 @@ impl RecordPath {
         &self.0
     }
 
-    /// Whether both cannot exist in one folder: the same name, a name that
-    /// differs only in case, or a file where the other needs a directory.
+    /// Whether both cannot exist in one folder: the same name to some file
+    /// system, or a file where the other needs a directory.
     pub fn collides_with(&self, other: &Self) -> bool {
-        let (a, b) = (self.0.to_lowercase(), other.0.to_lowercase());
+        let (a, b) = (collision_key(&self.0), collision_key(&other.0));
         a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
     }
+}
+
+/// Names with the same key are one name to a file system that ignores case and
+/// the way an accent is encoded, as macOS does by default.
+pub fn collision_key(name: &str) -> String {
+    name.nfd().flat_map(char::to_lowercase).nfc().collect()
 }
 
 impl fmt::Display for RecordPath {

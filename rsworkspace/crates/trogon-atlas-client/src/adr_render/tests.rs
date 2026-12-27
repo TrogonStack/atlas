@@ -3,7 +3,11 @@
 use std::{fs, path::Path};
 
 use serde_json::{json, Value};
-use trogon_atlas_core::specification::content_digest;
+use trogon_atlas_core::{
+    entity_content_hash,
+    refs::{entity_id, entity_kind},
+    specification::content_digest,
+};
 use trogon_atlas_proto as pb;
 
 use super::*;
@@ -147,13 +151,17 @@ fn catalog(manifests: &[Value]) -> Catalog {
 }
 
 fn unpinned_catalog(manifests: &[Value]) -> Catalog {
+    Catalog::from_entities(entities(manifests))
+}
+
+fn entities(manifests: &[Value]) -> Vec<pb::Entity> {
     let stream = manifests
         .iter()
         .map(Value::to_string)
         .collect::<Vec<_>>()
         .join("\n---\n");
-    let entities = manifest::parse_str(&stream, "test").unwrap();
-    Catalog::from_entities(entities.into_iter().map(|loaded| loaded.entity))
+    let loaded = manifest::parse_str(&stream, "test").unwrap();
+    loaded.into_iter().map(|loaded| loaded.entity).collect()
 }
 
 fn one_record() -> Vec<Value> {
@@ -359,6 +367,8 @@ fn two_files_cannot_take_the_same_place() {
     for (first, second) in [
         ("assets/flow.png", "assets/flow.png"),
         ("assets/flow.png", "assets/Flow.png"),
+        ("assets/caf\u{e9}.png", "assets/cafe\u{301}.png"),
+        ("assets/caf\u{e9}.png", "assets/CAFE\u{301}.png"),
         ("assets/flow", "assets/flow/one.png"),
     ] {
         let error = problem(&[
@@ -383,6 +393,17 @@ fn text_that_repeats_what_atlas_writes_is_refused() {
             "# Use queues\n\n## Revisions ##\n\n- One\n",
             "\"Revisions\" section",
         ),
+        (
+            "# Use queues\n\nRevisions\n---\n\n- One\n",
+            "\"Revisions\" section",
+        ),
+        (
+            "# Use queues\n\n```a``` and b\n\n## Revisions\n",
+            "\"Revisions\" section",
+        ),
+        ("# Use queues\n\n```text\nexample", "still open"),
+        ("# Use queues\n\n~~~~\nexample\n~~~\n", "still open"),
+        ("# Use queues\n\n<!-- Draft\n", "still open"),
     ] {
         let error = problem(&[
             document("queues", 1, &text(content), None),
@@ -666,6 +687,26 @@ fn a_long_link_is_never_split() {
     );
 }
 
+#[test]
+fn wrapping_keeps_the_spaces_inside_code() {
+    for (text, expected) in [
+        ("Use `a  b`  now.", "- **R** Use `a  b` now.\n"),
+        (
+            "Use ``a ` b  c``, not  `d",
+            "- **R** Use ``a ` b  c``, not `d\n",
+        ),
+        ("Not \\`a  b\\` code", "- **R** Not \\`a b\\` code\n"),
+        ("Use `a\n  b` now.", "- **R** Use `a b` now.\n"),
+    ] {
+        assert_eq!(markdown::list_item("**R**", text), expected);
+    }
+    let filler = "x".repeat(74);
+    assert_eq!(
+        markdown::list_item(&filler, "`a  b  c` end"),
+        format!("- {filler}\n  `a  b  c` end\n")
+    );
+}
+
 fn write(root: &Path, path: &str, content: &str) {
     let target = root.join(path);
     fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -728,6 +769,51 @@ fn files_atlas_does_not_have_stay_until_pruned() {
 }
 
 #[test]
+fn a_folder_whose_name_differs_only_in_case_is_never_taken_over() {
+    let root = tempfile::tempdir().unwrap();
+    let mut records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    records[0].record_id = "adr-a".to_string();
+    let theirs = "src/adrs/ADR-A/README.md";
+    write(root.path(), theirs, "Written by hand");
+    for mode in [
+        Mode::Check,
+        Mode::Write { prune: false },
+        Mode::Write { prune: true },
+    ] {
+        let error = sync(root.path(), &layout(), &records, mode).unwrap_err();
+        assert!(error.to_string().contains("only in case"), "{error}");
+    }
+    let kept = fs::read_to_string(root.path().join(theirs)).unwrap();
+    assert_eq!(kept, "Written by hand");
+    let folders = fs::read_dir(root.path().join("src/adrs")).unwrap().count();
+    assert_eq!(folders, 1);
+}
+
+// Only some file systems can hold such a name; macOS refuses to create it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_is_not_text_stops_the_run_before_it_changes_anything() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let root = tempfile::tempdir().unwrap();
+    let records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    let folder = root.path().join("src/adrs/0007");
+    fs::create_dir_all(&folder).unwrap();
+    let prune = Mode::Write { prune: true };
+    fs::write(folder.join(OsStr::from_bytes(b".hidden-\xff")), "").unwrap();
+    assert!(
+        sync(root.path(), &layout(), &records, prune)
+            .unwrap()
+            .matches
+    );
+    fs::write(folder.join("README.md"), "Edited by hand").unwrap();
+    fs::write(folder.join(OsStr::from_bytes(b"flow-\xff.png")), "").unwrap();
+    let error = sync(root.path(), &layout(), &records, prune).unwrap_err();
+    assert!(error.to_string().contains("not UTF-8"), "{error}");
+    let readme = fs::read_to_string(folder.join("README.md")).unwrap();
+    assert_eq!(readme, "Edited by hand");
+}
+
+#[test]
 fn a_file_can_take_the_place_of_a_directory_and_back() {
     let root = tempfile::tempdir().unwrap();
     let with_file = |path: &str| {
@@ -757,28 +843,76 @@ fn a_file_can_take_the_place_of_a_directory_and_back() {
     }
 }
 
+/// What Atlas answers about the state that holds exactly these manifests.
+fn snapshot(manifests: &[Value]) -> Vec<pb::SnapshotEntry> {
+    entities(&pinned(manifests))
+        .iter()
+        .map(|entity| pb::SnapshotEntry {
+            entity: Some(pb::EntityRef {
+                kind: entity_kind(entity).unwrap() as i32,
+                id: entity_id(entity).cloned(),
+            }),
+            content_hash: entity_content_hash(entity).unwrap().to_hex(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+#[test]
+fn a_read_must_be_exactly_one_state_of_atlas() {
+    let elsewhere = |content: &str| {
+        let mut notes = document("notes", 1, &text(content), None);
+        notes["metadata"]["namespace"] = json!("research");
+        notes
+    };
+    let mut body = text_with_files(BODY, &["notes"]);
+    body["relatedContent"][0]["document"]["document"]["id"]["namespace"] = json!("research");
+    let state = |revisions: u64, notes: Option<&str>| {
+        let mut state: Vec<Value> = (1..=revisions)
+            .flat_map(|version| {
+                [
+                    document("queues", version, &body, None),
+                    decision("queues", "0007", version, &json!({})),
+                ]
+            })
+            .collect();
+        state.extend(notes.map(elsewhere));
+        state
+    };
+    let now = state(2, Some("Now"));
+    let agrees = |read: &[Value], atlas: &[Value]| {
+        catalog(read)
+            .agrees_with("decisions", &snapshot(atlas))
+            .unwrap()
+    };
+    assert!(agrees(&now, &now));
+
+    let mut unrelated = now.clone();
+    let mut other = decision("other", "0001", 1, &json!({}));
+    other["metadata"]["namespace"] = json!("research");
+    unrelated.push(other);
+    assert!(agrees(&now, &unrelated), "not part of this log");
+
+    assert!(!agrees(&state(1, Some("Now")), &now), "missed a revision");
+    assert!(!agrees(&now, &state(1, Some("Now"))), "kept a deleted one");
+    assert!(!agrees(&state(2, Some("Before")), &now), "has an old file");
+    assert!(!agrees(&state(2, None), &now), "missed a file");
+    assert!(
+        agrees(&state(2, None), &state(2, None)),
+        "Atlas has no file"
+    );
+}
+
 #[tokio::test]
-async fn a_read_counts_only_once_it_repeats() {
-    let first = catalog(&one_record());
-    let second = Catalog::default();
-    let run = |reads: Vec<Catalog>| {
+async fn a_log_that_never_settles_is_an_error() {
+    let read = catalog(&one_record());
+    let run = |reads: Vec<Option<Catalog>>| {
         let mut reads = reads.into_iter();
         catalog::settled(move || std::future::ready(Ok(reads.next().unwrap())))
     };
-    let settled = run(vec![first.clone(), first.clone()]).await.unwrap();
-    assert_eq!(settled, first);
-    let settled = run(vec![second.clone(), first.clone(), first.clone()])
-        .await
-        .unwrap();
-    assert_eq!(settled, first);
-    let error = run(vec![
-        first.clone(),
-        second.clone(),
-        first.clone(),
-        second.clone(),
-    ])
-    .await
-    .unwrap_err();
+    let settled = run(vec![None, Some(read.clone())]).await.unwrap();
+    assert_eq!(settled, read);
+    let error = run(vec![None; 4]).await.unwrap_err();
     assert!(error.to_string().contains("kept changing"), "{error}");
 }
 
