@@ -135,6 +135,50 @@ hidden Decision never appears. Finding them scans every namespace the caller
 can see, so a large view can exceed the catalog work budget even when the
 record's own namespace is small.
 
+## ListDecisionRevisions
+
+Input is a namespace, a log name and a `record_id`, all required, and an
+optional `applied_on` day. A record that is absent, or hidden from the caller,
+is `NOT_FOUND`, and an unreadable profile answers as it does for
+`GetDecisionRecord`.
+
+The answer lists every revision of the record, newest first and never
+truncated. A revision is one version of the record's Decision. Each carries the
+same row as the list, and `change`, the Decision's `doc`, which says what the
+revision changed. A version with no record profile is listed without one.
+
+With `applied_on`, `applied` says which revision applied on that day:
+
+| Outcome | Meaning |
+| --- | --- |
+| `OUTCOME_APPLIED` | `decision` applied. |
+| `OUTCOME_NONE` | Nothing applied. The day is before the first decision, or after the record stopped applying. |
+| `OUTCOME_UNKNOWN` | A date that is missing or contradictory could change the answer. `unclear` names the revisions whose dates would settle it. |
+
+The answer uses only the dates the records state, never the time Atlas stored
+them:
+
+1. Only an adopted revision applies: ACCEPTED, SUPERSEDED or DEPRECATED. A
+   proposal never does. A status the server does not know could be either, so
+   that revision's date counts as missing.
+2. It applies from its `decided_on` until the next adopted revision's. When two
+   share a day, the later revision applies.
+3. A record replaced by another record stops applying on the day the
+   replacement was decided. A deprecated one stops on the `deprecated_on` of its
+   `LifecycleAnnotation`.
+4. A revision with no `decided_on` was decided at some point between the
+   revisions around it, so it makes only the days in that gap unknown. A date
+   earlier than a previous revision's counts as missing.
+5. An end with no date makes every day after the revision began unknown. A
+   replacement the caller cannot see answers as one with no date, and so does a
+   revision that names a successor in its own record that is earlier or was
+   never adopted.
+6. A revision with no `decided_on` that ended had been decided by that day.
+
+`unclear` names every revision whose date could settle the answer, so asking
+about all of them once is enough. Without `applied_on`, no replacement is read,
+and a failure to read one cannot affect the list.
+
 ## Source state
 
 Source state is computed on every read and never stored.
@@ -157,6 +201,7 @@ pin.
 | `ListDecisionLogs` | `list-decision-logs` | `list_decision_logs` |
 | `ListDecisionRecords` | `list-decision-records` | `list_decision_records` |
 | `GetDecisionRecord` | `get-decision-record` | `get_decision_record` |
+| `ListDecisionRevisions` | `list-decision-revisions` | `list_decision_revisions` |
 
 Each CLI command takes `--request` with the proto3 JSON request and prints the
 proto3 JSON response. Each MCP tool takes `request_json` in the same form. A
@@ -179,7 +224,8 @@ and a log page links back to the dashboard.
 The gateway exposes three read-only routes, `GET /api/decision-log/logs`,
 `/records` and `/record`. Each takes the request as JSON in the `request`
 query parameter, forwards the caller's credential and branch, and validates the
-request before it reaches the server.
+request before it reaches the server. The pages do not show a record's
+revisions yet, so `ListDecisionRevisions` has no route.
 
 - **Rendered Decision text.** The structured Decision's context, rationale,
   option descriptions and consequence text are Markdown and are rendered as

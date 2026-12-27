@@ -42,6 +42,10 @@ Covered by the backend query tests.
 | Pagination | A log larger than one page | Every record appears exactly once. A token used with another filter, caller or after a change is refused. |
 | Filtered pages | A source state filter across pages | The same rows regardless of which page is requested. |
 | Detail | A record with all four neighbor relations | The Decision, etag, source Document and every relation are returned in the documented order. |
+| History | Three dated revisions | Every revision is listed newest first with its change, and each day answers with the revision in force. |
+| History with a missing date | An undated revision between two dated ones | Only days in the gap are unknown, and the undated revision is named. |
+| End of a record | A record replaced by another, deprecated with and without a date, or only proposed | It stops applying on the stated day, is unknown without one, and a proposal never applied. |
+| Hidden replacement | A replacement the caller cannot see | The outcome is unknown and nothing about the replacement appears. |
 | Not found | An absent record, and a wrong namespace, log or identifier | Each is `NOT_FOUND`. |
 | Arguments | Missing or malformed namespace, log, identifier, dates, page size, page token and enum numbers | Each is `INVALID_ARGUMENT`. |
 | Unreadable profile | A Decision whose profile cannot be decoded | The answer is incomplete with a failure, never a verified empty log. |
@@ -55,9 +59,9 @@ Covered by the backend query tests.
 
 | Case | Required assertion |
 | --- | --- |
-| Client transport | Branch, credential and operational failure codes are preserved for the three queries. |
-| CLI | `list-decision-logs`, `list-decision-records` and `get-decision-record` return the fixture. An absent record exits with the not found failure. A malformed request fails before connecting. |
-| MCP | `list_decision_logs`, `list_decision_records` and `get_decision_record` return the fixture through the served tools. |
+| Client transport | Branch, credential and operational failure codes are preserved for every query. |
+| CLI | `list-decision-logs`, `list-decision-records`, `get-decision-record` and `list-decision-revisions` return the fixture. An absent record exits with the not found failure. A malformed request fails before connecting. |
+| MCP | `list_decision_logs`, `list_decision_records`, `get_decision_record` and `list_decision_revisions` return the fixture through the served tools. |
 
 ## Studio gateway
 
@@ -65,7 +69,7 @@ Covered by the gateway contract and bridge tests.
 
 | Case | Required assertion |
 | --- | --- |
-| Service | The canonical proto loads with exactly the three read methods, and every browser query name maps to one. |
+| Service | The canonical proto loads with exactly the service's read methods, and every browser query name maps to one. |
 | Read only | No mutation field or method is reachable, and a non-read HTTP method is refused. |
 | Request fidelity | Every request field survives the serializer. An enum typo is refused before the serializer can coerce it. |
 | Decoding | Responses decode with string enums and absent unset fields. `Any` metadata on the record Decision is decoded. |

@@ -1,9 +1,10 @@
 # Authoring decision records in Atlas
 
-Status: [approval](#approval) is implemented. The rest of this page is
-proposed. [Architecture decision records](architecture-decision-records.md)
-describes the workflow in use until then, where Markdown files are the source
-and Atlas plans manifests from them.
+Status: [approval](#approval) and the [revision queries](#revisions) are
+implemented. The rest of this page is proposed.
+[Architecture decision records](architecture-decision-records.md) describes the
+workflow in use until then, where Markdown files are the source and Atlas plans
+manifests from them.
 
 ## Product intent
 
@@ -42,13 +43,15 @@ source Document.
 | Question | Answer |
 | --- | --- |
 | What applies now? | The latest version on baseline, which is the one the decision log already lists. |
-| What applied on a date? | The version with the latest `decided_on` on or before that date. |
+| What applied on a date? | The version in force that day, from the dates the records state. |
 | When is the answer unknown? | When a version that could change the answer has no `decided_on`. Atlas says so and does not guess. |
 | What did an old citation mean? | The exact version it names, which stays readable. |
 
 The date is the approval date the record states. It is not the time Atlas
 stored the record, which is what [changesets](changesets.md) use for as-of
-reads.
+reads. `ListDecisionRevisions` answers these questions for one record; the
+[decision log contract](../reference/decision-log-contracts.md#listdecisionrevisions)
+has the exact rules.
 
 Numbered rules need no new field. Each rule is a declared anchor of the source
 Document, such as `rule-5`, so a Decision or Document can already select one

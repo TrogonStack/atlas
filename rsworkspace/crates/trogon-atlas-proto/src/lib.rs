@@ -804,6 +804,7 @@ mod namespace_contract {
             "ListDecisionLogs",
             "ListDecisionRecords",
             "GetDecisionRecord",
+            "ListDecisionRevisions",
         ] {
             assert!(
                 index.methods.contains_key(&format!(

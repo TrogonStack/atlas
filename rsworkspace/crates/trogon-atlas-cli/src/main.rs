@@ -366,6 +366,13 @@ enum Cmd {
         #[arg(long)]
         request: String,
     },
+    /// List every revision of one decision record, and which one applied on a
+    /// day, using proto3 JSON `ListDecisionRevisionsRequest`.
+    ListDecisionRevisions {
+        /// Proto3 JSON `ListDecisionRevisionsRequest`.
+        #[arg(long)]
+        request: String,
+    },
     /// Inspect a whole Document or anchor using proto3 JSON `GetDocumentDetailRequest`.
     GetDocumentDetail {
         /// Proto3 JSON `GetDocumentDetailRequest`.
@@ -2691,6 +2698,31 @@ async fn run(
             .await?;
             let result =
                 trogon_atlas_client::decision_log::get_decision_record(&mut client, request)
+                    .await?;
+            if text {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
+            Ok((ExitCode::SUCCESS, Some(result)))
+        }
+        Cmd::ListDecisionRevisions { request } => {
+            let json = serde_json::from_str(&request).map_err(|error| {
+                trogon_atlas_client::failure::invalid_input(format!(
+                    "invalid request JSON: {error}"
+                ))
+            })?;
+            let request = trogon_atlas_client::decision_log::parse_request(
+                "ListDecisionRevisionsRequest",
+                &json,
+            )?;
+            let mut client = connect_decision_log_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch,
+            )
+            .await?;
+            let result =
+                trogon_atlas_client::decision_log::list_decision_revisions(&mut client, request)
                     .await?;
             if text {
                 println!("{}", serde_json::to_string_pretty(&result)?);
