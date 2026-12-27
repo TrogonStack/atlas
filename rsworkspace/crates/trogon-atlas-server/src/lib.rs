@@ -38,6 +38,7 @@ mod ontology_samples;
 pub mod operation_receipts;
 pub mod ownership;
 pub mod protection;
+pub mod record_history;
 mod responsibility_resources;
 pub mod scope;
 pub mod search;

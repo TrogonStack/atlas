@@ -166,6 +166,7 @@ pub mod reason {
     pub const APPROVAL_NOT_GRANTED: &str = "APPROVAL_NOT_GRANTED";
     pub const APPROVAL_STALE: &str = "APPROVAL_STALE";
     pub const APPROVAL_SOURCE_UNGOVERNED: &str = "APPROVAL_SOURCE_UNGOVERNED";
+    pub const RECORD_HISTORY_BROKEN: &str = "RECORD_HISTORY_BROKEN";
 }
 
 /// `FAILED_PRECONDITION`: the write would change an identity an admin has
@@ -326,6 +327,35 @@ pub fn approval_source_ungoverned(kind: pb::EntityKind, owner: &pb::Id, source: 
         HashMap::from([
             ("entity".to_string(), owner),
             ("source".to_string(), source),
+        ]),
+    )
+}
+
+/// `FAILED_PRECONDITION`: the landing would leave a record whose history no
+/// longer says what applied when. `used_by` is the revision that uses the
+/// Document at fault, when the caller may see it.
+pub fn record_history_broken(
+    broken: &crate::record_history::Broken,
+    used_by: Option<&pb::Id>,
+) -> Status {
+    let message = match used_by {
+        Some(revision) => format!("{} (used by {})", broken.message, id_label(revision)),
+        None => broken.message.clone(),
+    };
+    approval_refusal(
+        Code::FailedPrecondition,
+        reason::RECORD_HISTORY_BROKEN,
+        message,
+        &[],
+        HashMap::from([
+            (
+                "entity".to_string(),
+                entity_label(&pb::EntityRef {
+                    kind: broken.kind as i32,
+                    id: Some(broken.id.clone()),
+                }),
+            ),
+            ("rule".to_string(), broken.rule.name().to_string()),
         ]),
     )
 }

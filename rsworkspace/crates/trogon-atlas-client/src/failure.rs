@@ -470,6 +470,11 @@ impl Failure {
                     "APPROVAL_SOURCE_UNGOVERNED",
                     Some(NextAction::FixInput),
                 ),
+                "RECORD_HISTORY_BROKEN" => (
+                    FailureCategory::Precondition,
+                    "RECORD_HISTORY_BROKEN",
+                    Some(NextAction::FixInput),
+                ),
                 _ => return None,
             };
         // Single-entity stale refusals carry the same revision pair BatchMutate
@@ -483,7 +488,10 @@ impl Failure {
                     "expected_etag": revision_detail(expected),
                     "actual_etag": revision_detail(actual),
                 }))
-            } else if code.starts_with("INVARIANT_") || code.starts_with("APPROVAL_") {
+            } else if code.starts_with("INVARIANT_")
+                || code.starts_with("APPROVAL_")
+                || code == "RECORD_HISTORY_BROKEN"
+            {
                 FailureDetails::from_json(json!(metadata))
             } else if code == "EXPORT_INCOMPLETE" {
                 // Comma-joined by the server, like `did_you_mean`, and named as the
@@ -996,6 +1004,12 @@ mod tests {
             (
                 Code::FailedPrecondition,
                 "APPROVAL_SOURCE_UNGOVERNED",
+                FailureCategory::Precondition,
+                NextAction::FixInput,
+            ),
+            (
+                Code::FailedPrecondition,
+                "RECORD_HISTORY_BROKEN",
                 FailureCategory::Precondition,
                 NextAction::FixInput,
             ),
