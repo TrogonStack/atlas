@@ -184,7 +184,7 @@ pub async fn fetch(client: &Client, layout: &Layout) -> Result<Catalog> {
     .await
 }
 
-/// Read until everything read belongs to one state of Atlas.
+/// Read until what was read agrees with what Atlas reports right after it.
 pub(super) async fn settled<F, R>(mut read: F) -> Result<Catalog>
 where
     F: FnMut() -> R,
