@@ -1,10 +1,10 @@
 # Authoring decision records in Atlas
 
-Status: [approval](#approval) and [generated files](#generated-files) are
-implemented. The rest of this page is proposed.
-[Architecture decision records](architecture-decision-records.md) describes the
-workflow in use until then, where Markdown files are the source and Atlas plans
-manifests from them.
+Status: [approval](#approval), the [revision queries](#revisions) and
+[generated files](#generated-files) are implemented. The rest of this page is
+proposed. [Architecture decision records](architecture-decision-records.md)
+describes the workflow in use until then, where Markdown files are the source
+and Atlas plans manifests from them.
 
 ## Product intent
 
@@ -43,13 +43,34 @@ source Document.
 | Question | Answer |
 | --- | --- |
 | What applies now? | The latest version on baseline, which is the one the decision log already lists. |
-| What applied on a date? | The version with the latest `decided_on` on or before that date. |
+| What applied on a date? | The version in force that day, from the dates the records state. |
 | When is the answer unknown? | When a version that could change the answer has no `decided_on`. Atlas says so and does not guess. |
 | What did an old citation mean? | The exact version it names, which stays readable. |
 
 The date is the approval date the record states. It is not the time Atlas
 stored the record, which is what [changesets](changesets.md) use for as-of
-reads.
+reads. `ListDecisionRevisions` answers these questions for one record; the
+[decision log contract](../reference/decision-log-contracts.md#listdecisionrevisions)
+has the exact rules.
+
+### What a landing may do to a history
+
+These questions have an answer only while every landing keeps the revisions in
+order. In a namespace that [requires approval](#approval), a merge is refused
+with `RECORD_HISTORY_BROKEN` when it would break one of these rules:
+
+| Rule | Reason |
+| --- | --- |
+| Only the newest revision is in force. The one before it is marked SUPERSEDED in the same merge, and a proposal stays on its branch. | Otherwise two texts claim to apply, or a draft hides the one that does. |
+| An approved revision states `decided_on`, and no revision was decided before the one it follows. | The day is known when someone approves. Left out, it can only be guessed later. |
+| The text and files an older revision was approved with do not change, and it keeps naming the same text. | A correction is a new version, so an old citation keeps its meaning. |
+| An adopted revision stays one. It is deleted only together with its whole record, and retired by marking it DEPRECATED. | A gap, or a status that was never adopted, would claim the revision never applied. |
+
+A landing [without an approver](#landing-without-an-approver) may leave
+`decided_on` out, because a bulk load can hold records whose day nobody wrote
+down. A later merge can then supersede such a revision without inventing its
+day. The other rules still hold. A record that already breaks a rule is not
+touched until a merge writes to it, and that merge may repair it.
 
 Numbered rules need no new field. Each rule is a declared anchor of the source
 Document, such as `rule-5`, so a Decision or Document can already select one
@@ -85,10 +106,13 @@ a merge. An approver approves that merge, or a grant holder lands it
 admins and grant holders as well. All of them keep working on a branch, which
 is where a record is drafted, corrected or undone.
 
-Documents count because they hold the text a Decision was approved with. A
-Decision whose record profile pins a Document outside these namespaces is
-refused with `APPROVAL_SOURCE_UNGOVERNED`, since anyone could rewrite that text
-later. Keep unrelated documents in another namespace.
+Documents count because they hold the text a Decision was approved with, and
+the images and other files that text lists as `related_content`. A Decision
+whose record profile pins a Document outside these namespaces is refused with
+`APPROVAL_SOURCE_UNGOVERNED`, and so is a Document that lists one, since anyone
+could rewrite that text or replace that image later. A text that was stored
+before the requirement is checked when a Decision pins it. Keep unrelated
+documents in another namespace.
 
 ### The approver grant
 
@@ -254,7 +278,7 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | Slice | Delivers | Complete when |
 | --- | --- | --- |
 | Approval (shipped) | The grant, the digest on `MergeBranch`, the approval on the changeset and refusals on every write route, with CLI support. | A writer and an admin without the grant are refused on each route, and an approver lands a record. |
-| Revisions | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
+| Revisions (shipped, except anchor reuse) | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
 | Rendering (shipped) | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
 | Pull requests | The repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
 | Durability | The policy exemption and a tested restore. | A restored server answers with the same revisions and approvals. |

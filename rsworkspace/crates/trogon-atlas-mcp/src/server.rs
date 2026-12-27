@@ -360,6 +360,12 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         area: ToolArea::Model,
     },
     ToolPolicy {
+        tool: "list_decision_revisions",
+        rpcs: &["ListDecisionRevisions"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
         tool: "get_document_detail",
         rpcs: &["GetDocumentDetail"],
         min_role: ToolRole::Reader,
@@ -3460,6 +3466,43 @@ impl McpServer {
     }
 
     #[tool(
+        description = "ListDecisionRevisions: list every revision of one decision record, newest first, with what each one changed. Set applied_on to ask which revision applied on a day. The answer is OUTCOME_UNKNOWN when a missing or contradictory date could change it, and names the revisions to ask about: never guess one.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_decision_revisions(
+        &self,
+        Parameters(p): Parameters<CatalogQueryParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let text = p.request_json.to_json_text();
+        if text.len() > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                "request_json exceeds the 4 MiB limit",
+                None,
+            ));
+        }
+        let json = serde_json::from_str(&text).map_err(|error| {
+            rmcp::ErrorData::invalid_params(format!("invalid request JSON: {error}"), None)
+        })?;
+        let request =
+            trogon_atlas_client::decision_log::parse_request("ListDecisionRevisionsRequest", &json)
+                .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        let result = trogon_atlas_client::decision_log::list_decision_revisions(
+            &mut self.decision_log_client(),
+            request,
+        )
+        .await
+        .map_err(|error| rmcp::ErrorData::from(McpError::from(error)))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            result.to_string(),
+        )]))
+    }
+
+    #[tool(
         description = "GetDecisionDetail: inspect native catalog declarations with exact selectors and backend checked scope. Incomplete or unavailable results do not prove absence; no approval or implementation evidence is inferred.",
         annotations(
             read_only_hint = true,
@@ -6414,7 +6457,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it. When `caller_may_bypass` is true and the user asked to skip approval, pass approval_bypass_reason instead.",
+        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it. A merge refused with RECORD_HISTORY_BROKEN would leave a decision record whose revisions no longer say what applied when: `rule` and `entity` say what to change on the branch. Never invent a decided_on to get past it; ask for the day. When `caller_may_bypass` is true and the user asked to skip approval, pass approval_bypass_reason instead.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,

@@ -41,9 +41,18 @@ async fn client() -> Client {
 }
 
 async fn serve(store: Arc<trogon_atlas_store::NatsStore>, governed: &[&str]) -> Client {
+    serve_with(store, governed, |service| service).await
+}
+
+async fn serve_with(
+    store: Arc<trogon_atlas_store::NatsStore>,
+    governed: &[&str],
+    configure: impl FnOnce(AtlasServiceImpl) -> AtlasServiceImpl,
+) -> Client {
     let service = AtlasServiceImpl::try_new(store, ServerMetrics::default())
         .unwrap()
         .with_approval_policy(ApprovalPolicy::parse(governed).unwrap());
+    let service = configure(service);
     let registry = TokenRegistry::from_file_contents(
         toml::from_str(&format!(
             r#"
@@ -656,6 +665,390 @@ async fn a_record_cannot_pin_text_that_needs_no_approval() {
         Code::FailedPrecondition,
         "APPROVAL_SOURCE_UNGOVERNED",
     );
+}
+
+/// List `file` in the drafted text of record 0001, as an image it shows.
+async fn list_file(client: &mut Client, selection: pb::document_selection::Selection) {
+    edit_draft(
+        client,
+        pb::EntityKind::Document,
+        id(GOVERNED, "0001", 1),
+        |kind| {
+            let pb::entity::Kind::Document(text) = kind else {
+                panic!("a Document");
+            };
+            text.related_content = vec![pb::RelatedContent {
+                document: Some(pb::DocumentSelection {
+                    selection: Some(selection),
+                }),
+                role: pb::RelatedContentRole::Attachment as i32,
+                ..Default::default()
+            }];
+        },
+    )
+    .await;
+}
+
+fn whole(id: &pb::Id) -> pb::document_selection::Selection {
+    pb::document_selection::Selection::Document(pb::DocumentRef {
+        id: Some(id.clone()),
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_cannot_list_a_file_that_needs_no_approval() {
+    let mut client = client().await;
+    let open = id(OPEN, "diagram", 1);
+    draft(&mut client, GOVERNED, 1).await;
+    put(&mut client, AGENT, None, document(&open, "Diagram"))
+        .await
+        .unwrap();
+    list_file(&mut client, whole(&open)).await;
+
+    for (token, body) in [
+        (
+            APPROVER,
+            pb::MergeBranchRequest {
+                dry_run: true,
+                ..merging("")
+            },
+        ),
+        (
+            BYPASSER,
+            pb::MergeBranchRequest {
+                approval_bypass_reason: "Bulk load".into(),
+                ..merging("")
+            },
+        ),
+    ] {
+        let refused = merge(&mut client, token, body).await.unwrap_err();
+        assert_refused(
+            &refused,
+            Code::FailedPrecondition,
+            "APPROVAL_SOURCE_UNGOVERNED",
+        );
+        let info = refused.get_details_error_info().unwrap();
+        assert_eq!(info.metadata["entity"], "decisions/0001@1");
+        assert_eq!(info.metadata["source"], "notes/diagram@1");
+    }
+
+    let governed = id(GOVERNED, "diagram", 1);
+    put(
+        &mut client,
+        AGENT,
+        Some(BRANCH),
+        document(&governed, "Diagram"),
+    )
+    .await
+    .unwrap();
+    list_file(&mut client, whole(&governed)).await;
+    approve(&mut client).await;
+    assert!(stored(&mut client, pb::EntityKind::Document, governed)
+        .await
+        .is_some());
+}
+
+/// Turning the requirement on does not look at what is already stored, so a
+/// record that pins an older text is where its files are first checked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_cannot_pin_an_older_text_that_lists_an_open_file() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let mut client = serve(store, &[GOVERNED]).await;
+    draft(&mut before, GOVERNED, 1).await;
+    let open = id(OPEN, "diagram", 1);
+    put(&mut before, AGENT, None, document(&open, "Diagram"))
+        .await
+        .unwrap();
+    list_file(&mut before, whole(&open)).await;
+    // Only the text lands while nothing needs approval.
+    let text = stored_on(
+        &mut before,
+        Some(BRANCH),
+        pb::EntityKind::Document,
+        id(GOVERNED, "0001", 1),
+    )
+    .await
+    .unwrap();
+    put(&mut before, AGENT, None, text).await.unwrap();
+    before
+        .delete_branch(request(
+            pb::DeleteBranchRequest {
+                name: BRANCH.into(),
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+
+    before
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    let source = id(GOVERNED, "0001", 1);
+    let record = Record {
+        id: id(GOVERNED, "0001", 1),
+        source: &source,
+        text: "Rule 1 of revision 1",
+    };
+    put(&mut client, AGENT, Some(BRANCH), decision(&record))
+        .await
+        .unwrap();
+    let refused = merge(
+        &mut client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_refused(
+        &refused,
+        Code::FailedPrecondition,
+        "APPROVAL_SOURCE_UNGOVERNED",
+    );
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["entity"], "decisions/0001@1");
+    assert_eq!(info.metadata["source"], "notes/diagram@1");
+}
+
+/// The rules themselves are tested in `record_history`; this proves a merge
+/// applies them, to a bypass as well, and leaves out dates only for a bypass.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_keeps_the_history_of_a_record_in_order() {
+    let mut client = client().await;
+    let undate = |kind: &mut pb::entity::Kind| {
+        let pb::entity::Kind::Decision(record) = kind else {
+            panic!("a Decision");
+        };
+        record.decided_on = None;
+    };
+    let record = |version| id(GOVERNED, "0001", version);
+    draft(&mut client, GOVERNED, 1).await;
+    edit_draft(&mut client, pb::EntityKind::Decision, record(1), undate).await;
+    let preview = pb::MergeBranchRequest {
+        dry_run: true,
+        ..merging("")
+    };
+    let refused = merge(&mut client, APPROVER, preview.clone())
+        .await
+        .unwrap_err();
+    assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["rule"], "date_missing");
+    assert_eq!(info.metadata["entity"], "decision/decisions/0001@1");
+    let bypass = || pb::MergeBranchRequest {
+        approval_bypass_reason: "Bulk load".into(),
+        operation_id: operation_id(),
+        ..merging("")
+    };
+    let loaded = merge(&mut client, BYPASSER, bypass()).await.unwrap();
+    assert_eq!(loaded.status(), MergeStatus::Applied, "{loaded:?}");
+
+    // Revision 2 without marking revision 1 superseded leaves two in force.
+    draft(&mut client, GOVERNED, 2).await;
+    for (token, body) in [(APPROVER, preview), (BYPASSER, bypass())] {
+        let refused = merge(&mut client, token, body).await.unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+        let info = refused.get_details_error_info().unwrap();
+        assert_eq!(info.metadata["rule"], "one_in_force");
+        assert_eq!(info.metadata["entity"], "decision/decisions/0001@1");
+    }
+    assert!(stored(&mut client, pb::EntityKind::Decision, record(2))
+        .await
+        .is_none());
+}
+
+/// A catalog can outgrow the snapshot that other checks read. Records must
+/// still land, and their history must still be checked in full.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_catalog_over_its_snapshot_cap_keeps_the_history_rules() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut client = serve_with(store, &[GOVERNED], |service| service.with_snapshot_cap(1)).await;
+    let record = |version| id(GOVERNED, "0001", version);
+    draft(&mut client, GOVERNED, 1).await;
+    let image = id(GOVERNED, "diagram", 1);
+    put(
+        &mut client,
+        AGENT,
+        Some(BRANCH),
+        document(&image, "Diagram"),
+    )
+    .await
+    .unwrap();
+    list_file(&mut client, whole(&image)).await;
+    approve(&mut client).await;
+
+    let second = record(2);
+    draft(&mut client, GOVERNED, 2).await;
+    edit_draft(&mut client, pb::EntityKind::Decision, record(1), |kind| {
+        let pb::entity::Kind::Decision(first) = kind else {
+            panic!("a Decision");
+        };
+        first.status = pb::DecisionStatus::Superseded as i32;
+        first.replaced_by = Some(pb::DecisionReplacement {
+            decision: Some(pb::DecisionRef { id: Some(second) }),
+            ..Default::default()
+        });
+    })
+    .await;
+    approve(&mut client).await;
+
+    // Revision 1 is reached from its image through its text, neither of which
+    // the merge writes.
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    edit_draft(&mut client, pb::EntityKind::Document, image, |kind| {
+        let pb::entity::Kind::Document(image) = kind else {
+            panic!("a Document");
+        };
+        let replaced = "Another diagram";
+        image.body = Some(pb::document::Body::Retained(pb::RetainedDocumentText {
+            media_type: Some(pb::MediaType {
+                value: "text/markdown".into(),
+            }),
+            content: replaced.into(),
+            digest: Some(trogon_atlas_core::specification::content_digest(replaced)),
+        }));
+    })
+    .await;
+    let refused = merge(
+        &mut client,
+        APPROVER,
+        pb::MergeBranchRequest {
+            dry_run: true,
+            ..merging("")
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+    let info = refused.get_details_error_info().unwrap();
+    assert_eq!(info.metadata["rule"], "older_revision_in_use");
+    assert_eq!(info.metadata["entity"], "document/decisions/diagram@1");
+}
+
+/// A record the caller cannot see still protects the file it uses, and the
+/// refusal does not tell them it exists.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_record_protects_its_file_without_being_named() {
+    let store = Arc::new(trogon_atlas_testsupport::shared().await.store().await);
+    let mut before = serve(store.clone(), &[]).await;
+    let theirs = before
+        .register_namespace(request(
+            pb::RegisterNamespaceRequest {
+                name: "their-decisions".into(),
+                parent: "someone-else".into(),
+            },
+            ADMIN,
+            None,
+        ))
+        .await
+        .unwrap()
+        .into_inner()
+        .namespace
+        .unwrap()
+        .id;
+    let image = id(GOVERNED, "diagram", 1);
+    for entity in [read_model(1), document(&image, "Diagram")] {
+        put(&mut before, AGENT, None, entity).await.unwrap();
+    }
+    for version in [2, 1] {
+        let source = id(&theirs, "0007", version);
+        let body = format!("Rule 1 of revision {version}");
+        let mut text = document(&source, &body);
+        if let Some(pb::entity::Kind::Document(text)) = &mut text.kind {
+            text.related_content = vec![pb::RelatedContent {
+                document: Some(pb::DocumentSelection {
+                    selection: Some(whole(&image)),
+                }),
+                role: pb::RelatedContentRole::Attachment as i32,
+                ..Default::default()
+            }];
+        }
+        put(&mut before, ADMIN, None, text).await.unwrap();
+        let mut record = decision(&Record {
+            id: source.clone(),
+            source: &source,
+            text: &body,
+        });
+        if let Some(pb::entity::Kind::Decision(record)) =
+            record.kind.as_mut().filter(|_| version == 1)
+        {
+            record.status = pb::DecisionStatus::Superseded as i32;
+            record.replaced_by = Some(pb::DecisionReplacement {
+                decision: Some(pb::DecisionRef {
+                    id: Some(id(&theirs, "0007", 2)),
+                }),
+                ..Default::default()
+            });
+        }
+        put(&mut before, ADMIN, None, record).await.unwrap();
+    }
+
+    let mut client = serve(store, &[GOVERNED, &theirs]).await;
+    client
+        .create_branch(request(
+            pb::CreateBranchRequest {
+                name: BRANCH.into(),
+                ..Default::default()
+            },
+            AGENT,
+            None,
+        ))
+        .await
+        .unwrap();
+    edit_draft(&mut client, pb::EntityKind::Document, image, |kind| {
+        let pb::entity::Kind::Document(image) = kind else {
+            panic!("a Document");
+        };
+        image.title = Some(title("Renamed"));
+        image.related_content.clear();
+        let body = "Another diagram";
+        image.body = Some(pb::document::Body::Retained(pb::RetainedDocumentText {
+            media_type: Some(pb::MediaType {
+                value: "text/markdown".into(),
+            }),
+            content: body.into(),
+            digest: Some(trogon_atlas_core::specification::content_digest(body)),
+        }));
+    })
+    .await;
+    for (token, named) in [(APPROVER, true), (AGENT, false)] {
+        let refused = merge(
+            &mut client,
+            token,
+            pb::MergeBranchRequest {
+                dry_run: true,
+                ..merging("")
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_refused(&refused, Code::FailedPrecondition, "RECORD_HISTORY_BROKEN");
+        let told = format!("{} {:?}", refused.message(), refused.get_error_details());
+        assert_eq!(told.contains(&theirs), named, "{told}");
+        assert_eq!(told.contains("0007"), named, "{told}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -8,7 +8,12 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use prost::Message as _;
 use sha2::{Digest, Sha256};
 use tonic::{Code, Request, Response, Status};
-use trogon_atlas_core::{authored_date::AuthoredDate, natural_order, NamespaceSelection};
+use trogon_atlas_core::{
+    agent_metadata::LIFECYCLE,
+    authored_date::AuthoredDate,
+    decision_history::{applied_on, AdoptedRevision, Applied, End},
+    natural_order, schema, NamespaceSelection,
+};
 use trogon_atlas_proto::{
     decision_log as api, decision_log::decision_log_service_server::DecisionLogService,
 };
@@ -129,6 +134,83 @@ fn identity_of(profile: &pb::RecordAnnotation) -> (String, String) {
             .map(|value| value.value.clone())
             .unwrap_or_default(),
     )
+}
+
+/// The identity a caller names one record by.
+struct RecordKey {
+    namespace: String,
+    log: String,
+    record_id: String,
+}
+
+impl RecordKey {
+    fn parse(
+        namespace: &str,
+        log: Option<&pb::LogName>,
+        record_id: Option<&pb::RecordId>,
+    ) -> Result<Self, Status> {
+        let namespace = single_namespace(namespace)?;
+        let log = log_name(log)?;
+        let record_id = &record_id
+            .ok_or_else(|| Status::invalid_argument("record_id required"))?
+            .value;
+        require_text(record_id, MAX_RECORD_ID_BYTES, "record_id")?;
+        Ok(Self {
+            namespace,
+            log,
+            record_id: record_id.clone(),
+        })
+    }
+
+    /// The one record by this identity. An unreadable profile in the same
+    /// namespace could be it, so absence is then not verified.
+    fn find<'a>(&self, scan: &'a LogScan) -> Result<&'a Candidate, Status> {
+        let mut matching = scan.candidates.iter().filter(|candidate| {
+            candidate.namespace == self.namespace
+                && candidate.log == self.log
+                && candidate.record_id == self.record_id
+        });
+        let found = matching.next();
+        if matching.next().is_some() {
+            return Err(Status::failed_precondition(
+                "record identity is claimed by more than one Decision family",
+            ));
+        }
+        found.ok_or_else(|| {
+            if scan
+                .unreadable
+                .iter()
+                .any(|entry| entry.namespace == self.namespace)
+            {
+                Status::data_loss("decision log scan found unreadable records")
+            } else {
+                not_found()
+            }
+        })
+    }
+}
+
+/// Whether a revision with this status can have applied. One this server does
+/// not know reads as unspecified and counts, because skipping it would claim
+/// it never did.
+fn may_be_adopted(status: pb::DecisionStatus) -> bool {
+    use pb::DecisionStatus::{Accepted, Deprecated, Superseded, Unspecified};
+    matches!(status, Accepted | Superseded | Deprecated | Unspecified)
+}
+
+/// A stated date. Admission checks the format, so one that does not parse is
+/// as good as none.
+fn stated(date: Option<&pb::CalendarDate>) -> Option<AuthoredDate> {
+    date?.value.parse().ok()
+}
+
+fn deprecated_on(decision: &pb::Decision) -> Option<AuthoredDate> {
+    decision
+        .metadata
+        .iter()
+        .filter(|any| schema::type_name(any) == LIFECYCLE)
+        .filter_map(|any| pb::LifecycleAnnotation::decode(any.value.as_slice()).ok())
+        .find_map(|lifecycle| stated(lifecycle.deprecated_on.as_ref()))
 }
 
 fn decision_of(row: &StoredEntity) -> Result<&pb::Decision, Status> {
@@ -361,7 +443,7 @@ impl AtlasServiceImpl {
 
     fn decision_record(
         row: &StoredEntity,
-        profile: &pb::RecordAnnotation,
+        profile: Option<&pb::RecordAnnotation>,
         state: api::SourceState,
     ) -> Result<api::DecisionRecord, Status> {
         let decision = decision_of(row)?;
@@ -370,7 +452,7 @@ impl AtlasServiceImpl {
                 id: Some(entity_id(&row.entity)?.clone()),
             }),
             owner_uid: owner_uid(row),
-            profile: Some(profile.clone()),
+            profile: profile.cloned(),
             title: decision.title.clone(),
             status: decision.status,
             authored_on: decision.authored_on.clone(),
@@ -592,8 +674,11 @@ impl AtlasServiceImpl {
                         .0
                 }
             };
-            let record =
-                Self::decision_record(&query.rows[candidate.index], &candidate.profile, state)?;
+            let record = Self::decision_record(
+                &query.rows[candidate.index],
+                Some(&candidate.profile),
+                state,
+            )?;
             Self::charge_record(&mut query.budget, &record)?;
             records.push(record);
         }
@@ -613,54 +698,18 @@ impl AtlasServiceImpl {
         vis: &Visibility,
     ) -> Result<api::GetDecisionRecordResponse, Status> {
         let _guard = self.lock_mutations().await;
-        let namespace = single_namespace(&req.namespace)?;
-        let log = log_name(req.log.as_ref())?;
-        let record_id = &req
-            .record_id
-            .as_ref()
-            .ok_or_else(|| Status::invalid_argument("record_id required"))?
-            .value;
-        require_text(record_id, MAX_RECORD_ID_BYTES, "record_id")?;
-        // A namespace the caller cannot read answers exactly like a record
-        // that does not exist.
-        match self.require_visible(vis, &namespace).await {
-            Err(status) if status.code() == Code::NotFound => return Err(not_found()),
-            other => other?,
-        }
+        let key = RecordKey::parse(&req.namespace, req.log.as_ref(), req.record_id.as_ref())?;
+        self.require_record_namespace(vis, &key).await?;
 
         let mut scan = self.scan_decision_logs(branch, vis, &[]).await?;
-        let mut matching = scan.candidates.iter().filter(|candidate| {
-            candidate.namespace == namespace
-                && candidate.log == log
-                && &candidate.record_id == record_id
-        });
-        let found = matching.next();
-        if matching.next().is_some() {
-            return Err(Status::failed_precondition(
-                "record identity is claimed by more than one Decision family",
-            ));
-        }
-        let Some(found) = found else {
-            // An unreadable profile in this namespace could be the record, so
-            // absence is not verified.
-            if scan
-                .unreadable
-                .iter()
-                .any(|entry| entry.namespace == namespace)
-            {
-                return Err(Status::data_loss(
-                    "decision log scan found unreadable records",
-                ));
-            }
-            return Err(not_found());
-        };
+        let found = key.find(&scan)?;
         let (index, profile) = (found.index, found.profile.clone());
         let row = scan.query.rows[index].clone();
         let decision = decision_of(&row)?.clone();
         let own_id = entity_id(&row.entity)?.clone();
 
         let (state, source) = self.record_source_state(&mut scan.query, &profile).await?;
-        let record = Self::decision_record(&row, &profile, state)?;
+        let record = Self::decision_record(&row, Some(&profile), state)?;
 
         let mut neighbors: Vec<api::DecisionRecordNeighbor> = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
@@ -764,6 +813,189 @@ impl AtlasServiceImpl {
             scope: Some(scan.query.scope()?),
             incomplete: !failures.is_empty(),
             failures,
+        })
+    }
+
+    /// A namespace the caller cannot read answers exactly like a record that
+    /// does not exist.
+    async fn require_record_namespace(
+        &self,
+        vis: &Visibility,
+        key: &RecordKey,
+    ) -> Result<(), Status> {
+        match self.require_visible(vis, &key.namespace).await {
+            Err(status) if status.code() == Code::NotFound => Err(not_found()),
+            other => other,
+        }
+    }
+
+    pub(super) async fn decision_revisions(
+        &self,
+        req: api::ListDecisionRevisionsRequest,
+        branch: Option<&str>,
+        vis: &Visibility,
+    ) -> Result<api::ListDecisionRevisionsResponse, Status> {
+        let _guard = self.lock_mutations().await;
+        let key = RecordKey::parse(&req.namespace, req.log.as_ref(), req.record_id.as_ref())?;
+        let day = req
+            .applied_on
+            .as_ref()
+            .map(|date| date.value.parse::<AuthoredDate>())
+            .transpose()
+            .map_err(|error| Status::invalid_argument(format!("applied_on: {error}")))?;
+        self.require_record_namespace(vis, &key).await?;
+
+        let mut scan = self
+            .scan_decision_logs(branch, vis, std::slice::from_ref(&key.namespace))
+            .await?;
+        let current = key.find(&scan)?;
+        let slug = entity_id(&scan.query.rows[current.index].entity)?
+            .slug
+            .clone();
+        let mut ids = self
+            .store
+            .list(
+                ListFilter {
+                    kinds: &[pb::EntityKind::Decision],
+                    namespaces: std::slice::from_ref(&key.namespace),
+                    slug: Some(&slug),
+                    latest_versions_only: false,
+                },
+                Some(MAX_PROJECTION_ENTITIES + 1),
+                branch,
+            )
+            .await
+            .map_err(store_err)?
+            .iter()
+            .map(|row| entity_id(&row.entity).cloned())
+            .collect::<Result<Vec<_>, _>>()?;
+        if ids.len() > MAX_PROJECTION_ENTITIES {
+            return Err(Status::resource_exhausted(
+                "decision revisions exceed the entity budget",
+            ));
+        }
+        ids.sort_by_key(|id| id.version);
+
+        let mut failures = scan.failures();
+        let mut revisions = Vec::with_capacity(ids.len());
+        let mut adopted = Vec::new();
+        for id in &ids {
+            let reference = pb::EntityRef {
+                kind: pb::EntityKind::Decision as i32,
+                id: Some(id.clone()),
+            };
+            let Some(row) = self.catalog_read(&mut scan.query, &reference).await? else {
+                continue;
+            };
+            let profile = trogon_atlas_core::agent_metadata::record_profile(&row.entity)
+                .unwrap_or_else(|_| {
+                    failures.push(unreadable_profile(id).failure);
+                    None
+                });
+            let state = match &profile {
+                Some(profile) => self.record_source_state(&mut scan.query, profile).await?.0,
+                None => api::SourceState::Undeclared,
+            };
+            let record = Self::decision_record(&row, profile.as_ref(), state)?;
+            Self::charge_record(&mut scan.query.budget, &record)?;
+            let decision = decision_of(&row)?;
+            // Only the day needs to know what ended a revision, and finding
+            // out can read records elsewhere.
+            if day.is_some() && may_be_adopted(decision.status()) {
+                let readable = decision.status() != pb::DecisionStatus::Unspecified;
+                adopted.push(AdoptedRevision {
+                    number: id.version,
+                    decided_on: stated(decision.decided_on.as_ref()).filter(|_| readable),
+                    end: self.revision_end(&mut scan.query, id, decision).await?,
+                });
+            }
+            revisions.push(api::DecisionRevision {
+                record: Some(record),
+                change: decision.doc.clone().unwrap_or_default(),
+            });
+        }
+        revisions.reverse();
+
+        let reference = |version: u64| pb::DecisionRef {
+            id: Some(pb::Id {
+                namespace: key.namespace.clone(),
+                slug: slug.clone(),
+                version,
+            }),
+        };
+        let applied = day.map(|day| {
+            use api::applied_revision::Outcome;
+            let (outcome, decision, unclear) = match applied_on(&adopted, &day) {
+                Applied::Revision(number) => {
+                    (Outcome::Applied, Some(reference(number)), Vec::new())
+                }
+                Applied::Nothing => (Outcome::None, None, Vec::new()),
+                Applied::Unknown(numbers) => (
+                    Outcome::Unknown,
+                    None,
+                    numbers.into_iter().map(reference).collect(),
+                ),
+            };
+            api::AppliedRevision {
+                outcome: outcome as i32,
+                decision,
+                unclear,
+            }
+        });
+        Ok(api::ListDecisionRevisionsResponse {
+            revisions,
+            applied,
+            scope: Some(scan.query.scope()?),
+            incomplete: !failures.is_empty(),
+            failures,
+        })
+    }
+
+    /// What ended an adopted revision, other than the next revision of the
+    /// same record. A replacement the caller cannot see answers like one with
+    /// no date.
+    async fn revision_end(
+        &self,
+        query: &mut CatalogQuery,
+        id: &pb::Id,
+        decision: &pb::Decision,
+    ) -> Result<End, Status> {
+        let dated = |date: Option<AuthoredDate>| date.map_or(End::Undated, End::On);
+        Ok(match decision.status() {
+            pb::DecisionStatus::Accepted => End::Open,
+            pb::DecisionStatus::Deprecated => dated(deprecated_on(decision)),
+            pb::DecisionStatus::Superseded => {
+                let target = decision
+                    .replaced_by
+                    .as_ref()
+                    .and_then(|replaced| replaced.decision.as_ref()?.id.as_ref())
+                    .filter(|target| target.version > 0);
+                let Some(target) = target else {
+                    return Ok(End::Undated);
+                };
+                if !query.lens.admits(&target.namespace) {
+                    return Ok(End::Undated);
+                }
+                let reference = pb::EntityRef {
+                    kind: pb::EntityKind::Decision as i32,
+                    id: Some(target.clone()),
+                };
+                let replacement = self.catalog_read(query, &reference).await?;
+                if target.namespace == id.namespace && target.slug == id.slug {
+                    // A later revision ends this one by its own date, but only
+                    // while it is one that applies.
+                    let successor = replacement.as_ref().map(decision_of).transpose()?;
+                    let follows = target.version > id.version
+                        && successor.is_some_and(|value| may_be_adopted(value.status()));
+                    return Ok(if follows { End::Open } else { End::Undated });
+                }
+                let date = match &replacement {
+                    Some(row) => stated(decision_of(row)?.decided_on.as_ref()),
+                    None => None,
+                };
+                dated(date)
+            }
+            _ => End::Undated,
         })
     }
 
@@ -876,6 +1108,16 @@ impl DecisionLogService for AtlasServiceImpl {
     ) -> Result<Response<api::GetDecisionRecordResponse>, Status> {
         let (vis, branch, _) = Self::decision_log_context(&req)?;
         self.decision_record_detail(req.into_inner(), branch.as_deref(), &vis)
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_decision_revisions(
+        &self,
+        req: Request<api::ListDecisionRevisionsRequest>,
+    ) -> Result<Response<api::ListDecisionRevisionsResponse>, Status> {
+        let (vis, branch, _) = Self::decision_log_context(&req)?;
+        self.decision_revisions(req.into_inner(), branch.as_deref(), &vis)
             .await
             .map(Response::new)
     }

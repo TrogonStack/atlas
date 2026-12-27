@@ -20,6 +20,7 @@ async fn decision_log_queries_preserve_branch_auth_and_operational_failure_codes
         ("ListDecisionLogs", Code::ResourceExhausted),
         ("ListDecisionRecords", Code::InvalidArgument),
         ("GetDecisionRecord", Code::DeadlineExceeded),
+        ("ListDecisionRevisions", Code::NotFound),
     ] {
         let transport = Transport::new(tower::service_fn(
             move |request: http::Request<Body>| async move {
@@ -62,6 +63,13 @@ async fn decision_log_queries_preserve_branch_auth_and_operational_failure_codes
                 decision_log::get_decision_record(
                     &mut client,
                     pb::GetDecisionRecordRequest::default(),
+                )
+                .await
+            }
+            "ListDecisionRevisions" => {
+                decision_log::list_decision_revisions(
+                    &mut client,
+                    pb::ListDecisionRevisionsRequest::default(),
                 )
                 .await
             }

@@ -22,6 +22,8 @@ service DecisionLogService {
   rpc ListDecisionRecords(ListDecisionRecordsRequest) returns (ListDecisionRecordsResponse);
   // Reads one record with its source Document and its neighbors.
   rpc GetDecisionRecord(GetDecisionRecordRequest) returns (GetDecisionRecordResponse);
+  // Lists every revision of one record and, for a date, says which one applied.
+  rpc ListDecisionRevisions(ListDecisionRevisionsRequest) returns (ListDecisionRevisionsResponse);
 }
 
 // How a record's retained source compares with its pinned digest. Computed on
@@ -166,4 +168,51 @@ message GetDecisionRecordResponse {
   trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 6;
   bool incomplete = 7;
   repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 8;
+}
+
+message ListDecisionRevisionsRequest {
+  string namespace = 1;
+  trogonatlas.adr.v1alpha1.LogName log = 2;
+  trogonatlas.adr.v1alpha1.RecordId record_id = 3;
+  // Ask which revision applied on this day. Unset asks only for the list.
+  trogonatlas.type.v1alpha1.CalendarDate applied_on = 4;
+}
+
+// One revision of a record: one version of its Decision. `record.profile` is
+// absent when that version carries no record profile.
+message DecisionRevision {
+  DecisionRecord record = 1;
+  // What this revision changed and why, as the Decision's `doc` states it.
+  // Empty when the Decision does not say.
+  string change = 2;
+}
+
+// Which revision applied on the requested day, from the dates the record
+// states. A revision applies from its `decided_on` until the next adopted
+// revision's, or until it was replaced or deprecated.
+message AppliedRevision {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    // `decision` applied on that day.
+    OUTCOME_APPLIED = 1;
+    // Nothing applied: the day is before the first decision or after the
+    // record stopped applying.
+    OUTCOME_NONE = 2;
+    // A missing or contradictory date could change the answer. `unclear` names
+    // the revisions whose dates would settle it.
+    OUTCOME_UNKNOWN = 3;
+  }
+  Outcome outcome = 1;
+  trogonatlas.identity.v1alpha1.DecisionRef decision = 2;
+  repeated trogonatlas.identity.v1alpha1.DecisionRef unclear = 3;
+}
+
+// `revisions` is ordered newest first and is never truncated. `applied` is
+// present exactly when the request set `applied_on`.
+message ListDecisionRevisionsResponse {
+  repeated DecisionRevision revisions = 1;
+  AppliedRevision applied = 2;
+  trogonatlas.catalog.v1alpha1.CatalogCheckedScope scope = 3;
+  bool incomplete = 4;
+  repeated trogonatlas.catalog.v1alpha1.CatalogQueryFailure failures = 5;
 }

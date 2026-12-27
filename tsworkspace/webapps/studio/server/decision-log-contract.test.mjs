@@ -31,12 +31,13 @@ function roundTrip(rpc, input) {
 }
 
 describe('decision log proto contract', () => {
-  it('loads the service with the three read methods', () => {
+  it('loads the service with its read methods', () => {
     const names = Object.values(service).map((item) => item.path);
     expect(names.toSorted()).toEqual([
       '/trogonatlas.api.adr.v1alpha1.DecisionLogService/GetDecisionRecord',
       '/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionLogs',
       '/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRecords',
+      '/trogonatlas.api.adr.v1alpha1.DecisionLogService/ListDecisionRevisions',
     ]);
   });
 
