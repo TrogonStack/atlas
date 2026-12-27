@@ -247,8 +247,9 @@ needs them.
 
 An image or a schema is a Document of its own, pinned at an exact version by the
 text that uses it. A new version of the file therefore leaves the older revision
-as it was approved. An edit in place does not: it changes every revision that
-pins that version.
+as it was approved. An edit in place would change every revision that pins that
+version, so [a landing cannot make one](#what-a-landing-may-do-to-a-history) to
+a file an older revision uses.
 
 ## Data that must survive
 

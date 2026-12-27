@@ -65,7 +65,8 @@ it, or delete it with `--prune`.
 
 1. Create a Document with the file's bytes in `retainedContent`, in a namespace
    that [requires approval](../explanation/authoring-decision-records.md#which-records-need-an-approver).
-   In any other namespace, the file can change later without one.
+   When the record needs approval and one of its files does not, the merge is
+   refused.
 2. Give it a `CodeRefAnnotation` whose `path` is where the file belongs, such as
    `docs/adrs/0007/assets/flow.png`.
 3. List it in `relatedContent` of the Document that holds the record's text.
@@ -73,7 +74,8 @@ it, or delete it with `--prune`.
    `![Message flow](./assets/flow.png)`.
 
 To change a file that an earlier revision already uses, create a new version of
-its Document. An edit in place also changes the earlier revision.
+its Document. In a namespace that requires approval, an edit in place is
+refused, because it would also change the earlier revision.
 
 ## Review a draft as files
 
