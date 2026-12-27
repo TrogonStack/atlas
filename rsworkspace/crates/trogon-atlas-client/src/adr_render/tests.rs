@@ -803,6 +803,64 @@ fn a_folder_whose_name_differs_only_in_case_is_never_taken_over() {
     assert_eq!(folders, 1);
 }
 
+#[test]
+fn a_file_that_shares_its_content_with_a_generated_one_keeps_it() {
+    let root = tempfile::tempdir().unwrap();
+    let records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    let theirs = root.path().join("theirs.md");
+    let readme = root.path().join("src/adrs/0007/README.md");
+    write(root.path(), "theirs.md", "Written by hand");
+    fs::create_dir_all(readme.parent().unwrap()).unwrap();
+    fs::hard_link(&theirs, &readme).unwrap();
+    let mode = Mode::Write { prune: false };
+    assert!(
+        sync(root.path(), &layout(), &records, mode)
+            .unwrap()
+            .matches
+    );
+    assert_eq!(fs::read_to_string(theirs).unwrap(), "Written by hand");
+    let folder = fs::read_dir(readme.parent().unwrap()).unwrap();
+    assert_eq!(folder.count(), 1, "nothing else is left behind");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_changed_file_keeps_its_mode_and_a_new_one_gets_the_usual_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    let readme = root.path().join("src/adrs/0007/README.md");
+    let written = |mode: Option<u32>| {
+        if let Some(mode) = mode {
+            fs::write(&readme, "Changed").unwrap();
+            fs::set_permissions(&readme, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let write = Mode::Write { prune: false };
+        sync(root.path(), &layout(), &records, write).unwrap();
+        fs::metadata(&readme).unwrap().permissions().mode() & 0o777
+    };
+    let usual = root.path().join("usual");
+    fs::write(&usual, "").unwrap();
+    let usual = fs::metadata(usual).unwrap().permissions().mode() & 0o777;
+    assert_eq!(written(None), usual);
+    assert_eq!(written(Some(0o755)), 0o755);
+}
+
+#[test]
+fn a_file_where_a_folder_belongs_is_refused() {
+    let records = render_log(&layout(), &catalog(&one_record())).unwrap();
+    for path in ["src", "src/adrs", "src/adrs/0007"] {
+        let root = tempfile::tempdir().unwrap();
+        write(root.path(), path, "Written by hand");
+        let mode = Mode::Write { prune: true };
+        let error = sync(root.path(), &layout(), &records, mode).unwrap_err();
+        let shown = format!("{path} is not a directory");
+        assert!(error.to_string().ends_with(&shown), "{error}");
+        let kept = fs::read_to_string(root.path().join(path)).unwrap();
+        assert_eq!(kept, "Written by hand");
+    }
+}
+
 // Only some file systems can hold such a name; macOS refuses to create it.
 #[cfg(target_os = "linux")]
 #[test]

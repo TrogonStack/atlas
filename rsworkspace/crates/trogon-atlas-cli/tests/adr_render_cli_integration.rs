@@ -302,16 +302,23 @@ async fn a_log_larger_than_one_default_message_is_read() {
 
 #[cfg(unix)]
 #[test]
-fn a_linked_directory_is_refused_before_atlas_is_asked() {
-    let atlas = Atlas {
-        endpoint: "http://127.0.0.1:1".to_string(),
-        repository: tempfile::tempdir().unwrap(),
-    };
+fn a_directory_that_cannot_be_used_is_refused_before_atlas_is_asked() {
     let outside = tempfile::tempdir().unwrap();
-    fs::write(atlas.repository.path().join("adr.yaml"), LAYOUT).unwrap();
-    std::os::unix::fs::symlink(outside.path(), atlas.repository.path().join("src")).unwrap();
-    let out = atlas.run(&["adr", "render", "--layout", "adr.yaml"]);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(5), "{stderr}");
-    assert!(stderr.contains("symbolic link"), "{stderr}");
+    for expected in ["symbolic link", "is not a directory"] {
+        let atlas = Atlas {
+            endpoint: "http://127.0.0.1:1".to_string(),
+            repository: tempfile::tempdir().unwrap(),
+        };
+        fs::write(atlas.repository.path().join("adr.yaml"), LAYOUT).unwrap();
+        let src = atlas.repository.path().join("src");
+        if expected == "symbolic link" {
+            std::os::unix::fs::symlink(outside.path(), src).unwrap();
+        } else {
+            fs::write(src, "").unwrap();
+        }
+        let out = atlas.run(&["adr", "render", "--layout", "adr.yaml"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(5), "{stderr}");
+        assert!(stderr.contains(expected), "{stderr}");
+    }
 }

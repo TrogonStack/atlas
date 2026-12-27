@@ -105,8 +105,8 @@ impl Catalog {
     /// Whether this is all the log needs from `state`, the entries of the
     /// namespaces it was read from. A read takes several requests, so a write
     /// in between can hide a revision or pair a record with another revision's
-    /// files. The entries are read last, so whatever agrees was in Atlas
-    /// together at the moment between the two.
+    /// files. The server's own scan is not atomic, so this narrows that window
+    /// and does not close it.
     pub(super) fn agrees_with(&self, namespace: &str, state: &[pb::SnapshotEntry]) -> Result<bool> {
         let mut decisions = BTreeMap::new();
         let mut documents = BTreeMap::new();

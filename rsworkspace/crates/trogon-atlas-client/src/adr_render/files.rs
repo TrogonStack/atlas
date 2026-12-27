@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
-    fs, io,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -96,13 +97,16 @@ impl Report {
 
 /// The directory of the record folders. It does not have to exist yet.
 pub fn destination(repository: &Path, layout: &Layout) -> Result<PathBuf> {
-    if !repository.is_dir() {
-        crate::invalid_input!("{} is not a directory", repository.display());
-    }
     let mut directory = repository.to_path_buf();
+    if !directory.is_dir() {
+        return Err(not_a_directory(&directory));
+    }
     for part in layout.directory.split('/') {
         directory.push(part);
         refuse_link(&directory)?;
+        if directory.exists() && !directory.is_dir() {
+            return Err(not_a_directory(&directory));
+        }
     }
     Ok(directory)
 }
@@ -185,11 +189,7 @@ pub fn sync(
                 push(path, Outcome::Differs);
                 continue;
             }
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)
-                    .with_context(|| format!("creating {}", parent.display()))?;
-            }
-            fs::write(&target, content).with_context(|| format!("writing {}", target.display()))?;
+            replace(&target, content).with_context(|| format!("writing {}", target.display()))?;
             push(path, Outcome::Written);
         }
     }
@@ -201,6 +201,24 @@ pub fn sync(
         not_loaded,
         matches,
     })
+}
+
+/// Put a whole new file at `target`. Writing into the one that is there could
+/// change a file elsewhere that shares its content through a hard link.
+fn replace(target: &Path, content: &[u8]) -> io::Result<()> {
+    let folder = target.parent().unwrap_or(target);
+    fs::create_dir_all(folder)?;
+    // Created like any other file, because the default for a temporary one is
+    // readable by its owner only. The dot hides it if the run is interrupted.
+    let mut file = tempfile::Builder::new()
+        .prefix(".adr-render-")
+        .make_in(folder, |path| fs::File::create_new(path))?;
+    file.write_all(content)?;
+    if let Ok(present) = fs::metadata(target) {
+        file.as_file().set_permissions(present.permissions())?;
+    }
+    file.persist(target)?;
+    Ok(())
 }
 
 /// A new file can need the name of a directory whose last file just went.
@@ -223,6 +241,10 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>> {
         Err(e) if matches!(e.kind(), NotFound | IsADirectory | NotADirectory) => Ok(None),
         Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
     }
+}
+
+fn not_a_directory(path: &Path) -> anyhow::Error {
+    crate::failure::invalid_input(format!("{} is not a directory", path.display()))
 }
 
 /// Writing through a link could change a file outside the repository.
@@ -272,6 +294,9 @@ fn entries(directory: &Path) -> Result<Vec<(String, bool)>> {
     let listing = match fs::read_dir(directory) {
         Ok(listing) => listing,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) if e.kind() == io::ErrorKind::NotADirectory => {
+            return Err(not_a_directory(directory))
+        }
         Err(e) => return Err(e).with_context(|| format!("reading {}", directory.display())),
     };
     let mut found = Vec::new();

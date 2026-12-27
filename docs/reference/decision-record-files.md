@@ -8,10 +8,12 @@ and compares it with a repository. The same records always render to the same
 bytes. It never changes Atlas, and it does not run Git.
 
 A read takes several requests. The command then compares what it read with the
-content hashes Atlas reports, and reads again when they differ, so a change that
-lands meanwhile does not mix old and new records. Only a change that is undone
-again during the same read can go unnoticed. If the log never settles, the
-command writes nothing and exits with the code for an unavailable server.
+content hashes Atlas reports, and reads again when they differ. This catches a
+change that lands between the requests. Atlas does not read all of its records
+at one instant, so a change that lands at the same moment can, rarely, still be
+half read. The next run with `--check` then reports the difference. If the log
+never settles, the command writes nothing and exits with the code for an
+unavailable server.
 
 A write that fails partway leaves the files it already changed. Run the command
 again to finish.
