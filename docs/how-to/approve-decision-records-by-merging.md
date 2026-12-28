@@ -1,0 +1,166 @@
+# Approve decision records by merging a pull request
+
+Let a merge on GitHub approve a decision record: the pull request shows the
+record as files, a check proves that Atlas would land exactly those files, and
+the merge lands them.
+
+For why it works this way, read
+[Authoring decision records in Atlas](../explanation/authoring-decision-records.md#approving-by-merging-a-pull-request).
+For the exact rules, read the
+[decision record files reference](../reference/decision-record-files.md#approval-request).
+
+## Before you start
+
+You need:
+
+- a repository that already
+  [generates its decision record files](generate-decision-record-files.md)
+- the namespaces of the log in `--require-approval-namespaces` on the server
+- a principal with the `approves` grant for those namespaces, and no `parent`
+- a principal for the check, which may write and can see the branches of
+  everyone who drafts records
+- an Atlas server that the repository's runners can reach
+
+## Protect the approval
+
+A merge now approves a record, so whoever can merge can approve.
+
+1. Allow only your approvers to merge into `main`. An agent that uses an
+   approver's Git credential can merge, and so can approve. Give agents a
+   credential of their own.
+2. Create a GitHub environment named `decision-records`, and limit its
+   deployment branches to `main`.
+3. Store the approver's token in that environment as `ATLAS_APPROVER_TOKEN`. Do
+   not make it a repository secret: a pull request can change the workflow, and
+   a changed workflow can read those.
+4. Store the writer's token as the repository secret `ATLAS_WRITER_TOKEN`.
+
+## Add the workflow
+
+Replace the address and `<commit>`, which is the Atlas commit to build the
+command from:
+
+```yaml
+name: Decision records
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: [docs/adrs/**, adr.yaml]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  TROGON_ATLAS_ENDPOINT: https://atlas.example.com
+  INSTALL: cargo install --locked --git https://github.com/TrogonStack/atlas --rev <commit> trogon-atlas-cli
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # A required check has to report on every pull request, so it always runs
+      # and does nothing when no record changed.
+      - id: records
+        run: git diff --quiet HEAD^1 -- docs/adrs adr.yaml || echo changed=true >>"$GITHUB_OUTPUT"
+      - uses: bufbuild/buf-action@v1
+        if: steps.records.outputs.changed
+        with:
+          setup_only: true
+      - run: $INSTALL
+        if: steps.records.outputs.changed
+      - run: trogon-atlas adr land --layout adr.yaml --dry-run
+        if: steps.records.outputs.changed
+        env:
+          TROGON_ATLAS_AUTH_TOKEN: ${{ secrets.ATLAS_WRITER_TOKEN }}
+
+  land:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: decision-records
+    concurrency:
+      group: decision-records
+    permissions:
+      contents: write
+    steps:
+      # The newest commit, so a run that waited lands everything merged so far.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-tags: true
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - run: $INSTALL
+      - run: trogon-atlas --format json adr land --layout adr.yaml | tee landing.json
+        shell: bash
+        env:
+          TROGON_ATLAS_AUTH_TOKEN: ${{ secrets.ATLAS_APPROVER_TOKEN }}
+      - name: Tag every revision that has no tag yet
+        run: |
+          jq -r '.data.revisions[] | "adr-\(.record_id)-r\(.revision)"' landing.json |
+            while read -r tag; do
+              if ! git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
+                git tag "$tag"
+                git push origin "refs/tags/$tag"
+              fi
+            done
+```
+
+Pin the actions to a commit, as you do in your other workflows. Then require the
+`check` job in the rules for `main`.
+
+The tag must match the `revision_url` of your layout.
+
+## Open a pull request
+
+An agent, or you, drafts the record on an Atlas branch. Then render it with its
+approval request:
+
+```sh
+git switch -c adr-0007-revision-2
+trogon-atlas --branch @alice:adr-0007 adr render --layout adr.yaml --request-approval
+git add docs/adrs adr.yaml
+git commit -m "Retry failed work twice"
+```
+
+The command also writes `docs/adrs/0007/.approval.yaml`, which names the branch
+and the digest of everything it would land. Commit it with the other files.
+
+After any change to the draft, run the command again. The check fails until the
+files and the request match the branch.
+
+## Review it
+
+The files show the text and what the front matter carries. A Decision also has
+fields that no file shows, such as its options and consequences. Read them with:
+
+```sh
+trogon-atlas branch diff @alice:adr-0007
+```
+
+Merge the pull request to approve all of it.
+
+## When a landing fails
+
+The `land` job fails and names the reason, for example that the branch changed
+between the last check and the merge. The record is not in force yet: the files
+on `main` are ahead of Atlas.
+
+| Reason | What to do |
+| --- | --- |
+| Atlas could not be reached | Run the job again. |
+| The branch changed after the request was written | Render the draft again in a new pull request. |
+| It conflicts with what is in Atlas now | Run `trogon-atlas branch update`, then render the draft again in a new pull request. |
+| The branch is gone | Draft it again, or revert the merge. |
+
+Running the job again is always safe. It lands only what has not landed yet, and
+a later merge lands an earlier one that failed for a passing reason.

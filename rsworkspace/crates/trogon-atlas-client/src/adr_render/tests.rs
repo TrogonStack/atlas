@@ -1061,3 +1061,30 @@ fn a_link_is_never_followed() {
         assert!(!root.path().join("src/adrs/0007/README.md").is_file() || target.is_file());
     }
 }
+
+#[test]
+fn an_approval_request_reads_back_and_a_damaged_one_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join(".approval.yaml");
+    assert_eq!(ApprovalRequest::read(folder.path()).unwrap(), None);
+
+    let digest = content_digest(BODY).sha256;
+    let request = ApprovalRequest::new("@alice:adr-0007", &digest).unwrap();
+    request.write(folder.path()).unwrap();
+    let written = fs::read_to_string(&path).unwrap();
+    let read = ApprovalRequest::read(folder.path()).unwrap();
+    assert_eq!(read, Some(request));
+
+    for (from, to) in [
+        ("@alice:adr-0007", "@alice:"),
+        (&digest[..8], "not a digest"),
+        ("branch:", "branches:"),
+        ("digest:", "reason: urgent\ndigest:"),
+        ("branch:", "<<<<<<< main\nbranch:"),
+    ] {
+        assert!(written.contains(from), "{from}");
+        fs::write(&path, written.replacen(from, to, 1)).unwrap();
+        let error = ApprovalRequest::read(folder.path()).unwrap_err();
+        assert!(format!("{error:#}").contains(".approval.yaml"), "{error:#}");
+    }
+}

@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use trogon_atlas_core::{
-    agent_metadata, id_component::validate_id_component, schema, specification::content_digest,
+    agent_metadata, id_component::validate_id_component, refs::entity_id, schema,
+    specification::content_digest,
 };
 use trogon_atlas_proto as pb;
 
@@ -24,6 +25,9 @@ const REVISIONS: &str = "Revisions";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedRecord {
     pub record_id: String,
+    pub revision: u64,
+    /// Every Decision and Document the files come from.
+    pub entities: Vec<pb::EntityRef>,
     pub files: BTreeMap<RecordPath, Vec<u8>>,
 }
 
@@ -83,8 +87,15 @@ pub fn render(
         readme.push_str(&revisions_section(layout, record_id, &revisions)?);
     }
 
+    let mut entities = vec![entity_ref(pb::EntityKind::Document, source)];
+    entities.extend(
+        versions
+            .iter()
+            .filter_map(|version| Some(entity_ref(pb::EntityKind::Decision, entity_id(version)?))),
+    );
     let mut files = BTreeMap::from([(RecordPath::readme(), readme.into_bytes())]);
     for id in attachments(document) {
+        entities.push(entity_ref(pb::EntityKind::Document, id));
         let attached = catalog
             .document(id)
             .ok_or_else(|| format!("its file {} cannot be read", label(id)))?;
@@ -105,8 +116,17 @@ pub fn render(
     }
     Ok(RenderedRecord {
         record_id: record_id.to_string(),
+        revision: current.number,
+        entities,
         files,
     })
+}
+
+fn entity_ref(kind: pb::EntityKind, id: &pb::Id) -> pb::EntityRef {
+    pb::EntityRef {
+        kind: kind as i32,
+        id: Some(id.clone()),
+    }
 }
 
 pub fn record_id(record: &pb::RecordAnnotation) -> &str {
