@@ -1,7 +1,7 @@
 # trogon-atlas-studio Helm chart
 
-Deploys the trogon-atlas-studio UI, a web frontend for browsing and editing
-the event model served by trogon-atlas-server.
+Deploys the read-only Studio UI. The standalone Axum server serves the
+embedded Vite build and forwards reads to trogon-atlas-server over gRPC.
 
 Installed on its own, every value below drops the `studio.` prefix it would
 carry under the `trogon-atlas` umbrella chart; `studio.auth.token.value`
@@ -63,6 +63,38 @@ this on for any deployment with more than one user.
 When the server is reachable anonymously (`auth.insecureAllowAnonymous=true`
 on trogon-atlas-server), studio needs no token and this chart renders
 without one.
+
+### Native browser sign-in
+
+Configure a Studio client and a reader principal as described in the
+[OIDC guide](../../../../docs/how-to/use-oidc-with-a-gateway.md#sign-in-directly-through-studio).
+Supply the following values to the standalone chart, or nest them under
+`studio` in the umbrella chart.
+
+```yaml
+auth:
+  token:
+    existingSecret: atlas-studio-probe
+  oidc:
+    issuer: https://issuer.example.org
+    clientId: atlas-studio
+    redirectUri: https://studio.example.org/auth/callback
+    existingSecret: atlas-studio-oidc
+    key: client-secret
+```
+
+Use a public client by omitting `auth.oidc.existingSecret` and `auth.oidc.key`.
+For a confidential client the selected Secret key is mounted read-only.
+Set `auth.oidc.scopes` to a space-separated list including `openid` if
+the provider requires additional scopes. Leave `auth.oidc.maxSessionSeconds`
+unset to let the issuer control renewal. Set a positive integer only to
+impose an absolute time limit in seconds from sign-in.
+
+Studio uses each signed-in user's access token automatically. The reader key
+remains available for server information and health checks. Serve the entire
+Studio origin over HTTPS. Keep one replica or configure sticky routing for the
+full session, including the login callback. Signing in again is required after
+a pod restart.
 
 ## The realtime feed follows the credential
 

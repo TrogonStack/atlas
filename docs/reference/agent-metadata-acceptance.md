@@ -4,7 +4,7 @@ Status: verified automated acceptance for the
 [contract](agent-metadata-contracts.md). Implemented coverage includes
 [core metadata tests](../../rsworkspace/crates/trogon-atlas-core/tests/agent_metadata.rs),
 [backend admission and lifecycle tests](../../rsworkspace/crates/trogon-atlas-server/tests/agent_metadata_backend.rs),
-[Studio protobuf decoding](../../tsworkspace/webapps/studio/server/decode-annotations.test.mjs)
+[Studio protobuf decoding](../../rsworkspace/crates/trogon-atlas-studio/src/bridge/tests.rs)
 and [Inspector tests](../../tsworkspace/webapps/studio/src/components/AgentMetadataDetails.test.tsx).
 Additional implemented coverage includes
 [authorized group lifecycle tests](../../rsworkspace/crates/trogon-atlas-server/tests/native_metadata_authz_backend.rs),

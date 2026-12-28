@@ -1,0 +1,517 @@
+use std::{
+    collections::HashMap,
+    env,
+    sync::Arc,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{ensure, Context};
+use axum::{
+    extract::{Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
+    Router,
+};
+use secrecy::{ExposeSecret, SecretString};
+use serde::Deserialize;
+use tokio::sync::Mutex;
+use trogon_claims::SubjectId;
+use trogon_oidc::{
+    AuthorizationAttempt, ClientAuthentication, ClientSecret, DirectOidcConfig, IdTokenClaims,
+    OidcClient, OidcError, TokenResponse,
+};
+use uuid::Uuid;
+
+const CALLBACK: &str = "/auth/callback";
+const PENDING: &str = "__Host-atlas-login";
+const SESSION: &str = "__Host-atlas-session";
+const LOGIN_SECONDS: u64 = 300;
+const MAX_SESSION_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS";
+const MAX_ENTRIES: usize = 4096;
+
+#[derive(Clone)]
+pub(crate) struct Login(Arc<Provider>);
+
+struct Provider {
+    config: DirectOidcConfig,
+    client: OidcClient,
+    auth: ClientAuthentication,
+    max_session: Option<Duration>,
+    sessions: Mutex<Store>,
+}
+
+#[derive(Default)]
+struct Store {
+    pending: HashMap<Uuid, Pending>,
+    active: HashMap<Uuid, Session>,
+}
+
+struct Pending {
+    attempt: AuthorizationAttempt,
+    destination: String,
+    expires: Instant,
+}
+
+#[derive(Clone)]
+struct Session {
+    expires: Option<Instant>,
+    last_used: Instant,
+    grant: Arc<Mutex<Option<Grant>>>,
+}
+
+struct Grant {
+    access: SecretString,
+    refresh: Option<SecretString>,
+    expires: Instant,
+    renew_at: Instant,
+}
+
+impl Grant {
+    fn new(tokens: TokenResponse, previous: Option<SecretString>) -> Option<Self> {
+        let access = tokens.access_token.expose_secret();
+        let ttl = tokens.expires_in?;
+        let refresh = tokens.refresh_token.or(previous);
+        if ttl == 0
+            || !tokens.token_type.eq_ignore_ascii_case("Bearer")
+            || access.is_empty()
+            || !access.bytes().all(|b| b.is_ascii_graphic())
+            || refresh
+                .as_ref()
+                .is_some_and(|r| r.expose_secret().trim().is_empty())
+        {
+            return None;
+        }
+        let lifetime = Duration::from_secs(ttl);
+        let expires = Instant::now().checked_add(lifetime)?;
+        let lead = (lifetime / 5).min(Duration::from_secs(30));
+        Some(Self {
+            access: tokens.access_token,
+            refresh,
+            expires,
+            renew_at: expires.checked_sub(lead)?,
+        })
+    }
+}
+
+impl Store {
+    fn prune(&mut self) {
+        let now = Instant::now();
+        self.pending.retain(|_, entry| entry.expires > now);
+        self.active
+            .retain(|_, entry| entry.expires.is_none_or(|end| end > now));
+    }
+
+    // A closed browser can leave a renewable session with no known deadline.
+    // Reclaim the least recently used slot only when a new login needs it.
+    fn make_room(&mut self) {
+        if self.active.len() >= MAX_ENTRIES {
+            if let Some((&id, _)) = self
+                .active
+                .iter()
+                .min_by_key(|(_, session)| session.last_used)
+            {
+                self.active.remove(&id);
+            }
+        }
+    }
+
+    fn consume(&mut self, browser: Uuid, state: &str) -> Option<Pending> {
+        self.prune();
+        self.pending
+            .get(&browser)?
+            .attempt
+            .validate_state(state)
+            .ok()?;
+        self.pending.remove(&browser)
+    }
+}
+
+fn configured(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<Option<DirectOidcConfig>> {
+    let issuer = get("TROGON_ATLAS_STUDIO_OIDC_ISSUER");
+    let client = get("TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID");
+    let redirect = get("TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI");
+    let secret = get("TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE");
+    let scopes = get("TROGON_ATLAS_STUDIO_OIDC_SCOPES");
+    if [&issuer, &client, &redirect, &secret, &scopes]
+        .iter()
+        .all(|value| value.is_none())
+    {
+        return Ok(None);
+    }
+    let config = DirectOidcConfig::try_new(
+        issuer.context("missing TROGON_ATLAS_STUDIO_OIDC_ISSUER")?,
+        client.context("missing TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID")?,
+        redirect.context("missing TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI")?,
+        secret,
+        scopes
+            .as_deref()
+            .unwrap_or("openid")
+            .split_ascii_whitespace(),
+    )?;
+    let url = config.redirect_uri.as_url();
+    ensure!(
+        url.scheme() == "https" && url.path() == CALLBACK && url.query().is_none(),
+        "Studio redirect URI must be HTTPS with path /auth/callback and no query"
+    );
+    Ok(Some(config))
+}
+
+fn session_limit(raw: &str) -> anyhow::Result<Duration> {
+    let seconds = raw
+        .parse::<std::num::NonZeroU64>()
+        .with_context(|| format!("{MAX_SESSION_ENV} must be a positive integer"))?;
+    let duration = Duration::from_secs(seconds.get());
+    ensure!(
+        Instant::now().checked_add(duration).is_some(),
+        "{MAX_SESSION_ENV} exceeds the clock range"
+    );
+    Ok(duration)
+}
+
+impl Login {
+    pub(crate) async fn from_env() -> anyhow::Result<Option<Self>> {
+        let Some(config) =
+            configured(|key| env::var_os(key).map(|v| v.into_string().unwrap_or_default()))?
+        else {
+            return Ok(None);
+        };
+        let max_session = env::var_os(MAX_SESSION_ENV)
+            .map(|v| session_limit(v.to_str().unwrap_or_default()))
+            .transpose()?;
+        let auth = match &config.client_secret_file {
+            Some(path) => {
+                let secret = SecretString::from(
+                    tokio::fs::read_to_string(path.as_str())
+                        .await
+                        .context("reading Studio OIDC client secret file")?,
+                );
+                ClientAuthentication::ClientSecretBasic(ClientSecret::try_new(
+                    secret.expose_secret().trim(),
+                )?)
+            }
+            None => ClientAuthentication::Public,
+        };
+        let client = OidcClient::discover(config.issuer.as_str())
+            .await
+            .map_err(|_| anyhow::anyhow!("Studio OIDC discovery failed"))?;
+        Ok(Some(Self(Arc::new(Provider {
+            config,
+            client,
+            auth,
+            max_session,
+            sessions: Mutex::default(),
+        }))))
+    }
+
+    pub(crate) fn router(&self) -> Router {
+        Router::new()
+            .route(
+                "/auth/login",
+                get(
+                    |State(login): State<Self>, Query(query): Query<SignIn>| async move {
+                        let target = query
+                            .return_to
+                            .and_then(|path| path.parse().ok())
+                            .unwrap_or_else(|| Uri::from_static("/"));
+                        login.start(&target).await
+                    },
+                ),
+            )
+            .route(CALLBACK, get(callback))
+            .route("/auth/logout", post(logout))
+            .with_state(self.clone())
+    }
+
+    pub(crate) async fn start(&self, uri: &Uri) -> Response {
+        let config = &self.0.config;
+        let scopes: Vec<_> = config
+            .scopes
+            .as_slice()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let Ok(attempt) = self.0.client.authorization(
+            config.client_id.as_str(),
+            config.redirect_uri.as_str(),
+            &scopes,
+        ) else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let mut sessions = self.0.sessions.lock().await;
+        sessions.prune();
+        if sessions.pending.len() >= MAX_ENTRIES {
+            return StatusCode::TOO_MANY_REQUESTS.into_response();
+        }
+        let browser = Uuid::new_v4();
+        let mut response = Redirect::to(attempt.url().as_str()).into_response();
+        set_cookie(&mut response, PENDING, browser, Some(LOGIN_SECONDS));
+        let destination = uri.path_and_query().map_or("/", |pq| pq.as_str());
+        let destination = if destination.starts_with('/')
+            && !destination.starts_with("//")
+            && !destination.starts_with("/auth/")
+            && !destination.contains('\\')
+        {
+            destination
+        } else {
+            "/"
+        };
+        sessions.pending.insert(
+            browser,
+            Pending {
+                attempt,
+                destination: destination.to_owned(),
+                expires: Instant::now() + Duration::from_secs(LOGIN_SECONDS),
+            },
+        );
+        response
+    }
+
+    fn same_origin(&self, headers: &HeaderMap) -> bool {
+        let origin = self
+            .0
+            .config
+            .redirect_uri
+            .as_url()
+            .origin()
+            .ascii_serialization();
+        headers
+            .get(header::ORIGIN)
+            .is_some_and(|h| h == origin.as_str())
+    }
+
+    pub(crate) async fn bearer(&self, headers: &HeaderMap) -> Option<String> {
+        self.bearer_with(headers, async |refresh| {
+            self.0
+                .client
+                .refresh_token(&self.0.config.client_id, refresh, &self.0.auth)
+                .await
+        })
+        .await
+    }
+
+    async fn bearer_with(
+        &self,
+        headers: &HeaderMap,
+        renew: impl AsyncFnOnce(&SecretString) -> Result<TokenResponse, OidcError>,
+    ) -> Option<String> {
+        if headers.contains_key(header::AUTHORIZATION)
+            || (headers.contains_key(header::ORIGIN) && !self.same_origin(headers))
+        {
+            return None;
+        }
+        let id = cookie(headers, SESSION)?;
+        let session = self.0.sessions.lock().await.active.get(&id)?.clone();
+        // Only block other requests for this session while contacting the issuer.
+        let mut slot = session.grant.lock().await;
+        if session.expires.is_some_and(|end| end <= Instant::now()) || slot.is_none() {
+            self.0.sessions.lock().await.active.remove(&id);
+            return None;
+        }
+        let current = slot.as_ref()?;
+        if current.refresh.is_some()
+            && current.renew_at <= Instant::now()
+            && session.expires.is_none_or(|end| current.expires < end)
+        {
+            // A cancelled exchange may have rotated the grant. Never replay it.
+            let mut old = slot.take()?;
+            *slot = match renew(old.refresh.as_ref()?).await {
+                Ok(tokens) => Grant::new(tokens, old.refresh),
+                Err(OidcError::HttpStatus(status))
+                    if (status.is_server_error() || status.as_u16() == 429)
+                        && old.expires > Instant::now() =>
+                {
+                    old.renew_at = old.expires.min(Instant::now() + Duration::from_secs(5));
+                    Some(old)
+                }
+                Err(_) => None,
+            };
+        }
+        // Logout or a new sign-in may have removed the session during I/O.
+        let mut sessions = self.0.sessions.lock().await;
+        let active = sessions.active.get_mut(&id)?;
+        if active.expires.is_some_and(|end| end <= Instant::now())
+            || slot.as_ref().is_none_or(|g| g.expires <= Instant::now())
+        {
+            sessions.active.remove(&id);
+            return None;
+        }
+        active.last_used = Instant::now();
+        Some(slot.as_ref()?.access.expose_secret().to_owned())
+    }
+}
+
+#[derive(Deserialize)]
+struct SignIn {
+    return_to: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Callback {
+    state: String,
+    code: String,
+    error: Option<String>,
+    iss: Option<String>,
+}
+
+async fn callback(
+    State(login): State<Login>,
+    headers: HeaderMap,
+    Query(query): Query<Callback>,
+) -> Result<Response, StatusCode> {
+    let provider = &login.0;
+    let browser = cookie(&headers, PENDING).ok_or(StatusCode::UNAUTHORIZED)?;
+    if query.error.is_some()
+        || query
+            .iss
+            .as_deref()
+            .is_some_and(|iss| iss != provider.config.issuer.as_str())
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let pending = provider
+        .sessions
+        .lock()
+        .await
+        .consume(browser, &query.state)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let tokens = provider
+        .client
+        .exchange_code(&pending.attempt, &query.state, &query.code, &provider.auth)
+        .await
+        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let id_token = tokens.id_token.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
+    let claims = provider
+        .client
+        .verify_id_token(id_token.expose_secret(), &pending.attempt)
+        .await
+        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    establish(provider, &headers, &pending.destination, claims, tokens).await
+}
+
+async fn establish(
+    provider: &Provider,
+    headers: &HeaderMap,
+    destination: &str,
+    claims: IdTokenClaims,
+    tokens: TokenResponse,
+) -> Result<Response, StatusCode> {
+    let subject = SubjectId::try_new(claims.subject).map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let subject = subject.as_str();
+    if subject.len() > 255
+        || !subject.is_ascii()
+        || subject.trim() != subject
+        || subject.chars().any(char::is_control)
+        || claims.extra.contains_key("act")
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .as_secs();
+    let identity_lifetime = claims.expires_at.saturating_sub(now);
+    if identity_lifetime == 0 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    // An ID token authenticates sign-in. Only the issuer knows how long a
+    // renewable grant will remain valid, including after rotation.
+    let mut tokens = tokens;
+    let ttl = if tokens.refresh_token.is_some() && tokens.expires_in.is_some() {
+        provider.max_session
+    } else {
+        let seconds = identity_lifetime.min(tokens.expires_in.unwrap_or(identity_lifetime));
+        tokens.expires_in = Some(seconds);
+        tokens.refresh_token = None;
+        let lifetime = Duration::from_secs(seconds);
+        Some(
+            provider
+                .max_session
+                .map_or(lifetime, |limit| limit.min(lifetime)),
+        )
+    };
+    let started = Instant::now();
+    let expires = match ttl {
+        Some(duration) => Some(
+            started
+                .checked_add(duration)
+                .ok_or(StatusCode::UNAUTHORIZED)?,
+        ),
+        None => None,
+    };
+    let grant = Grant::new(tokens, None).ok_or(StatusCode::UNAUTHORIZED)?;
+    let mut sessions = provider.sessions.lock().await;
+    sessions.prune();
+    if let Some(old) = cookie(headers, SESSION) {
+        sessions.active.remove(&old);
+    }
+    sessions.make_room();
+    let id = Uuid::new_v4();
+    sessions.active.insert(
+        id,
+        Session {
+            last_used: started,
+            grant: Arc::new(Mutex::new(Some(grant))),
+            expires,
+        },
+    );
+    let mut response = Redirect::to(destination).into_response();
+    set_cookie(&mut response, PENDING, Uuid::nil(), Some(0));
+    set_cookie(&mut response, SESSION, id, ttl.map(|d| d.as_secs()));
+    Ok(response)
+}
+
+async fn logout(State(login): State<Login>, headers: HeaderMap) -> Response {
+    if !login.same_origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut sessions = login.0.sessions.lock().await;
+    if let Some(id) = cookie(&headers, SESSION) {
+        sessions.active.remove(&id);
+    }
+    if let Some(id) = cookie(&headers, PENDING) {
+        sessions.pending.remove(&id);
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    set_cookie(&mut response, SESSION, Uuid::nil(), Some(0));
+    set_cookie(&mut response, PENDING, Uuid::nil(), Some(0));
+    response
+}
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<Uuid> {
+    let mut found = None;
+    for header in headers.get_all(header::COOKIE) {
+        for raw in header.to_str().ok()?.split(';') {
+            if let Some((key, value)) = raw.trim().split_once('=') {
+                if key == name {
+                    if found.is_some() {
+                        return None;
+                    }
+                    found = Some(Uuid::parse_str(value).ok()?);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn set_cookie(response: &mut Response, name: &str, id: Uuid, seconds: Option<u64>) {
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    let age = seconds
+        .map(|s| format!("; Max-Age={s}"))
+        .unwrap_or_default();
+    if let Ok(mut value) = HeaderValue::from_str(&format!(
+        "{name}={id}; Path=/{age}; HttpOnly; Secure; SameSite=Lax"
+    )) {
+        value.set_sensitive(true);
+        headers.append(header::SET_COOKIE, value);
+    }
+}
+
+#[cfg(test)]
+mod tests;

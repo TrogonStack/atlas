@@ -38,6 +38,15 @@ areas = ["rust"]
 paths = ["docs/how-to/connect-an-mcp-client.md"]
 
 [[rules]]
+reason = "Studio browser tests run the Rust bridge"
+areas = ["rust", "studio"]
+paths = [
+  "rsworkspace/crates/trogon-atlas-studio/",
+  "rsworkspace/Cargo.toml",
+  "rsworkspace/Cargo.lock",
+]
+
+[[rules]]
 reason = "Rust workspace and the fixtures its tests read"
 areas = ["rust"]
 paths = ["rsworkspace/", "examples/", ".config/mise/tasks/rust/"]
@@ -48,9 +57,14 @@ areas = ["rust", "studio"]
 paths = [".github/codecov.yml"]
 
 [[rules]]
-reason = "Studio workspace"
+reason = "Studio workspace and deployment contracts exercised by Vitest"
 areas = ["studio"]
-paths = ["tsworkspace/"]
+paths = [
+  "tsworkspace/",
+  "devops/docker/images/trogon-atlas-studio/",
+  "devops/docker/compose/dev/compose.yaml",
+  "devops/helm/charts/trogon-atlas-studio/",
+]
 
 [[rules]]
 reason = "workflow definitions audited by zizmor"

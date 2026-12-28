@@ -1,3 +1,4 @@
+import { buildStudio } from './fixtures/build-studio.mjs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdir, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createServer as netServer } from 'node:net';
@@ -57,6 +58,7 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     throw new Error('Native evidence must remain under .trogonai');
   const receiptPath = path.join(evidence, 'glossary-fixture.internal.trogonai.md');
   await (await open(receiptPath, 'wx')).close();
+  const studio = buildStudio();
   const children: ChildProcess[] = [];
   const logs: string[] = [];
   const errors: string[] = [];
@@ -90,8 +92,8 @@ test('authenticated glossary review preserves exact published, draft and stale-s
         '-p',
         'trogon-atlas-server',
         '--test',
-        'glossary_backend',
-        'glossary_native_fixture',
+        'integration',
+        'glossary_backend::glossary_native_fixture',
         '--',
         '--ignored',
         '--exact',
@@ -110,7 +112,7 @@ test('authenticated glossary review preserves exact published, draft and stale-s
       .not.toBe('');
     const fixture: GlossaryFixture = JSON.parse(await readFile(receiptPath, 'utf8'));
     const bridgePort = await freePort();
-    child(process.execPath, ['tsworkspace/webapps/studio/server/index.mjs'], {
+    child(studio, [], {
       ...process.env,
       TROGON_ATLAS_GRPC: fixture.grpc_endpoint,
       TROGON_ATLAS_AUTH_PASSTHROUGH: 'true',

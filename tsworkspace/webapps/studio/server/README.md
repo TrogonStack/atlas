@@ -1,6 +1,8 @@
 # Studio Gateway Server
 
-Express-based JSON bridge between the browser SPA and the trogon-atlas gRPC service. The browser cannot speak tonic gRPC directly, so this thin server is the only Node-side component.
+The standalone [Studio binary](../../../../rsworkspace/crates/trogon-atlas-studio/src/main.rs)
+uses Axum to serve the React application and translate browser requests to
+Atlas gRPC reads. [Build and run Studio](../README.md#run) from the repository root.
 
 ## Observation only
 
@@ -16,6 +18,9 @@ Studio is an observation surface. Agents make every change, including namespace 
 |--------|------|--------------|-------------|
 | GET | `/-/readiness` | No | `200` once the last background upstream check passed and shutdown has not begun, `503` otherwise |
 | GET | `/-/liveness` | No | `200` once the bridge has initialized, until it exits |
+| GET | `/auth/login` | Native OIDC enabled | Start a browser sign-in with an optional local `return_to` path |
+| GET | `/auth/callback` | Pending login | Verify the authorization response and start a session |
+| POST | `/auth/logout` | Same-origin | End the Studio session and clear its cookies |
 | GET | `/api/info` | No | Server version and feature flags |
 | GET | `/api/namespaces` | Yes (when token configured) | Distinct namespaces from event model roots |
 | GET | `/api/namespaces/registry` | Yes (when token configured) | Namespace registry rows with owner, id, and entity count |
@@ -42,12 +47,20 @@ The server also serves the built SPA from `dist/` when it exists (container mode
 
 ## Authentication
 
+For native browser sessions, [configure sign-in in Studio](../../../../docs/how-to/use-oidc-with-a-gateway.md#sign-in-directly-through-studio).
+Studio uses `trogon_oidc` for authorization code exchange with PKCE,
+ID-token verification and automatic access token renewal. It validates
+the subject with `trogon_claims`. Refresh tokens stay in process memory.
+The issuer controls renewal. Studio applies no absolute session limit by default.
+Only the access token travels to Atlas Server. Native sessions take precedence
+over API-key authentication and reject requests carrying an Authorization header.
+
 For browser sign-in through a proxy, follow
 [Authenticate Atlas callers through an OIDC gateway](../../../../docs/how-to/use-oidc-with-a-gateway.md).
 Enable passthrough and have the proxy send the user's access token on each
 request. The server resolves the subject to an Atlas principal.
 
-When `TROGON_ATLAS_AUTH_TOKEN` is set, all `/api/*` routes require a `Authorization: Bearer <token>` header. The comparison uses `crypto.timingSafeEqual` to prevent timing-based token enumeration.
+In fixed-key mode, setting `TROGON_ATLAS_AUTH_TOKEN` requires an `Authorization: Bearer <token>` header on protected routes. Studio compares SHA-256 digests in constant time.
 
 The exceptions are `/api/info`, which answers with the server version and feature flags only, and the probes under `/-/`, which are mounted ahead of authentication and rate limiting.
 
@@ -55,9 +68,9 @@ With `TROGON_ATLAS_AUTH_PASSTHROUGH=true`, the bridge stops answering for everyo
 
 Leave it off for a single-operator deployment, where one bridge identity is exactly right. Turn it on wherever more than one person shares a studio, or every one of them sees the union of what the bridge can see.
 
-`/api/nats-auth` hands out a credential rather than data, so in passthrough mode it asks the server to vouch for the caller before answering: a token that was merely presented is not evidence of anything.
+`/api/nats-auth` returns a transport choice and a null token. In passthrough mode it checks the credential with Atlas Server first.
 
-It also names the realtime transport. The NATS WebSocket listener admits every client on one shared, unscoped grant over the whole entity bucket, so a deployment that scopes namespaces per principal cannot use it without undoing that scoping. In passthrough mode the route therefore answers `{ token: null, transport: "sse" }` and the SPA follows `/api/changes/stream`, which polls `listChanges` with the caller's own credential. Otherwise it answers `transport: "nats"` and the browser connects directly, which is correct for a single-operator stack.
+It also names the realtime transport. The NATS WebSocket listener admits every client on one shared, unscoped grant over the whole entity bucket, so a deployment that scopes namespaces per principal cannot use it without undoing that scoping. In passthrough mode the route therefore answers `{ token: null, transport: "sse" }` and the SPA follows `/api/changes/stream`, which polls `listChanges` with the caller's own credential. Fixed-key mode and a configured NATS credential also select SSE. Only an unscoped deployment without those credentials advertises direct NATS access.
 
 In passthrough mode `/api/changes/stream` asks the server to vouch for the caller before it flushes the SSE headers. A status code is only available until the stream opens, so without that a credential the server rejects would reach the browser as a 200 that never delivers anything, instead of a 401 it can prompt about.
 
@@ -67,16 +80,22 @@ In passthrough mode `/api/changes/stream` asks the server to vouch for the calle
 |----------|---------|-------------|
 | `PORT` | `8787` | TCP port to listen on. Must be a positive integer; falls back to default if invalid. |
 | `HOST` | `127.0.0.1` | Bind address |
-| `PROTO_PATH` | `../../../../proto/trogonatlas/api/v1alpha1/service.proto` | Path to the proto entry file |
 | `TROGON_ATLAS_GRPC` | `http://127.0.0.1:50069` | gRPC endpoint of the trogon-atlas server |
 | `TROGON_ATLAS_AUTH_TOKEN` | _(empty)_ | Bearer token for the gRPC service. Use a `reader` principal's key. |
 | `TROGON_ATLAS_AUTH_PASSTHROUGH` | `false` | Forward each caller's own bearer token upstream instead of this bridge's. See [Authentication](#authentication). |
-| `NATS_WS_AUTH_TOKEN` | _(empty)_ | The credential the NATS WebSocket listener requires, if you closed it. `/api/nats-auth` never hands it to a browser: one shared token is one shared permission set, so a bridge that authenticates its callers owes them a per-principal answer, and a bridge that does not would be publishing the credential to the stranger it was meant to stop. Setting it therefore only routes the realtime feed through `/api/changes/stream`, and says so at startup. |
+| `TROGON_ATLAS_STUDIO_OIDC_ISSUER` | unset | HTTPS issuer for native sign-in |
+| `TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID` | unset | Registered Studio client |
+| `TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI` | unset | HTTPS callback URL ending in `/auth/callback` |
+| `TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE` | unset | Mounted secret for a confidential client. Omit for a public client. |
+| `TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS` | unset | Optional positive lifetime in seconds from sign-in. Leave unset for issuer-controlled renewal. |
+| `TROGON_ATLAS_STUDIO_OIDC_SCOPES` | `openid` | Space-separated scopes including `openid` |
+| `NATS_WS_AUTH_TOKEN` | _(empty)_ | The credential the NATS WebSocket listener requires, if you closed it. `/api/nats-auth` never hands it to a browser: one shared token is one shared permission set, so a bridge that authenticates its callers owes them a per-principal answer, and a bridge that does not would be publishing the credential to the stranger it was meant to stop. Setting it therefore only routes the realtime feed through `/api/changes/stream`. |
 | `TROGON_ATLAS_STUDIO_CORS_ORIGINS` | _(empty)_ | Comma-separated allowed CORS origins. Empty = same-origin only. |
 | `TROGON_ATLAS_STUDIO_MAX_PAGES` | `50` | Maximum pagination pages per request |
 | `TROGON_ATLAS_STUDIO_GRPC_TIMEOUT_MS` | `15000` | gRPC deadline per call (ms) |
 | `TROGON_ATLAS_STUDIO_RATE_WINDOW_MS` | `60000` | Rate limit window duration (ms) |
 | `TROGON_ATLAS_STUDIO_RATE_MAX` | `600` | Max requests per IP per window. Set to `0` to disable. |
+| `TROGON_ATLAS_STUDIO_STATIC_RATE_MAX` | `1000` | Static requests per source IP per window |
 | `TROGON_ATLAS_STUDIO_SSE_MAX_PER_IP` | `4` | Max concurrent SSE streams per IP |
 
 ## Probes

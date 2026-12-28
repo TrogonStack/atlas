@@ -1,0 +1,37 @@
+[package]
+name = "trogon-atlas-studio"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-stream = "0.3"
+axum = "0.8"
+futures.workspace = true
+mime_guess = "2"
+prost.workspace = true
+prost-reflect = { version = "0.16", features = ["serde"] }
+rust-embed = { version = "8", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+secrecy = "0.10"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle = "2"
+tokio = { workspace = true, features = ["net", "signal", "time", "fs", "sync"] }
+tonic = { workspace = true, features = ["tls-webpki-roots", "tls-ring"] }
+trogon-atlas-proto.workspace = true
+trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "c2bdbe8a99966383a45a5df9ef9c5943c86732f7", features = ["json"] }
+trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "c2bdbe8a99966383a45a5df9ef9c5943c86732f7" }
+url = "2"
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true
+
+[features]
+embed = ["dep:rust-embed"]

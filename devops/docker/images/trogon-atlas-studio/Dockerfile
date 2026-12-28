@@ -1,12 +1,4 @@
-# JS only runs on the build platform: node under QEMU arm64 emulation
-# crashes with illegal instruction. Runtime deps are pure JS, so the
-# deployed node_modules is valid for every target platform.
-#
-# Build context is the repository root. A bind mount puts the tsworkspace
-# pnpm workspace at /mnt/tsworkspace, so the install resolves against the
-# workspace lockfile. `pnpm deploy` then produces a self-contained studio
-# tree with production deps only.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web-deps
 ARG BUILDARCH
 ARG PNPM_VERSION=10.3.0
 ARG PNPM_LINUXSTATIC_X64_SHA256=13319046c28ab9cf18838aea7a06afcba20156c90ee3f164b9e0d11360b0bbd9
@@ -28,26 +20,54 @@ RUN --mount=type=bind,source=tsworkspace,target=/mnt/tsworkspace \
  && mkdir -p webapps/studio \
  && cp /mnt/tsworkspace/webapps/studio/package.json webapps/studio/
 RUN pnpm install --frozen-lockfile
+
+FROM web-deps AS web
 RUN --mount=type=bind,source=tsworkspace,target=/mnt/tsworkspace \
     cp -r /mnt/tsworkspace/. .
-RUN pnpm --filter trogon-atlas-studio run build \
- && pnpm --filter trogon-atlas-studio deploy --legacy --prod /app
 
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
-WORKDIR /app
-RUN apk upgrade --no-cache \
- && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
-COPY --from=build /app/package.json ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/shared ./shared
-# Copy the entire proto tree, including metadata loaded separately for Any.
-RUN --mount=type=bind,source=proto,target=/mnt/proto \
-    mkdir -p /app/proto && cp -r /mnt/proto/. /app/proto/
+RUN pnpm --filter trogon-atlas-studio run build
+
+FROM --platform=$BUILDPLATFORM bufbuild/buf:1.76.0@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed AS buf
+FROM --platform=$BUILDPLATFORM rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
+ARG TARGETARCH
+ARG BUILDARCH
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# hadolint ignore=SC2086
+RUN case "$TARGETARCH" in \
+      amd64) triple=x86_64-unknown-linux-musl; gnu=x86_64-linux-gnu; pkg="gcc-x86-64-linux-gnu libc6-dev-amd64-cross" ;; \
+      arm64) triple=aarch64-unknown-linux-musl; gnu=aarch64-linux-gnu; pkg="gcc-aarch64-linux-gnu libc6-dev-arm64-cross" ;; \
+      *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && if [ "$TARGETARCH" = "$BUILDARCH" ]; then pkg=; fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends pkg-config cmake $pkg \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add "$triple" \
+ && echo "$triple" > /target.txt \
+ && env_triple=$(echo "$triple" | tr 'a-z-' 'A-Z_') \
+ && printf 'export CC_%s=%s-gcc\nexport CARGO_TARGET_%s_LINKER=%s-gcc\n' \
+      "$(echo "$triple" | tr - _)" "$gnu" "$env_triple" "$gnu" > /cross.env
+
+WORKDIR /src/rsworkspace
+COPY --from=web /src/webapps/studio/dist /src/tsworkspace/webapps/studio/dist
+COPY proto /src/proto
+COPY rsworkspace .
+RUN --mount=type=cache,target=/src/rsworkspace/target,id=trogon-atlas-studio-target-${TARGETARCH} \
+    --mount=type=cache,target=/usr/local/cargo/registry,id=trogon-atlas-studio-cargo-registry-${TARGETARCH} \
+    . /cross.env \
+ && cargo build --release --locked -p trogon-atlas-studio --features embed --target "$(cat /target.txt)" \
+ && cp "target/$(cat /target.txt)/release/trogon-atlas-studio" /usr/local/bin/trogon-atlas-studio
+
+FROM web-deps AS dev
+COPY --from=builder /usr/local/bin/trogon-atlas-studio /usr/local/bin/
+WORKDIR /src/webapps/studio
+CMD ["pnpm", "exec", "concurrently", "-k", "trogon-atlas-studio", "vite --host 0.0.0.0 --port 80"]
+
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
+COPY --from=builder /usr/local/bin/trogon-atlas-studio /usr/local/bin/
 USER 1000:1000
-ENV PROTO_PATH=/app/proto/trogonatlas/api/v1alpha1/service.proto \
-    HOST=0.0.0.0 \
-    PORT=80
+ENV HOST=0.0.0.0 PORT=80
 EXPOSE 80
-CMD ["node", "server/index.mjs"]
+ENTRYPOINT ["/usr/local/bin/trogon-atlas-studio"]

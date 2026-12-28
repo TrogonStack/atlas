@@ -1,0 +1,318 @@
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    extract::{ConnectInfo, Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde_json::json;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+use crate::{number, setting, App};
+
+struct Bucket {
+    since: Instant,
+    requests: usize,
+    assets: usize,
+    slots: Arc<Semaphore>,
+}
+pub struct Policy {
+    buckets: Mutex<HashMap<IpAddr, Bucket>>,
+    window: Duration,
+    rate: usize,
+    static_rate: usize,
+    streams: usize,
+    origins: Vec<String>,
+    csp: HeaderValue,
+    hsts: bool,
+}
+impl Policy {
+    pub fn new() -> Self {
+        let ws = setting("TROGON_ATLAS_STUDIO_NATS_WS_URL")
+            .and_then(|s| url::Url::parse(&s).ok())
+            .filter(|u| matches!(u.scheme(), "ws" | "wss"))
+            .map(|url| format!(" {}", url.origin().ascii_serialization()))
+            .unwrap_or_default();
+        let csp = format!("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'{ws}; frame-ancestors 'none'");
+        Self {
+            buckets: Mutex::default(),
+            window: Duration::from_millis(number("RATE_WINDOW_MS", 60000) as u64),
+            rate: number("RATE_MAX", 600),
+            static_rate: number("STATIC_RATE_MAX", 1000),
+            streams: number("SSE_MAX_PER_IP", 4).min(Semaphore::MAX_PERMITS),
+            origins: setting("TROGON_ATLAS_STUDIO_CORS_ORIGINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect(),
+            csp: csp
+                .parse()
+                .unwrap_or_else(|_| HeaderValue::from_static("default-src 'self'")),
+            hsts: setting("NODE_ENV").as_deref() == Some("production") || cfg!(feature = "embed"),
+        }
+    }
+    fn admit(&self, ip: IpAddr, path: &str) -> Result<Option<OwnedSemaphorePermit>, u64> {
+        let mut buckets = self
+            .buckets
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if buckets.len() >= 10000 && !buckets.contains_key(&ip) {
+            buckets.retain(|_, b| {
+                b.since.elapsed() < self.window || b.slots.available_permits() != self.streams
+            });
+            if buckets.len() >= 10000 {
+                return Err(30);
+            }
+        }
+        let bucket = buckets.entry(ip).or_insert_with(|| Bucket {
+            since: Instant::now(),
+            requests: 0,
+            assets: 0,
+            slots: Arc::new(Semaphore::new(self.streams)),
+        });
+        if bucket.since.elapsed() >= self.window {
+            bucket.since = Instant::now();
+            bucket.requests = 0;
+            bucket.assets = 0;
+        }
+        let (count, max) = if path.starts_with("/api/") || path.starts_with("/auth/") {
+            (&mut bucket.requests, self.rate)
+        } else {
+            (&mut bucket.assets, self.static_rate)
+        };
+        if self.rate > 0 && max > 0 && *count >= max {
+            return Err(self.window.saturating_sub(bucket.since.elapsed()).as_secs() + 1);
+        }
+        *count += 1;
+        if path == "/api/changes/stream" {
+            return bucket
+                .slots
+                .clone()
+                .try_acquire_owned()
+                .map(Some)
+                .map_err(|_| 30);
+        }
+        Ok(None)
+    }
+}
+pub struct StreamSlot {
+    _permit: OwnedSemaphorePermit,
+}
+pub async fn guard(
+    State(app): State<App>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let started = Instant::now();
+    let path = req.uri().path().to_owned();
+    let probe = matches!(path.as_str(), "/-/readiness" | "/-/liveness");
+    let p = &app.policy;
+    let origin = req
+        .headers()
+        .get("origin")
+        .filter(|o| {
+            p.origins
+                .iter()
+                .any(|v| v == "*" || o.as_bytes() == v.as_bytes())
+        })
+        .cloned();
+    let id = req
+        .headers()
+        .get("x-request-id")
+        .filter(|v| !v.is_empty() && v.len() <= 128 && v.to_str().is_ok())
+        .cloned()
+        .unwrap_or_else(|| HeaderValue::from(uuid::Uuid::new_v4().as_u64_pair().0));
+    req.headers_mut().insert("x-request-id", id.clone());
+    let mut response = if req.method() == Method::OPTIONS {
+        if origin.is_some() {
+            StatusCode::NO_CONTENT
+        } else {
+            StatusCode::METHOD_NOT_ALLOWED
+        }
+        .into_response()
+    } else if probe {
+        next.run(req).await
+    } else {
+        match p.admit(peer.ip(), &path) {
+            Err(seconds) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [("retry-after", seconds.to_string())],
+                Json(json!({"error":"rate limit exceeded"})),
+            )
+                .into_response(),
+            Ok(slot) => {
+                if let Some(permit) = slot {
+                    req.extensions_mut()
+                        .insert(Arc::new(StreamSlot { _permit: permit }));
+                }
+                next.run(req).await
+            }
+        }
+    };
+    if !probe {
+        eprintln!(
+            "{}",
+            json!({"event":"http_request","status":response.status().as_u16(),"duration_ms":started.elapsed().as_millis(),"path":path,"ip":peer.ip(),"request_id":id.to_str().ok()})
+        );
+    }
+    let h = response.headers_mut();
+    h.insert("x-request-id", id);
+    for (key, value) in [
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("cross-origin-opener-policy", "same-origin"),
+        (
+            "permissions-policy",
+            "geolocation=(), microphone=(), camera=()",
+        ),
+        ("cache-control", "no-store"),
+    ] {
+        h.insert(key, HeaderValue::from_static(value));
+    }
+    h.insert("content-security-policy", p.csp.clone());
+    if p.hsts {
+        h.insert(
+            "strict-transport-security",
+            HeaderValue::from_static("max-age=63072000; includeSubDomains"),
+        );
+    }
+    if let Some(origin) = origin {
+        h.insert("access-control-allow-origin", origin);
+        h.insert("vary", HeaderValue::from_static("Origin"));
+        h.insert(
+            "access-control-allow-methods",
+            HeaderValue::from_static(if path == "/api/vocabularies/explore" {
+                "POST, OPTIONS"
+            } else {
+                "GET, OPTIONS"
+            }),
+        );
+        h.insert(
+            "access-control-allow-headers",
+            HeaderValue::from_static(
+                "Content-Type, Authorization, X-Request-Id, x-trogon-atlas-branch",
+            ),
+        );
+        h.insert("access-control-max-age", HeaderValue::from_static("600"));
+        h.insert(
+            "cross-origin-resource-policy",
+            HeaderValue::from_static("cross-origin"),
+        );
+    }
+    response
+}
+
+#[cfg(feature = "embed")]
+fn read(path: &str) -> std::future::Ready<Option<Vec<u8>>> {
+    use rust_embed::RustEmbed;
+    #[derive(RustEmbed)]
+    #[folder = "../../../tsworkspace/webapps/studio/dist/"]
+    struct Assets;
+    std::future::ready(Assets::get(path).map(|f| f.data.into_owned()))
+}
+#[cfg(not(feature = "embed"))]
+async fn read(path: &str) -> Option<Vec<u8>> {
+    let dist = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tsworkspace/webapps/studio/dist");
+    let root = tokio::fs::canonicalize(dist).await.ok()?;
+    let file = tokio::fs::canonicalize(root.join(path)).await.ok()?;
+    if !file.starts_with(root) {
+        return None;
+    }
+    tokio::fs::read(file).await.ok()
+}
+pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Response {
+    let mut path = uri.path().trim_start_matches('/');
+    if path.starts_with("auth/")
+        || path
+            .split('/')
+            .any(|part| part.starts_with('.') || part.contains('\\'))
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let document = headers.get("accept").is_none_or(|v| {
+        v.to_str().is_ok_and(|s| {
+            s.is_empty()
+                || s.split(',').any(|part| {
+                    matches!(
+                        part.split(';').next().unwrap_or_default().trim(),
+                        "text/html" | "application/xhtml+xml"
+                    )
+                })
+        })
+    });
+    if path.is_empty() {
+        path = "index.html";
+    }
+    let mut data = if let Some(content) = read(path).await {
+        content
+    } else if document {
+        path = "index.html";
+        let Some(content) = read(path).await else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        content
+    } else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if path == "index.html" {
+        if let Some(login) = &app.login {
+            if login.bearer(&headers).await.is_none() {
+                return login.start(&uri).await;
+            }
+            let Ok(html) = String::from_utf8(data) else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+            data = html
+                .replacen(
+                    "</head>",
+                    r#"<meta name="atlas-auth-mode" content="oidc"></head>"#,
+                    1,
+                )
+                .into_bytes();
+        }
+    }
+    (
+        [(
+            "content-type",
+            mime_guess::from_path(path)
+                .first_or_octet_stream()
+                .to_string(),
+        )],
+        data,
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stream_reservation_covers_the_upstream_auth_check() {
+        let policy = Policy {
+            streams: 1,
+            rate: 0,
+            ..Policy::new()
+        };
+        let ip = IpAddr::from([127, 0, 0, 1]);
+        let reserve = || policy.admit(ip, "/api/changes/stream");
+        let first = reserve();
+        assert!(matches!(first, Ok(Some(_))));
+        assert!(reserve().is_err());
+        drop(first);
+        assert!(matches!(reserve(), Ok(Some(_))));
+    }
+}

@@ -78,6 +78,12 @@ class DecideTest(unittest.TestCase):
             selected(["rsworkspace/crates/x/prompts/p.system.md"]), {"rust"}
         )
 
+    def test_studio_bridge_runs_browser_tests(self):
+        self.assertEqual(
+            selected(["rsworkspace/crates/trogon-atlas-studio/src/main.rs"]),
+            {"rust", "studio"},
+        )
+
     def test_union_of_areas(self):
         self.assertEqual(
             selected(
@@ -142,6 +148,9 @@ class RulesTest(unittest.TestCase):
         ][:1]
         for base in bases:
             target = Path(os.path.normpath(base / literal))
+            # Generated artifacts such as Vite dist/ cannot trigger a Git diff.
+            if target.is_dir() and target.name in SKIPPED_DIRS:
+                continue
             if target.exists() and target.is_relative_to(REPO):
                 yield target
 

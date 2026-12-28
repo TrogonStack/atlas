@@ -7,7 +7,7 @@ Status: verified automated acceptance for the
 [manifest round trips](../../rsworkspace/crates/trogon-atlas-client/tests/agent_metadata_manifest.rs),
 [CLI](../../rsworkspace/crates/trogon-atlas-cli/tests/agent_metadata_cli_integration.rs)
 and [MCP](../../rsworkspace/crates/trogon-atlas-mcp/tests/agent_metadata_mcp_integration.rs)
-integration, [Studio protobuf decoding](../../tsworkspace/webapps/studio/server/decode-annotations.test.mjs)
+integration, [Studio protobuf decoding](../../rsworkspace/crates/trogon-atlas-studio/src/bridge/tests.rs)
 and [Inspector tests](../../tsworkspace/webapps/studio/src/components/AgentMetadataDetails.test.tsx).
 Component and codec checks are not deployed-browser evidence.
 

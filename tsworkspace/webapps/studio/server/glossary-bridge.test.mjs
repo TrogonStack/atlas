@@ -1,34 +1,19 @@
+import { studio } from './studio-fixture.mjs';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({ calls: [], result: {}, failure: null, contractRevision: 30 }));
-vi.mock('@grpc/grpc-js', async (importOriginal) => {
-  const actual = await importOriginal();
-  const client = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, { contractRevision: fixture.contractRevision }) };
-  for (const method of ['listGlossaryEntries', 'getGlossaryTerm', 'inspectGlossarySources', 'compareGlossaries', 'inspectGlossaryRefresh', 'reviewGlossaryTerm', 'getEntity']) {
-    client[method] = (input, metadata, _opts, callback) => {
+let app;
+beforeAll(async () => {
+  const handlers = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, { contractRevision: fixture.contractRevision ?? 35 }) };
+  for(const [,method] of reads) {
+    handlers[method]=(input,metadata,_opts,callback)=>{
       fixture.calls.push({ method, input, branch: metadata.get('x-trogon-atlas-branch')[0], authorization: metadata.get('authorization')[0] });
-      callback(fixture.failure, fixture.result);
+      callback(fixture.failure,fixture.result);
     };
   }
-  const mocked = {
-    ...actual,
-    loadPackageDefinition: () => ({ trogonatlas: { api: { v1alpha1: { AtlasService: function () { return client; } } } } }),
-  };
-  return { ...mocked, default: mocked };
-});
-
-let app;
-const oldPassthrough = process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
-beforeAll(async () => {
-  process.env.NODE_ENV = 'test';
-  process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = 'true';
-  ({ app } = await import('./index.mjs'));
-});
-afterAll(() => {
-  if (oldPassthrough === undefined) delete process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
-  else process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = oldPassthrough;
-});
+  ({app}=await studio(handlers,{TROGON_ATLAS_AUTH_PASSTHROUGH:'true'}));
+},60000);
 beforeEach(() => {
   fixture.calls.length = 0;
   fixture.contractRevision = 30;
@@ -50,6 +35,8 @@ const reads = [
 
 describe('read-only glossary gateway', () => {
   it.each(reads)('forwards %s with exact request, caller and branch', async (query, method, input) => {
+    if (query==='term') fixture.result={incomplete:true};
+    if (query==='usage') fixture.result={entity:{command:{id}}};
     const result = await request(app).get(`/api/glossary/${query}`).query({ request: JSON.stringify(input), branch: 'review' }).set('Authorization', 'Bearer fixture-reader');
     expect(result.status).toBe(200);
     expect(result.body).toEqual(fixture.result);

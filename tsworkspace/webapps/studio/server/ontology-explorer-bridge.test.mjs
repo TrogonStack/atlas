@@ -1,33 +1,19 @@
+import { studio } from './studio-fixture.mjs';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const upstream = vi.hoisted(() => ({
   getServerInfo: vi.fn(),
   exploreVocabularies: vi.fn(),
 }));
-vi.mock('@grpc/grpc-js', async (importOriginal) => {
-  const actual = await importOriginal();
-  const mocked = {
-    ...actual,
-    loadPackageDefinition: () => ({
-      trogonatlas: { api: { v1alpha1: { AtlasService: function () { return upstream; } } } },
-    }),
-  };
-  return { ...mocked, default: mocked };
-});
-
 const path = '/api/vocabularies/explore';
 const origin = 'https://studio.example.com';
 const reader = 'Bearer fixture-reader';
 let app;
 
 beforeAll(async () => {
-  vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('TROGON_ATLAS_AUTH_PASSTHROUGH', 'true');
-  vi.stubEnv('TROGON_ATLAS_STUDIO_CORS_ORIGINS', origin);
-  ({ app } = await import('./index.mjs'));
-});
-afterAll(() => vi.unstubAllEnvs());
+  ({app}=await studio(upstream, {TROGON_ATLAS_AUTH_PASSTHROUGH:'true',TROGON_ATLAS_STUDIO_CORS_ORIGINS:origin}));
+},60000);
 beforeEach(() => {
   vi.resetAllMocks();
   upstream.getServerInfo.mockImplementation((_req, _md, _opts, callback) =>

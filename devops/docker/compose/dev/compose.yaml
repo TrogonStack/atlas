@@ -202,33 +202,21 @@ services:
     # Vite dev server + API bridge against the mounted host source; edits in
     # webapps/studio/src/** hot-reload, no `up --build` per change.
     build:
-      context: ../../../../tsworkspace
-      dockerfile_inline: |
-        FROM node:22-alpine
-        WORKDIR /app
-        RUN corepack enable && corepack prepare pnpm@10.3.0 --activate
-        COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-        COPY webapps/studio/package.json webapps/studio/
-        RUN pnpm install --frozen-lockfile
-    working_dir: /app/webapps/studio
-    command:
-      - sh
-      - -c
-      - "PORT=8787 node server/index.mjs & exec pnpm exec vite --host 0.0.0.0 --port 80"
+      context: ../../../..
+      dockerfile: devops/docker/images/trogon-atlas-studio/Dockerfile
+      target: dev
     env_file:
       - path: .env
         required: false
     environment:
       TROGON_ATLAS_GRPC: http://trogon-atlas-server:50069
       TROGON_ATLAS_AUTH_TOKEN: ${TROGON_ATLAS_AUTH_TOKEN:-}
-      # service.proto defines AtlasService; entity.proto alone does not.
-      PROTO_PATH: /app/proto/trogonatlas/api/v1alpha1/service.proto
+      HOST: 127.0.0.1
+      PORT: "8787"
     volumes:
-      - ../../../../tsworkspace:/app
-      - /app/node_modules
-      - /app/webapps/studio/node_modules
-      - ../../../../proto:/app/proto:ro
-      # Codec tests resolve the proto tree as a sibling of the workspace at /app.
+      - ../../../../tsworkspace:/src
+      - /src/node_modules
+      - /src/webapps/studio/node_modules
       - ../../../../proto:/proto:ro
     ports:
       - "127.0.0.1:8788:80"
@@ -245,7 +233,7 @@ services:
         limits:
           memory: 1536m
           cpus: "1.0"
-    # Port 80 is Vite, which proxies only /api, so the probe asks the bridge
+    # Port 80 is Vite, which proxies /api and /auth, so the probe asks the bridge
     # directly.
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8787/-/readiness"]

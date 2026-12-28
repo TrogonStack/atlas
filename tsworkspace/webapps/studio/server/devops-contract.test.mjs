@@ -16,7 +16,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const studioRoot = path.resolve(here, '..');
 const atlasRoot = path.resolve(studioRoot, '..', '..', '..');
 const fixturesCompose = path.join(atlasRoot, 'devops', 'docker', 'compose', 'dev', 'compose.yaml');
-const fixturesOverride = path.join(atlasRoot, 'devops', 'docker', 'compose', 'dev', 'compose.override.yaml');
 const chartDir = path.join(atlasRoot, 'devops', 'helm', 'charts', 'trogon-atlas');
 const serverChartDir = path.join(atlasRoot, 'devops', 'helm', 'charts', 'trogon-atlas-server');
 const studioChartDir = path.join(atlasRoot, 'devops', 'helm', 'charts', 'trogon-atlas-studio');
@@ -53,7 +52,7 @@ const MODEL_PKG_DIR = path.join('trogonatlas', 'model', 'v1alpha1');
 describe('proto entrypoint contract', () => {
   const protoRoot = path.resolve(atlasRoot, 'proto');
 
-  it('service.proto exposes AtlasService (production Dockerfile PROTO_PATH)', () => {
+  it('service.proto exposes AtlasService', () => {
     const ctor = loadServiceCtor(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), protoRoot);
     expect(typeof ctor).toBe('function');
   });
@@ -91,60 +90,13 @@ describe('proto entrypoint contract', () => {
     expect(Object.values(loadServiceCtor(path.join(protoRoot, SERVICE_PKG_DIR, 'service.proto'), protoRoot).service).some((method) => method.path.endsWith('/InspectDataProduct'))).toBe(true);
   });
 
-  it('entity.proto does not expose AtlasService (must not be PROTO_PATH)', () => {
-    // service definitions live in service.proto; using entity.proto as
-    // PROTO_PATH leaves AtlasService undefined at studio boot.
+  it('entity.proto does not expose AtlasService', () => {
     const ctor = loadServiceCtor(path.join(protoRoot, MODEL_PKG_DIR, 'entity.proto'), protoRoot);
     expect(typeof ctor).not.toBe('function');
   });
 });
 
-describe('PROTO_INCLUDES anchors on PROTO_PATH, not on server __dirname', () => {
-  // The production Dockerfile copies server/ and proto/ as flat siblings
-  // under /app (COPY --from=build .../server ./server, then a separate
-  // RUN populates /app/proto), a shallower layout than the source tree's
-  // tsworkspace/webapps/studio/server. index.mjs must derive its proto
-  // includeDirs from PROTO_PATH's own directory, not from a fixed number
-  // of __dirname levels, or that depth mismatch resolves includeDirs
-  // outside the deployed package and every cross-file proto import fails.
-  it('resolves AtlasService under the deployed (pnpm deploy) directory shape', () => {
-    const deployDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trogon-atlas-studio-deploy-'));
-    try {
-      fs.mkdirSync(path.join(deployDir, 'server'));
-      fs.symlinkSync(path.resolve(atlasRoot, 'proto'), path.join(deployDir, 'proto'), 'dir');
-
-      const protoPath = path.join(deployDir, 'proto', SERVICE_PKG_DIR, 'service.proto');
-      // Mirrors index.mjs: includeDirs is three segments above the file
-      // service.proto itself lives in, derived from PROTO_PATH.
-      const includeDir = path.resolve(path.dirname(protoPath), '..', '..', '..');
-      expect(includeDir).toBe(path.join(deployDir, 'proto'));
-
-      const ctor = loadServiceCtor(protoPath, includeDir);
-      expect(typeof ctor).toBe('function');
-    } finally {
-      fs.rmSync(deployDir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe('dev compose PROTO_PATH', () => {
-  it('base compose (the file RUNBOOK invokes with -f alone) points PROTO_PATH at a file that exposes AtlasService', () => {
-    const protoPath = pyEval(
-      fixturesCompose,
-      'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d["services"]["trogon-atlas-studio"]["environment"]["PROTO_PATH"])',
-    );
-    expect(protoPath).toBeTruthy();
-
-    const hostProto = path.join(atlasRoot, 'proto', path.relative('/app/proto', protoPath));
-    expect(fs.existsSync(hostProto), `missing ${hostProto}`).toBe(true);
-
-    const ctor = loadServiceCtor(hostProto, path.resolve(atlasRoot, 'proto'));
-    expect(
-      typeof ctor,
-      `PROTO_PATH=${protoPath} (host ${hostProto}) must define AtlasService; override-only fixes do not help RUNBOOK's docker compose -f …/compose.yaml`,
-    ).toBe('function');
-  });
-
+describe('dev compose Studio', () => {
   it('mounts the checkout proto tree read-only for the codec tests alongside the workspace', () => {
     const mounts = JSON.parse(pyEval(
       fixturesCompose,
@@ -153,17 +105,13 @@ describe('dev compose PROTO_PATH', () => {
     expect(mounts).toContain('../../../../proto:/proto:ro');
   });
 
-  it('base compose and override both point PROTO_PATH at service.proto', () => {
-    const base = pyEval(
+  it('runs the development stage with Vite and the compiled Studio server', () => {
+    const build = JSON.parse(pyEval(
       fixturesCompose,
-      'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d["services"]["trogon-atlas-studio"]["environment"]["PROTO_PATH"])',
-    );
-    const ovr = pyEval(
-      fixturesOverride,
-      'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(d["services"]["trogon-atlas-studio"]["environment"]["PROTO_PATH"])',
-    );
-    expect(base).toBe('/app/proto/trogonatlas/api/v1alpha1/service.proto');
-    expect(ovr).toBe('/app/proto/trogonatlas/api/v1alpha1/service.proto');
+      'import json,sys,yaml; d=yaml.safe_load(open(sys.argv[1])); print(json.dumps(d["services"]["trogon-atlas-studio"]["build"]))',
+    ));
+    expect(build.target).toBe('dev');
+    expect(path.resolve(path.dirname(fixturesCompose), build.context, build.dockerfile)).toBe(studioDockerfile);
   });
 });
 
@@ -544,6 +492,47 @@ print(${pythonExpr})
     ).trim();
   }
 
+  it('keeps native OIDC off by default and rejects incomplete configuration', () => {
+    expect(render([])).not.toContain('TROGON_ATLAS_STUDIO_OIDC_');
+    expect(() => render(['--set', 'auth.oidc.issuer=https://issuer.example'])).toThrow(/auth.oidc.clientId/);
+  });
+
+  it('leaves session expiry to the issuer unless an operator sets a positive limit', () => {
+    const oidc = [
+      '--set', 'auth.oidc.issuer=https://issuer.example',
+      '--set', 'auth.oidc.clientId=studio',
+      '--set', 'auth.oidc.redirectUri=https://studio.example/auth/callback',
+    ];
+    expect(render(oidc)).not.toContain('TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS');
+    expect(() => render([...oidc, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
+  });
+
+  it('mounts only the selected OIDC credential and supplies its file path', () => {
+    const rendered = render([
+      '--set', 'auth.oidc.issuer=https://issuer.example',
+      '--set', 'auth.oidc.clientId=studio',
+      '--set', 'auth.oidc.redirectUri=https://studio.example/auth/callback',
+      '--set', 'auth.oidc.scopes=openid profile',
+      '--set', 'auth.oidc.maxSessionSeconds=7200',
+      '--set', 'auth.oidc.existingSecret=studio-oidc',
+      '--set', 'auth.oidc.key=confidential-client',
+    ]);
+    const spec = JSON.parse(studioDeploymentField(rendered, '__import__("json").dumps(d["spec"]["template"]["spec"])'));
+    expect(spec.volumes.find(v => v.name === 'oidc').secret).toEqual({
+      secretName: 'studio-oidc', items: [{key: 'confidential-client', path: 'client-secret'}],
+    });
+    const studio = spec.containers[0];
+    expect(studio.volumeMounts).toContainEqual({name: 'oidc', mountPath: '/var/run/atlas-oidc', readOnly: true});
+    expect(Object.fromEntries(studio.env.map(e => [e.name, e.value]))).toMatchObject({
+      TROGON_ATLAS_STUDIO_OIDC_ISSUER: 'https://issuer.example',
+      TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID: 'studio',
+      TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: 'https://studio.example/auth/callback',
+      TROGON_ATLAS_STUDIO_OIDC_SCOPES: 'openid profile',
+      TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS: '7200',
+      TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE: '/var/run/atlas-oidc/client-secret',
+    });
+  });
+
   it('does not automount the service account token', () => {
     const rendered = render([]);
     const out = studioDeploymentField(rendered, 'd["spec"]["template"]["spec"]["automountServiceAccountToken"]');
@@ -627,7 +616,7 @@ describe('studio CI lockfile contract', () => {
 });
 
 describe('studio production Dockerfile contract', () => {
-  it('runs as the Node image user without allocating Alpine system IDs', () => {
+  it('runs as an unprivileged user without allocating Alpine system IDs', () => {
     const dockerfile = fs.readFileSync(studioDockerfile, 'utf8');
     expect(dockerfile).toMatch(/^USER 1000:1000$/m);
     expect(dockerfile).not.toMatch(/\b(?:addgroup|adduser)\b/);
@@ -649,21 +638,13 @@ describe('studio production Dockerfile contract', () => {
     expect(installIdx).toBeLessThan(copyAllIdx);
   });
 
-  it('sets PROTO_PATH to service.proto (AtlasService entrypoint)', () => {
+  it('embeds the Vite build in the Rust binary and ships only the server at runtime', () => {
     const dockerfile = fs.readFileSync(studioDockerfile, 'utf8');
-    expect(dockerfile).toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/api\/v1alpha1\/service\.proto/);
-    expect(dockerfile).not.toMatch(/PROTO_PATH=\/app\/proto\/trogonatlas\/model\/v1alpha1\/entity\.proto/);
-  });
-});
-
-describe('dev compose studio image lockfile contract', () => {
-  it('inline Dockerfile copies pnpm-lock.yaml and installs with --frozen-lockfile', () => {
-    const compose = fs.readFileSync(fixturesCompose, 'utf8');
-    expect(
-      compose,
-      'compose dockerfile_inline must install from the committed studio lockfile',
-    ).toMatch(/COPY pnpm-workspace\.yaml package\.json pnpm-lock\.yaml \.\//);
-    expect(compose).toMatch(/pnpm install --frozen-lockfile/);
+    expect(dockerfile).toContain('COPY --from=web /src/webapps/studio/dist /src/tsworkspace/webapps/studio/dist');
+    expect(dockerfile).toMatch(/cargo build --release --locked -p trogon-atlas-studio --features embed/);
+    const runtime = dockerfile.split(' AS runtime')[1];
+    expect(runtime).toContain('ENTRYPOINT ["/usr/local/bin/trogon-atlas-studio"]');
+    expect(runtime).not.toMatch(/node|pnpm|proto|dist/);
   });
 });
 

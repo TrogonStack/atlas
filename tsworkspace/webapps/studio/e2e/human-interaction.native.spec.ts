@@ -1,3 +1,4 @@
+import { buildStudio } from './fixtures/build-studio.mjs';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createServer as netServer } from 'node:net';
 import { mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises';
@@ -65,6 +66,7 @@ test('authenticated native hosting and explicit human tuples preserve checked id
     throw new Error('Evidence must remain under .trogonai');
   const receiptPath = path.join(evidence, 'human-fixture.internal.trogonai.md');
   await rm(receiptPath, { force: true });
+  const studio = buildStudio();
   const children: ChildProcess[] = [];
   const logs: string[] = [];
   const errors: string[] = [];
@@ -99,8 +101,8 @@ test('authenticated native hosting and explicit human tuples preserve checked id
         '-p',
         'trogon-atlas-server',
         '--test',
-        'human_interaction_browser_fixture',
-        'serve_human_interaction_fixture',
+        'integration',
+        'human_interaction_browser_fixture::serve_human_interaction_fixture',
         '--',
         '--ignored',
         '--nocapture',
@@ -118,7 +120,7 @@ test('authenticated native hosting and explicit human tuples preserve checked id
       .not.toBe('');
     const fixture: Receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
     const bridgePort = await freePort();
-    child(process.execPath, ['tsworkspace/webapps/studio/server/index.mjs'], {
+    child(studio, [], {
       ...process.env,
       TROGON_ATLAS_GRPC: fixture.grpc,
       TROGON_ATLAS_AUTH_PASSTHROUGH: 'true',

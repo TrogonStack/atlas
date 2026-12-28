@@ -1,55 +1,19 @@
+import { studio } from './studio-fixture.mjs';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fixture = vi.hoisted(() => ({ calls: [], result: {}, failure: null, shared: [] }));
-vi.mock('@grpc/grpc-js', async (importOriginal) => {
-  const actual = await importOriginal();
-  const channel = { name: 'shared-channel' };
-  const eventModel = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, {}), getChannel: () => channel };
-  const decisionLog = {};
-  for (const method of ['listDecisionLogs', 'listDecisionRecords', 'getDecisionRecord']) {
-    decisionLog[method] = (input, metadata, _opts, callback) => {
-      fixture.calls.push({
-        method,
-        input,
-        branch: metadata.get('x-trogon-atlas-branch')[0],
-        authorization: metadata.get('authorization')[0],
-      });
-      callback(fixture.failure, fixture.result);
+const fixture = vi.hoisted(() => ({ calls: [], result: {}, failure: null }));
+let app;
+beforeAll(async () => {
+  const handlers = { getServerInfo: (_req, _meta, _opts, cb) => cb(null, { contractRevision: fixture.contractRevision ?? 35 }) };
+  for(const [,method] of reads) {
+    handlers[method]=(input,metadata,_opts,callback)=>{
+      fixture.calls.push({ method, input, branch: metadata.get('x-trogon-atlas-branch')[0], authorization: metadata.get('authorization')[0] });
+      callback(fixture.failure,fixture.result);
     };
   }
-  const mocked = {
-    ...actual,
-    loadPackageDefinition: () => ({
-      trogonatlas: {
-        api: {
-          v1alpha1: { AtlasService: function () { return eventModel; } },
-          adr: {
-            v1alpha1: {
-              DecisionLogService: function (_target, _credentials, options) {
-                fixture.shared.push(options?.channelOverride);
-                return decisionLog;
-              },
-            },
-          },
-        },
-      },
-    }),
-  };
-  return { ...mocked, default: mocked };
-});
-
-let app;
-const oldPassthrough = process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
-beforeAll(async () => {
-  process.env.NODE_ENV = 'test';
-  process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = 'true';
-  ({ app } = await import('./index.mjs'));
-});
-afterAll(() => {
-  if (oldPassthrough === undefined) delete process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
-  else process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = oldPassthrough;
-});
+  ({app}=await studio(handlers,{TROGON_ATLAS_AUTH_PASSTHROUGH:'true'}));
+},60000);
 beforeEach(() => {
   fixture.calls.length = 0;
   fixture.result = { incomplete: true };
@@ -88,14 +52,7 @@ describe('read-only decision log gateway', () => {
     expect(fixture.calls).toEqual([{ method, input, branch: 'review', authorization: 'Bearer fixture-reader' }]);
   });
 
-  it('shares the first stub channel instead of opening a second connection', async () => {
-    await request(app)
-      .get('/api/decision-log/logs')
-      .query({ request: '{}' })
-      .set('Authorization', 'Bearer fixture-reader');
-    expect(fixture.shared.length).toBe(1);
-    expect(fixture.shared[0]).toEqual({ name: 'shared-channel' });
-  });
+
 
   it('forwards no branch header on baseline', async () => {
     await request(app)
