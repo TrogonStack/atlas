@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 use serde_json::{json, Value};
 use trogon_atlas_core::{
     entity_content_hash,
+    landing::landing_digest,
     refs::{entity_id, entity_kind},
     specification::content_digest,
 };
@@ -1087,4 +1088,54 @@ fn an_approval_request_reads_back_and_a_damaged_one_is_refused() {
         let error = ApprovalRequest::read(folder.path()).unwrap_err();
         assert!(format!("{error:#}").contains(".approval.yaml"), "{error:#}");
     }
+}
+
+#[test]
+fn files_are_compared_with_exactly_what_is_approved() {
+    use pb::branch_diff_entry::Status::{Added, Converged};
+    let draft = |body: &str| {
+        pinned(&[
+            document("queues", 1, &text(body), None),
+            decision("queues", "0007", 1, &json!({})),
+        ])
+    };
+    let diff = |manifests: &[Value], status: pb::branch_diff_entry::Status| {
+        entities(manifests)
+            .into_iter()
+            .map(|entity| pb::BranchDiffEntry {
+                r#ref: Some(pb::EntityRef {
+                    kind: entity_kind(&entity).unwrap() as i32,
+                    id: entity_id(&entity).cloned(),
+                }),
+                status: status as i32,
+                ours: Some(entity),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    let approved = draft(BODY);
+    let landing = diff(&approved, Added);
+    let digest = landing_digest(landing.iter().map(|entry| {
+        let reference = entry.r#ref.as_ref().unwrap();
+        let id = reference.id.as_ref().unwrap();
+        (reference.kind(), id, entry.ours.as_ref())
+    }))
+    .unwrap();
+    let approval = pb::LandingApproval {
+        entities: landing.iter().filter_map(|e| e.r#ref.clone()).collect(),
+        ..Default::default()
+    };
+    let holds = |read: &[Value], landing: &[pb::BranchDiffEntry]| {
+        landing::is_approved_content(&unpinned_catalog(read), landing, &approval, digest).unwrap()
+    };
+    assert!(holds(&approved, &landing));
+
+    let mut with_converged = landing.clone();
+    with_converged.extend(diff(&draft("# Already landed\n"), Converged));
+    assert!(holds(&approved, &with_converged), "does not land");
+
+    let other = draft("# Read in between\n");
+    assert!(!holds(&other, &landing), "the files show another draft");
+    assert!(!holds(&other, &diff(&other, Added)), "nobody approved it");
+    assert!(!holds(&approved[1..], &landing), "a text was not read");
 }

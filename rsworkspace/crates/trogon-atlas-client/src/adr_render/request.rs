@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 use trogon_atlas_core::ContentHash;
 
 use super::{files, markdown};
@@ -16,10 +16,15 @@ const HEADER: &str = "# Written by `trogon-atlas adr render --request-approval`.
 
 /// What merging a pull request approves: one Atlas branch, and the digest of
 /// everything it would land.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct ApprovalRequest {
     pub branch: String,
+    #[serde(serialize_with = "as_hex")]
     pub digest: ContentHash,
+}
+
+fn as_hex<S: Serializer>(digest: &ContentHash, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(digest)
 }
 
 #[derive(Deserialize)]
@@ -69,9 +74,16 @@ impl ApprovalRequest {
             .map(Some)
     }
 
+    /// Whether [`Self::write`] would refuse, for a caller that has other files
+    /// to write first.
+    pub fn refuse_unwritable(folder: &Path) -> Result<()> {
+        files::refuse_link(folder)?;
+        files::refuse_link(&folder.join(FILE))
+    }
+
     pub fn write(&self, folder: &Path) -> Result<()> {
+        Self::refuse_unwritable(folder)?;
         let path = folder.join(FILE);
-        files::refuse_link(&path)?;
         files::replace(&path, self.render().as_bytes())
             .with_context(|| format!("writing {}", path.display()))
     }

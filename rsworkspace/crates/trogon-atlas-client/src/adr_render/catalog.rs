@@ -47,6 +47,16 @@ impl Catalog {
         }
     }
 
+    /// The Decision or Document as it was read.
+    pub fn entity(&self, reference: &pb::EntityRef) -> Option<&pb::Entity> {
+        let id = reference.id.as_ref()?;
+        match reference.kind() {
+            pb::EntityKind::Decision => self.decisions.get(&key(id)),
+            pb::EntityKind::Document => self.documents.get(&key(id)),
+            _ => None,
+        }
+    }
+
     pub fn document(&self, id: &pb::Id) -> Option<&pb::Document> {
         match &self.documents.get(&key(id))?.kind {
             Some(pb::entity::Kind::Document(document)) => Some(document),
@@ -171,12 +181,17 @@ pub fn attachments(document: &pb::Document) -> Vec<&pb::Id> {
     found
 }
 
+/// A client that reads answers as large as the server sends them. The images
+/// of one record can exceed the default limit.
+pub fn unlimited(client: Client) -> Client {
+    client
+        .max_decoding_message_size(MAX_MESSAGE_BYTES)
+        .max_encoding_message_size(MAX_MESSAGE_BYTES)
+}
+
 /// Read what the log needs from the client's branch.
 pub async fn fetch(client: &Client, layout: &Layout) -> Result<Catalog> {
-    let client = client
-        .clone()
-        .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
+    let client = unlimited(client.clone());
     settled(|| {
         let mut client = client.clone();
         async move { read(&mut client, &layout.namespace).await }

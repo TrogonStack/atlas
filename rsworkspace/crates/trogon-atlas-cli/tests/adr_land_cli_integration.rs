@@ -22,6 +22,7 @@ use crate::adr_render_cli_integration::{event, exact, notes, record, text, LAYOU
 const AGENT: &str = "adr-land-agent";
 const APPROVER: &str = "adr-land-approver";
 const OWNER: &str = "adr-land-owner";
+const CHECKER: &str = "adr-land-checker";
 const DRAFT: &str = "@alice:adr-0007";
 const FIRST: &str = "# Use queues\n";
 const SECOND: &str = "# Use queues\n\nRetry twice.\n";
@@ -37,6 +38,11 @@ impl Trial {
             serde_json::from_value(json!({"principals": {
                 "agent": {"role": "writer", "kind": "agent", "parent": "alice", "tokens": [AGENT]},
                 "owner": {"role": "writer", "parent": "alice", "tokens": [OWNER]},
+                "checker": {
+                    "role": "writer",
+                    "namespaces": ["decisions", "research"],
+                    "tokens": [CHECKER],
+                },
                 "approver": {
                     "role": "writer",
                     "approves": ["decisions", "research"],
@@ -217,7 +223,7 @@ async fn merging_a_pull_request_lands_what_its_files_show() {
     assert!(file.contains("branch: '@alice:adr-0007'\n"), "{file}");
     assert!(file.contains(request["digest"].as_str().unwrap()), "{file}");
 
-    let (code, report) = trial.land(AGENT, &["--dry-run"]);
+    let (code, report) = trial.land(CHECKER, &["--dry-run"]);
     assert_eq!(code, 0, "the check on the pull request: {report}");
     assert_eq!(report["landings"][0]["records"], json!(["0007"]));
     assert_eq!(trial.check(), 1, "a dry run lands nothing");
@@ -234,9 +240,11 @@ async fn merging_a_pull_request_lands_what_its_files_show() {
     );
     assert_eq!(trial.check(), 0);
 
-    let (code, report) = trial.land(APPROVER, &[]);
-    assert_eq!(code, 0, "running it again is safe: {report}");
-    assert_eq!(report["landings"], json!([]));
+    for (token, extra) in [(CHECKER, &["--dry-run"][..]), (APPROVER, &[])] {
+        let (code, report) = trial.land(token, extra);
+        assert_eq!(code, 0, "running it again is safe: {report}");
+        assert_eq!(report["landings"], json!([]));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -247,7 +255,7 @@ async fn a_file_edited_by_hand_stops_the_landing() {
     let readme = trial.path("src/adrs/0007/README.md");
     let rendered = fs::read_to_string(&readme).unwrap();
     fs::write(&readme, rendered.replace("Retry twice", "Never retry")).unwrap();
-    for (token, extra) in [(AGENT, &["--dry-run"][..]), (APPROVER, &[])] {
+    for (token, extra) in [(CHECKER, &["--dry-run"][..]), (APPROVER, &[])] {
         let reason = trial.refusal(token, extra);
         assert!(reason.contains("src/adrs/0007/README.md"), "{reason}");
     }
@@ -265,7 +273,7 @@ async fn a_draft_that_changed_after_it_was_read_does_not_land() {
     // No file shows the rationale.
     let unseen = json!({"rationale": {"value": "Nobody read this."}});
     trial.draft(DRAFT, &second_revision(&unseen));
-    for (token, extra) in [(AGENT, &["--dry-run"][..]), (APPROVER, &[])] {
+    for (token, extra) in [(CHECKER, &["--dry-run"][..]), (APPROVER, &[])] {
         let reason = trial.refusal(token, extra);
         assert!(reason.contains("changed after"), "{reason}");
     }
@@ -275,7 +283,7 @@ async fn a_draft_that_changed_after_it_was_read_does_not_land() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_request_whose_branch_is_gone_is_done_only_when_atlas_has_its_records() {
+async fn a_request_is_done_only_when_atlas_recorded_its_landing() {
     let trial = Trial::with_one_revision().await;
     trial.draft(DRAFT, &second_revision(&json!({})));
     let (code, report) = trial.land(APPROVER, &[]);
@@ -288,6 +296,38 @@ async fn a_request_whose_branch_is_gone_is_done_only_when_atlas_has_its_records(
     assert!(reason.contains("branch is gone"), "{reason}");
 }
 
+/// A Decision has fields that no file shows, so files that match prove nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn matching_files_do_not_hide_a_request_that_never_landed() {
+    let trial = Trial::with_one_revision().await;
+    let correction = |rationale: &str| {
+        let rationale = json!({"rationale": {"value": rationale}});
+        vec![record(1, FIRST, &rationale)]
+    };
+    trial.draft(DRAFT, &correction("A queue absorbs bursts."));
+    trial.request(DRAFT);
+    assert_eq!(trial.check(), 0, "the files do not show the change");
+    trial.draft(DRAFT, &correction("Nobody read this."));
+    let reason = trial.refusal(APPROVER, &[]);
+    assert!(reason.contains("changed after"), "{reason}");
+
+    trial.request(DRAFT);
+    let (code, report) = trial.land(APPROVER, &[]);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(report["landings"][0]["entities"], json!(1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_atlas_does_not_know_does_not_hide_its_request() {
+    let trial = Trial::with_one_revision().await;
+    trial.draft(DRAFT, &another_record());
+    trial.request(DRAFT);
+    trial.ok(AGENT, &["branch", "delete", DRAFT]);
+    fs::write(trial.path("src/adrs/0008/README.md"), "Written by hand").unwrap();
+    let reason = trial.refusal(APPROVER, &[]);
+    assert!(reason.contains("branch is gone"), "{reason}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_record_a_draft_changes_must_be_in_the_pull_request() {
     let trial = Trial::with_one_revision().await;
@@ -296,7 +336,7 @@ async fn every_record_a_draft_changes_must_be_in_the_pull_request() {
     trial.draft(DRAFT, &both);
     assert_eq!(trial.request(DRAFT)["records"], json!(["0007", "0008"]));
     fs::remove_dir_all(trial.path("src/adrs/0008")).unwrap();
-    let reason = trial.refusal(AGENT, &["--dry-run"]);
+    let reason = trial.refusal(CHECKER, &["--dry-run"]);
     assert!(reason.contains("0008"), "{reason}");
 
     trial.request(DRAFT);
@@ -321,6 +361,38 @@ async fn a_draft_with_something_no_file_shows_cannot_be_requested() {
             .contains("document/decisions/stray@1, which no record"),
         "{outcome}"
     );
+    assert_eq!(trial.check(), 0, "nothing was written");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_draft_larger_than_one_default_message_lands() {
+    let trial = Trial::start().await;
+    let largest = "x".repeat(256 * 1024);
+    let mut content = text(1, FIRST);
+    let mut listed = Vec::new();
+    let files: Vec<Value> = (0..17)
+        .map(|index| {
+            let name = format!("notes-{index}");
+            let mut file = notes(&largest);
+            file["metadata"]["name"] = json!(name);
+            file["spec"]["metadata"][0]["path"] =
+                json!(format!("src/adrs/0007/references/{name}.md"));
+            listed.push(json!({
+                "document": {"document": exact("research", &name, 1)},
+                "role": "RELATED_CONTENT_ROLE_ATTACHMENT",
+            }));
+            file
+        })
+        .collect();
+    content["spec"]["relatedContent"] = json!(listed);
+    for some in files.chunks(6) {
+        trial.draft(DRAFT, some);
+    }
+    trial.draft(DRAFT, &[content, record(1, FIRST, &json!({}))]);
+    trial.request(DRAFT);
+    let (code, report) = trial.land(APPROVER, &[]);
+    assert_eq!(code, 0, "{report}");
+    assert_eq!(report["landings"][0]["entities"], json!(19));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

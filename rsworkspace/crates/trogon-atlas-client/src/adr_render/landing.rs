@@ -8,23 +8,28 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use serde::Serialize;
+use trogon_atlas_core::{fingerprint::entity_fingerprint, landing::landing_digest, ContentHash};
 use trogon_atlas_proto::{self as pb, merge_branch_response::Status};
 
 use super::{
+    catalog::unlimited,
     files::{destination, folders_in, sync, FileOutcome, Mode, Report},
-    render_records, ApprovalRequest, Layout, RenderedRecord,
+    render_records, ApprovalRequest, Catalog, Layout, RenderedRecord,
 };
 use crate::{
     apply::{approval_entity, format_issue},
-    branch::{list_branches, merge_branch, ApprovalClaim, MergeOptions},
+    branch::{diff_branch, list_branches, merge_branch, ApprovalClaim, MergeOptions},
     client::Client,
     compat::{ensure_can_mutate, MutationIntent},
 };
+
+/// The most the server returns.
+const LANDINGS_PER_PAGE: i32 = 500;
 
 /// A draft that landed, or that would on a dry run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,16 +104,31 @@ impl LandReport {
     }
 }
 
-/// The request written next to a rendered draft.
+/// The request that belongs next to a rendered draft.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Requested {
-    pub branch: String,
-    pub digest: String,
+    #[serde(flatten)]
+    request: ApprovalRequest,
     pub records: Vec<String>,
+}
+
+impl Requested {
+    fn folders(&self, repository: &Path, layout: &Layout) -> Result<Vec<PathBuf>> {
+        let directory = destination(repository, layout)?;
+        Ok(self.records.iter().map(|id| directory.join(id)).collect())
+    }
+
+    /// Put the request into the folder of every record it changes.
+    pub fn write(&self, repository: &Path, layout: &Layout) -> Result<()> {
+        self.folders(repository, layout)?
+            .iter()
+            .try_for_each(|folder| self.request.write(folder))
+    }
 }
 
 /// The log in one view of Atlas, compared with the repository.
 struct View {
+    catalog: Catalog,
     records: Vec<RenderedRecord>,
     report: Report,
 }
@@ -118,11 +138,11 @@ impl View {
         let catalog = super::fetch(client, layout).await?;
         let records = render_records(layout, &catalog)?;
         let report = sync(repository, layout, &records, Mode::Check)?;
-        Ok(Self { records, report })
-    }
-
-    fn differs(&self, layout: &Layout, record_id: &str) -> bool {
-        self.report.of_record(layout, record_id).next().is_some()
+        Ok(Self {
+            catalog,
+            records,
+            report,
+        })
     }
 }
 
@@ -185,8 +205,8 @@ fn records_of(
     Ok(found)
 }
 
-/// Write the approval request of a draft into the folder of every record it
-/// changes. `records` is the draft as it was rendered.
+/// What approving a draft takes, before anything is written. `records` is the
+/// draft as it was rendered.
 pub async fn request_approval(
     client: &mut Client,
     repository: &Path,
@@ -199,23 +219,22 @@ pub async fn request_approval(
     };
     let (approval, _) = preview(client, branch).await?.map_err(refused)?;
     let changed = records_of(records, &approval).map_err(refused)?;
-    let request = ApprovalRequest::new(branch, &approval.digest)?;
-    let directory = destination(repository, layout)?;
-    for record_id in &changed {
-        request.write(&directory.join(record_id))?;
-    }
-    Ok(Requested {
-        branch: request.branch,
-        digest: approval.digest,
+    let requested = Requested {
+        request: ApprovalRequest::new(branch, &approval.digest)?,
         records: changed.into_iter().collect(),
-    })
+    };
+    for folder in requested.folders(repository, layout)? {
+        ApprovalRequest::refuse_unwritable(&folder)?;
+    }
+    Ok(requested)
 }
 
 /// Land every request in the repository that has not landed yet. `connect`
 /// opens a client on a branch, or on baseline without one.
 ///
-/// A request stays in the repository after it landed, so it is done when its
-/// branch is gone or was started over, as long as Atlas holds its records.
+/// A request stays in the repository after it landed, when its branch is gone
+/// or holds the next draft. Only Atlas can tell that apart from a request that
+/// never landed: two drafts can render the same files and still differ.
 pub async fn land<C>(
     connect: C,
     repository: &Path,
@@ -225,7 +244,7 @@ pub async fn land<C>(
 where
     C: AsyncFn(Option<String>) -> Result<Client>,
 {
-    let mut baseline = connect(None).await?;
+    let mut baseline = unlimited(connect(None).await?);
     let mut now = View::read(&baseline, layout, repository).await?;
     let branches: BTreeSet<String> = list_branches(&mut baseline)
         .await?
@@ -236,7 +255,6 @@ where
     let mut landings = Vec::new();
     let mut refusals = Vec::new();
     for (request, records) in requests(repository, layout)? {
-        let is_done = !records.iter().any(|id| now.differs(layout, id));
         let outcome = if branches.contains(&request.branch) {
             attempt(
                 &connect,
@@ -250,7 +268,7 @@ where
             .await
             .or_else(refused_by_atlas)?
         } else {
-            Err("the branch is gone, and Atlas does not hold what the files say".to_string())
+            Err("the branch is gone".to_string())
         };
         let records = records.into_iter().collect();
         match outcome {
@@ -260,14 +278,23 @@ where
                 records,
                 entities,
             }),
-            Err(_) if is_done => {}
-            Err(reason) => refusals.push(Refusal {
-                branch: request.branch,
-                records,
-                reason,
-            }),
+            Err(reason) => refusals.push((
+                request.digest,
+                Refusal {
+                    branch: request.branch,
+                    records,
+                    reason,
+                },
+            )),
         }
     }
+    let unsettled = refusals.iter().map(|(digest, _)| *digest).collect();
+    let landed_before = landed_before(&mut baseline, &now, unsettled).await?;
+    let refusals: Vec<Refusal> = refusals
+        .into_iter()
+        .filter(|(digest, _)| !landed_before.contains(digest))
+        .map(|(_, refusal)| refusal)
+        .collect();
 
     if !dry_run && !landings.is_empty() {
         now = View::read(&baseline, layout, repository).await?;
@@ -321,6 +348,57 @@ fn refused_by_atlas(error: anyhow::Error) -> Result<std::result::Result<u32, Str
     }
 }
 
+/// Which of these digests Atlas has a landing for, approved or not. Landings
+/// are read newest first, only as far back as the oldest one needed.
+async fn landed_before(
+    client: &mut Client,
+    now: &View,
+    wanted: BTreeSet<ContentHash>,
+) -> Result<BTreeSet<ContentHash>> {
+    let namespaces: BTreeSet<&str> = now
+        .records
+        .iter()
+        .flat_map(|record| &record.entities)
+        .filter_map(|entity| Some(entity.id.as_ref()?.namespace.as_str()))
+        .collect();
+    let mut found = BTreeSet::new();
+    for namespace in namespaces {
+        let mut page_token = String::new();
+        while found.len() < wanted.len() {
+            let page = client
+                .list_changesets(pb::ListChangesetsRequest {
+                    page_token,
+                    page_size: LANDINGS_PER_PAGE,
+                    branch: String::new(),
+                    namespace: namespace.to_string(),
+                })
+                .await
+                .context("ListChangesets failed")?
+                .into_inner();
+            found.extend(
+                page.changesets
+                    .iter()
+                    .filter_map(landed_digest)
+                    .filter(|digest| wanted.contains(digest)),
+            );
+            if page.next_page_token.is_empty() {
+                break;
+            }
+            page_token = page.next_page_token;
+        }
+    }
+    Ok(found)
+}
+
+fn landed_digest(changeset: &pb::Changeset) -> Option<ContentHash> {
+    let approved = changeset.approval.as_ref().map(|landing| &landing.digest);
+    let bypassed = changeset
+        .approval_bypass
+        .as_ref()
+        .map(|landing| &landing.digest);
+    approved.or(bypassed)?.parse().ok()
+}
+
 /// Every request in the repository with the records that carry it.
 fn requests(
     repository: &Path,
@@ -360,6 +438,12 @@ where
     }
     let draft = connect(Some(request.branch.clone())).await?;
     let draft = View::read(&draft, layout, repository).await?;
+    let landing = diff_branch(baseline, &request.branch).await?;
+    if !is_approved_content(&draft.catalog, &landing, &approval, request.digest)? {
+        return Ok(Err(
+            "the branch changed while it was read; run this again".to_string()
+        ));
+    }
     let changed = match records_of(&draft.records, &approval) {
         Ok(changed) => changed,
         Err(reason) => return Ok(Err(reason)),
@@ -396,4 +480,42 @@ where
         Status::Applied => Ok(landed.applied_count),
         _ => Err(refusal(&landed)),
     })
+}
+
+/// Whether the files were compared with exactly what the request approves. The
+/// draft is read in several requests and its branch can change between them, so
+/// the digest is worked out again from the content, and what the files come
+/// from must be that content.
+pub(super) fn is_approved_content(
+    read: &Catalog,
+    landing: &[pb::BranchDiffEntry],
+    approval: &pb::LandingApproval,
+    approved: ContentHash,
+) -> Result<bool> {
+    use pb::branch_diff_entry::Status::{Added, Changed, Deleted};
+    let mut lands = Vec::new();
+    for entry in landing {
+        let Some(reference) = &entry.r#ref else {
+            continue;
+        };
+        let Some(id) = &reference.id else { continue };
+        match entry.status() {
+            Added | Changed => lands.push((reference.kind(), id, entry.ours.as_ref())),
+            Deleted if entry.theirs.is_some() => lands.push((reference.kind(), id, None)),
+            _ => {}
+        }
+    }
+    for reference in &approval.entities {
+        let lands = lands
+            .iter()
+            .find(|(kind, id, _)| *kind == reference.kind() && Some(*id) == reference.id.as_ref())
+            .and_then(|(.., entity)| *entity);
+        let (Some(lands), Some(read)) = (lands, read.entity(reference)) else {
+            return Ok(false);
+        };
+        if entity_fingerprint(lands)? != entity_fingerprint(read)? {
+            return Ok(false);
+        }
+    }
+    Ok(landing_digest(lands)? == approved)
 }

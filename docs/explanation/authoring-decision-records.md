@@ -225,8 +225,8 @@ itself what was approved. A description or a label can change after the review,
 and a Git host keeps them outside the history. The file also keeps the link from
 a commit to its changeset in Atlas, which records the same digest.
 
-What is left to land is worked out from the files and from Atlas each time,
-instead of from the event that started the run. A run that failed or was
+What is left to land is worked out from the requests and from the landings Atlas
+recorded, instead of from the event that started the run. A run that failed or was
 skipped is therefore made up for by the next one.
 
 The credential is a secret that only a workflow on the main branch can read, so

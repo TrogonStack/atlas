@@ -120,9 +120,9 @@ approves:
 | `digest` | The digest of everything the branch would land, as a merge dry run returns it. |
 
 `--request-approval` writes the same request into the folder of every record the
-branch changes, once the files match. It is refused when the branch lands
-something that needs an approver and that no record of this log shows, because
-the reader of the files would approve it unseen.
+branch changes, once the files match. It is refused, before any file is written,
+when the branch lands something that needs an approver and that no record of this
+log shows, because the reader of the files would approve it unseen.
 
 The request stays in the repository after it landed. It is left out when files
 are compared, because its name starts with a dot.
@@ -146,9 +146,15 @@ and the other requests still land.
 - Every record the branch changes carries the request.
 - The credential may approve all of it. A dry run does not check this.
 
-A request is done, and not an error, when its branch is gone or holds something
-else and the files of its records match baseline. That makes the command safe to
-repeat, and lets a branch name be used again.
+The files are compared with the same content that the digest covers, so a branch
+that changes during the run cannot slip in something else.
+
+A request is done, and not an error, when a changeset in Atlas records a landing
+with its digest, approved or [without an
+approver](../explanation/authoring-decision-records.md#landing-without-an-approver).
+That makes the command safe to repeat, and lets a branch name be used again.
+Files that match baseline are not enough, because a Decision has fields that no
+file shows. The credential has to see that changeset, so give it no `parent`.
 
 After the landings, every file is compared with baseline, as `adr render
 --check` does. A dry run leaves out the records that would land.

@@ -17,8 +17,9 @@ You need:
   [generates its decision record files](generate-decision-record-files.md)
 - the namespaces of the log in `--require-approval-namespaces` on the server
 - a principal with the `approves` grant for those namespaces, and no `parent`
-- a principal for the check, which may write and can see the branches of
-  everyone who drafts records
+- a principal for the check, with the `writer` role, `namespaces` limited to
+  those of the log, and no `parent`, so that it sees every draft and every
+  landing
 - an Atlas server that the repository's runners can reach
 
 ## Protect the approval
@@ -66,6 +67,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+          fetch-tags: true
           persist-credentials: false
       # A required check has to report on every pull request, so it always runs
       # and does nothing when no record changed.
@@ -77,10 +79,22 @@ jobs:
           setup_only: true
       - run: $INSTALL
         if: steps.records.outputs.changed
-      - run: trogon-atlas adr land --layout adr.yaml --dry-run
+      - run: trogon-atlas --format json adr land --layout adr.yaml --dry-run | tee landing.json
         if: steps.records.outputs.changed
+        shell: bash
         env:
           TROGON_ATLAS_AUTH_TOKEN: ${{ secrets.ATLAS_WRITER_TOKEN }}
+      # A revision that was replaced before it got its tag never gets one.
+      - name: Every revision in force has its tag
+        if: steps.records.outputs.changed
+        run: |
+          jq -r '.data.revisions[] | "adr-\(.record_id)-r\(.revision)"' landing.json |
+            while read -r tag; do
+              if ! git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
+                echo "::error::$tag is missing; run the land job on main again"
+                exit 1
+              fi
+            done
 
   land:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -118,7 +132,9 @@ jobs:
 Pin the actions to a commit, as you do in your other workflows. Then require the
 `check` job in the rules for `main`.
 
-The tag must match the `revision_url` of your layout.
+The tag must match the `revision_url` of your layout. If the repository already
+shows records without tags, run the `land` job once before you require the
+check. It tags every revision in force on the newest commit.
 
 ## Open a pull request
 
@@ -159,8 +175,8 @@ on `main` are ahead of Atlas.
 | --- | --- |
 | Atlas could not be reached | Run the job again. |
 | The branch changed after the request was written | Render the draft again in a new pull request. |
-| It conflicts with what is in Atlas now | Run `trogon-atlas branch update`, then render the draft again in a new pull request. |
-| The branch is gone | Draft it again, or revert the merge. |
+| It conflicts with what is in Atlas now | Run `trogon-atlas branch update <branch>`, settle each entry it lists with `trogon-atlas branch resolve`, then render the draft again in a new pull request. |
+| The branch is gone | Draft it again, or revert the merge. If it did land and Atlas lost the record of it, for example in a restore, delete the `.approval.yaml` file. |
 
 Running the job again is always safe. It lands only what has not landed yet, and
 a later merge lands an earlier one that failed for a passing reason.

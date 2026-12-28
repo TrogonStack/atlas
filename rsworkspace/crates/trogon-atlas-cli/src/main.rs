@@ -1810,23 +1810,31 @@ async fn run(
             } else {
                 adr_render::Mode::Write { prune }
             };
+            // Before the files, so a draft that cannot be approved writes none.
+            let requested = match branch.filter(|_| request_approval) {
+                Some(branch) => {
+                    let mut baseline =
+                        connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, None)
+                            .await?;
+                    let requested = adr_render::request_approval(
+                        &mut baseline,
+                        &repository,
+                        &layout,
+                        &branch,
+                        &records,
+                    )
+                    .await?;
+                    Some(requested)
+                }
+                None => None,
+            };
             let report = adr_render::sync(&repository, &layout, &records, mode)?;
             if text {
                 print!("{}", report.render_text());
             }
             let mut data = serde_json::to_value(&report)?;
-            if let Some(branch) = branch.filter(|_| request_approval && report.matches) {
-                let mut baseline =
-                    connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, None)
-                        .await?;
-                let requested = adr_render::request_approval(
-                    &mut baseline,
-                    &repository,
-                    &layout,
-                    &branch,
-                    &records,
-                )
-                .await?;
+            if let Some(requested) = requested.filter(|_| report.matches) {
+                requested.write(&repository, &layout)?;
                 if text {
                     println!("merging approves {}", requested.records.join(", "));
                 }
