@@ -32,7 +32,7 @@ jobs:
   # runner. Jobs cannot share one relay's output, and a gated job's relay
   # carries the same condition so a skipped job never asks for a runner.
   relay-changes:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -57,7 +57,7 @@ jobs:
       # installing the full toolchain here would cost more than most of the
       # jobs it can skip.
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install: false
           cache: false
@@ -69,7 +69,7 @@ jobs:
   relay-rust:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
       cpus: 4
@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: rust buf github:bnjbvr/cargo-machete
 
@@ -123,7 +123,7 @@ jobs:
   relay-rust-coverage:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
       cpus: 4
@@ -147,7 +147,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: rust buf github:taiki-e/cargo-llvm-cov
 
@@ -166,7 +166,7 @@ jobs:
         run: mise run github:workflows:ci:rust-coverage
 
       - name: upload coverage to codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: rsworkspace/lcov.info
           flags: rust
@@ -176,7 +176,7 @@ jobs:
   relay-deny:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -192,7 +192,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: rust cargo-deny
 
@@ -202,7 +202,7 @@ jobs:
   relay-proto:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.proto != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -219,7 +219,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: buf
 
@@ -239,7 +239,7 @@ jobs:
         run: mise run github:workflows:ci:proto-breaking
 
   relay-semconv:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -254,7 +254,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: rust github:open-telemetry/weaver
 
@@ -267,7 +267,7 @@ jobs:
   relay-workflows:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -286,7 +286,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: zizmor
 
@@ -311,7 +311,7 @@ jobs:
   relay-studio:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -330,7 +330,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node pnpm helm
 
@@ -352,7 +352,7 @@ jobs:
         run: mise run github:workflows:ci:studio-coverage
 
       - name: upload coverage to codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: tsworkspace/webapps/studio/coverage/lcov.info
           flags: studio
@@ -362,7 +362,7 @@ jobs:
   relay-studio-e2e:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.studio != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
     with:
       os: linux
 
@@ -378,7 +378,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: node pnpm
 
