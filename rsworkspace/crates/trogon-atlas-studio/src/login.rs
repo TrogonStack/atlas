@@ -18,8 +18,8 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 use trogon_claims::SubjectId;
 use trogon_oidc::{
-    AuthorizationAttempt, ClientAuthentication, ClientSecret, DirectOidcConfig, IdTokenClaims,
-    OidcClient, OidcError, TokenResponse,
+    AuthorizationAttempt, ClaimPolicy, ClientAuthentication, ClientSecret, DirectOidcConfig,
+    IdTokenClaims, OidcClient, OidcError, TokenResponse, VerifiedIdToken,
 };
 use uuid::Uuid;
 
@@ -29,6 +29,13 @@ const SESSION: &str = "__Host-atlas-session";
 const LOGIN_SECONDS: u64 = 300;
 const MAX_SESSION_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS";
 const MAX_ENTRIES: usize = 4096;
+pub(crate) const REFRESH_BACKOFF: Duration = Duration::from_secs(5);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SessionError {
+    Unauthenticated,
+    Unavailable,
+}
 
 #[derive(Clone)]
 pub(crate) struct Login(Arc<Provider>);
@@ -44,6 +51,7 @@ struct Provider {
 #[derive(Default)]
 struct Store {
     pending: HashMap<Uuid, Pending>,
+    exchanging: HashMap<Uuid, Instant>,
     active: HashMap<Uuid, Session>,
 }
 
@@ -53,8 +61,39 @@ struct Pending {
     expires: Instant,
 }
 
+enum Identity {
+    Verified(VerifiedIdToken),
+    #[cfg(test)]
+    Fixture(IdTokenClaims),
+}
+
+impl Identity {
+    fn claims(&self) -> &IdTokenClaims {
+        match self {
+            Self::Verified(identity) => identity.claims(),
+            #[cfg(test)]
+            Self::Fixture(claims) => claims,
+        }
+    }
+
+    async fn accepts_refresh(&self, client: &OidcClient, tokens: &TokenResponse) -> bool {
+        let Some(token) = &tokens.id_token else {
+            return true;
+        };
+        match self {
+            Self::Verified(original) => client
+                .verify_refreshed_id_token(token.expose_secret(), original, &ClaimPolicy::default())
+                .await
+                .is_ok_and(|verified| !verified.claims().extra.contains_key("act")),
+            #[cfg(test)]
+            Self::Fixture(_) => false,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Session {
+    identity: Arc<Identity>,
     expires: Option<Instant>,
     last_used: Instant,
     grant: Arc<Mutex<Option<Grant>>>,
@@ -98,6 +137,7 @@ impl Store {
     fn prune(&mut self) {
         let now = Instant::now();
         self.pending.retain(|_, entry| entry.expires > now);
+        self.exchanging.retain(|_, expires| *expires > now);
         self.active
             .retain(|_, entry| entry.expires.is_none_or(|end| end > now));
     }
@@ -116,6 +156,13 @@ impl Store {
         }
     }
 
+    fn cancel_login(&mut self, headers: &HeaderMap) {
+        if let Some(id) = cookie(headers, PENDING) {
+            self.pending.remove(&id);
+            self.exchanging.remove(&id);
+        }
+    }
+
     fn consume(&mut self, browser: Uuid, state: &str) -> Option<Pending> {
         self.prune();
         self.pending
@@ -123,7 +170,10 @@ impl Store {
             .attempt
             .validate_state(state)
             .ok()?;
-        self.pending.remove(&browser)
+        let pending = self.pending.remove(&browser)?;
+        // Logout can still cancel the attempt while the provider is responding.
+        self.exchanging.insert(browser, pending.expires);
+        Some(pending)
     }
 }
 
@@ -209,12 +259,12 @@ impl Login {
             .route(
                 "/auth/login",
                 get(
-                    |State(login): State<Self>, Query(query): Query<SignIn>| async move {
+                    |State(login): State<Self>, headers: HeaderMap, Query(query): Query<SignIn>| async move {
                         let target = query
                             .return_to
                             .and_then(|path| path.parse().ok())
                             .unwrap_or_else(|| Uri::from_static("/"));
-                        login.start(&target).await
+                        login.start(&target, &headers).await
                     },
                 ),
             )
@@ -223,7 +273,10 @@ impl Login {
             .with_state(self.clone())
     }
 
-    pub(crate) async fn start(&self, uri: &Uri) -> Response {
+    pub(crate) async fn start(&self, uri: &Uri, headers: &HeaderMap) -> Response {
+        if headers.contains_key(header::AUTHORIZATION) {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
         let config = &self.0.config;
         let scopes: Vec<_> = config
             .scopes
@@ -240,7 +293,8 @@ impl Login {
         };
         let mut sessions = self.0.sessions.lock().await;
         sessions.prune();
-        if sessions.pending.len() >= MAX_ENTRIES {
+        sessions.cancel_login(headers);
+        if sessions.pending.len() + sessions.exchanging.len() >= MAX_ENTRIES {
             return StatusCode::TOO_MANY_REQUESTS.into_response();
         }
         let browser = Uuid::new_v4();
@@ -280,7 +334,7 @@ impl Login {
             .is_some_and(|h| h == origin.as_str())
     }
 
-    pub(crate) async fn bearer(&self, headers: &HeaderMap) -> Option<String> {
+    pub(crate) async fn bearer(&self, headers: &HeaderMap) -> Result<String, SessionError> {
         self.bearer_with(headers, async |refresh| {
             self.0
                 .client
@@ -294,34 +348,53 @@ impl Login {
         &self,
         headers: &HeaderMap,
         renew: impl AsyncFnOnce(&SecretString) -> Result<TokenResponse, OidcError>,
-    ) -> Option<String> {
+    ) -> Result<String, SessionError> {
+        use SessionError::{Unauthenticated, Unavailable};
+
         if headers.contains_key(header::AUTHORIZATION)
             || (headers.contains_key(header::ORIGIN) && !self.same_origin(headers))
         {
-            return None;
+            return Err(Unauthenticated);
         }
-        let id = cookie(headers, SESSION)?;
-        let session = self.0.sessions.lock().await.active.get(&id)?.clone();
+        let id = cookie(headers, SESSION).ok_or(Unauthenticated)?;
+        let session = self
+            .0
+            .sessions
+            .lock()
+            .await
+            .active
+            .get(&id)
+            .cloned()
+            .ok_or(Unauthenticated)?;
         // Only block other requests for this session while contacting the issuer.
         let mut slot = session.grant.lock().await;
         if session.expires.is_some_and(|end| end <= Instant::now()) || slot.is_none() {
             self.0.sessions.lock().await.active.remove(&id);
-            return None;
+            return Err(Unauthenticated);
         }
-        let current = slot.as_ref()?;
+        let current = slot.as_ref().ok_or(Unauthenticated)?;
         if current.refresh.is_some()
             && current.renew_at <= Instant::now()
             && session.expires.is_none_or(|end| current.expires < end)
         {
             // A cancelled exchange may have rotated the grant. Never replay it.
-            let mut old = slot.take()?;
-            *slot = match renew(old.refresh.as_ref()?).await {
-                Ok(tokens) => Grant::new(tokens, old.refresh),
+            let mut old = slot.take().ok_or(Unauthenticated)?;
+            *slot = match renew(old.refresh.as_ref().ok_or(Unauthenticated)?).await {
+                Ok(tokens) => {
+                    if session
+                        .identity
+                        .accepts_refresh(&self.0.client, &tokens)
+                        .await
+                    {
+                        Grant::new(tokens, old.refresh)
+                    } else {
+                        None
+                    }
+                }
                 Err(OidcError::HttpStatus(status))
-                    if (status.is_server_error() || status.as_u16() == 429)
-                        && old.expires > Instant::now() =>
+                    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS =>
                 {
-                    old.renew_at = old.expires.min(Instant::now() + Duration::from_secs(5));
+                    old.renew_at = Instant::now() + REFRESH_BACKOFF;
                     Some(old)
                 }
                 Err(_) => None,
@@ -329,15 +402,18 @@ impl Login {
         }
         // Logout or a new sign-in may have removed the session during I/O.
         let mut sessions = self.0.sessions.lock().await;
-        let active = sessions.active.get_mut(&id)?;
-        if active.expires.is_some_and(|end| end <= Instant::now())
-            || slot.as_ref().is_none_or(|g| g.expires <= Instant::now())
-        {
+        let active = sessions.active.get_mut(&id).ok_or(Unauthenticated)?;
+        let now = Instant::now();
+        if active.expires.is_some_and(|end| end <= now) || slot.is_none() {
             sessions.active.remove(&id);
-            return None;
+            return Err(Unauthenticated);
         }
-        active.last_used = Instant::now();
-        Some(slot.as_ref()?.access.expose_secret().to_owned())
+        let grant = slot.as_ref().ok_or(Unauthenticated)?;
+        if grant.expires <= now {
+            return Err(Unavailable);
+        }
+        active.last_used = now;
+        Ok(grant.access.expose_secret().to_owned())
     }
 }
 
@@ -381,22 +457,37 @@ async fn callback(
         .await
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
     let id_token = tokens.id_token.as_ref().ok_or(StatusCode::UNAUTHORIZED)?;
-    let claims = provider
+    let identity = provider
         .client
-        .verify_id_token(id_token.expose_secret(), &pending.attempt)
+        .verify_id_token_with_policy(
+            id_token.expose_secret(),
+            &pending.attempt,
+            &ClaimPolicy::default(),
+        )
         .await
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
-    establish(provider, &headers, &pending.destination, claims, tokens).await
+    establish(
+        provider,
+        browser,
+        &headers,
+        &pending.destination,
+        Identity::Verified(identity),
+        tokens,
+    )
+    .await
 }
 
 async fn establish(
     provider: &Provider,
+    browser: Uuid,
     headers: &HeaderMap,
     destination: &str,
-    claims: IdTokenClaims,
+    identity: Identity,
     tokens: TokenResponse,
 ) -> Result<Response, StatusCode> {
-    let subject = SubjectId::try_new(claims.subject).map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let claims = identity.claims();
+    let subject =
+        SubjectId::try_from(claims.subject.as_str()).map_err(|_| StatusCode::UNAUTHORIZED)?;
     let subject = subject.as_str();
     if subject.len() > 255
         || !subject.is_ascii()
@@ -442,6 +533,10 @@ async fn establish(
     let grant = Grant::new(tokens, None).ok_or(StatusCode::UNAUTHORIZED)?;
     let mut sessions = provider.sessions.lock().await;
     sessions.prune();
+    sessions
+        .exchanging
+        .remove(&browser)
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     if let Some(old) = cookie(headers, SESSION) {
         sessions.active.remove(&old);
     }
@@ -450,6 +545,7 @@ async fn establish(
     sessions.active.insert(
         id,
         Session {
+            identity: Arc::new(identity),
             last_used: started,
             grant: Arc::new(Mutex::new(Some(grant))),
             expires,
@@ -469,9 +565,7 @@ async fn logout(State(login): State<Login>, headers: HeaderMap) -> Response {
     if let Some(id) = cookie(&headers, SESSION) {
         sessions.active.remove(&id);
     }
-    if let Some(id) = cookie(&headers, PENDING) {
-        sessions.pending.remove(&id);
-    }
+    sessions.cancel_login(&headers);
     let mut response = StatusCode::NO_CONTENT.into_response();
     set_cookie(&mut response, SESSION, Uuid::nil(), Some(0));
     set_cookie(&mut response, PENDING, Uuid::nil(), Some(0));

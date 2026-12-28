@@ -22,8 +22,10 @@ subtle = "2"
 tokio = { workspace = true, features = ["net", "signal", "time", "fs", "sync"] }
 tonic = { workspace = true, features = ["tls-webpki-roots", "tls-ring"] }
 trogon-atlas-proto.workspace = true
-trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "c2bdbe8a99966383a45a5df9ef9c5943c86732f7", features = ["json"] }
-trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "c2bdbe8a99966383a45a5df9ef9c5943c86732f7" }
+trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "17bf2581dfb2de3983c97e7c28bb02332facbb1e", features = [
+  "json",
+] }
+trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "17bf2581dfb2de3983c97e7c28bb02332facbb1e" }
 url = "2"
 uuid = { workspace = true, features = ["v4"] }
 

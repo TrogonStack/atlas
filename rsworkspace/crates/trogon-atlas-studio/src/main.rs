@@ -6,6 +6,7 @@ mod web;
 
 use std::{
     env,
+    future::{Future, IntoFuture},
     net::SocketAddr,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -23,7 +24,9 @@ use axum::{
 };
 use bridge::Bridge;
 use login::Login;
-use tokio::{signal, sync::watch, time};
+use tokio::{net::TcpListener, signal, sync::watch, time};
+
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Studio {
     bridge: Bridge,
@@ -54,6 +57,14 @@ fn safe(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
 }
 
+fn require_secure_upstream(endpoint: &str, externally_secured: Option<&str>) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        endpoint.starts_with("https://") || externally_secured == Some("true"),
+        "Studio OIDC requires an HTTPS TROGON_ATLAS_GRPC endpoint or TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED=true for a protected transport"
+    );
+    Ok(())
+}
+
 impl Studio {
     async fn new(stop: watch::Receiver<bool>) -> anyhow::Result<App> {
         let login = Login::from_env().await?;
@@ -63,6 +74,12 @@ impl Studio {
         let sse = passthrough || probe.is_some() || setting("NATS_WS_AUTH_TOKEN").is_some();
         let endpoint =
             setting("TROGON_ATLAS_GRPC").unwrap_or_else(|| "http://127.0.0.1:50069".into());
+        if login.is_some() {
+            require_secure_upstream(
+                &endpoint,
+                setting("TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED").as_deref(),
+            )?;
+        }
         let ms = number("GRPC_TIMEOUT_MS", 15000);
         let timeout = Duration::from_millis(if ms == 0 { 15000 } else { ms as u64 });
         Ok(Arc::new(Self {
@@ -176,26 +193,113 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or(8787);
     let (tx, stop) = watch::channel(false);
     let app = Studio::new(stop).await?;
-    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
+    let listener = TcpListener::bind((host.as_str(), port)).await?;
     if !listener.local_addr()?.ip().is_loopback() && !app.passthrough && app.probe.is_none() {
         eprintln!("Warning: Studio reads are unauthenticated on a non-loopback address");
     }
     eprintln!("Studio listening on {}", listener.local_addr()?);
     tokio::spawn(app.clone().monitor());
-    axum::serve(
+    serve(listener, router(app), tx, shutdown_signal(), DRAIN_TIMEOUT).await?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    if let Ok(mut term) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = signal::ctrl_c().await;
+}
+
+async fn serve(
+    listener: TcpListener,
+    routes: Router,
+    stop: watch::Sender<bool>,
+    shutdown: impl Future<Output = ()>,
+    drain_timeout: Duration,
+) -> std::io::Result<()> {
+    let mut draining = stop.subscribe();
+    let server = axum::serve(
         listener,
-        router(app).into_make_service_with_connect_info::<SocketAddr>(),
+        routes.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
-        #[cfg(unix)]
-        if let Ok(mut term) = signal::unix::signal(signal::unix::SignalKind::terminate()) {
-            tokio::select! {_=term.recv()=>{},_=signal::ctrl_c()=>{}}
-            tx.send_replace(true);
-            return;
-        }
-        let _ = signal::ctrl_c().await;
-        tx.send_replace(true);
+        let _ = draining.changed().await;
     })
-    .await?;
-    Ok(())
+    .into_future();
+    tokio::pin!(server);
+    tokio::select! {
+        result = &mut server => return result,
+        () = shutdown => {}
+    }
+    stop.send_replace(true);
+    if let Ok(result) = time::timeout(drain_timeout, server).await {
+        result
+    } else {
+        eprintln!("Studio shutdown deadline reached with requests still in flight");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, routing::post};
+    use tokio::{io::AsyncWriteExt, net::TcpStream, sync::Notify};
+
+    use super::*;
+
+    #[test]
+    fn oidc_requires_tls_or_explicitly_protected_transport() {
+        assert!(require_secure_upstream("https://atlas.example.org:50069", None).is_ok());
+        for endpoint in [
+            "http://atlas:50069",
+            "atlas:50069",
+            "http://127.0.0.1:50069",
+        ] {
+            assert!(require_secure_upstream(endpoint, None).is_err());
+            assert!(require_secure_upstream(endpoint, Some("false")).is_err());
+            assert!(require_secure_upstream(endpoint, Some("true")).is_ok());
+        }
+    }
+
+    #[tokio::test]
+    async fn stalled_request_body_cannot_extend_shutdown() -> anyhow::Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let (stop, mut draining) = watch::channel(false);
+        let entered = Arc::new(Notify::new());
+        let started = entered.clone();
+        let routes = Router::new().route(
+            "/",
+            post(move |body: Body| async move {
+                started.notify_one();
+                let _ = axum::body::to_bytes(body, 100).await;
+            }),
+        );
+        let timeout = Duration::from_millis(50);
+        let server = tokio::spawn(serve(
+            listener,
+            routes,
+            stop,
+            async move {
+                entered.notified().await;
+            },
+            timeout,
+        ));
+        let mut client = TcpStream::connect(address).await?;
+        let before_request = time::Instant::now();
+        client
+            .write_all(b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\na")
+            .await?;
+        time::timeout(Duration::from_secs(2), draining.changed()).await??;
+        assert!(*draining.borrow());
+        time::timeout(Duration::from_secs(2), server).await???;
+        assert!(before_request.elapsed() >= timeout);
+        drop(client);
+        Ok(())
+    }
 }

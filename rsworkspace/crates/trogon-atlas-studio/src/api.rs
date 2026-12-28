@@ -16,6 +16,7 @@ use tonic::{Code, Status};
 
 use crate::{
     bridge::{self, Bridge},
+    login::{SessionError, REFRESH_BACKOFF},
     safe,
     web::StreamSlot,
     App,
@@ -117,7 +118,14 @@ fn parse_params(query: &str) -> Result<Params> {
 async fn credential(app: &App, headers: &HeaderMap) -> Result<Option<String>> {
     let denied = || Status::unauthenticated("unauthenticated");
     if let Some(login) = &app.login {
-        return login.bearer(headers).await.map(Some).ok_or_else(denied);
+        return login
+            .bearer(headers)
+            .await
+            .map(Some)
+            .map_err(|error| match error {
+                SessionError::Unauthenticated => denied(),
+                SessionError::Unavailable => Status::unavailable("sign-in provider unavailable"),
+            });
     }
     if headers.get_all("authorization").iter().count() > 1 {
         return Err(denied());
@@ -251,8 +259,17 @@ fn stream(
         let mut failures = 0;
         while !*stop.borrow() {
             if let Some(login) = &app.login {
-                let Some(token) = login.bearer(&headers).await else { break; };
-                reads.token = Some(token);
+                match login.bearer(&headers).await {
+                    Ok(token) => reads.token = Some(token),
+                    Err(SessionError::Unauthenticated) => break,
+                    Err(SessionError::Unavailable) => {
+                        yield Ok(Event::default().event("error").data(r#"{"message":"sign-in provider unavailable"}"#));
+                        tokio::select! {
+                            _ = stop.changed() => break,
+                            () = tokio::time::sleep(REFRESH_BACKOFF) => continue,
+                        }
+                    }
+                }
             }
             let next = tokio::select! {
                 _ = stop.changed() => break,

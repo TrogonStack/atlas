@@ -135,6 +135,21 @@ describe('helm chart contract', () => {
     }
   }, HELM_TIMEOUT_MS);
 
+  it('passes explicit mesh protection to Studio through the umbrella chart', () => {
+    const rendered = execFileSync('helm', [
+      'template', 'test', chartDir,
+      '--set', 'server.auth.tokensFile.existingSecret=atlas-registry',
+      '--set', 'server.config.natsUrlSecret.name=atlas-nats',
+      '--set', 'studio.auth.token.existingSecret=atlas-probe',
+      '--set', 'studio.auth.oidc.issuer=https://issuer.example',
+      '--set', 'studio.auth.oidc.clientId=studio',
+      '--set', 'studio.auth.oidc.redirectUri=https://studio.example/auth/callback',
+      '--set', 'studio.config.grpcExternallySecured=true',
+    ], { encoding: 'utf8' });
+    expect(rendered).toMatch(/name: TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED\s+value: "true"/);
+    expect(rendered).toContain('http://test-trogon-atlas-server:50069');
+  });
+
   describe('helm studio auth with tokensFile', { timeout: HELM_TIMEOUT_MS }, () => {
     it('renders TROGON_ATLAS_AUTH_TOKEN for studio when server uses tokensFile and studio.auth.token is set', () => {
       const tokensFile = path.join(os.tmpdir(), `trogon-atlas-tokens-${process.pid}.toml`);
@@ -497,21 +512,28 @@ print(${pythonExpr})
     expect(() => render(['--set', 'auth.oidc.issuer=https://issuer.example'])).toThrow(/auth.oidc.clientId/);
   });
 
+  const oidc = [
+    '--set', 'auth.oidc.issuer=https://issuer.example',
+    '--set', 'auth.oidc.clientId=studio',
+    '--set', 'auth.oidc.redirectUri=https://studio.example/auth/callback',
+  ];
+  const oidcTls = [...oidc, '--set', 'config.grpcUrl=https://atlas.example:50069'];
+
+  it('requires protected gRPC for native OIDC even with an explicitly configured HTTP address', () => {
+    expect(() => render(oidc)).toThrow(/HTTPS config.grpcUrl/);
+    expect(() => render([...oidc, '--set', 'config.grpcUrl=http://atlas.example:50069'])).toThrow(/HTTPS config.grpcUrl/);
+    expect(() => render([...oidc, '--set-string', 'config.grpcExternallySecured=false'])).toThrow(/must be a boolean/);
+    expect(render(oidcTls)).not.toContain('TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED');
+  });
+
   it('leaves session expiry to the issuer unless an operator sets a positive limit', () => {
-    const oidc = [
-      '--set', 'auth.oidc.issuer=https://issuer.example',
-      '--set', 'auth.oidc.clientId=studio',
-      '--set', 'auth.oidc.redirectUri=https://studio.example/auth/callback',
-    ];
-    expect(render(oidc)).not.toContain('TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS');
-    expect(() => render([...oidc, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
+    expect(render(oidcTls)).not.toContain('TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS');
+    expect(() => render([...oidcTls, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
   });
 
   it('mounts only the selected OIDC credential and supplies its file path', () => {
     const rendered = render([
-      '--set', 'auth.oidc.issuer=https://issuer.example',
-      '--set', 'auth.oidc.clientId=studio',
-      '--set', 'auth.oidc.redirectUri=https://studio.example/auth/callback',
+      ...oidcTls,
       '--set', 'auth.oidc.scopes=openid profile',
       '--set', 'auth.oidc.maxSessionSeconds=7200',
       '--set', 'auth.oidc.existingSecret=studio-oidc',
@@ -524,6 +546,7 @@ print(${pythonExpr})
     const studio = spec.containers[0];
     expect(studio.volumeMounts).toContainEqual({name: 'oidc', mountPath: '/var/run/atlas-oidc', readOnly: true});
     expect(Object.fromEntries(studio.env.map(e => [e.name, e.value]))).toMatchObject({
+      TROGON_ATLAS_GRPC: 'https://atlas.example:50069',
       TROGON_ATLAS_STUDIO_OIDC_ISSUER: 'https://issuer.example',
       TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID: 'studio',
       TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: 'https://studio.example/auth/callback',

@@ -54,6 +54,10 @@ the subject with `trogon_claims`. Refresh tokens stay in process memory.
 The issuer controls renewal. Studio applies no absolute session limit by default.
 Only the access token travels to Atlas Server. Native sessions take precedence
 over API-key authentication and reject requests carrying an Authorization header.
+If the browser receives HTTP 401 after sign-in, check whether an ingress adds
+that header, even with an empty value. Remove it on the native Studio origin.
+The CORS allowlist supports API keys and bearer callers only. Browser sessions
+and sign-out require the Studio origin.
 
 For browser sign-in through a proxy, follow
 [Authenticate Atlas callers through an OIDC gateway](../../../../docs/how-to/use-oidc-with-a-gateway.md).
@@ -81,6 +85,7 @@ In passthrough mode `/api/changes/stream` asks the server to vouch for the calle
 | `PORT` | `8787` | TCP port to listen on. Must be a positive integer; falls back to default if invalid. |
 | `HOST` | `127.0.0.1` | Bind address |
 | `TROGON_ATLAS_GRPC` | `http://127.0.0.1:50069` | gRPC endpoint of the trogon-atlas server |
+| `TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED` | `false` | Set to `true` only when a separate transport such as a strict mTLS mesh protects the gRPC connection. Native OIDC otherwise requires HTTPS. |
 | `TROGON_ATLAS_AUTH_TOKEN` | _(empty)_ | Bearer token for the gRPC service. Use a `reader` principal's key. |
 | `TROGON_ATLAS_AUTH_PASSTHROUGH` | `false` | Forward each caller's own bearer token upstream instead of this bridge's. See [Authentication](#authentication). |
 | `TROGON_ATLAS_STUDIO_OIDC_ISSUER` | unset | HTTPS issuer for native sign-in |

@@ -112,8 +112,15 @@ registry, namespace permissions and audience limits.
    `/auth/callback` and no query. Reserve a reader audience for Studio.
 1. Expose the Studio server on that HTTPS origin. Terminate TLS at the
    ingress, forward cookies unchanged, and keep the callback query out of
-   access logs. Do not inject an Authorization header. Protect the gRPC
-   connection to Atlas Server with TLS when it crosses the network.
+   access logs. Do not inject an Authorization header.
+1. Set `TROGON_ATLAS_GRPC` to an HTTPS endpoint for Atlas Server. In Helm,
+   use `config.grpcUrl` in the standalone chart or `studio.config.grpcUrl`
+   in the umbrella chart. TLS at the browser ingress protects only the
+   browser connection. If a separate transport such as a strict mTLS mesh
+   already protects the entire gRPC hop, you can use HTTP with
+   `TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED=true` or the corresponding
+   Helm setting `config.grpcExternallySecured=true`. Verify the mesh policy
+   before enabling this option. The flag does not encrypt traffic.
 1. Configure the Studio process with `TROGON_ATLAS_STUDIO_OIDC_ISSUER`,
    `TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID` and
    `TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI`. For a confidential client,
@@ -136,7 +143,9 @@ registry, namespace permissions and audience limits.
 Studio keeps pending logins, access tokens and refresh tokens in process
 memory. Use one replica or sticky routing throughout login and the session.
 The browser receives opaque Secure, HttpOnly, SameSite=Lax cookies. Sign-in
-attempts expire after five minutes.
+attempts expire after five minutes. Rate-limit requests to the sign-in
+route and unauthenticated page loads at the ingress to protect the shared
+pool of 4,096 login attempts.
 
 When the issuer supplies a refresh token and access token lifetime, Studio
 renews the grant on the first request or live-update poll in the last 20%
@@ -147,11 +156,15 @@ absolute deadline by default and uses a browser session cookie. If the
 initial token response lacks a refresh token or `expires_in`, Studio
 uses the earlier of ID token expiry and any advertised access token expiry.
 Each successful refresh must include `expires_in` so Studio can schedule
-the next renewal.
+the next renewal. If the issuer returns HTTP 429 or a server error after
+access expires, Studio keeps the grant for retry. API requests receive
+HTTP 503 until renewal succeeds. Open live streams signal a temporary
+error so the browser can reconnect without discarding the session.
 
 Leave `TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS` unset to follow
 issuer policy. To enforce a shorter local session, set it to a positive
-number of seconds from sign-in. Renewal never moves this deadline.
+number of seconds from sign-in. An empty value is invalid. Omit the
+variable entirely to disable the limit. Renewal never moves this deadline.
 Studio holds up to 4,096 sessions per process. When the cache is full,
 a new sign-in replaces the least recently used session.
 

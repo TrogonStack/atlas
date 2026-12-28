@@ -78,6 +78,31 @@ fn verified() -> IdTokenClaims {
     .unwrap()
 }
 
+async fn issue_session(
+    provider: &Provider,
+    headers: &HeaderMap,
+    destination: &str,
+    claims: IdTokenClaims,
+    tokens: TokenResponse,
+) -> Result<Response, StatusCode> {
+    let browser = Uuid::new_v4();
+    provider
+        .sessions
+        .lock()
+        .await
+        .exchanging
+        .insert(browser, Instant::now() + Duration::from_secs(LOGIN_SECONDS));
+    establish(
+        provider,
+        browser,
+        headers,
+        destination,
+        Identity::Fixture(claims),
+        tokens,
+    )
+    .await
+}
+
 fn tokens() -> TokenResponse {
     TokenResponse {
         access_token: SecretString::from(Uuid::new_v4().to_string()),
@@ -114,7 +139,9 @@ fn partial_configuration_and_unusable_redirects_fail_closed() {
 #[tokio::test]
 async fn attempts_require_the_originating_browser_and_correct_single_use_state() {
     let login = login();
-    let response = login.start(&Uri::from_static("/board?branch=main")).await;
+    let response = login
+        .start(&Uri::from_static("/board?branch=main"), &HeaderMap::new())
+        .await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(max_age(&response, PENDING), Some(LOGIN_SECONDS));
@@ -159,7 +186,10 @@ async fn signing_in_again_returns_to_a_local_board() {
 async fn expired_attempts_and_foreign_callbacks_cannot_establish_sessions() {
     let login = login();
     let response = login
-        .start(&Uri::from_static("//external.example.org/"))
+        .start(
+            &Uri::from_static("//external.example.org/"),
+            &HeaderMap::new(),
+        )
         .await;
     let headers = browser(&response, PENDING);
     let id = cookie(&headers, PENDING).unwrap();
@@ -186,7 +216,7 @@ async fn only_access_tokens_are_relayed_until_expiry_or_same_origin_logout() {
     let login = login();
     let tokens = tokens();
     let access = tokens.access_token.expose_secret().to_owned();
-    let response = establish(&login.0, &HeaderMap::new(), "/", verified(), tokens)
+    let response = issue_session(&login.0, &HeaderMap::new(), "/", verified(), tokens)
         .await
         .unwrap();
     let mut headers = browser(&response, SESSION);
@@ -194,43 +224,58 @@ async fn only_access_tokens_are_relayed_until_expiry_or_same_origin_logout() {
     assert!(login
         .bearer(&headers)
         .await
-        .is_some_and(|token| token == access));
+        .is_ok_and(|token| token == access));
     headers.insert(
         header::ORIGIN,
         HeaderValue::from_static("https://foreign.example.org"),
     );
-    assert!(login.bearer(&headers).await.is_none());
+    assert!(matches!(
+        login.bearer(&headers).await,
+        Err(SessionError::Unauthenticated)
+    ));
     assert_eq!(
         logout(State(login.clone()), headers.clone()).await.status(),
         StatusCode::FORBIDDEN
     );
     headers.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
-    let renewed = establish(&login.0, &headers, "/", verified(), self::tokens())
+    let renewed = issue_session(&login.0, &headers, "/", verified(), self::tokens())
         .await
         .unwrap();
-    assert!(login.bearer(&headers).await.is_none());
+    assert!(matches!(
+        login.bearer(&headers).await,
+        Err(SessionError::Unauthenticated)
+    ));
     let mut next = browser(&renewed, SESSION);
     next.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
     let signed_out = logout(State(login.clone()), next.clone()).await;
     assert_eq!(signed_out.status(), StatusCode::NO_CONTENT);
     assert_eq!(max_age(&signed_out, SESSION), Some(0));
     assert_eq!(max_age(&signed_out, PENDING), Some(0));
-    assert!(login.bearer(&next).await.is_none());
+    assert!(matches!(
+        login.bearer(&next).await,
+        Err(SessionError::Unauthenticated)
+    ));
 
-    let response = establish(&login.0, &headers, "/", verified(), self::tokens())
+    let response = issue_session(&login.0, &headers, "/", verified(), self::tokens())
         .await
         .unwrap();
     let mut headers = browser(&response, SESSION);
     let id = cookie(&headers, SESSION).unwrap();
     headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer"));
-    assert!(login.bearer(&headers).await.is_none());
+    assert!(matches!(
+        login.bearer(&headers).await,
+        Err(SessionError::Unauthenticated)
+    ));
     headers.remove(header::AUTHORIZATION);
     let mut store = login.0.sessions.lock().await;
     let session = store.active.get_mut(&id).unwrap();
     assert!(session.expires.unwrap() <= Instant::now() + Duration::from_secs(120));
     session.expires = Some(Instant::now());
     drop(store);
-    assert!(login.bearer(&headers).await.is_none());
+    assert!(matches!(
+        login.bearer(&headers).await,
+        Err(SessionError::Unauthenticated)
+    ));
 }
 
 #[tokio::test]
@@ -255,7 +300,7 @@ async fn malformed_identity_and_unusable_credentials_do_not_create_sessions() {
         (verified(), invalid),
         (verified(), inactive),
     ] {
-        let result = establish(&login.0, &HeaderMap::new(), "/", identity, credentials).await;
+        let result = issue_session(&login.0, &HeaderMap::new(), "/", identity, credentials).await;
         assert_eq!(result.unwrap_err(), StatusCode::UNAUTHORIZED);
     }
     assert!(login.0.sessions.lock().await.active.is_empty());
@@ -299,12 +344,28 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
     );
     let refused = get("/api/model", untrusted).await.unwrap();
     assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
-    let issued = establish(&login.0, &HeaderMap::new(), path, verified(), tokens())
+    let (backoff_headers, session) = renewable(&login).await;
+    {
+        let mut slot = session.grant.lock().await;
+        let grant = slot.as_mut().unwrap();
+        grant.expires = Instant::now();
+        grant.renew_at = Instant::now() + REFRESH_BACKOFF;
+    }
+    for target in [path, "/api/model", "/api/changes/stream"] {
+        let unavailable = get(target, backoff_headers.clone()).await.unwrap();
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(!unavailable.headers().contains_key(header::SET_COOKIE));
+    }
+    let issued = issue_session(&login.0, &HeaderMap::new(), path, verified(), tokens())
         .await
         .unwrap();
     let mut cookie = browser(&issued, SESSION);
     let board = get(path, cookie.clone()).await.unwrap();
     assert_eq!(board.status(), StatusCode::OK);
+    assert_eq!(
+        board.headers()[header::STRICT_TRANSPORT_SECURITY],
+        "max-age=63072000; includeSubDomains"
+    );
     let bytes = axum::body::to_bytes(board.into_body(), 1024 * 1024)
         .await
         .unwrap();
@@ -331,7 +392,7 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
 async fn renewable(login: &Login) -> (HeaderMap, Session) {
     let mut issued = tokens();
     issued.refresh_token = Some(SecretString::from(Uuid::new_v4().to_string()));
-    let response = establish(&login.0, &HeaderMap::new(), "/", verified(), issued)
+    let response = issue_session(&login.0, &HeaderMap::new(), "/", verified(), issued)
         .await
         .unwrap();
     let headers = browser(&response, SESSION);
@@ -368,7 +429,7 @@ async fn concurrent_tabs_share_rotation_and_keep_the_last_refresh_token_when_omi
     let (first, second) = tokio::join!(biased; renew, login.bearer_with(&headers, async |_| {
         panic!("concurrent refresh")
     }));
-    assert!(first.as_ref() == Some(&access) && second == first);
+    assert!(first.as_ref().is_ok_and(|token| *token == access) && second == first);
     for _ in 0..2 {
         session.grant.lock().await.as_mut().unwrap().expires = Instant::now();
         session.grant.lock().await.as_mut().unwrap().renew_at = Instant::now();
@@ -380,7 +441,7 @@ async fn concurrent_tabs_share_rotation_and_keep_the_last_refresh_token_when_omi
                 Ok(issued)
             })
             .await;
-        assert!(renewed.is_some_and(|value| value == expected));
+        assert!(renewed.is_ok_and(|value| value == expected));
     }
     let id = cookie(&headers, SESSION).unwrap();
     assert_eq!(
@@ -402,8 +463,11 @@ async fn logout_during_refresh_cannot_restore_the_session() {
             Ok(tokens())
         })
         .await;
-    assert!(result.is_none());
-    assert!(login.bearer(&headers).await.is_none());
+    assert!(matches!(result, Err(SessionError::Unauthenticated)));
+    assert!(matches!(
+        login.bearer(&headers).await,
+        Err(SessionError::Unauthenticated)
+    ));
 }
 
 #[tokio::test]
@@ -411,16 +475,16 @@ async fn rejected_or_malformed_refresh_invalidates_the_session() {
     let login = login();
     let mut invalid = tokens();
     invalid.token_type = "DPoP".into();
+    let mut unverified = tokens();
+    unverified.id_token = Some(SecretString::from(Uuid::new_v4().to_string()));
     for result in [
+        Ok(unverified),
         Err(OidcError::HttpStatus(StatusCode::BAD_REQUEST)),
         Ok(invalid),
     ] {
         let (headers, session) = renewable(&login).await;
         session.grant.lock().await.as_mut().unwrap().renew_at = Instant::now();
-        assert!(login
-            .bearer_with(&headers, async |_| result)
-            .await
-            .is_none());
+        assert!(login.bearer_with(&headers, async |_| result).await.is_err());
         assert!(login.0.sessions.lock().await.active.is_empty());
     }
 }
@@ -434,7 +498,7 @@ async fn issuer_overload_reuses_only_unexpired_access_and_backs_off() {
     let unavailable =
         async |_: &SecretString| Err(OidcError::HttpStatus(StatusCode::SERVICE_UNAVAILABLE));
     let current = login.bearer_with(&headers, unavailable).await;
-    assert!(original.is_some() && current == original);
+    assert!(original.is_ok() && current == original);
     assert!(login.bearer(&headers).await.eq(&original));
     {
         let mut slot = session.grant.lock().await;
@@ -442,7 +506,41 @@ async fn issuer_overload_reuses_only_unexpired_access_and_backs_off() {
         grant.renew_at = Instant::now();
         grant.expires = Instant::now();
     }
-    assert!(login.bearer_with(&headers, unavailable).await.is_none());
+    assert!(matches!(
+        login.bearer_with(&headers, unavailable).await,
+        Err(SessionError::Unavailable)
+    ));
+    assert!(matches!(
+        login
+            .bearer_with(&headers, async |_| panic!("retry during backoff"))
+            .await,
+        Err(SessionError::Unavailable)
+    ));
+    let original = {
+        let mut slot = session.grant.lock().await;
+        let grant = slot.as_mut().unwrap();
+        assert!(grant.renew_at <= Instant::now() + REFRESH_BACKOFF);
+        grant.renew_at = Instant::now();
+        grant.refresh.clone().unwrap()
+    };
+    assert!(matches!(
+        login
+            .bearer_with(&headers, async |_| Err(OidcError::HttpStatus(
+                StatusCode::TOO_MANY_REQUESTS
+            )))
+            .await,
+        Err(SessionError::Unavailable)
+    ));
+    session.grant.lock().await.as_mut().unwrap().renew_at = Instant::now();
+    let fresh = tokens();
+    let expected = fresh.access_token.expose_secret().to_owned();
+    let result = login
+        .bearer_with(&headers, async |refresh| {
+            assert!(refresh.expose_secret().eq(original.expose_secret()));
+            Ok(fresh)
+        })
+        .await;
+    assert!(result.is_ok_and(|access| access == expected));
 }
 
 #[tokio::test]
@@ -461,7 +559,7 @@ async fn cancelled_exchange_cannot_replay_a_possibly_rotated_grant() {
     assert!(login
         .bearer_with(&headers, async |_| panic!("replayed grant"))
         .await
-        .is_none());
+        .is_err());
 }
 
 #[tokio::test]
@@ -482,7 +580,7 @@ async fn absolute_session_deadline_prevents_refresh() {
     assert!(login
         .bearer_with(&headers, async |_| panic!("expired session"))
         .await
-        .is_none());
+        .is_err());
     assert!(login.0.sessions.lock().await.active.is_empty());
 }
 
@@ -492,7 +590,7 @@ async fn issuer_can_grant_more_than_one_hour_without_refresh() {
     let mut issued = tokens();
     issued.expires_in = Some(5400);
     let start = Instant::now();
-    let response = establish(&login.0, &HeaderMap::new(), "/", verified(), issued)
+    let response = issue_session(&login.0, &HeaderMap::new(), "/", verified(), issued)
         .await
         .unwrap();
     let id = cookie(&browser(&response, SESSION), SESSION).unwrap();
@@ -517,7 +615,7 @@ async fn rotation_preserves_the_operator_deadline_and_issuer_grant_lifetime() {
     assert!(login
         .bearer_with(&headers, async |_| Ok(next))
         .await
-        .is_some());
+        .is_ok());
     let id = cookie(&headers, SESSION).unwrap();
     let current = login.0.sessions.lock().await.active[&id].clone();
     assert_eq!(current.expires, Some(deadline));
@@ -529,7 +627,7 @@ async fn rotation_preserves_the_operator_deadline_and_issuer_grant_lifetime() {
     assert!(login
         .bearer_with(&headers, async |_| panic!("grant outlives session"))
         .await
-        .is_some());
+        .is_ok());
 }
 
 #[tokio::test]
@@ -538,7 +636,7 @@ async fn cleanup_removes_expired_sessions_but_retains_refreshable_grants() {
     let (headers, session) = renewable(&login).await;
     let renewable_id = cookie(&headers, SESSION).unwrap();
     session.grant.lock().await.as_mut().unwrap().expires = Instant::now();
-    let response = establish(&login.0, &HeaderMap::new(), "/", verified(), tokens())
+    let response = issue_session(&login.0, &HeaderMap::new(), "/", verified(), tokens())
         .await
         .unwrap();
     let expired_id = cookie(&browser(&response, SESSION), SESSION).unwrap();
@@ -571,4 +669,80 @@ async fn full_cache_reclaims_the_least_recently_used_session() {
     store.make_room();
     assert_eq!(store.active.len(), MAX_ENTRIES - 1);
     assert!(!store.active.contains_key(&id));
+}
+
+#[tokio::test]
+async fn logout_cancels_the_consumed_attempt_before_it_can_issue_a_session() {
+    let login = login();
+    let response = login.start(&Uri::from_static("/"), &HeaderMap::new()).await;
+    let mut headers = browser(&response, PENDING);
+    let id = cookie(&headers, PENDING).unwrap();
+    let pending = {
+        let mut store = login.0.sessions.lock().await;
+        let state = store.pending[&id].attempt.state().to_owned();
+        store.consume(id, &state).unwrap()
+    };
+    headers.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    let response = logout(State(login.clone()), headers.clone()).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let result = establish(
+        &login.0,
+        id,
+        &headers,
+        &pending.destination,
+        Identity::Fixture(verified()),
+        tokens(),
+    )
+    .await;
+    assert!(matches!(result, Err(StatusCode::UNAUTHORIZED)));
+    assert!(login.0.sessions.lock().await.active.is_empty());
+}
+
+#[tokio::test]
+async fn exchanging_attempts_count_towards_the_pending_limit_until_expiry() {
+    let login = login();
+    {
+        let mut store = login.0.sessions.lock().await;
+        let deadline = Instant::now() + Duration::from_secs(LOGIN_SECONDS);
+        for _ in 0..MAX_ENTRIES {
+            store.exchanging.insert(Uuid::new_v4(), deadline);
+        }
+    }
+    let uri = Uri::from_static("/");
+    assert_eq!(
+        login.start(&uri, &HeaderMap::new()).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    *login
+        .0
+        .sessions
+        .lock()
+        .await
+        .exchanging
+        .values_mut()
+        .next()
+        .unwrap() = Instant::now();
+    assert_eq!(
+        login.start(&uri, &HeaderMap::new()).await.status(),
+        StatusCode::SEE_OTHER
+    );
+}
+
+#[tokio::test]
+async fn restarting_login_reclaims_only_the_same_browser_attempt() {
+    let login = login();
+    let uri = Uri::from_static("/");
+    let other = login.start(&uri, &HeaderMap::new()).await;
+    let first = login.start(&uri, &HeaderMap::new()).await;
+    let headers = browser(&first, PENDING);
+    let replacement = login.start(&uri, &headers).await;
+    let store = login.0.sessions.lock().await;
+    assert_eq!(store.pending.len(), 2);
+    assert!(!store
+        .pending
+        .contains_key(&cookie(&headers, PENDING).unwrap()));
+    for response in [other, replacement] {
+        let id = cookie(&browser(&response, PENDING), PENDING).unwrap();
+        assert!(store.pending.contains_key(&id));
+    }
 }

@@ -40,11 +40,7 @@ paths = ["docs/how-to/connect-an-mcp-client.md"]
 [[rules]]
 reason = "Studio browser tests run the Rust bridge"
 areas = ["rust", "studio"]
-paths = [
-  "rsworkspace/crates/trogon-atlas-studio/",
-  "rsworkspace/Cargo.toml",
-  "rsworkspace/Cargo.lock",
-]
+paths = ["rsworkspace/crates/trogon-atlas-studio/", "rsworkspace/Cargo.toml", "rsworkspace/Cargo.lock"]
 
 [[rules]]
 reason = "Rust workspace and the fixtures its tests read"

@@ -15,7 +15,7 @@ use axum::{
 use serde_json::json;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::{number, setting, App};
+use crate::{login::SessionError, number, setting, App};
 
 struct Bucket {
     since: Instant,
@@ -233,6 +233,13 @@ async fn read(path: &str) -> Option<Vec<u8>> {
     }
     tokio::fs::read(file).await.ok()
 }
+fn oidc_document(data: Vec<u8>) -> Option<Vec<u8>> {
+    let mut html = String::from_utf8(data).ok()?;
+    let end = html.find("</head>")?;
+    html.insert_str(end, r#"<meta name="atlas-auth-mode" content="oidc">"#);
+    Some(html.into_bytes())
+}
+
 pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Response {
     let mut path = uri.path().trim_start_matches('/');
     if path.starts_with("auth/")
@@ -269,19 +276,17 @@ pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Res
     };
     if path == "index.html" {
         if let Some(login) = &app.login {
-            if login.bearer(&headers).await.is_none() {
-                return login.start(&uri).await;
+            match login.bearer(&headers).await {
+                Ok(_) => (),
+                Err(SessionError::Unauthenticated) => return login.start(&uri, &headers).await,
+                Err(SessionError::Unavailable) => {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response()
+                }
             }
-            let Ok(html) = String::from_utf8(data) else {
+            let Some(html) = oidc_document(data) else {
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             };
-            data = html
-                .replacen(
-                    "</head>",
-                    r#"<meta name="atlas-auth-mode" content="oidc"></head>"#,
-                    1,
-                )
-                .into_bytes();
+            data = html;
         }
     }
     (
@@ -299,6 +304,12 @@ pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oidc_requires_a_place_to_declare_cookie_authentication() {
+        assert!(oidc_document(b"<html><body></body></html>".to_vec()).is_none());
+        assert!(oidc_document(vec![0xff]).is_none());
+    }
 
     #[test]
     fn stream_reservation_covers_the_upstream_auth_check() {

@@ -1,4 +1,5 @@
 {{- $studio := .Values }}
+{{- $grpcUrl := include "trogon-atlas-studio.grpcUrl" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -49,7 +50,7 @@ spec:
               protocol: TCP
           env:
             - name: TROGON_ATLAS_GRPC
-              value: {{ include "trogon-atlas-studio.grpcUrl" . | quote }}
+              value: {{ $grpcUrl | quote }}
             {{- if $studio.auth.token.value }}
             - name: TROGON_ATLAS_AUTH_TOKEN
               valueFrom:
@@ -74,6 +75,15 @@ spec:
               value: {{ required "auth.oidc.clientId is required" .clientId | quote }}
             - name: TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI
               value: {{ required "auth.oidc.redirectUri is required" .redirectUri | quote }}
+            {{- if not (kindIs "bool" $studio.config.grpcExternallySecured) }}
+            {{- fail "config.grpcExternallySecured must be a boolean" }}
+            {{- end }}
+            {{- if $studio.config.grpcExternallySecured }}
+            - name: TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED
+              value: "true"
+            {{- else if not (regexMatch "^https://[^/?#[:space:]]" $grpcUrl) }}
+            {{- fail "auth.oidc requires an HTTPS config.grpcUrl or config.grpcExternallySecured=true when an external transport protects the gRPC connection" }}
+            {{- end }}
             {{- if hasKey . "maxSessionSeconds" }}
             {{- if not (regexMatch "^[1-9][0-9]*$" (toString .maxSessionSeconds)) }}
             {{- fail "auth.oidc.maxSessionSeconds must be a positive integer" }}

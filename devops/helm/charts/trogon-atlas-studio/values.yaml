@@ -54,6 +54,9 @@ server:
 config:
   # gRPC address of the server; defaults to http://<server.host>:<server.port>.
   grpcUrl: ""
+  # Native OIDC requires an HTTPS grpcUrl unless a separate layer such as
+  # a strict mTLS service mesh already protects all Studio-to-Atlas traffic.
+  grpcExternallySecured: false
   corsOrigins: ""
   # Browser-reachable NATS WebSocket URL for the realtime change feed.
   # Only used when the server runs with insecureAllowAnonymous: that

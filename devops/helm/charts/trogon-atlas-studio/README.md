@@ -72,6 +72,8 @@ Supply the following values to the standalone chart, or nest them under
 `studio` in the umbrella chart.
 
 ```yaml
+config:
+  grpcUrl: https://atlas.example.org:50069
 auth:
   token:
     existingSecret: atlas-studio-probe
@@ -82,6 +84,18 @@ auth:
     existingSecret: atlas-studio-oidc
     key: client-secret
 ```
+
+Studio forwards access tokens to Atlas. Browser HTTPS ends at the ingress,
+so secure the gRPC connection separately. Set `config.grpcUrl` to an HTTPS
+endpoint whose hostname matches a certificate trusted by the Studio
+client's WebPKI roots. The chart rejects the default HTTP connection for
+native OIDC.
+
+If a service mesh enforces authenticated encryption between Studio and
+Atlas, set `config.grpcExternallySecured: true` and retain the default
+service address. This setting asserts that protection already exists.
+It does not enable TLS. With the umbrella chart, use
+`studio.config.grpcUrl` or `studio.config.grpcExternallySecured`.
 
 Use a public client by omitting `auth.oidc.existingSecret` and `auth.oidc.key`.
 For a confidential client the selected Secret key is mounted read-only.
@@ -132,6 +146,8 @@ the bridge makes every 10 seconds with its own credential, so it tracks
 whether the server answers without each probe calling it, and goes not
 ready as soon as shutdown begins. Liveness depends on nothing upstream, so
 a server outage takes studio out of the Service without restarting it.
+On SIGTERM or Ctrl+C the server allows up to 10 seconds for requests to
+finish before it exits, including when a client stalls during an upload.
 The startup probe uses `/-/liveness`. Add `?verbose` to either path to
 list each check.
 
@@ -153,6 +169,7 @@ from `/api/info` and TCP checks to `/-/readiness` and `/-/liveness`.
 | `server.host` | `""` | server Service name; empty derives `<release>-trogon-atlas-server` |
 | `server.port` | `50069` | the server Service's `private` port |
 | `config.grpcUrl` | `""` | full override of the derived server URL |
+| `config.grpcExternallySecured` | `false` | permit native OIDC over HTTP when the gRPC connection has external transport protection |
 | `auth.token.value` | `""` | bearer token sent to the server as `TROGON_ATLAS_AUTH_TOKEN` |
 | `auth.token.existingSecret` | `""` | read that token from an existing Secret instead |
 | `auth.passthrough` | `false` | forward each caller's own bearer token instead of the bridge's |

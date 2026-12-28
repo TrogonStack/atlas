@@ -20,6 +20,7 @@ docker exec "$container" sh -ec '
   test "$(id -u)" != 0
   if command -v node; then exit 1; fi
   origin=http://127.0.0.1
+  wget -S -O /dev/null "$origin/-/liveness" 2>&1 | grep -iq "strict-transport-security: max-age=63072000; includeSubDomains"
   page=$(wget --header="Accept: text/html" -qO- "$origin/em/shop/order-service")
   script=$(echo "$page" | sed -n "s|.*src=\"\(/assets/[^\"]*\.js\)\".*|\1|p" | head -1)
   test -n "$script"
