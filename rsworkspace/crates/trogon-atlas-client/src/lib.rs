@@ -9,6 +9,7 @@
 //! spec IS the proto3-JSON body of the entity message, so the schema stays
 //! derived from the proto, never hand-maintained.
 pub mod adr_plan;
+pub mod adr_render;
 pub mod apply;
 pub mod artifacts;
 pub mod attested;

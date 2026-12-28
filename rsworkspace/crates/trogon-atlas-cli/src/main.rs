@@ -4,7 +4,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use trogon_atlas_client::{
-    adr_plan, apply, attested, branch, client, compat, export,
+    adr_plan, adr_render, apply, attested, branch, client, compat, export,
     failure::{Failure, FailureDetails},
     fmt, manifest, manifest_schema, openslo,
     openslo_bindings::BindingsConfig,
@@ -595,7 +595,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: OpensloCmd,
     },
-    /// Plan architecture decision records from Markdown, offline.
+    /// Architecture decision records: plan manifests from existing Markdown,
+    /// or write the records in Atlas into a repository.
     Adr {
         #[command(subcommand)]
         cmd: AdrCmd,
@@ -732,6 +733,28 @@ enum AdrCmd {
         /// File to write the planned manifests into.
         #[arg(short = 'o', long = "output")]
         output: PathBuf,
+    },
+    /// Write a decision log into a repository as one folder per record: the
+    /// text, its images and other files, and what each revision changed.
+    /// Only files that differ are written. Exits 1 while the repository
+    /// still does not match Atlas. Reads the top-level --branch when set, so
+    /// a draft can be reviewed as files before it lands.
+    Render {
+        /// Layout YAML kept in the repository: the log, its namespace, the
+        /// directory that holds the records and the names of their states.
+        #[arg(long)]
+        layout: PathBuf,
+        /// Repository root the layout's directory is relative to.
+        #[arg(long, default_value = ".")]
+        repository: PathBuf,
+        /// Change nothing, and list every file that is not what Atlas would
+        /// write.
+        #[arg(long, conflicts_with = "prune")]
+        check: bool,
+        /// Also delete files in a record's folder that Atlas does not have.
+        /// Without it they stay and are listed.
+        #[arg(long)]
+        prune: bool,
     },
 }
 
@@ -1715,6 +1738,44 @@ async fn run(
                 ExitCode::SUCCESS,
                 Some(serde_json::to_value(&planned.report)?),
             ))
+        }
+        Cmd::Adr {
+            cmd:
+                AdrCmd::Render {
+                    layout,
+                    repository,
+                    check,
+                    prune,
+                },
+        } => {
+            let layout = std::fs::read_to_string(&layout)
+                .map_err(|e| {
+                    trogon_atlas_client::failure::invalid_input(format!(
+                        "{}: {e}",
+                        layout.display()
+                    ))
+                })
+                .and_then(|text| adr_render::Layout::parse(&text))?;
+            adr_render::destination(&repository, &layout)?;
+            let client =
+                connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
+            let catalog = adr_render::fetch(&client, &layout).await?;
+            let records = adr_render::render_log(&layout, &catalog)?;
+            let mode = if check {
+                adr_render::Mode::Check
+            } else {
+                adr_render::Mode::Write { prune }
+            };
+            let report = adr_render::sync(&repository, &layout, &records, mode)?;
+            if text {
+                print!("{}", report.render_text());
+            }
+            let code = if report.matches {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            };
+            Ok((code, Some(serde_json::to_value(&report)?)))
         }
         Cmd::Schema => {
             let schema = manifest_schema::generate()?;

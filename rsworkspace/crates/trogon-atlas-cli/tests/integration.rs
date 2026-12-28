@@ -6,6 +6,7 @@
 //! `every_test_file_is_declared` fails when one is missing.
 
 mod adr_plan_cli_integration;
+mod adr_render_cli_integration;
 mod agent_metadata_cli_integration;
 mod apply_integration;
 mod approval_cli_integration;
