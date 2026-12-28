@@ -249,17 +249,8 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Option<Catalog>> {
     // the second round reads what the first one revealed. Whatever is still
     // missing after that is reported by the render.
     for _ in 0..2 {
-        for keys in catalog.missing(namespace)?.chunks(PAGE_SIZE) {
-            let found = client
-                .batch_get_entities(pb::BatchGetEntitiesRequest {
-                    keys: keys.to_vec(),
-                    dense: false,
-                })
-                .await
-                .context("BatchGetEntities failed")?
-                .into_inner();
-            catalog.extend(found.entities);
-        }
+        let missing = catalog.missing(namespace)?;
+        catalog.extend(exact(client, &missing).await?);
     }
 
     let namespaces: BTreeSet<String> = catalog
@@ -285,6 +276,23 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Option<Catalog>> {
     refuse_partial(namespace, state.truncated)?;
     let agrees = catalog.agrees_with(namespace, &state.entries)?;
     Ok(agrees.then_some(catalog))
+}
+
+/// These entities, without the ones the client cannot see.
+pub async fn exact(client: &mut Client, wanted: &[pb::EntityRef]) -> Result<Vec<pb::Entity>> {
+    let mut found = Vec::new();
+    for keys in wanted.chunks(PAGE_SIZE) {
+        let page = client
+            .batch_get_entities(pb::BatchGetEntitiesRequest {
+                keys: keys.to_vec(),
+                dense: false,
+            })
+            .await
+            .context("BatchGetEntities failed")?
+            .into_inner();
+        found.extend(page.entities);
+    }
+    Ok(found)
 }
 
 fn refuse_partial(namespace: &str, truncated: bool) -> Result<()> {

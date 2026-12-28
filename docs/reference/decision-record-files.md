@@ -146,8 +146,9 @@ and the other requests still land.
 - Every record the branch changes carries the request.
 - The credential may approve all of it. A dry run does not check this.
 
-The files are compared with the same content that the digest covers, so a branch
-that changes during the run cannot slip in something else.
+The files are compared with the same content that the digest covers. A file that
+the branch uses and does not change is compared with the one on baseline. A
+branch that changes during the run therefore cannot slip in something else.
 
 A request is done, and not an error, when a changeset in Atlas records a landing
 with its digest, approved or [without an

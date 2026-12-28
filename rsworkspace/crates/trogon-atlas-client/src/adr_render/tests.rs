@@ -1093,10 +1093,16 @@ fn an_approval_request_reads_back_and_a_damaged_one_is_refused() {
 #[test]
 fn files_are_compared_with_exactly_what_is_approved() {
     use pb::branch_diff_entry::Status::{Added, Converged};
-    let draft = |body: &str| {
+    let state = |body: &str, file: &str| {
         pinned(&[
-            document("queues", 1, &text(body), None),
+            document("queues", 1, &text_with_files(body, &["notes"]), None),
             decision("queues", "0007", 1, &json!({})),
+            document(
+                "notes",
+                1,
+                &text(file),
+                Some("src/adrs/0007/references/notes.md"),
+            ),
         ])
     };
     let diff = |manifests: &[Value], status: pb::branch_diff_entry::Status| {
@@ -1113,29 +1119,38 @@ fn files_are_compared_with_exactly_what_is_approved() {
             })
             .collect::<Vec<_>>()
     };
-    let approved = draft(BODY);
-    let landing = diff(&approved, Added);
+    // The text and the record land. The file they use is on baseline already.
+    let approved = state(BODY, "Notes");
+    let landing = diff(&approved[..2], Added);
     let digest = landing_digest(landing.iter().map(|entry| {
         let reference = entry.r#ref.as_ref().unwrap();
         let id = reference.id.as_ref().unwrap();
         (reference.kind(), id, entry.ours.as_ref())
     }))
     .unwrap();
-    let approval = pb::LandingApproval {
-        entities: landing.iter().filter_map(|e| e.r#ref.clone()).collect(),
-        ..Default::default()
-    };
+    let shown = &render_log(&layout(), &unpinned_catalog(&approved)).unwrap()[0].entities;
+    assert_eq!(shown.len(), 3);
+    let held = unpinned_catalog(&approved[2..]);
     let holds = |read: &[Value], landing: &[pb::BranchDiffEntry]| {
-        landing::is_approved_content(&unpinned_catalog(read), landing, &approval, digest).unwrap()
+        let read = unpinned_catalog(read);
+        landing::is_approved_content(&read, shown, &held, landing, digest).unwrap()
     };
     assert!(holds(&approved, &landing));
 
+    let other = state("# Read in between\n", "Notes");
     let mut with_converged = landing.clone();
-    with_converged.extend(diff(&draft("# Already landed\n"), Converged));
+    with_converged.extend(diff(&other[..2], Converged));
     assert!(holds(&approved, &with_converged), "does not land");
 
-    let other = draft("# Read in between\n");
     assert!(!holds(&other, &landing), "the files show another draft");
-    assert!(!holds(&other, &diff(&other, Added)), "nobody approved it");
+    assert!(
+        !holds(&other, &diff(&other[..2], Added)),
+        "nobody approved it"
+    );
     assert!(!holds(&approved[1..], &landing), "a text was not read");
+    let swapped = state(BODY, "Changed for a moment");
+    assert!(
+        !holds(&swapped, &landing),
+        "the files show a file that does not land"
+    );
 }

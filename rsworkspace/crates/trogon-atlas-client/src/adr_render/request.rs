@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize, Serializer};
@@ -62,8 +62,7 @@ impl ApprovalRequest {
 
     /// The request in a record's folder, if it has one.
     pub fn read(folder: &Path) -> Result<Option<Self>> {
-        let path = folder.join(FILE);
-        files::refuse_link(&path)?;
+        let path = Self::path(folder)?;
         let Some(content) = files::read(&path)? else {
             return Ok(None);
         };
@@ -74,16 +73,20 @@ impl ApprovalRequest {
             .map(Some)
     }
 
-    /// Whether [`Self::write`] would refuse, for a caller that has other files
-    /// to write first.
-    pub fn refuse_unwritable(folder: &Path) -> Result<()> {
+    /// Where a record's request goes, refused when something that is not a file
+    /// is there. A caller with other files to write asks before the first one.
+    pub fn path(folder: &Path) -> Result<PathBuf> {
         files::refuse_link(folder)?;
-        files::refuse_link(&folder.join(FILE))
+        let path = folder.join(FILE);
+        files::refuse_link(&path)?;
+        if path.is_dir() {
+            crate::invalid_input!("{} is a directory", path.display());
+        }
+        Ok(path)
     }
 
     pub fn write(&self, folder: &Path) -> Result<()> {
-        Self::refuse_unwritable(folder)?;
-        let path = folder.join(FILE);
+        let path = Self::path(folder)?;
         files::replace(&path, self.render().as_bytes())
             .with_context(|| format!("writing {}", path.display()))
     }

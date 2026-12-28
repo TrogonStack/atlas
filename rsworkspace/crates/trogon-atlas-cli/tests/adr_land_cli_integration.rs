@@ -365,6 +365,19 @@ async fn a_draft_with_something_no_file_shows_cannot_be_requested() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_that_cannot_be_written_leaves_the_files_alone() {
+    let trial = Trial::with_one_revision().await;
+    let request = trial.path("src/adrs/0007/.approval.yaml");
+    fs::remove_file(&request).unwrap();
+    fs::create_dir(&request).unwrap();
+    trial.draft(DRAFT, &second_revision(&json!({})));
+    let (code, outcome) = trial.render(DRAFT);
+    assert_eq!(code, 5, "{outcome}");
+    assert!(outcome.to_string().contains("is a directory"), "{outcome}");
+    assert_eq!(trial.check(), 0, "nothing was written");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_draft_larger_than_one_default_message_lands() {
     let trial = Trial::start().await;
     let largest = "x".repeat(256 * 1024);

@@ -17,7 +17,7 @@ use trogon_atlas_core::{fingerprint::entity_fingerprint, landing::landing_digest
 use trogon_atlas_proto::{self as pb, merge_branch_response::Status};
 
 use super::{
-    catalog::unlimited,
+    catalog::{exact, unlimited},
     files::{destination, folders_in, sync, FileOutcome, Mode, Report},
     render_records, ApprovalRequest, Catalog, Layout, RenderedRecord,
 };
@@ -224,7 +224,7 @@ pub async fn request_approval(
         records: changed.into_iter().collect(),
     };
     for folder in requested.folders(repository, layout)? {
-        ApprovalRequest::refuse_unwritable(&folder)?;
+        ApprovalRequest::path(&folder)?;
     }
     Ok(requested)
 }
@@ -438,12 +438,6 @@ where
     }
     let draft = connect(Some(request.branch.clone())).await?;
     let draft = View::read(&draft, layout, repository).await?;
-    let landing = diff_branch(baseline, &request.branch).await?;
-    if !is_approved_content(&draft.catalog, &landing, &approval, request.digest)? {
-        return Ok(Err(
-            "the branch changed while it was read; run this again".to_string()
-        ));
-    }
     let changed = match records_of(&draft.records, &approval) {
         Ok(changed) => changed,
         Err(reason) => return Ok(Err(reason)),
@@ -454,6 +448,19 @@ where
             "it also changes {}, which carries no request for it",
             unshown.join(", ")
         )));
+    }
+    let shown: Vec<pb::EntityRef> = draft
+        .records
+        .iter()
+        .filter(|record| records.contains(&record.record_id))
+        .flat_map(|record| record.entities.clone())
+        .collect();
+    let held = Catalog::from_entities(exact(baseline, &shown).await?);
+    let landing = diff_branch(baseline, &request.branch).await?;
+    if !is_approved_content(&draft.catalog, &shown, &held, &landing, request.digest)? {
+        return Ok(Err(
+            "the branch changed while it was read; run this again".to_string()
+        ));
     }
     let edited: Vec<&str> = records
         .iter()
@@ -482,14 +489,16 @@ where
     })
 }
 
-/// Whether the files were compared with exactly what the request approves. The
-/// draft is read in several requests and its branch can change between them, so
-/// the digest is worked out again from the content, and what the files come
-/// from must be that content.
+/// Whether the files were compared with exactly what Atlas holds after the
+/// request lands. The draft is read in several requests and its branch can
+/// change between them, so the digest is worked out again from what lands.
+/// Everything the files come from must be that content, or what baseline holds
+/// when it does not land.
 pub(super) fn is_approved_content(
     read: &Catalog,
+    shown: &[pb::EntityRef],
+    held: &Catalog,
     landing: &[pb::BranchDiffEntry],
-    approval: &pb::LandingApproval,
     approved: ContentHash,
 ) -> Result<bool> {
     use pb::branch_diff_entry::Status::{Added, Changed, Deleted};
@@ -505,15 +514,15 @@ pub(super) fn is_approved_content(
             _ => {}
         }
     }
-    for reference in &approval.entities {
-        let lands = lands
+    for reference in shown {
+        let after = lands
             .iter()
             .find(|(kind, id, _)| *kind == reference.kind() && Some(*id) == reference.id.as_ref())
-            .and_then(|(.., entity)| *entity);
-        let (Some(lands), Some(read)) = (lands, read.entity(reference)) else {
+            .map_or_else(|| held.entity(reference), |(.., entity)| *entity);
+        let (Some(after), Some(read)) = (after, read.entity(reference)) else {
             return Ok(false);
         };
-        if entity_fingerprint(lands)? != entity_fingerprint(read)? {
+        if entity_fingerprint(after)? != entity_fingerprint(read)? {
             return Ok(false);
         }
     }
