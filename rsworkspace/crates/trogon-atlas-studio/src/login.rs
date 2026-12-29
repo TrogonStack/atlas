@@ -45,7 +45,38 @@ struct Provider {
     client: OidcClient,
     auth: ClientAuthentication,
     max_session: Option<Duration>,
-    sessions: Mutex<Store>,
+    sessions: std::sync::Mutex<Store>,
+}
+
+impl Provider {
+    // Store operations never span I/O. A synchronous lock lets cancellation
+    // release a login slot in Drop, even when the callback future is aborted.
+    fn sessions(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn begin_exchange(&self, browser: Uuid, state: &str) -> Option<Exchange<'_>> {
+        let pending = self.sessions().consume(browser, state)?;
+        Some(Exchange {
+            provider: self,
+            browser,
+            pending,
+        })
+    }
+}
+
+struct Exchange<'a> {
+    provider: &'a Provider,
+    browser: Uuid,
+    pending: Pending,
+}
+
+impl Drop for Exchange<'_> {
+    fn drop(&mut self) {
+        self.provider.sessions().exchanging.remove(&self.browser);
+    }
 }
 
 #[derive(Default)]
@@ -76,17 +107,27 @@ impl Identity {
         }
     }
 
-    async fn accepts_refresh(&self, client: &OidcClient, tokens: &TokenResponse) -> bool {
-        let Some(token) = &tokens.id_token else {
-            return true;
-        };
+    async fn verify_refresh(
+        &self,
+        client: &OidcClient,
+        token: &SecretString,
+    ) -> Result<(), OidcError> {
         match self {
-            Self::Verified(original) => client
-                .verify_refreshed_id_token(token.expose_secret(), original, &ClaimPolicy::default())
-                .await
-                .is_ok_and(|verified| !verified.claims().extra.contains_key("act")),
+            Self::Verified(original) => {
+                let verified = client
+                    .verify_refreshed_id_token(
+                        token.expose_secret(),
+                        original,
+                        &ClaimPolicy::default(),
+                    )
+                    .await?;
+                if verified.claims().extra.contains_key("act") {
+                    return Err(OidcError::InvalidIdToken);
+                }
+                Ok(())
+            }
             #[cfg(test)]
-            Self::Fixture(_) => false,
+            Self::Fixture(_) => Err(OidcError::InvalidIdToken),
         }
     }
 }
@@ -104,6 +145,12 @@ struct Grant {
     refresh: Option<SecretString>,
     expires: Instant,
     renew_at: Instant,
+    pending_verification: Option<PendingVerification>,
+}
+
+struct PendingVerification {
+    token: SecretString,
+    retry_at: Instant,
 }
 
 impl Grant {
@@ -129,6 +176,10 @@ impl Grant {
             refresh,
             expires,
             renew_at: expires.checked_sub(lead)?,
+            pending_verification: tokens.id_token.map(|token| PendingVerification {
+                token,
+                retry_at: Instant::now(),
+            }),
         })
     }
 }
@@ -250,7 +301,7 @@ impl Login {
             client,
             auth,
             max_session,
-            sessions: Mutex::default(),
+            sessions: std::sync::Mutex::default(),
         }))))
     }
 
@@ -264,7 +315,7 @@ impl Login {
                             .return_to
                             .and_then(|path| path.parse().ok())
                             .unwrap_or_else(|| Uri::from_static("/"));
-                        login.start(&target, &headers).await
+                        login.start(&target, &headers)
                     },
                 ),
             )
@@ -273,7 +324,7 @@ impl Login {
             .with_state(self.clone())
     }
 
-    pub(crate) async fn start(&self, uri: &Uri, headers: &HeaderMap) -> Response {
+    pub(crate) fn start(&self, uri: &Uri, headers: &HeaderMap) -> Response {
         if headers.contains_key(header::AUTHORIZATION) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
@@ -291,7 +342,7 @@ impl Login {
         ) else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let mut sessions = self.0.sessions.lock().await;
+        let mut sessions = self.0.sessions();
         sessions.prune();
         sessions.cancel_login(headers);
         if sessions.pending.len() + sessions.exchanging.len() >= MAX_ENTRIES {
@@ -349,6 +400,18 @@ impl Login {
         headers: &HeaderMap,
         renew: impl AsyncFnOnce(&SecretString) -> Result<TokenResponse, OidcError>,
     ) -> Result<String, SessionError> {
+        self.bearer_with_verifier(headers, renew, async |identity, token| {
+            identity.verify_refresh(&self.0.client, token).await
+        })
+        .await
+    }
+
+    async fn bearer_with_verifier(
+        &self,
+        headers: &HeaderMap,
+        renew: impl AsyncFnOnce(&SecretString) -> Result<TokenResponse, OidcError>,
+        verify: impl AsyncFnOnce(&Identity, &SecretString) -> Result<(), OidcError>,
+    ) -> Result<String, SessionError> {
         use SessionError::{Unauthenticated, Unavailable};
 
         if headers.contains_key(header::AUTHORIZATION)
@@ -359,9 +422,7 @@ impl Login {
         let id = cookie(headers, SESSION).ok_or(Unauthenticated)?;
         let session = self
             .0
-            .sessions
-            .lock()
-            .await
+            .sessions()
             .active
             .get(&id)
             .cloned()
@@ -369,28 +430,19 @@ impl Login {
         // Only block other requests for this session while contacting the issuer.
         let mut slot = session.grant.lock().await;
         if session.expires.is_some_and(|end| end <= Instant::now()) || slot.is_none() {
-            self.0.sessions.lock().await.active.remove(&id);
+            self.0.sessions().active.remove(&id);
             return Err(Unauthenticated);
         }
         let current = slot.as_ref().ok_or(Unauthenticated)?;
-        if current.refresh.is_some()
+        if current.pending_verification.is_none()
+            && current.refresh.is_some()
             && current.renew_at <= Instant::now()
             && session.expires.is_none_or(|end| current.expires < end)
         {
             // A cancelled exchange may have rotated the grant. Never replay it.
             let mut old = slot.take().ok_or(Unauthenticated)?;
             *slot = match renew(old.refresh.as_ref().ok_or(Unauthenticated)?).await {
-                Ok(tokens) => {
-                    if session
-                        .identity
-                        .accepts_refresh(&self.0.client, &tokens)
-                        .await
-                    {
-                        Grant::new(tokens, old.refresh)
-                    } else {
-                        None
-                    }
-                }
+                Ok(tokens) => Grant::new(tokens, old.refresh),
                 Err(OidcError::HttpStatus(status))
                     if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS =>
                 {
@@ -400,8 +452,23 @@ impl Login {
                 Err(_) => None,
             };
         }
+        // The issuer may already have rotated the refresh token. Keep the
+        // replacement quarantined until we can verify its ID token.
+        if let Some(grant) = slot.as_mut() {
+            if let Some(check) = &mut grant.pending_verification {
+                if check.retry_at <= Instant::now() {
+                    match verify(&session.identity, &check.token).await {
+                        Ok(()) => grant.pending_verification = None,
+                        Err(error) if temporary_key_failure(&error) => {
+                            check.retry_at = Instant::now() + REFRESH_BACKOFF;
+                        }
+                        Err(_) => *slot = None,
+                    }
+                }
+            }
+        }
         // Logout or a new sign-in may have removed the session during I/O.
-        let mut sessions = self.0.sessions.lock().await;
+        let mut sessions = self.0.sessions();
         let active = sessions.active.get_mut(&id).ok_or(Unauthenticated)?;
         let now = Instant::now();
         if active.expires.is_some_and(|end| end <= now) || slot.is_none() {
@@ -409,11 +476,21 @@ impl Login {
             return Err(Unauthenticated);
         }
         let grant = slot.as_ref().ok_or(Unauthenticated)?;
-        if grant.expires <= now {
+        if grant.pending_verification.is_some() || grant.expires <= now {
             return Err(Unavailable);
         }
         active.last_used = now;
         Ok(grant.access.expose_secret().to_owned())
+    }
+}
+
+fn temporary_key_failure(error: &OidcError) -> bool {
+    match error {
+        OidcError::JwksUnavailable | OidcError::Http(_) => true,
+        OidcError::HttpStatus(status) => {
+            status.is_server_error() || *status == StatusCode::TOO_MANY_REQUESTS
+        }
+        _ => false,
     }
 }
 
@@ -445,12 +522,10 @@ async fn callback(
     {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let pending = provider
-        .sessions
-        .lock()
-        .await
-        .consume(browser, &query.state)
+    let exchange = provider
+        .begin_exchange(browser, &query.state)
         .ok_or(StatusCode::UNAUTHORIZED)?;
+    let pending = &exchange.pending;
     let tokens = provider
         .client
         .exchange_code(&pending.attempt, &query.state, &query.code, &provider.auth)
@@ -474,10 +549,9 @@ async fn callback(
         Identity::Verified(identity),
         tokens,
     )
-    .await
 }
 
-async fn establish(
+fn establish(
     provider: &Provider,
     browser: Uuid,
     headers: &HeaderMap,
@@ -508,6 +582,8 @@ async fn establish(
     // An ID token authenticates sign-in. Only the issuer knows how long a
     // renewable grant will remain valid, including after rotation.
     let mut tokens = tokens;
+    // The callback already verified the initial ID token.
+    tokens.id_token = None;
     let ttl = if tokens.refresh_token.is_some() && tokens.expires_in.is_some() {
         provider.max_session
     } else {
@@ -531,7 +607,7 @@ async fn establish(
         None => None,
     };
     let grant = Grant::new(tokens, None).ok_or(StatusCode::UNAUTHORIZED)?;
-    let mut sessions = provider.sessions.lock().await;
+    let mut sessions = provider.sessions();
     sessions.prune();
     sessions
         .exchanging
@@ -561,7 +637,7 @@ async fn logout(State(login): State<Login>, headers: HeaderMap) -> Response {
     if !login.same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let mut sessions = login.0.sessions.lock().await;
+    let mut sessions = login.0.sessions();
     if let Some(id) = cookie(&headers, SESSION) {
         sessions.active.remove(&id);
     }

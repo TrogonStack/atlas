@@ -1,8 +1,8 @@
-import { studio } from './studio-fixture.mjs';
+import { studio, rpc as call } from './studio-fixture.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { parseFrames } from '../src/lib/change-stream.ts';
 
@@ -245,11 +245,6 @@ describe('Path-param length validation', () => {
     const res = await request(app).get(`/api/event-model/ns/${longParam}`);
     expect(res.status).toBe(400);
   });
-
-  it('returns 400 when namespace exceeds 512 chars on /api/by-domain', async () => {
-    const res = await request(app).get(`/api/by-domain/${longParam}/slug`);
-    expect(res.status).toBe(400);
-  });
 });
 
 describe('gRPC error masking', () => {
@@ -341,11 +336,6 @@ describe('Namespace query validation', () => {
     const res = await request(app).get('/api/model?namespace=my-project_1.0');
     expect(res.status).toBe(200);
   });
-
-  it('returns 400 on /api/search when ?namespace= is invalid', async () => {
-    const res = await request(app).get('/api/search?q=foo&namespace=../../bad');
-    expect(res.status).toBe(400);
-  });
 });
 
 describe('SSE /api/changes/stream', () => {
@@ -420,107 +410,6 @@ describe('GET /api/event-models', () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('entities');
     expect(Array.isArray(res.body.entities)).toBe(true);
-  });
-});
-
-describe('GET /api/validate', () => {
-  it('returns 200 with issues array for valid namespace and slug', async () => {
-    const res = await request(app).get('/api/validate?namespace=my-ns&slug=my-model');
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('issues');
-  });
-
-  it('returns 400 when namespace is unsafe', async () => {
-    const res = await request(app).get('/api/validate?namespace=../etc/passwd&slug=my-model');
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 400 when slug is unsafe', async () => {
-    const res = await request(app).get('/api/validate?namespace=my-ns&slug=;evil');
-    expect(res.status).toBe(400);
-  });
-});
-
-describe('GET /api/validate-project', () => {
-  it('returns 400 when neither project nor domain params are provided', async () => {
-    const res = await request(app).get('/api/validate-project');
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 200 with reports when valid project params are provided', async () => {
-    const res = await request(app).get('/api/validate-project?projectNamespace=my-ns&projectSlug=my-project');
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('reports');
-  });
-
-  it('returns 400 when projectNamespace is unsafe', async () => {
-    const res = await request(app).get('/api/validate-project?projectNamespace=../bad&projectSlug=my-project');
-    expect(res.status).toBe(400);
-  });
-
-  describe('namespace scope', () => {
-    let seen;
-    let original;
-
-    beforeEach(() => {
-      original = fakeClient.validateProject;
-      seen = undefined;
-      fakeClient.validateProject = (req, _meta, _opts, cb) => {
-        seen = req;
-        cb(null, { reports: [], totalErrors: 0, totalWarnings: 0, totalInfo: 0 });
-      };
-    });
-
-    afterEach(() => {
-      fakeClient.validateProject = original;
-    });
-
-    it('maps ?namespace= to the namespace scope', async () => {
-      const res = await request(app).get('/api/validate-project?namespace=accounts');
-      expect(res.status).toBe(200);
-      expect(seen).toEqual({ namespace: 'accounts' });
-    });
-
-    it('still maps project and domain scopes to their ids', async () => {
-      await request(app).get('/api/validate-project?projectNamespace=acme&projectSlug=acme');
-      expect(seen).toEqual({ projectId: { namespace: 'acme', slug: 'acme', version: '1' } });
-      await request(app).get('/api/validate-project?domainNamespace=shop&domainSlug=shop&domainVersion=2');
-      expect(seen).toEqual({ domainId: { namespace: 'shop', slug: 'shop', version: '2' } });
-    });
-
-    it('returns 400 when the namespace is unsafe or too long', async () => {
-      expect((await request(app).get('/api/validate-project?namespace=../bad')).status).toBe(400);
-      expect((await request(app).get(`/api/validate-project?namespace=${'a'.repeat(5000)}`)).status).toBe(400);
-      expect(seen).toBeUndefined();
-    });
-
-    it('returns 400 unless exactly one scope is set', async () => {
-      const both = await request(app).get(
-        '/api/validate-project?namespace=accounts&projectNamespace=acme&projectSlug=acme',
-      );
-      expect(both.status).toBe(400);
-      expect(both.body.error).toMatch(/exactly one/);
-      expect(seen).toBeUndefined();
-      const none = await request(app).get('/api/validate-project');
-      expect(none.status).toBe(400);
-      expect(none.body.error).toMatch(/exactly one/);
-    });
-  });
-});
-
-describe('GET /api/event-model/:namespace/:slug/manifests', () => {
-  it('returns the board manifests for the model', async () => {
-    const res = await request(app).get('/api/event-model/my-ns/my-model/manifests');
-    expect(res.status).toBe(200);
-    expect(res.body.manifests).toBe('kind: EventModel\n');
-    expect(upstreamCalls.exportEventModelManifests).toEqual({
-      id: { namespace: 'my-ns', slug: 'my-model', version: '1' },
-    });
-  });
-
-  it('returns 400 for an unsafe namespace', async () => {
-    const res = await request(app).get('/api/event-model/bad%20ns/my-model/manifests');
-    expect(res.status).toBe(400);
   });
 });
 
@@ -792,220 +681,6 @@ describe('GET /api/event-model/:namespace/:slug success path (members, halo, kno
   });
 });
 
-describe('GET /api/by-domain unsafe path param', () => {
-  it('returns 400 when namespace contains unsafe characters', async () => {
-    const res = await request(app).get('/api/by-domain/..%2Fetc%2Fpasswd/slug');
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 400 when slug contains unsafe characters', async () => {
-    const res = await request(app).get('/api/by-domain/my-ns/;evil');
-    expect(res.status).toBe(400);
-  });
-});
-
-describe('GET /api/by-domain kinds query parity', () => {
-  it('accepts dash and collapsed kind aliases like rust parse_kind', async () => {
-    /** @type {unknown} */
-    let captured = null;
-    const original = fakeClient.listEntitiesByDomain;
-    fakeClient.listEntitiesByDomain = (req, _meta, _opts, cb) => {
-      captured = req;
-      cb(null, { entities: [] });
-    };
-
-    const res = await request(app).get(
-      '/api/by-domain/my-ns/checkout?kinds=read-model,commandslice,ENTITY_KIND_EVENT',
-    );
-
-    fakeClient.listEntitiesByDomain = original;
-
-    expect(res.status).toBe(200);
-    expect(captured).toMatchObject({
-      kinds: expect.arrayContaining(['ENTITY_KIND_READ_MODEL','ENTITY_KIND_COMMAND_SLICE','ENTITY_KIND_EVENT']),
-    });
-    expect(captured.kinds).toHaveLength(3);
-  });
-
-  it('returns 400 for unknown kind tokens instead of silently listing all', async () => {
-    /** @type {unknown} */
-    let captured = null;
-    const original = fakeClient.listEntitiesByDomain;
-    fakeClient.listEntitiesByDomain = (req, _meta, _opts, cb) => {
-      captured = req;
-      cb(null, { entities: [] });
-    };
-
-    const res = await request(app).get('/api/by-domain/my-ns/checkout?kinds=not-a-kind');
-
-    fakeClient.listEntitiesByDomain = original;
-
-    expect(res.status).toBe(400);
-    expect(captured).toBeNull();
-  });
-});
-
-describe('GET /api/by-domain query controls', () => {
-  let invoke;
-
-  beforeEach(() => {
-    invoke = vi.spyOn(fakeClient, 'listEntitiesByDomain').mockImplementation((_req, _meta, _opts, cb) => {
-      cb(null, { entities: [], nextPageToken: 'next+/= token' });
-    });
-  });
-
-  afterEach(() => {
-    invoke.mockRestore();
-  });
-
-  it('preserves omitted defaults without adding page controls', async () => {
-    const res = await request(app).get('/api/by-domain/my-ns/checkout');
-    expect(res.status).toBe(200);
-    expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke.mock.calls[0][0]).toEqual({
-      domainId: { namespace: 'my-ns', slug: 'checkout', version: '1' },
-      latestVersionsOnly: true,
-    });
-    expect(res.body).toEqual({ entities: [], nextPageToken: 'next+/= token' });
-  });
-
-  it.each(['9007199254740993', '18446744073709551615'])(
-    'forwards exact version %s, false, page controls, kinds and branch metadata', async (version) => {
-      const res = await request(app).get('/api/by-domain/my-ns/checkout').query({
-        version, latestVersionsOnly: 'false', pageSize: '2147483647',
-        pageToken: 'opaque+/= token&value', kinds: 'read-model,commandslice,ENTITY_KIND_EVENT',
-        branch: 'review/domain',
-      });
-      expect(res.status).toBe(200);
-      expect(invoke).toHaveBeenCalledTimes(1);
-      expect(invoke.mock.calls[0][0]).toEqual({
-        domainId: { namespace: 'my-ns', slug: 'checkout', version },
-        kinds: ['ENTITY_KIND_READ_MODEL','ENTITY_KIND_COMMAND_SLICE','ENTITY_KIND_EVENT'],
-        pageSize: 2147483647, pageToken: 'opaque+/= token&value',
-      });
-      expect(invoke.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual(['review/domain']);
-      expect(res.body).toEqual({ entities: [], nextPageToken: 'next+/= token' });
-    },
-  );
-
-  it('accepts explicit true, minimum numbers, an empty cursor and the branch header', async () => {
-    const res = await request(app).get('/api/by-domain/my-ns/checkout')
-      .set('x-trogon-atlas-branch', 'review/domain')
-      .query({ version: '1', latestVersionsOnly: 'true', pageSize: '1', pageToken: '' });
-    expect(res.status).toBe(200);
-    expect(invoke.mock.calls[0][0]).toEqual({
-      domainId: { namespace: 'my-ns', slug: 'checkout', version: '1' },
-      latestVersionsOnly: true, pageSize: 1,
-    });
-    expect(invoke.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual(['review/domain']);
-  });
-
-  it.each([
-    ...['', '0', '-1', '1.5', '1e2', '+1', ' 1', '01', 'Infinity', '18446744073709551616', '999999999999999999999']
-      .map((value) => `version=${encodeURIComponent(value)}`),
-    ...['', '0', '-1', '1.5', '1e2', '+1', ' 1', '01', 'Infinity', '2147483648']
-      .map((value) => `pageSize=${encodeURIComponent(value)}`),
-    ...['', 'TRUE', 'False', '1', '0', 'yes', ' false']
-      .map((value) => `latestVersionsOnly=${encodeURIComponent(value)}`),
-    ...['version', 'latestVersionsOnly', 'pageSize', 'pageToken'].flatMap((key) => [
-      `${key}=1&${key}=1`, `${key}[]=1`, `${key}[value]=1`,
-    ]),
-  ])('rejects invalid query %s before RPC', async (query) => {
-    const res = await request(app).get(`/api/by-domain/my-ns/checkout?${query}`);
-    expect(res.status).toBe(400);
-    expect(res.body.error).toEqual(expect.any(String));
-    expect(invoke).not.toHaveBeenCalled();
-  });
-});
-
-describe('GET /api/search branch context', () => {
-  it('forwards the branch so a preview searches the branch index', async () => {
-    // service.proto used to say SearchEntities ignored this header, and the
-    // gateway believed it. The server has had a per-branch index since.
-    let meta = null;
-    const original = fakeClient.searchEntities;
-    fakeClient.searchEntities = (_req, m, _opts, cb) => {
-      meta = m;
-      cb(null, { results: [] });
-    };
-    try {
-      const res = await request(app).get('/api/search?q=placed&branch=alex%2Fretention-rework');
-      expect(res.status).toBe(200);
-      expect(meta.get('x-trogon-atlas-branch')).toEqual(['alex/retention-rework']);
-    } finally {
-      fakeClient.searchEntities = original;
-    }
-  });
-});
-
-describe('GET /api/namespaces', () => {
-  /** @param {unknown[]} namespaces @param {(res: import('supertest').Response, captured: {req: unknown, meta: any}) => void} check */
-  async function withNamespaces(namespaces, url, check) {
-    const original = fakeClient.listNamespaces;
-    const captured = { req: null, meta: null };
-    fakeClient.listNamespaces = (req, meta, _opts, cb) => {
-      captured.req = req;
-      captured.meta = meta;
-      cb(null, { namespaces });
-    };
-    try {
-      check(await request(app).get(url), captured);
-    } finally {
-      fakeClient.listNamespaces = original;
-    }
-  }
-
-  it('asks the server rather than deriving the list from stored models', async () => {
-    // The derived version could not see a namespace that had been claimed
-    // through RegisterNamespace but did not hold an event model yet.
-    await withNamespaces(
-      [{ id: 'ns_1', name: 'claimed-but-empty', parent: 'acme', entityCount: 0 }],
-      '/api/namespaces',
-      (res, captured) => {
-        expect(res.status).toBe(200);
-        expect(captured.req).toEqual({});
-        expect(res.body.namespaces).toEqual(['ns_1']);
-      },
-    );
-  });
-
-  it('sends ids and labels them with the human name', async () => {
-    // ListEntities filters on the id, so the id is what travels; the name
-    // is the only part a person can read.
-    await withNamespaces(
-      [
-        { id: 'ns_0199', name: 'orders', parent: 'acme', entityCount: 4 },
-        { id: 'legacy-ns', name: 'legacy-ns', parent: '', entityCount: 1 },
-      ],
-      '/api/namespaces',
-      (res) => {
-        expect(res.body.namespaces).toEqual(['legacy-ns', 'ns_0199']);
-        expect(res.body.labels).toEqual({ ns_0199: 'orders', 'legacy-ns': 'legacy-ns' });
-      },
-    );
-  });
-
-  it('qualifies a name two owners share instead of printing it twice', async () => {
-    await withNamespaces(
-      [
-        { id: 'ns_a', name: 'orders', parent: 'acme', entityCount: 1 },
-        { id: 'ns_b', name: 'orders', parent: 'globex', entityCount: 2 },
-      ],
-      '/api/namespaces',
-      (res) => {
-        expect(res.body.labels).toEqual({ ns_a: 'orders (acme)', ns_b: 'orders (globex)' });
-      },
-    );
-  });
-
-  it('forwards the branch so a namespace introduced on a branch is offered', async () => {
-    await withNamespaces([], '/api/namespaces?branch=alex%2Fretention-rework', (res, captured) => {
-      expect(res.status).toBe(200);
-      expect(captured.meta.get('x-trogon-atlas-branch')).toEqual(['alex/retention-rework']);
-    });
-  });
-});
-
 describe('GET /api/nats-auth with a closed listener behind an open bridge', () => {
   it('routes the feed through the bridge rather than publishing the listener credential', async () => {
     // This bridge authenticates nobody, so anything it returns here is
@@ -1148,220 +823,6 @@ describe('?branch= query param', () => {
   it('returns 200 when ?branch= is a valid owner-prefixed name', async () => {
     const res = await request(app).get('/api/model?branch=alex/retention-rework');
     expect(res.status).toBe(200);
-  });
-});
-
-describe('GET /api/branches', () => {
-  it('returns 200 with the branch list shaped from BranchInfo', async () => {
-    const res = await request(app).get('/api/branches');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      branches: [
-        { name: 'alex/retention-rework', doc: 'in progress', createdAt: '2026-01-01T00:00:00Z', deltaCount: 3 },
-      ],
-    });
-  });
-
-  it('never forwards x-trogon-atlas-branch metadata (ListBranches is exempt from branch context)', async () => {
-    let receivedMeta;
-    const original = fakeClient.listBranches;
-    fakeClient.listBranches = (_req, meta, _opts, cb) => {
-      receivedMeta = meta;
-      cb(null, { branches: [] });
-    };
-    const res = await request(app).get('/api/branches?branch=alex/retention-rework');
-    fakeClient.listBranches = original;
-    expect(res.status).toBe(200);
-    expect(receivedMeta?.get?.('x-trogon-atlas-branch')).toEqual([]);
-  });
-});
-
-describe('GET /api/branch-diff', () => {
-  it('returns 200 with entries shaped from BranchDiffEntry, including conflictFieldPaths', async () => {
-    const res = await request(app).get('/api/branch-diff?name=alex/retention-rework');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      entries: [
-        {
-          ref: { kind: 'ENTITY_KIND_EVENT', id: { namespace: 'my-ns', slug: 'my-event', version: '1' } },
-          status: 'STATUS_ADDED',
-          base: null,
-          baseEtag: '',
-          ours: null,
-          theirs: null,
-          conflictFieldPaths: [],
-        },
-      ],
-    });
-  });
-
-  it('returns 400 when the name query param is missing', async () => {
-    const res = await request(app).get('/api/branch-diff');
-    expect(res.status).toBe(400);
-    expect(res.body).toHaveProperty('error');
-  });
-
-  it('returns 400 when the name query param is invalid', async () => {
-    const res = await request(app).get('/api/branch-diff?name=foo;bar');
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 400 when the name query param is the reserved name "meta"', async () => {
-    const res = await request(app).get('/api/branch-diff?name=meta');
-    expect(res.status).toBe(400);
-  });
-
-  it('passes the requested name through to diffBranch', async () => {
-    let receivedReq;
-    const original = fakeClient.diffBranch;
-    fakeClient.diffBranch = (req, _meta, _opts, cb) => {
-      receivedReq = req;
-      cb(null, { entries: [] });
-    };
-    const res = await request(app).get('/api/branch-diff?name=alex/retention-rework');
-    fakeClient.diffBranch = original;
-    expect(res.status).toBe(200);
-    expect(receivedReq).toEqual({ name: 'alex/retention-rework' });
-  });
-});
-
-describe('GET /api/entity-history', () => {
-  it('returns revisions newest first with before/after and the next page token', async () => {
-    const res = await request(app).get('/api/entity-history?kind=event&namespace=acme&slug=order.placed');
-    expect(res.status).toBe(200);
-    expect(res.body.nextPageToken).toBe('0192f000-0000-7000-8000-000000000002');
-    expect(res.body.revisions).toHaveLength(1);
-    expect(res.body.revisions[0]).toMatchObject({
-      changesetId: '0192f000-0000-7000-8000-000000000002',
-      author: 'acme-agent',
-      kind: 'KIND_PUT',
-      before: { event: { title: 'Order placed' } },
-      after: { event: { title: 'Order placed by shopper' } },
-    });
-  });
-
-  it('forwards the ref, page token and branch to getEntityHistory', async () => {
-    let received;
-    const original = fakeClient.getEntityHistory;
-    fakeClient.getEntityHistory = (req, meta, _opts, cb) => {
-      received = { req, branch: meta.get('x-trogon-atlas-branch') };
-      cb(null, { revisions: [] });
-    };
-    const res = await request(app).get(
-      '/api/entity-history?kind=readModel&namespace=acme&slug=orders&version=2&pageToken=0192f000-0000-7000-8000-000000000001&branch=alex/retention-rework',
-    );
-    fakeClient.getEntityHistory = original;
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ revisions: [], nextPageToken: '' });
-    expect(received.req).toEqual({
-      ref: { kind: 'ENTITY_KIND_READ_MODEL', id: { namespace: 'acme', slug: 'orders', version: '2' } },
-      pageToken: '0192f000-0000-7000-8000-000000000001',
-    });
-    expect(received.branch).toEqual(['alex/retention-rework']);
-  });
-
-  it.each([
-    ['slug is missing', '/api/entity-history?kind=event&namespace=acme'],
-    ['namespace is unsafe', '/api/entity-history?kind=event&namespace=..&slug=order.placed'],
-    ['kind is unknown', '/api/entity-history?kind=widget&namespace=acme&slug=order.placed'],
-    ['pageToken is unsafe', '/api/entity-history?kind=event&namespace=acme&slug=order.placed&pageToken=a%2Fb'],
-  ])('returns 400 when %s', async (_why, url) => {
-    const res = await request(app).get(url);
-    expect(res.status).toBe(400);
-    expect(res.body).toHaveProperty('error');
-  });
-});
-
-describe('GET /api/changesets', () => {
-  it('returns changesets newest first with their ops and the next page token', async () => {
-    const res = await request(app).get('/api/changesets?namespace=acme');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      changesets: [
-        {
-          id: '0192f000-0000-7000-8000-000000000003',
-          author: 'acme-agent',
-          at: '2026-01-03T00:00:00Z',
-          message: 'put event acme/order.placed',
-          branch: '',
-          rpc: 'PutEntity',
-          ops: [
-            { kind: 'KIND_PUT', entity: { kind: 'ENTITY_KIND_EVENT', namespace: 'acme', slug: 'order.placed', version: '1' } },
-          ],
-        },
-      ],
-      nextPageToken: '0192f000-0000-7000-8000-000000000003',
-    });
-  });
-
-  it('forwards namespace, page token, page size and the previewed branch as the branch filter', async () => {
-    let received;
-    const original = fakeClient.listChangesets;
-    fakeClient.listChangesets = (req, _meta, _opts, cb) => {
-      received = req;
-      cb(null, {});
-    };
-    const res = await request(app).get(
-      '/api/changesets?namespace=acme&pageToken=0192f000-0000-7000-8000-000000000001&pageSize=25&branch=alex/retention-rework',
-    );
-    fakeClient.listChangesets = original;
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ changesets: [], nextPageToken: '' });
-    expect(received).toEqual({
-      namespace: 'acme',
-      pageToken: '0192f000-0000-7000-8000-000000000001',
-      pageSize: 25,
-      branch: 'alex/retention-rework',
-    });
-  });
-
-  it('sends no branch filter on baseline, so branch changesets come back tagged with their branch', async () => {
-    let received;
-    const original = fakeClient.listChangesets;
-    fakeClient.listChangesets = (req, _meta, _opts, cb) => {
-      received = req;
-      cb(null, { changesets: [] });
-    };
-    const res = await request(app).get('/api/changesets?namespace=acme');
-    fakeClient.listChangesets = original;
-    expect(res.status).toBe(200);
-    expect(received).toEqual({ namespace: 'acme' });
-  });
-
-  it.each([
-    ['namespace is missing', '/api/changesets'],
-    ['namespace is unsafe', '/api/changesets?namespace=..'],
-    ['pageToken is not a changeset id', '/api/changesets?namespace=acme&pageToken=a%2Fb'],
-    ['pageToken is uppercase', '/api/changesets?namespace=acme&pageToken=0192F000-0000-7000-8000-000000000001'],
-    ['pageSize is not a positive integer', '/api/changesets?namespace=acme&pageSize=-1'],
-    ['branch is unsafe', '/api/changesets?namespace=acme&branch=..%2Fx'],
-  ])('returns 400 when %s', async (_why, url) => {
-    const res = await request(app).get(url);
-    expect(res.status).toBe(400);
-    expect(res.body).toHaveProperty('error');
-  });
-});
-
-describe('GET /api/changesets/:id', () => {
-  it('returns one changeset in the list shape', async () => {
-    const res = await request(app).get('/api/changesets/0192f000-0000-7000-8000-000000000003');
-    expect(res.status).toBe(200);
-    expect(res.body.changeset).toMatchObject({
-      id: '0192f000-0000-7000-8000-000000000003',
-      rpc: 'PutEntity',
-      ops: [{ kind: 'KIND_PUT', entity: { kind: 'ENTITY_KIND_EVENT', namespace: 'acme', slug: 'order.placed' } }],
-    });
-  });
-
-  it('maps an unknown id to 404', async () => {
-    const res = await request(app).get('/api/changesets/0192f000-0000-7000-8000-0000000000ff');
-    expect(res.status).toBe(404);
-  });
-
-  it('returns 400 for an id that is not a lowercase hyphenated UUID', async () => {
-    const res = await request(app).get('/api/changesets/not-a-uuid');
-    expect(res.status).toBe(400);
-    expect(res.body).toHaveProperty('error');
   });
 });
 
@@ -1572,7 +1033,7 @@ describe('BUG: gRPC status → HTTP mapping gaps', () => {
 });
 
 describe('BUG: SSE /api/changes/stream ignores ?branch=', () => {
-  it('forwards x-trogon-atlas-branch metadata like GET /api/changes does', async () => {
+  it('forwards x-trogon-atlas-branch metadata like ListChanges does', async () => {
     let receivedMeta;
     const original = fakeClient.listChanges;
     fakeClient.listChanges = (_req, meta, _opts, cb) => {
@@ -1592,14 +1053,6 @@ describe('BUG: SSE /api/changes/stream ignores ?branch=', () => {
     expect(receivedMeta?.get?.('x-trogon-atlas-branch')).toEqual([
       'alex/retention-rework',
     ]);
-  });
-});
-
-describe('BUG: GET /api/validate allows missing namespace/slug', () => {
-  it('returns 400 when namespace and slug query params are absent', async () => {
-    const res = await request(app).get('/api/validate');
-    expect(res.status).toBe(400);
-    expect(res.body).toHaveProperty('error');
   });
 });
 
@@ -1636,16 +1089,6 @@ describe('BUG: invalid TROGON_ATLAS_STUDIO_MAX_PAGES disables the pagination cap
     // loop continues until the safety valve (calls > 60 → 503).
     expect(calls).toBeLessThanOrEqual(50);
     expect(res.status).toBe(502);
-  });
-});
-
-describe('BUG: validate-project does not validate version query params', () => {
-  it('returns 400 when projectVersion contains unsafe characters', async () => {
-    const res = await request(app).get(
-      '/api/validate-project?projectNamespace=my-ns&projectSlug=my-project&projectVersion=../evil',
-    );
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/projectVersion|version/i);
   });
 });
 
@@ -1821,16 +1264,6 @@ describe('SPA/static fallback rate limiter', () => {
   });
 });
 
-describe('BUG: GET /api/validate does not validate version query param', () => {
-  it('returns 400 when version contains unsafe characters', async () => {
-    const res = await request(app).get(
-      '/api/validate?namespace=my-ns&slug=my-model&version=../evil',
-    );
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/version/i);
-  });
-});
-
 describe('BUG: paginateList loops on a non-advancing nextPageToken', () => {
   it('fails fast with 502 when upstream repeats the same page token', async () => {
     let calls = 0;
@@ -1854,62 +1287,153 @@ describe('BUG: paginateList loops on a non-advancing nextPageToken', () => {
   });
 });
 
-describe('GET /api/namespaces/registry', () => {
-  it('reports id, owner and entity count as distinct fields', async () => {
-    const original = fakeClient.listNamespaces;
-    fakeClient.listNamespaces = (_req, _meta, _opts, cb) =>
-      cb(null, {
-        namespaces: [{ name: 'billing', id: 'ns_0192abcd', parent: 'acme', entityCount: 7 }],
+
+describe('Atlas reads via Connect', () => {
+  const branch = 'alex/retention-rework';
+  const service = '/api/rpc/trogonatlas.api.v1alpha1.AtlasService';
+  const mediaType = 'application/grpc-web+proto';
+  const id = { namespace: 'acme', slug: 'order.placed', version: '9007199254740993' };
+
+  it('forwards the exact event model id to manifest export', async () => {
+    const result = await call(app, 'exportEventModelManifests', { id });
+    expect(result.manifests).toContain('kind: EventModel');
+    expect(upstreamCalls.exportEventModelManifests).toEqual({ id });
+  });
+
+  it.each([
+    ['validateEventModel', { eventModelId: id }],
+    ['validateProject', { namespace: 'acme' }],
+    ['validateProject', { domainId: id }],
+    ['validateProject', { projectId: id }],
+    [
+      'listEntitiesByDomain',
+      { domainId: id, kinds: ['ENTITY_KIND_EVENT'], pageSize: 10, pageToken: 'opaque', latestVersionsOnly: true },
+    ],
+    ['getEntityHistory', { ref: { kind: 'ENTITY_KIND_EVENT', id }, pageToken: ACME_CHANGESET.id }],
+    ['searchEntities', { query: 'placed', limit: 25, namespaces: ['acme'] }],
+    ['listChangesets', { namespace: 'acme', pageSize: 25, pageToken: ACME_CHANGESET.id, branch }],
+    ['listChanges', { sinceToken: 'opaque', pageSize: 100 }],
+    ['listNamespaces', {}],
+  ])('forwards the exact %s request and branch through binary protobuf', async (method, input) => {
+    const spy = vi.spyOn(fakeClient, method);
+    try {
+      await call(app, method, input, {
+        branch,
+        headers: {
+          'x-request-id': 'test-read',
+          'x-forwarded-user': 'ignored',
+          cookie: 'ignored',
+          'x-trogon-atlas-author-name': 'ignored',
+        },
       });
-
-    const res = await request(app).get('/api/namespaces/registry');
-    fakeClient.listNamespaces = original;
-
-    expect(res.status).toBe(200);
-    expect(res.body.namespaces).toEqual([
-      { id: 'ns_0192abcd', name: 'billing', parent: 'acme', entityCount: 7, registered: true },
-    ]);
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [received, meta, options] = spy.mock.calls[0];
+      expect(received).toEqual(input);
+      expect(meta.get('x-trogon-atlas-branch')).toEqual([branch]);
+      expect(meta.get('x-request-id')).toEqual(['test-read']);
+      expect(meta.get('x-forwarded-user')).toEqual([]);
+      expect(meta.get('x-trogon-atlas-author-name')).toEqual([]);
+      expect(meta.get('cookie')).toEqual([]);
+      expect(Number.isFinite(options.deadline.getTime())).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
-  it('marks a namespace with entities but no registry row as unregistered', async () => {
-    const original = fakeClient.listNamespaces;
-    fakeClient.listNamespaces = (_req, _meta, _opts, cb) =>
-      cb(null, { namespaces: [{ name: 'orphan', id: '', parent: '', entityCount: 3 }] });
-
-    const res = await request(app).get('/api/namespaces/registry');
-    fakeClient.listNamespaces = original;
-
-    // The picker endpoint maps `id || name` so every row has something to
-    // filter on. Doing that here would hide the only row worth acting on:
-    // the directory fails closed, so an unregistered namespace is invisible
-    // to every scoped key.
-    expect(res.body.namespaces[0]).toMatchObject({ id: '', name: 'orphan', registered: false });
+  it.each([
+    ['listBranches', {}, 'branches'],
+    ['diffBranch', { name: branch }, 'entries'],
+    ['getChangeset', { id: ACME_CHANGESET.id }, 'changeset'],
+  ])('keeps %s on the baseline', async (method, input, key) => {
+    const spy = vi.spyOn(fakeClient, method);
+    try {
+      const result = await call(app, method, input, { branch });
+      expect(result).toHaveProperty(key);
+      expect(spy.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
-  it('does not collapse two owners who use the same name', async () => {
-    const original = fakeClient.listNamespaces;
-    fakeClient.listNamespaces = (_req, _meta, _opts, cb) =>
-      cb(null, {
-        namespaces: [
-          { name: 'orders', id: 'ns_b', parent: 'beta', entityCount: 1 },
-          { name: 'orders', id: 'ns_a', parent: 'acme', entityCount: 2 },
-        ],
-      });
-
-    const res = await request(app).get('/api/namespaces/registry');
-    fakeClient.listNamespaces = original;
-
-    expect(res.body.namespaces).toHaveLength(2);
-    expect(res.body.namespaces.map((/** @type {any} */ n) => n.parent)).toEqual(['acme', 'beta']);
+  it('keeps registry identity and ownership distinct for duplicate labels and legacy names', async () => {
+    const namespaces = [
+      { id: 'one', name: 'orders', parent: 'acme' },
+      { id: 'two', name: 'orders', parent: 'beta', entityCount: 3 },
+      { name: 'legacy', entityCount: 1 },
+    ];
+    const spy = vi
+      .spyOn(fakeClient, 'listNamespaces')
+      .mockImplementationOnce((_req, _meta, _opts, cb) => cb(null, { namespaces }));
+    try {
+      expect(await call(app, 'listNamespaces')).toEqual({ namespaces });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
-  it('forwards the caller authorization upstream', async () => {
-    upstreamCalls.authorization = null;
-    await request(app).get('/api/namespaces/registry');
-    expect(upstreamCalls.authorization).not.toBeUndefined();
+  it('preserves changeset and revision history', async () => {
+    const history = await call(app, 'getEntityHistory', { ref: { kind: 'ENTITY_KIND_EVENT', id } });
+    expect(history.nextPageToken).toBe('0192f000-0000-7000-8000-000000000002');
+    expect(history.revisions[0]).toMatchObject({
+      changesetId: history.nextPageToken,
+      author: 'acme-agent',
+      kind: 'KIND_PUT',
+      before: { event: { title: 'Order placed' } },
+      after: { event: { title: 'Order placed by shopper' } },
+    });
+    const page = await call(app, 'listChangesets', { namespace: 'acme' });
+    expect(page.nextPageToken).toBe(ACME_CHANGESET.id);
+    expect(page.changesets[0]).toMatchObject({
+      id: ACME_CHANGESET.id,
+      author: ACME_CHANGESET.author,
+      ops: ACME_CHANGESET.ops,
+    });
+    await expect(call(app, 'getChangeset', { id: '0192f000-0000-7000-8000-0000000000ff' })).rejects.toMatchObject({
+      code: 5,
+    });
+  });
+
+  it.each(['meta', 'foo;bar', '..', 'a/b/c'])('rejects malformed branch %s before contacting Atlas', async (value) => {
+    const spy = vi.spyOn(fakeClient, 'listNamespaces');
+    try {
+      const result = await request(app)
+        .post(service + '/ListNamespaces')
+        .set('Content-Type', mediaType)
+        .set('x-trogon-atlas-branch', value);
+      expect(result.status).toBe(400);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each([
+    'PutEntity',
+    'RegisterNamespace',
+    'MoveNamespace',
+    'DeleteByQuery',
+    'GetTypeLibraryDescriptorSet',
+    'ListEntities',
+    'UnknownRpc',
+  ])('rejects %s before consuming a body', async (method) => {
+    const response = await request(app)
+      .post(service + '/' + method)
+      .set('Content-Type', mediaType)
+      .send(Buffer.from('invalid'));
+    expect(response.status).toBe(403);
+  });
+
+  it('masks internal metadata and sensitive messages in gRPC status responses', async () => {
+    const spy = vi
+      .spyOn(fakeClient, 'listNamespaces')
+      .mockImplementationOnce((_req, _meta, _opts, cb) => cb(Object.assign(new Error('Bearer private'), { code: 7 })));
+    try {
+      await expect(call(app, 'listNamespaces')).rejects.toMatchObject({ code: 7, rawMessage: 'request failed' });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
-
 describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
   let ptApp;
 
@@ -1924,26 +1448,26 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
     delete process.env.TROGON_ATLAS_AUTH_TOKEN;
   });
 
-  it('rejects a request with no credential of its own', async () => {
-    const res = await request(ptApp).get('/api/namespaces');
-    expect(res.status).toBe(401);
-  });
-
-  it('refuses forwarded identity headers without a bearer credential', async () => {
-    const res = await request(ptApp)
-      .get('/api/namespaces')
-      .set('X-Forwarded-User', 'reader')
-      .set('X-Trogon-Atlas-Author-Name', 'reader');
-    expect(res.status).toBe(401);
+  it('requires an actual caller credential even with forwarded identity headers', async () => {
+    await expect(call(ptApp, 'listNamespaces')).rejects.toMatchObject({ code: 16 });
+    await expect(
+      call(
+        ptApp,
+        'listNamespaces',
+        {},
+        { headers: { 'X-Forwarded-User': 'reader', 'X-Trogon-Atlas-Author-Name': 'reader' } },
+      ),
+    ).rejects.toMatchObject({ code: 16 });
   });
 
   it('returns the upstream refusal without retrying as the bridge', async () => {
-    const list = vi.spyOn(fakeClient, 'listNamespaces').mockImplementationOnce((_req, _meta, _opts, cb) => {
-      cb(Object.assign(new Error('expired'), { code: 16 }));
-    });
+    const list = vi
+      .spyOn(fakeClient, 'listNamespaces')
+      .mockImplementationOnce((_req, _meta, _opts, cb) => cb(Object.assign(new Error('expired'), { code: 16 })));
     try {
-      const res = await request(ptApp).get('/api/namespaces').set('Authorization', 'Bearer expired');
-      expect(res.status).toBe(401);
+      await expect(call(ptApp, 'listNamespaces', {}, { authorization: 'Bearer expired' })).rejects.toMatchObject({
+        code: 16,
+      });
       expect(list).toHaveBeenCalledTimes(1);
       expect(list.mock.calls[0][1].get('authorization')).toEqual(['Bearer expired']);
     } finally {
@@ -1965,7 +1489,6 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
     });
 
     try {
-
       const url = `${ptApp}/api/changes/stream`;
       const readFeed = async (user) => {
         const res = await fetch(url, {
@@ -1984,57 +1507,54 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
         return authors;
       };
       const [alice, bob] = await Promise.all([readFeed('alice'), readFeed('bob')]);
-      expect(check.mock.calls.map(([, meta]) => [meta.get('x-request-id')[0], meta.get('authorization')[0]]).sort())
-        .toEqual([['alice', 'Bearer alice-key'], ['bob', 'Bearer bob-key']]);
+      expect(
+        check.mock.calls.map(([, meta]) => [meta.get('x-request-id')[0], meta.get('authorization')[0]]).sort(),
+      ).toEqual([
+        ['alice', 'Bearer alice-key'],
+        ['bob', 'Bearer bob-key'],
+      ]);
       expect(alice).toEqual(['alice', 'alice']);
       expect(bob).toEqual(['bob', 'bob']);
     } finally {
-
       check.mockRestore();
       changes.mockRestore();
     }
   });
 
-  it('forwards the caller token rather than the bridge token', async () => {
-    upstreamCalls.authorization = null;
-    const res = await request(ptApp)
-      .get('/api/namespaces')
-      .set('Authorization', 'Bearer alice-key');
-    expect(res.status).toBe(200);
-    expect(upstreamCalls.authorization).toBe('Bearer alice-key');
-  });
+  it.each(['Bearer alice-key', 'Bearer bob-key', 'Bearer bridge-service-token'])(
+    'forwards exactly the presented credential %s',
+    async (authorization) => {
+      upstreamCalls.authorization = null;
+      await call(ptApp, 'listNamespaces', {}, { authorization });
+      expect(upstreamCalls.authorization).toBe(authorization);
+    },
+  );
 
   it('forwards by-domain query controls with caller authorization and branch', async () => {
-    const invoke = vi.spyOn(fakeClient, 'listEntitiesByDomain').mockImplementation((_req, _meta, _opts, cb) => {
-      cb(null, { entities: [], nextPageToken: 'next-domain-page' });
-    });
+    const invoke = vi
+      .spyOn(fakeClient, 'listEntitiesByDomain')
+      .mockImplementation((_req, _meta, _opts, cb) => cb(null, { nextPageToken: 'next-domain-page' }));
     try {
-      const res = await request(ptApp).get('/api/by-domain/acme/checkout')
-        .set('Authorization', 'Bearer domain-caller')
-        .query({ version: '9007199254740993', latestVersionsOnly: 'false', pageSize: '501', pageToken: 'cursor', branch: 'review/domain' });
-      expect(res.status).toBe(200);
-      expect(invoke).toHaveBeenCalledTimes(1);
-      expect(invoke.mock.calls[0][0]).toEqual({
+      const input = {
         domainId: { namespace: 'acme', slug: 'checkout', version: '9007199254740993' },
-        pageSize: 501, pageToken: 'cursor',
-      });
+        pageSize: 501,
+        pageToken: 'cursor',
+      };
+      const result = await call(
+        ptApp,
+        'listEntitiesByDomain',
+        { ...input, latestVersionsOnly: false },
+        { authorization: 'Bearer domain-caller', branch: 'review/domain' },
+      );
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(invoke.mock.calls[0][0]).toEqual(input);
       expect(invoke.mock.calls[0][1].get('authorization')).toEqual(['Bearer domain-caller']);
       expect(invoke.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual(['review/domain']);
-      expect(res.body).toEqual({ entities: [], nextPageToken: 'next-domain-page' });
+      expect(result.nextPageToken).toBe('next-domain-page');
     } finally {
       invoke.mockRestore();
     }
   });
-
-  it('never substitutes the bridge identity for a caller that has one', async () => {
-    upstreamCalls.authorization = null;
-    await request(ptApp).get('/api/namespaces').set('Authorization', 'Bearer bob-key');
-    // The whole point: two browsers with different keys must not both be
-    // seen upstream as the bridge.
-    expect(upstreamCalls.authorization).not.toBe('Bearer bridge-service-token');
-    expect(upstreamCalls.authorization).toBe('Bearer bob-key');
-  });
-
   it('refuses a mutation even from a caller holding a credential the server would accept', async () => {
     upstreamCalls.registerNamespace = null;
     const res = await request(ptApp)
@@ -2045,15 +1565,15 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
     expect(upstreamCalls.registerNamespace).toBeNull();
   });
 
-  it('does not accept the bridge token as a caller credential without upstream say-so', async () => {
-    // It still reaches upstream (the bridge is not the authority), but it is
-    // forwarded as presented, not privileged locally into a bypass.
-    upstreamCalls.authorization = null;
-    const res = await request(ptApp)
-      .get('/api/namespaces')
-      .set('Authorization', 'Bearer bridge-service-token');
-    expect(res.status).toBe(200);
-    expect(upstreamCalls.authorization).toBe('Bearer bridge-service-token');
+  it('requires the caller identity for RPC feature checks even when Studio has a probe credential', async () => {
+    await expect(call(ptApp, 'getServerInfo')).rejects.toMatchObject({ code: 16 });
+    const spy = vi.spyOn(fakeClient, 'getServerInfo');
+    try {
+      await call(ptApp, 'getServerInfo', {}, { authorization: 'Bearer alice-key' });
+      expect(spy.mock.calls[0][1].get('authorization')).toEqual(['Bearer alice-key']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('answers /api/info with the bridge identity, the one route with no caller token to forward', async () => {
@@ -2068,8 +1588,8 @@ describe('TROGON_ATLAS_AUTH_PASSTHROUGH', () => {
     expect(res.status).toBe(200);
     expect(forwarded).toBe('Bearer bridge-service-token');
   });
-
 });
+
 describe('TROGON_ATLAS_AUTH_PASSTHROUGH does not turn /api/nats-auth into an open credential dispenser', () => {
   let ptApp;
 
@@ -2230,13 +1750,17 @@ describe('Studio is an observation surface', () => {
     expect(upstreamCalls.moveNamespace).toBeNull();
   });
 
-  it.each(['post', 'put', 'patch', 'delete'])('refuses %s on any api path, including ones that do not exist yet', async (method) => {
-    const res = await request(authApp)[method]('/api/entities/acme/order-placed')
-      .set('Authorization', 'Bearer observer-secret')
-      .send({});
-    expect(res.status).toBe(403);
-    expect(res.headers['content-type']).toMatch(/application\/json/);
-  });
+  it.each(['post', 'put', 'patch', 'delete'])(
+    'refuses %s on any api path, including ones that do not exist yet',
+    async (method) => {
+      const res = await request(authApp)
+        [method]('/api/entities/acme/order-placed')
+        .set('Authorization', 'Bearer observer-secret')
+        .send({});
+      expect(res.status).toBe(403);
+      expect(res.headers['content-type']).toMatch(/application\/json/);
+    },
+  );
 
   it('refuses a mutation before reading its body, so a malformed one gets the same answer', async () => {
     const res = await request(authApp)
@@ -2253,13 +1777,18 @@ describe('Studio is an observation surface', () => {
     expect(res.status).toBe(403);
   });
 
-  it('keeps read access for the same credential', async () => {
-    const res = await request(authApp)
-      .get('/api/namespaces/registry')
-      .set('Authorization', 'Bearer observer-secret');
-    expect(res.status).toBe(200);
+  it('allows only authenticated RPC reads with the configured credential', async () => {
+    await expect(call(authApp, 'listNamespaces')).rejects.toMatchObject({ code: 16 });
+    await expect(call(authApp, 'listNamespaces', {}, { authorization: 'Bearer wrong' })).rejects.toMatchObject({
+      code: 16,
+    });
+    await call(authApp, 'listNamespaces', {}, { authorization: 'Bearer observer-secret' });
+    expect(upstreamCalls.authorization).toBe('Bearer observer-secret');
+    await expect(
+      call(authApp, 'registerNamespace', { name: 'forbidden' }, { authorization: 'Bearer observer-secret' }),
+    ).rejects.toMatchObject({ code: 7 });
+    expect(upstreamCalls.registerNamespace).toBeNull();
   });
-
 });
 describe('Type library routes', () => {
   const library = {
@@ -2270,33 +1799,16 @@ describe('Type library routes', () => {
 
   it('compiles a library without any other write route opening up', async () => {
     upstreamCalls.compileTypeLibrary = null;
-    const res = await request(app)
-      .post('/api/type-libraries/compile?branch=alex/retention-rework')
-      .send({ library: { ...library, title: 'ignored', provenance: { inline: {} } } });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      diagnostics: [{ path: 'acme/v1/a.proto', line: 3, column: 7, message: 'syntax error' }],
-      compatibilityViolations: [],
+
+    const result = await call(app, 'compileTypeLibrary', { library }, { branch: 'alex/retention-rework' });
+    expect(result.diagnostics).toEqual([{ path: 'acme/v1/a.proto', line: 3, column: 7, message: 'syntax error' }]);
+    expect(upstreamCalls.compileTypeLibrary).toEqual({
+      req: { library: { id: library.id, files: library.files } },
+      branch: 'alex/retention-rework',
     });
-    expect(upstreamCalls.compileTypeLibrary).toEqual({ req: { library: {id:library.id,files:library.files} }, branch: 'alex/retention-rework' });
     const other = await request(app).post('/api/type-libraries/messages').send({});
     expect(other.status).toBe(403);
   });
-
-  it('rejects a malformed library before it reaches the server', async () => {
-    upstreamCalls.compileTypeLibrary = null;
-    for (const body of [
-      {},
-      { library: { ...library, id: { namespace: '../x', slug: 'acme.v1' } } },
-      { library: { ...library, files: [{ path: 1 }] } },
-      { library: { ...library, dependencies: [{ id: { namespace: 'acme', slug: 'b', version: 'x' } }] } },
-    ]) {
-      const res = await request(app).post('/api/type-libraries/compile').send(body);
-      expect(res.status).toBe(400);
-    }
-    expect(upstreamCalls.compileTypeLibrary).toBeNull();
-  });
-
   it('lists the message names a namespace declares, without the descriptor bytes', async () => {
     const res = await request(app).get('/api/type-libraries/messages?namespace=acme');
     expect(res.status).toBe(200);
@@ -2316,144 +1828,180 @@ describe('Type library routes', () => {
 
 describe('Studio health checks', () => {
   it('does not contact the upstream from probe requests', async () => {
-    const info = vi.spyOn(fakeClient,'getServerInfo');
+    const info = vi.spyOn(fakeClient, 'getServerInfo');
     try {
-      for (const probe of ['readiness','liveness']) {
-        const res=await request(app).get('/-/'+probe+'?verbose');
+      for (const probe of ['readiness', 'liveness']) {
+        const res = await request(app).get('/-/' + probe + '?verbose');
         expect(res.status).toBe(200);
         expect(res.text).toContain('[+]ping ok');
-        expect(res.text).toContain(probe+' check passed');
+        expect(res.text).toContain(probe + ' check passed');
         expect(res.headers['cache-control']).toBe('no-store');
       }
       expect(info).not.toHaveBeenCalled();
-    } finally { info.mockRestore(); }
+    } finally {
+      info.mockRestore();
+    }
   });
 });
-describe('GET DataProduct backend inspection', () => {
+describe('DataProduct inspection over gRPC-Web', () => {
   it('forwards exact product, caller authorization and branch and retains checked evidence', async () => {
     let received;
     fakeClient.inspectDataProduct = (req, meta, _opts, cb) => {
       received = { req, branch: meta.get('x-trogon-atlas-branch'), authorization: meta.get('authorization') };
-      cb(null, { etag: 'checked-etag', scope: { branch: 'review', revision: 'checked-context' }, incomplete: true, producing: [{ path: [{ id: { value: 'model-edge' } }] }] });
+      cb(null, {
+        etag: 'checked-etag',
+        scope: { branch: 'review', revision: 'checked-context' },
+        incomplete: true,
+        producing: [{ path: [{ id: { value: 'model-edge' } }] }],
+      });
     };
     process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = 'true';
     const module = await studio(fakeClient);
     delete process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
-    const res = await request(module.app).get('/api/data-product/acme/offering/inspect?version=3&branch=review').set('Authorization', 'Bearer caller-token');
-    expect(res.status).toBe(200);
-    expect(received).toEqual({ req: { product: { id: { namespace: 'acme', slug: 'offering', version: '3' } } }, branch: ['review'], authorization: ['Bearer caller-token'] });
-    expect(res.body).toMatchObject({ etag: 'checked-etag', incomplete: true, scope: { revision: 'checked-context' }, producing: [{ path: [{ id: { value: 'model-edge' } }] }] });
-    delete fakeClient.inspectDataProduct;
-  });
-  it.each(['', '0', '-1', 'latest', '1.5'])('refuses a nonexact version %s before upstream inspection', async (version) => {
-    const inspect = vi.fn();
-    fakeClient.inspectDataProduct = inspect;
-    const res = await request(app).get(`/api/data-product/acme/offering/inspect?version=${version}`);
-    expect(res.status).toBe(400);
-    expect(inspect).not.toHaveBeenCalled();
+
+    const res = await call(
+      module.app,
+      'inspectDataProduct',
+      { product: { id: { namespace: 'acme', slug: 'offering', version: '3' } } },
+      { branch: 'review', authorization: 'Bearer caller-token' },
+    );
+    expect(received).toEqual({
+      req: { product: { id: { namespace: 'acme', slug: 'offering', version: '3' } } },
+      branch: ['review'],
+      authorization: ['Bearer caller-token'],
+    });
+    expect(res).toMatchObject({
+      etag: 'checked-etag',
+      incomplete: true,
+      scope: { revision: 'checked-context' },
+      producing: [{ path: [{ id: { value: 'model-edge' } }] }],
+    });
     delete fakeClient.inspectDataProduct;
   });
   it('preserves backend operational errors instead of converting them to undeclared data', async () => {
-    fakeClient.inspectDataProduct = (_req, _meta, _opts, cb) => cb(Object.assign(new Error('backend unavailable'), { code: 14 }));
-    const res = await request(app).get('/api/data-product/acme/offering/inspect?version=1');
-    expect(res.status).toBe(503);
-    expect(res.body.error).toContain('backend unavailable');
+    fakeClient.inspectDataProduct = (_req, _meta, _opts, cb) =>
+      cb(Object.assign(new Error('backend unavailable'), { code: 14 }));
+    await expect(
+      call(app, 'inspectDataProduct', { product: { id: { namespace: 'acme', slug: 'offering', version: '1' } } }),
+    ).rejects.toMatchObject({ code: 14, rawMessage: 'backend unavailable' });
     delete fakeClient.inspectDataProduct;
   });
 });
 
-describe('GET responsibility queries', () => {
+describe('Responsibility reads over gRPC-Web', () => {
   const id = { namespace: 'acme', slug: 'catalog', version: '7' };
-  const member = { member: { specification: { id }, ownerUid: 'exact-owner', kind: 'CONTRACT_MEMBER_KIND_ARTIFACT', memberId: { value: 'member-id' }, expectedDigest: { sha256: 'a'.repeat(64) } } };
+  const member = {
+    member: {
+      specification: { id },
+      ownerUid: 'exact-owner',
+      kind: 'CONTRACT_MEMBER_KIND_ARTIFACT',
+      memberId: { value: 'member-id' },
+      expectedDigest: { sha256: 'a'.repeat(64) },
+    },
+  };
   it.each([
     ['subject-assignments', 'listSubjectAssignments', { subject: member, kind: 'RESPONSIBILITY_KIND_STEWARD' }],
-    ['subject-assignments', 'listSubjectAssignments', { subject: { connection: { owner: { kind: 'ENTITY_KIND_AUTOMATION_SLICE', id }, ownerUid: 'occurrence-owner', id: { value: 'edge-b' } } } }],
-    ['subject-assignments', 'listSubjectAssignments', { subject: { port: { product: { id }, ownerUid: 'product-owner', direction: 'DATA_PORT_DIRECTION_INPUT', portId: { value: 'input-b' } } } }],
+    [
+      'subject-assignments',
+      'listSubjectAssignments',
+      {
+        subject: {
+          connection: {
+            owner: { kind: 'ENTITY_KIND_AUTOMATION_SLICE', id },
+            ownerUid: 'occurrence-owner',
+            id: { value: 'edge-b' },
+          },
+        },
+      },
+    ],
+    [
+      'subject-assignments',
+      'listSubjectAssignments',
+      {
+        subject: {
+          port: {
+            product: { id },
+            ownerUid: 'product-owner',
+            direction: 'DATA_PORT_DIRECTION_INPUT',
+            portId: { value: 'input-b' },
+          },
+        },
+      },
+    ],
     ['assignee-responsibilities', 'listAssigneeResponsibilities', { assignee: { person: { id } } }],
     ['team-members', 'listTeamMembers', { team: { id } }],
     ['person-teams', 'listPersonTeams', { person: { id } }],
     ['team-contacts', 'getTeamContacts', { team: { id }, includeMembers: true }],
   ])('forwards %s with exact typed request, authorization and checked context', async (route, method, input) => {
-    const invoke = vi.fn((req, meta, _opts, cb) => cb(null, { scope: { branch: 'review', revision: 'checked', visitedSubjects: [member] }, incomplete: true, subjectState: 'RESPONSIBILITY_RESOLUTION_STATE_INACCESSIBLE' }));
+    const invoke = vi.fn((req, meta, _opts, cb) =>
+      cb(null, {
+        scope: { branch: 'review', revision: 'checked', visitedSubjects: [member] },
+        incomplete: true,
+        subjectState: 'RESPONSIBILITY_RESOLUTION_STATE_INACCESSIBLE',
+      }),
+    );
     fakeClient[method] = invoke;
     process.env.TROGON_ATLAS_AUTH_PASSTHROUGH = 'true';
     const module = await studio(fakeClient);
     delete process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
     try {
-      const response = await request(module.app).get(`/api/responsibility/${route}`).query({ request: JSON.stringify(input), branch: 'review' }).set('Authorization', 'Bearer caller-token');
-      expect(response.status).toBe(200);
+      const response = await call(module.app, method, input, {
+        branch: 'review',
+        authorization: 'Bearer caller-token',
+      });
       expect(invoke.mock.calls[0][0]).toEqual(input);
       expect(invoke.mock.calls[0][1].get('authorization')).toEqual(['Bearer caller-token']);
       expect(invoke.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual(['review']);
-      expect(response.body).toMatchObject({ incomplete: true, scope: { revision: 'checked', visitedSubjects: [member] } });
-      if(method==='listSubjectAssignments') expect(response.body.subjectState).toBe('RESPONSIBILITY_RESOLUTION_STATE_INACCESSIBLE');
-    } finally { delete fakeClient[method]; }
+      expect(response).toMatchObject({ incomplete: true, scope: { revision: 'checked', visitedSubjects: [member] } });
+      if (method === 'listSubjectAssignments')
+        expect(response.subjectState).toBe('RESPONSIBILITY_RESOLUTION_STATE_INACCESSIBLE');
+    } finally {
+      delete fakeClient[method];
+    }
   });
-  it.each(['', '[]', 'null', 'broken'])('rejects malformed request %s', async (input) => {
-    const response = await request(app).get('/api/responsibility/subject-assignments').query({ request: input });
-    expect(response.status).toBe(400);
-  });
-  it('refuses unsupported queries, historical hydration and writes', async () => {
-    expect((await request(app).get('/api/responsibility/putEntity').query({ request: '{}' })).status).toBe(400);
-    expect((await request(app).get('/api/responsibility/team-members').query({ request: '{}', asOf: 'historical' })).status).toBe(400);
-    expect((await request(app).post('/api/responsibility/team-members').send({ team: { id } })).status).toBe(403);
-  });
-  it.each([[14, 503], [8, 429], [7, 403], [5, 404]])('preserves public backend error class %s', async (code, expected) => {
-    fakeClient.listSubjectAssignments = (_req, _meta, _opts, cb) => cb(Object.assign(new Error('query failed'), { code }));
+  it.each([14, 8, 7, 5])('preserves public backend error class %s', async (code) => {
+    fakeClient.listSubjectAssignments = (_req, _meta, _opts, cb) =>
+      cb(Object.assign(new Error('query failed'), { code }));
     try {
-      const response = await request(app).get('/api/responsibility/subject-assignments').query({ request: JSON.stringify({ subject: member }) });
-      expect(response.status).toBe(expected);
-      expect(response.body.error).toContain('query failed');
-      expect(response.body.assignments).toBeUndefined();
-    } finally { delete fakeClient.listSubjectAssignments; }
+      await expect(call(app, 'listSubjectAssignments', { subject: member })).rejects.toMatchObject({
+        code,
+        rawMessage: 'query failed',
+      });
+    } finally {
+      delete fakeClient.listSubjectAssignments;
+    }
   });
 });
 
-describe('responsibility strict production serializer boundary', () => {
+describe('Responsibility protobuf field presence', () => {
   const id = { namespace: 'acme', slug: 'catalog', version: '9007199254740993' };
   const subject = { entity: { kind: 'ENTITY_KIND_EVENT', id } };
   const team = { id };
-  const invalid = [
-    ['unknown filter name', 'subject-assignments', 'ListSubjectAssignments', { subject, kind: 'TYPO' }],
-    ['unknown numeric filter', 'subject-assignments', 'ListSubjectAssignments', { subject, kind: 999 }],
-    ['boolean filter', 'subject-assignments', 'ListSubjectAssignments', { subject, kind: true }],
-    ['string false expansion', 'team-contacts', 'GetTeamContacts', { team, includeMembers: 'false' }],
-    ['numeric expansion', 'team-contacts', 'GetTeamContacts', { team, includeMembers: 0 }],
-    ['null expansion', 'team-contacts', 'GetTeamContacts', { team, includeMembers: null }],
-    ['unknown request field', 'team-contacts', 'GetTeamContacts', { team, includeMembers: false, unknown: true }],
-    ['unknown nested field', 'team-members', 'ListTeamMembers', { team: { id, extra: 'ignored' } }],
-    ['multiple subject alternatives', 'subject-assignments', 'ListSubjectAssignments', { subject: { ...subject, port: {} } }],
-    ['multiple assignee alternatives', 'assignee-responsibilities', 'ListAssigneeResponsibilities', { assignee: { team, person: team } }],
-    ['null selector alternative', 'subject-assignments', 'ListSubjectAssignments', { subject: { entity: null } }],
-    ['unknown entity kind', 'subject-assignments', 'ListSubjectAssignments', { subject: { entity: { kind: 'TYPO', id } } }],
-    ['unknown direction', 'subject-assignments', 'ListSubjectAssignments', { subject: { port: { product: team, direction: 'TYPO' } } }],
-    ['unknown member kind', 'subject-assignments', 'ListSubjectAssignments', { subject: { member: { specification: team, kind: 99 } } }],
-    ['numeric owner UID', 'subject-assignments', 'ListSubjectAssignments', { subject: { connection: { owner: subject.entity, ownerUid: 1, id: { value: 'edge' } } } }],
-    ['snake case pin silently lost', 'subject-assignments', 'ListSubjectAssignments', { subject: { member: { specification: team, kind: 'CONTRACT_MEMBER_KIND_ARTIFACT', expected_digest: { sha256: 'a'.repeat(64) } } } }],
-    ['unsafe numeric version', 'team-members', 'ListTeamMembers', { team: { id: { ...id, version: 9007199254740992 } } }],
-    ['fractional version', 'team-members', 'ListTeamMembers', { team: { id: { ...id, version: 1.5 } } }],
-    ['overflow version', 'team-members', 'ListTeamMembers', { team: { id: { ...id, version: '18446744073709551616' } } }],
-    ['negative version', 'team-members', 'ListTeamMembers', { team: { id: { ...id, version: -1 } } }],
-    ['boolean version', 'team-members', 'ListTeamMembers', { team: { id: { ...id, version: true } } }],
-  ];
-  it.each(invalid)('rejects %s before permissive production serialization', async (_label, route, rpc, input) => {
-    const serialize = vi.fn();
-    const name = rpc[0].toLowerCase() + rpc.slice(1);
-    fakeClient[name] = serialize;
-    try {
-      const response = await request(app).get(`/api/responsibility/${route}`).query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(400);
-      expect(serialize).not.toHaveBeenCalled();
-    } finally { delete fakeClient[name]; }
-  });
   it.each([
     ...['ENTITY_KIND_COMPONENT', 'ENTITY_KIND_EXTERNAL_SYSTEM'].map((kind) => {
-      const input = { subject: { connection: { owner: { kind, id }, ownerUid: 'opaque-owner-UID', id: { value: 'occurrence-b' } } } };
+      const input = {
+        subject: { connection: { owner: { kind, id }, ownerUid: 'opaque-owner-UID', id: { value: 'occurrence-b' } } },
+      };
       return ['subject-assignments', 'ListSubjectAssignments', input, input];
     }),
-    ['subject-assignments', 'ListSubjectAssignments', { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' }, { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' }],
-    ['subject-assignments', 'ListSubjectAssignments', { subject: { entity: { kind: 1, id } }, kind: 4 }, { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' }],
-    ['subject-assignments', 'ListSubjectAssignments', { subject, kind: 0 }, { subject, kind: 'RESPONSIBILITY_KIND_UNSPECIFIED' }],
+    [
+      'subject-assignments',
+      'ListSubjectAssignments',
+      { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' },
+      { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' },
+    ],
+    [
+      'subject-assignments',
+      'ListSubjectAssignments',
+      { subject: { entity: { kind: 1, id } }, kind: 4 },
+      { subject, kind: 'RESPONSIBILITY_KIND_CONTACT' },
+    ],
+    [
+      'subject-assignments',
+      'ListSubjectAssignments',
+      { subject, kind: 0 },
+      { subject, kind: 'RESPONSIBILITY_KIND_UNSPECIFIED' },
+    ],
     ['team-contacts', 'GetTeamContacts', { team, includeMembers: false }, { team }],
     ['team-contacts', 'GetTeamContacts', { team }, { team }],
   ])('preserves valid %s through the actual gateway and production serializer', async (route, rpc, input, expected) => {
@@ -2461,42 +2009,41 @@ describe('responsibility strict production serializer boundary', () => {
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = invoke;
     try {
-      const response = await request(app).get(`/api/responsibility/${route}`).query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(200);
+      await call(app, name, input);
       expect(invoke).toHaveBeenCalledTimes(1);
       expect(invoke.mock.calls[0][0]).toEqual(expected);
-    } finally { delete fakeClient[name]; }
+    } finally {
+      delete fakeClient[name];
+    }
   });
-
 });
 
-describe('catalog strict gateway serializer boundary', () => {
+describe('Catalog protobuf field presence', () => {
   const id = { namespace: 'catalog', slug: 'note', version: '9007199254740993' };
-  const document = { anchor: { document: { id }, ownerUid: 'incarnation', anchorId: { value: 'anchor-b' }, expectedDigest: { sha256: 'a'.repeat(64) } } };
+  const document = {
+    anchor: {
+      document: { id },
+      ownerUid: 'incarnation',
+      anchorId: { value: 'anchor-b' },
+      expectedDigest: { sha256: 'a'.repeat(64) },
+    },
+  };
   const subject = { entity: { kind: 'ENTITY_KIND_EVENT', id } };
   it.each([
-    ...[null, '1', -1, 1.5, 4294967296].map((pageSize) => ['decision-amendments', 'ListDecisionAmendments', { decision: { id }, direction: 'DECISION_AMENDMENT_DIRECTION_INCOMING', pageSize }]),
-    ['subject-decisions', 'ListSubjectDecisions', { subject, status: 'TYPO' }],
-    ['subject-decisions', 'ListSubjectDecisions', { subject, status: 991 }],
-    ['decision-detail', 'GetDecisionDetail', { decision: { id }, followReplacement: 'false' }],
-    ['decision-detail', 'GetDecisionDetail', { decision: { id }, followReplacement: null }],
-    ['document-detail', 'GetDocumentDetail', { document: {} }],
-    ['document-detail', 'GetDocumentDetail', { document: { ...document, document: { id } } }],
-    ['document-detail', 'GetDocumentDetail', { document: { anchor: { ...document.anchor, owner_uid: 'lost' } } }],
-    ['incoming-documents', 'ListIncomingDocumentDeclarations', { document, unknown: true }],
-  ])('rejects malformed %s before calling serializer', async (route, rpc, input) => {
-    const name = rpc[0].toLowerCase() + rpc.slice(1);
-    const invoke = vi.fn();
-    fakeClient[name] = invoke;
-    try {
-      const response = await request(app).get(`/api/catalog/${route}`).query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(400);
-      expect(invoke).not.toHaveBeenCalled();
-    } finally { delete fakeClient[name]; }
-  });
-  it.each([
-    ...['ENTITY_KIND_COMPONENT', 'ENTITY_KIND_EXTERNAL_SYSTEM'].flatMap((kind) => ['subject-decisions', 'subject-documents'].map((route) => [route, route === 'subject-decisions' ? 'ListSubjectDecisions' : 'ListSubjectDocuments', { subject: { connection: { owner: { kind, id }, ownerUid: 'opaque-owner-UID', id: { value: 'occurrence-b' } } } }])),
-    ['decision-amendments', 'ListDecisionAmendments', { decision: { id }, direction: 'DECISION_AMENDMENT_DIRECTION_INCOMING', pageSize: 1, pageToken: 'opaque-token' }],
+    ...['ENTITY_KIND_COMPONENT', 'ENTITY_KIND_EXTERNAL_SYSTEM'].flatMap((kind) =>
+      ['subject-decisions', 'subject-documents'].map((route) => [
+        route,
+        route === 'subject-decisions' ? 'ListSubjectDecisions' : 'ListSubjectDocuments',
+        {
+          subject: { connection: { owner: { kind, id }, ownerUid: 'opaque-owner-UID', id: { value: 'occurrence-b' } } },
+        },
+      ]),
+    ),
+    [
+      'decision-amendments',
+      'ListDecisionAmendments',
+      { decision: { id }, direction: 'DECISION_AMENDMENT_DIRECTION_INCOMING', pageSize: 1, pageToken: 'opaque-token' },
+    ],
     ['subject-decisions', 'ListSubjectDecisions', { subject, status: 'DECISION_STATUS_ACCEPTED' }],
     ['subject-documents', 'ListSubjectDocuments', { subject }],
     ['decision-detail', 'GetDecisionDetail', { decision: { id }, followReplacement: false }],
@@ -2504,22 +2051,22 @@ describe('catalog strict gateway serializer boundary', () => {
     ['incoming-decisions', 'ListIncomingDecisionDeclarations', { decision: { id } }],
     ['incoming-documents', 'ListIncomingDocumentDeclarations', { document }],
   ])('preserves valid %s through HTTP and real serializer', async (route, rpc, input) => {
-    const invoke = vi.fn((_req, _meta, _opts, cb) => cb(null, { incomplete: true, failures: [{ code: 14, message: 'Unavailable' }] }));
+    const invoke = vi.fn((_req, _meta, _opts, cb) =>
+      cb(null, { incomplete: true, failures: [{ code: 14, message: 'Unavailable' }] }),
+    );
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = invoke;
     try {
-      const response = await request(app).get(`/api/catalog/${route}`).query({ request: JSON.stringify(input), branch: 'review' });
-      expect(response.status).toBe(200);
-      expect(fakeClient[name].mock.calls[0][0]).toEqual(route==='decision-detail'?{decision:input.decision}:input);
+      const response = await call(app, name, input, { branch: 'review' });
+      expect(fakeClient[name].mock.calls[0][0]).toEqual(
+        route === 'decision-detail' ? { decision: input.decision } : input,
+      );
       expect(fakeClient[name].mock.calls[0][1].get('x-trogon-atlas-branch')[0]).toBe('review');
-      expect(response.body.incomplete).toBe(true);
-      if (route!=='decision-amendments') expect(response.body.failures[0].code).toBe(14);
-    } finally { delete fakeClient[name]; }
-  });
-  it('refuses unknown routes, mutations and historical hydration', async () => {
-    expect((await request(app).get('/api/catalog/putEntity').query({ request: '{}' })).status).toBe(400);
-    expect((await request(app).get('/api/catalog/document-detail').query({ request: '{}', asOf: 'historical' })).status).toBe(400);
-    expect((await request(app).post('/api/catalog/document-detail').send({ document })).status).toBe(403);
+      expect(response.incomplete).toBe(true);
+      if (route !== 'decision-amendments') expect(response.failures[0].code).toBe(14);
+    } finally {
+      delete fakeClient[name];
+    }
   });
 });
 
@@ -2533,29 +2080,16 @@ describe('source read-only gateway', () => {
     const name = rpc[0].toLowerCase() + rpc.slice(1);
     fakeClient[name] = vi.fn((_req, _meta, _opts, cb) => cb(null, { incomplete: true, nextPageToken: 'more' }));
     try {
-      const response = await request(app).get(`/api/source/${route}`).query({ request: JSON.stringify(input), branch: 'source-review' });
-      expect(response.status).toBe(200);
-      expect(fakeClient[name].mock.calls[0][0]).toEqual(route==='snapshot'?{registrationId:input.registrationId,snapshotId:input.snapshotId}:input);
+      const response = await call(app, name, input, { branch: 'source-review' });
+      expect(fakeClient[name].mock.calls[0][0]).toEqual(
+        route === 'snapshot' ? { registrationId: input.registrationId, snapshotId: input.snapshotId } : input,
+      );
       expect(fakeClient[name].mock.calls[0][1].get('x-trogon-atlas-branch')[0]).toBe('source-review');
-      if(route.startsWith('run-')) expect(response.body.incomplete).toBe(true);
-      if(route!=='snapshot') expect(response.body.nextPageToken).toBe('more');
-    } finally { delete fakeClient[name]; }
-  });
-  it.each([
-    ['snapshot', { registrationId: 'r', includeBytes: 'false' }],
-    ['snapshot', { registrationId: 'r', surprise: true }],
-    ['runs', { registrationId: 'r', pageSize: '100' }],
-  ])('refuses malformed %s before calling the backend', async (route, input) => {
-    const name = route === 'runs' ? 'listSourceRuns' : 'getSourceSnapshot';
-    const invoke = vi.fn(); fakeClient[name] = invoke;
-    try {
-      const response = await request(app).get(`/api/source/${route}`).query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(400); expect(invoke).not.toHaveBeenCalled();
-    } finally { delete fakeClient[name]; }
-  });
-  it('exposes no source mutation route or historical hydration', async () => {
-    for (const query of ['apply', 'recover', 'cancel', 'preview', 'create-registration']) expect((await request(app).get(`/api/source/${query}`).query({ request: '{}' })).status).toBe(400);
-    expect((await request(app).get('/api/source/run').query({ request: '{"registrationId":"r","runId":"x"}', asOf: 'old' })).status).toBe(400);
+      if (route.startsWith('run-')) expect(response.incomplete).toBe(true);
+      if (route !== 'snapshot') expect(response.nextPageToken).toBe('more');
+    } finally {
+      delete fakeClient[name];
+    }
   });
 });
 
@@ -2568,81 +2102,161 @@ describe('design topology gateway response codec', () => {
   const loadCodec = async (rpc) => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const protoRoot = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [protoRoot] });
-    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith(`/${rpc}`));
+    const definitions = loader.loadSync(path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto'), {
+      keepCase: false,
+      longs: String,
+      enums: String,
+      defaults: false,
+      oneofs: false,
+      includeDirs: [protoRoot],
+    });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) =>
+      value.path.endsWith(`/${rpc}`),
+    );
     return (message) => method.responseDeserialize(method.responseSerialize(message));
   };
   it.each([
-    ['design-graph-detail', 'GetDesignGraphDetail', { graph: { id: graphId } }, {
-      entity: { designGraph: { title: { value: 'Flow' }, steps: [{ stepId: step('step-a') }, { stepId: step('step-b') }] } },
-      etag: 'etag-1',
-      targets: [
-        { stepId: step('step-a'), field: 'steps[0].target', state: 'CATALOG_RESOLUTION_STATE_RESOLVED', owner },
-        { stepId: step('step-b'), field: 'steps[1].target', state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE' },
-      ],
-      layoutState: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
-      scope,
-      incomplete: true,
-      failures: [{ field: 'layout', code: 14, message: 'Unavailable' }],
-    }],
-    ['subject-design-graphs', 'ListSubjectDesignGraphs', { subject: { entity: { kind: 'ENTITY_KIND_COMPONENT', id: graphId } } }, {
-      scope,
-      subjectState: 'CATALOG_RESOLUTION_STATE_RESOLVED',
-    }],
-    ['design-topology', 'TraverseDesignGraphTopology', { root: { id: graphId }, followSubflows: true, maxDepth: 4 }, {
-      nodes: [{ graph: owner, stepId: step('step-a'), authoredEntry: true, targetState: 'CATALOG_RESOLUTION_STATE_RESOLVED' }, { graph: owner, stepId: step('step-b'), depth: 1 }],
-      edges: [
-        { kind: 'KIND_TRANSITION', graph: owner, fromStepId: step('step-a'), connectionId: step('edge-1'), label: { value: 'next' }, toStepId: step('step-b') },
-        { kind: 'KIND_TRANSITION', graph: owner, fromStepId: step('step-a'), connectionId: step('edge-2'), label: { value: 'next' }, toStepId: step('step-b') },
-        { kind: 'KIND_SUBFLOW', graph: owner, fromStepId: step('step-b'), toGraph: { id: { ...graphId, slug: 'callee' } } },
-      ],
-      subflows: [{ graph: owner, stepId: step('step-b'), subflow: { id: { ...graphId, slug: 'callee' } }, state: 'TOPOLOGY_SUBFLOW_STATE_UNAVAILABLE', depth: 1 }],
-      scope,
-      appliedMaxDepth: 4,
-      followSubflows: true,
-    }],
-    ['incoming-subflows', 'ListIncomingDesignGraphSubflows', { graph: { id: graphId } }, {
-      references: [{ owner, field: 'steps[1].target.subflow', state: 'CATALOG_RESOLUTION_STATE_RESOLVED', stepId: step('step-b'), subflow: { id: graphId } }],
-      scope,
-      graphState: 'CATALOG_RESOLUTION_STATE_RESOLVED',
-    }],
-  ])('returns the production %s response codec output unchanged with identities, presence and unavailable states', async (route, rpc, input, response) => {
-    const decode = await loadCodec(rpc);
-    const decoded = decode(response);
-    const name = rpc[0].toLowerCase() + rpc.slice(1);
-    fakeClient[name] = vi.fn((_req, _meta, _opts, cb) => cb(null, decoded));
-    try {
-      const result = await request(app).get(`/api/catalog/${route}`).query({ request: JSON.stringify(input), branch: 'review' });
-      expect(result.status).toBe(200);
-      expect(result.body).toEqual(JSON.parse(JSON.stringify(decoded)));
-      expect(JSON.stringify(result.body)).toContain(version);
-      expect(JSON.stringify(result.body)).not.toMatch(/"version":9007/);
-      expect(result.body.scope.revision).toBe('42');
-      if (route === 'design-graph-detail') {
-        expect(result.body.layoutState).toBe('CATALOG_RESOLUTION_STATE_UNAVAILABLE');
-        expect(result.body.targets[1].state).toBe('CATALOG_RESOLUTION_STATE_UNAVAILABLE');
-        expect(result.body.targets[1]).not.toHaveProperty('owner');
-        expect(result.body.incomplete).toBe(true);
-        expect(result.body.failures[0].code).toBe(14);
+    [
+      'design-graph-detail',
+      'GetDesignGraphDetail',
+      { graph: { id: graphId } },
+      {
+        entity: {
+          designGraph: { title: { value: 'Flow' }, steps: [{ stepId: step('step-a') }, { stepId: step('step-b') }] },
+        },
+        etag: 'etag-1',
+        targets: [
+          { stepId: step('step-a'), field: 'steps[0].target', state: 'CATALOG_RESOLUTION_STATE_RESOLVED', owner },
+          { stepId: step('step-b'), field: 'steps[1].target', state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE' },
+        ],
+        layoutState: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
+        scope,
+        incomplete: true,
+        failures: [{ field: 'layout', code: 14, message: 'Unavailable' }],
+      },
+    ],
+    [
+      'subject-design-graphs',
+      'ListSubjectDesignGraphs',
+      { subject: { entity: { kind: 'ENTITY_KIND_COMPONENT', id: graphId } } },
+      {
+        scope,
+        subjectState: 'CATALOG_RESOLUTION_STATE_RESOLVED',
+      },
+    ],
+    [
+      'design-topology',
+      'TraverseDesignGraphTopology',
+      { root: { id: graphId }, followSubflows: true, maxDepth: 4 },
+      {
+        nodes: [
+          {
+            graph: owner,
+            stepId: step('step-a'),
+            authoredEntry: true,
+            targetState: 'CATALOG_RESOLUTION_STATE_RESOLVED',
+          },
+          { graph: owner, stepId: step('step-b'), depth: 1 },
+        ],
+        edges: [
+          {
+            kind: 'KIND_TRANSITION',
+            graph: owner,
+            fromStepId: step('step-a'),
+            connectionId: step('edge-1'),
+            label: { value: 'next' },
+            toStepId: step('step-b'),
+          },
+          {
+            kind: 'KIND_TRANSITION',
+            graph: owner,
+            fromStepId: step('step-a'),
+            connectionId: step('edge-2'),
+            label: { value: 'next' },
+            toStepId: step('step-b'),
+          },
+          {
+            kind: 'KIND_SUBFLOW',
+            graph: owner,
+            fromStepId: step('step-b'),
+            toGraph: { id: { ...graphId, slug: 'callee' } },
+          },
+        ],
+        subflows: [
+          {
+            graph: owner,
+            stepId: step('step-b'),
+            subflow: { id: { ...graphId, slug: 'callee' } },
+            state: 'TOPOLOGY_SUBFLOW_STATE_UNAVAILABLE',
+            depth: 1,
+          },
+        ],
+        scope,
+        appliedMaxDepth: 4,
+        followSubflows: true,
+      },
+    ],
+    [
+      'incoming-subflows',
+      'ListIncomingDesignGraphSubflows',
+      { graph: { id: graphId } },
+      {
+        references: [
+          {
+            owner,
+            field: 'steps[1].target.subflow',
+            state: 'CATALOG_RESOLUTION_STATE_RESOLVED',
+            stepId: step('step-b'),
+            subflow: { id: graphId },
+          },
+        ],
+        scope,
+        graphState: 'CATALOG_RESOLUTION_STATE_RESOLVED',
+      },
+    ],
+  ])(
+    'returns the production %s response codec output unchanged with identities, presence and unavailable states',
+    async (route, rpc, input, response) => {
+      const decode = await loadCodec(rpc);
+      const decoded = decode(response);
+      const name = rpc[0].toLowerCase() + rpc.slice(1);
+      fakeClient[name] = vi.fn((_req, _meta, _opts, cb) => cb(null, decoded));
+      try {
+        const result = await call(app, name, input, { branch: 'review' });
+        expect(result).toEqual(JSON.parse(JSON.stringify(decoded)));
+        expect(JSON.stringify(result)).toContain(version);
+        expect(JSON.stringify(result)).not.toMatch(/"version":9007/);
+        expect(result.scope.revision).toBe('42');
+        if (route === 'design-graph-detail') {
+          expect(result.layoutState).toBe('CATALOG_RESOLUTION_STATE_UNAVAILABLE');
+          expect(result.targets[1].state).toBe('CATALOG_RESOLUTION_STATE_UNAVAILABLE');
+          expect(result.targets[1]).not.toHaveProperty('owner');
+          expect(result.incomplete).toBe(true);
+          expect(result.failures[0].code).toBe(14);
+        }
+        if (route === 'design-topology') {
+          expect(result.edges.map((edge) => edge.connectionId?.value)).toEqual(['edge-1', 'edge-2', undefined]);
+          expect(result.nodes[1]).not.toHaveProperty('authoredEntry');
+          expect(result.subflows[0].state).toBe('TOPOLOGY_SUBFLOW_STATE_UNAVAILABLE');
+          expect(result).not.toHaveProperty('incomplete');
+        }
+        if (route === 'incoming-subflows') expect(result.references[0].stepId.value).toBe('step-b');
+      } finally {
+        delete fakeClient[name];
       }
-      if (route === 'design-topology') {
-        expect(result.body.edges.map((edge) => edge.connectionId?.value)).toEqual(['edge-1', 'edge-2', undefined]);
-        expect(result.body.nodes[1]).not.toHaveProperty('authoredEntry');
-        expect(result.body.subflows[0].state).toBe('TOPOLOGY_SUBFLOW_STATE_UNAVAILABLE');
-        expect(result.body).not.toHaveProperty('incomplete');
-      }
-      if (route === 'incoming-subflows') expect(result.body.references[0].stepId.value).toBe('step-b');
-    } finally { delete fakeClient[name]; }
-  });
+    },
+  );
   it('omits absent layout state, incompleteness and failures instead of inventing defaults', async () => {
     const decode = await loadCodec('GetDesignGraphDetail');
     const decoded = decode({ entity: { designGraph: { title: { value: 'Flow' } } }, etag: 'e', scope });
     fakeClient.getDesignGraphDetail = vi.fn((_req, _meta, _opts, cb) => cb(null, decoded));
     try {
-      const result = await request(app).get('/api/catalog/design-graph-detail').query({ request: JSON.stringify({ graph: { id: graphId } }) });
-      expect(result.status).toBe(200);
-      for (const field of ['layoutState', 'incomplete', 'failures', 'targets', 'declarations']) expect(result.body).not.toHaveProperty(field);
-    } finally { delete fakeClient.getDesignGraphDetail; }
+      const result = await call(app, 'getDesignGraphDetail', { graph: { id: graphId } });
+      for (const field of ['layoutState', 'incomplete', 'failures', 'targets', 'declarations'])
+        expect(result).not.toHaveProperty(field);
+    } finally {
+      delete fakeClient.getDesignGraphDetail;
+    }
   });
 });
 
@@ -2662,14 +2276,37 @@ describe('native human interaction gateway', () => {
   it('forwards only the supplied tuple with auth/branch and preserves checked response through real codecs', async () => {
     const loader = (await vi.importActual('@grpc/proto-loader')).default;
     const root = path.resolve(here, '../../../../proto');
-    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/v1alpha1/service.proto'), { keepCase: false, longs: String, enums: String, defaults: false, oneofs: false, includeDirs: [root] });
-    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) => value.path.endsWith('/InspectHumanInteraction'));
+    const definitions = loader.loadSync(path.join(root, 'trogonatlas/api/v1alpha1/service.proto'), {
+      keepCase: false,
+      longs: String,
+      enums: String,
+      defaults: false,
+      oneofs: false,
+      includeDirs: [root],
+    });
+    const method = Object.values(definitions['trogonatlas.api.v1alpha1.AtlasService']).find((value) =>
+      value.path.endsWith('/InspectHumanInteraction'),
+    );
     const reqCodec = definitions['trogonatlas.api.v1alpha1.InspectHumanInteractionRequest'];
     const output = {
-      request: input, state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
+      request: input,
+      state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
       consistency: 'HUMAN_INTERACTION_CONSISTENCY_PER_OWNER_CHECKED_READ_SET',
-      scope: { branch: 'reviewer/check', revision: 'read-set-digest', authorizedNamespaces: ['review'], visited: [{ owner: hosting.owner, uid: hosting.ownerUid, etag: 'component-revision' }] },
-      edges: [{ role: 'HUMAN_INTERACTION_ROLE_READ_MODEL', selection: input.display.sourceReadModel, field: 'source_read_models[1]', target: { kind: 'ENTITY_KIND_READ_MODEL', id: id('summary') }, state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE' }],
+      scope: {
+        branch: 'reviewer/check',
+        revision: 'read-set-digest',
+        authorizedNamespaces: ['review'],
+        visited: [{ owner: hosting.owner, uid: hosting.ownerUid, etag: 'component-revision' }],
+      },
+      edges: [
+        {
+          role: 'HUMAN_INTERACTION_ROLE_READ_MODEL',
+          selection: input.display.sourceReadModel,
+          field: 'source_read_models[1]',
+          target: { kind: 'ENTITY_KIND_READ_MODEL', id: id('summary') },
+          state: 'CATALOG_RESOLUTION_STATE_UNAVAILABLE',
+        },
+      ],
     };
     fakeClient.inspectHumanInteraction = vi.fn((body, _meta, _opts, cb) => {
       expect(reqCodec.deserialize(method.requestSerialize(body))).toEqual(input);
@@ -2679,43 +2316,38 @@ describe('native human interaction gateway', () => {
     const module = await studio(fakeClient);
     delete process.env.TROGON_ATLAS_AUTH_PASSTHROUGH;
     try {
-      const response = await request(module.app).get('/api/catalog/human-interaction').query({ request: JSON.stringify(input), branch: 'reviewer/check' }).set('Authorization', 'Bearer caller-token');
-      expect(response.status).toBe(200);
-      expect(response.body).toEqual(output);
+      const response = await call(module.app, 'inspectHumanInteraction', input, {
+        branch: 'reviewer/check',
+        authorization: 'Bearer caller-token',
+      });
+      expect(response).toEqual(output);
       expect(fakeClient.inspectHumanInteraction.mock.calls[0][1].get('authorization')).toEqual(['Bearer caller-token']);
-      expect(fakeClient.inspectHumanInteraction.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual(['reviewer/check']);
-      expect(response.body.edges[0]).not.toHaveProperty('checkedTarget');
-      expect(response.body).not.toHaveProperty('snapshotId');
-    } finally { delete fakeClient.inspectHumanInteraction; }
+      expect(fakeClient.inspectHumanInteraction.mock.calls[0][1].get('x-trogon-atlas-branch')).toEqual([
+        'reviewer/check',
+      ]);
+      expect(response.edges[0]).not.toHaveProperty('checkedTarget');
+      expect(response).not.toHaveProperty('snapshotId');
+    } finally {
+      delete fakeClient.inspectHumanInteraction;
+    }
   });
   it.each([
-    ['multiple paths', { ...input, issuance: { persona: input.display.persona, ui: input.display.ui, command: input.display.sourceReadModel } }],
-    ['numeric lossy version', { ...input, hosting: { ...hosting, owner: { ...hosting.owner, id: { ...id('portal'), version: Number(version) } } } }],
-    ['unknown nested property', { ...input, hosting: { ...hosting, title: 'discarded' } }],
-  ])('refuses %s without calling the backend', async (_name, body) => {
-    fakeClient.inspectHumanInteraction = vi.fn();
+    ['NOT_FOUND', 5],
+    ['PERMISSION_DENIED', 7],
+    ['RESOURCE_EXHAUSTED', 8],
+    ['UNAVAILABLE', 14],
+    ['DEADLINE_EXCEEDED', 4],
+    ['UNAUTHENTICATED', 16],
+  ])('keeps backend %s as an operational error and never as an empty or unresolved path', async (_name, code) => {
+    fakeClient.inspectHumanInteraction = vi.fn((_body, _meta, _opts, cb) =>
+      cb(Object.assign(new Error('backend refusal'), { code })),
+    );
     try {
-      const response = await request(app).get('/api/catalog/human-interaction').query({ request: JSON.stringify(body) });
-      expect(response.status).toBe(400);
-      expect(fakeClient.inspectHumanInteraction).not.toHaveBeenCalled();
-    } finally { delete fakeClient.inspectHumanInteraction; }
-  });
-  it.each([
-    ['NOT_FOUND', 5, 404],
-    ['PERMISSION_DENIED', 7, 403],
-    ['RESOURCE_EXHAUSTED', 8, 429],
-    ['UNAVAILABLE', 14, 503],
-    ['DEADLINE_EXCEEDED', 4, 504],
-    ['UNAUTHENTICATED', 16, 401],
-  ])('keeps backend %s as an operational error and never as an empty or unresolved path', async (_name, code, status) => {
-    fakeClient.inspectHumanInteraction = vi.fn((_body, _meta, _opts, cb) => cb(Object.assign(new Error('backend refusal'), { code })));
-    try {
-      const response = await request(app).get('/api/catalog/human-interaction').query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(status);
-      expect(response.body).not.toHaveProperty('state');
-      expect(response.body).not.toHaveProperty('edges');
+      await expect(call(app, 'inspectHumanInteraction', input)).rejects.toMatchObject({ code });
       expect(fakeClient.inspectHumanInteraction).toHaveBeenCalledTimes(1);
-    } finally { delete fakeClient.inspectHumanInteraction; }
+    } finally {
+      delete fakeClient.inspectHumanInteraction;
+    }
   });
   it('retains resolved checked targets, uid and etag per edge and every visited owner row without synthesizing a snapshot', async () => {
     const output = {
@@ -2723,31 +2355,35 @@ describe('native human interaction gateway', () => {
       state: 'CATALOG_RESOLUTION_STATE_RESOLVED',
       consistency: 'HUMAN_INTERACTION_CONSISTENCY_PER_OWNER_CHECKED_READ_SET',
       scope: {
-        branch: '', revision: 'read-set-digest', authorizedNamespaces: ['review'],
+        branch: '',
+        revision: 'read-set-digest',
+        authorizedNamespaces: ['review'],
         visited: [
           { owner: hosting.owner, uid: hosting.ownerUid, etag: 'component-etag' },
           { owner: input.display.ui.owner, uid: input.display.ui.ownerUid, etag: 'slice-etag' },
         ],
       },
-      edges: [{
-        role: 'HUMAN_INTERACTION_ROLE_READ_MODEL', selection: input.display.sourceReadModel, field: 'ui_slice.source_read_models[1]',
-        target: { kind: 'ENTITY_KIND_READ_MODEL', id: id('summary') }, state: 'CATALOG_RESOLUTION_STATE_RESOLVED',
-        checkedTarget: { uid: 'summary-uid', etag: 'summary-etag' },
-      }],
+      edges: [
+        {
+          role: 'HUMAN_INTERACTION_ROLE_READ_MODEL',
+          selection: input.display.sourceReadModel,
+          field: 'ui_slice.source_read_models[1]',
+          target: { kind: 'ENTITY_KIND_READ_MODEL', id: id('summary') },
+          state: 'CATALOG_RESOLUTION_STATE_RESOLVED',
+          checkedTarget: { uid: 'summary-uid', etag: 'summary-etag' },
+        },
+      ],
     };
     fakeClient.inspectHumanInteraction = vi.fn((_body, _meta, _opts, cb) => cb(null, output));
     try {
-      const response = await request(app).get('/api/catalog/human-interaction').query({ request: JSON.stringify(input) });
-      expect(response.status).toBe(200);
-      expect(response.body.edges[0].checkedTarget).toEqual({ uid: 'summary-uid', etag: 'summary-etag' });
-      expect(response.body.scope.visited).toEqual(output.scope.visited);
-      expect(response.body.edges[0].target.id.version).toBe(version);
-      expect(response.body).not.toHaveProperty('snapshotId');
-      expect(response.body.consistency).toBe('HUMAN_INTERACTION_CONSISTENCY_PER_OWNER_CHECKED_READ_SET');
-    } finally { delete fakeClient.inspectHumanInteraction; }
-  });
-  it('does not allow historical hydration or mutation through this inspection route', async () => {
-    expect((await request(app).get('/api/catalog/human-interaction').query({ request: JSON.stringify(input), asOf: 'old' })).status).toBe(400);
-    expect((await request(app).post('/api/catalog/human-interaction').send(input)).status).toBe(403);
+      const response = await call(app, 'inspectHumanInteraction', input);
+      expect(response.edges[0].checkedTarget).toEqual({ uid: 'summary-uid', etag: 'summary-etag' });
+      expect(response.scope.visited).toEqual(output.scope.visited);
+      expect(response.edges[0].target.id.version).toBe(version);
+      expect(response).not.toHaveProperty('snapshotId');
+      expect(response.consistency).toBe('HUMAN_INTERACTION_CONSISTENCY_PER_OWNER_CHECKED_READ_SET');
+    } finally {
+      delete fakeClient.inspectHumanInteraction;
+    }
   });
 });

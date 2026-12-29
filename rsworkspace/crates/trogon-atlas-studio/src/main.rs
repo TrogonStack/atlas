@@ -1,7 +1,8 @@
 mod api;
 mod board;
-mod bridge;
 mod login;
+mod rpc;
+mod upstream;
 mod web;
 
 use std::{
@@ -22,14 +23,14 @@ use axum::{
     routing::get,
     Router,
 };
-use bridge::Bridge;
 use login::Login;
 use tokio::{net::TcpListener, signal, sync::watch, time};
+use upstream::Upstream;
 
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Studio {
-    bridge: Bridge,
+    upstream: Upstream,
     login: Option<Login>,
     probe: Option<String>,
     passthrough: bool,
@@ -83,7 +84,7 @@ impl Studio {
         let ms = number("GRPC_TIMEOUT_MS", 15000);
         let timeout = Duration::from_millis(if ms == 0 { 15000 } else { ms as u64 });
         Ok(Arc::new(Self {
-            bridge: Bridge::new(&endpoint, timeout)?,
+            upstream: Upstream::new(&endpoint, timeout)?,
             login,
             probe,
             passthrough,
@@ -98,14 +99,9 @@ impl Studio {
         let mut timer = time::interval(Duration::from_secs(10));
         loop {
             timer.tick().await;
-            let check = self.bridge.call(
-                "getServerInfo",
-                serde_json::json!({}),
-                self.probe.as_deref(),
-                None,
-            );
+            let check = self.upstream.info(self.probe.as_deref());
             let ready = match time::timeout(Duration::from_secs(2), check).await {
-                Ok(Ok(_)) => true,
+                Ok(Ok(())) => true,
                 Ok(Err(e)) => {
                     self.passthrough
                         && self.probe.is_none()
@@ -173,6 +169,10 @@ fn router(app: App) -> Router {
                     axum::Json(serde_json::json!({"error":"not found"})),
                 )
             }),
+        )
+        .route(
+            "/api/rpc/{service}/{method}",
+            axum::routing::post(rpc::handle),
         )
         .route("/api/{*path}", axum::routing::any(api::handle))
         .fallback(get(web::assets))

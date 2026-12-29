@@ -32,17 +32,13 @@ const INFO_FIXTURE = {
   contractRevision: 35,
   minClientContractRevision: 35,
 };
-const NAMESPACES_FIXTURE = { namespaces: ['shop'] };
 const MODEL_FIXTURE = { entities: [] };
 
 test.describe('Overview to board flow', () => {
   test.beforeEach(async ({ page }) => {
-    // Intercept all API calls so the test never reaches a real gRPC backend.
+    // Override the board views. Generated RPCs use the fixture Atlas server.
     await page.route('/api/info', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(INFO_FIXTURE) }),
-    );
-    await page.route('/api/namespaces', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(NAMESPACES_FIXTURE) }),
     );
     await page.route('/api/overview', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OVERVIEW_FIXTURE) }),

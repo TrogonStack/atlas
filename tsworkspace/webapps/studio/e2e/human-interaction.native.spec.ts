@@ -1,3 +1,5 @@
+import { observeRpc } from './fixtures/observe-rpc';
+import { AtlasService } from '../src/lib/rpc';
 import { buildStudio } from './fixtures/build-studio.mjs';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createServer as netServer } from 'node:net';
@@ -202,11 +204,10 @@ test('authenticated native hosting and explicit human tuples preserve checked id
       await section.getByLabel('ReadModel observation occurrence').selectOption(display.sourceReadModel.id.value);
     };
     await choose(portal, fixture.hosting[1], fixture.display);
-    const observed = page.waitForResponse((value) => value.url().includes('/api/catalog/human-interaction'));
+    const observed = observeRpc(page, AtlasService.method.inspectHumanInteraction);
     await check.click();
-    const response = await observed;
-    expect(response.status()).toBe(200);
-    const result = await response.json();
+    const { input, output: result } = await observed;
+    expect(input).toEqual(result.request);
     expect(result.request).toEqual({
       hosting: fixture.hosting[1],
       display: fixture.display,
@@ -242,11 +243,10 @@ test('authenticated native hosting and explicit human tuples preserve checked id
     await portal.getByLabel('Persona occurrence').selectOption(fixture.issuance.persona.id.value);
     await portal.getByLabel('UI occurrence').selectOption(fixture.issuance.ui.id.value);
     await portal.getByLabel('Command occurrence').selectOption(fixture.issuance.command.id.value);
-    const issuanceObserved = page.waitForResponse((value) => value.url().includes('/api/catalog/human-interaction'));
+    const issuanceObserved = observeRpc(page, AtlasService.method.inspectHumanInteraction);
     await check.click();
-    const issuanceResponse = await issuanceObserved;
-    expect(issuanceResponse.status()).toBe(200);
-    const issuanceResult = await issuanceResponse.json();
+    const { input: issuanceInput, output: issuanceResult } = await issuanceObserved;
+    expect(issuanceInput).toEqual(issuanceResult.request);
     expect(issuanceResult.request).toEqual({
       hosting: fixture.hosting[1],
       issuance: fixture.issuance,
@@ -263,9 +263,10 @@ test('authenticated native hosting and explicit human tuples preserve checked id
     );
     const unavailable = await open('unavailable-portal');
     await choose(unavailable, fixture.unavailable.hosting, fixture.unavailable.display);
-    const unavailableObserved = page.waitForResponse((value) => value.url().includes('/api/catalog/human-interaction'));
+    const unavailableObserved = observeRpc(page, AtlasService.method.inspectHumanInteraction);
     await unavailable.getByRole('button', { name: 'Check selected interaction' }).click();
-    const unavailableResult = await (await unavailableObserved).json();
+    const { input: unavailableInput, output: unavailableResult } = await unavailableObserved;
+    expect(unavailableInput).toEqual(unavailableResult.request);
     expect(unavailableResult.request).toEqual({
       hosting: fixture.unavailable.hosting,
       display: fixture.unavailable.display,

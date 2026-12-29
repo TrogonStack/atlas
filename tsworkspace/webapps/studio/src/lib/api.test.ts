@@ -1,8 +1,10 @@
+import { Code, ConnectError } from '@connectrpc/connect';
+import { mockAtlas } from './rpc.fixture';
 // Tests for api.ts: URL construction and fetch handling.
 // Uses vi.stubGlobal to stub fetch and window (api.ts uses window.setTimeout/clearTimeout).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, exploreVocabularies, listGlossaryEntries } from './api';
 
 // api.ts calls window.setTimeout / window.clearTimeout. In a Node test
 // environment `window` is undefined. We install a minimal shim before each
@@ -69,54 +71,6 @@ describe('api.info', () => {
   });
 });
 
-describe('api.namespaces', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('fetches /api/namespaces', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ namespaces: ['a', 'b'] }));
-    const result = await api.namespaces();
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/namespaces');
-    expect(result.namespaces).toEqual(['a', 'b']);
-  });
-});
-
-describe('api namespace registry', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('fetches the registry from its own path, not the picker', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ namespaces: [] }));
-    await api.namespaceRegistry();
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/namespaces/registry');
-  });
-
-  it('offers no way to mutate the registry, since agents own every edit', () => {
-    expect(api).not.toHaveProperty('registerNamespace');
-    expect(api).not.toHaveProperty('moveNamespace');
-  });
-});
-
 describe('api.model URL construction', () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -152,66 +106,6 @@ describe('api.model URL construction', () => {
   });
 });
 
-describe('api.search URL construction', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('encodes query string and omits namespace when not provided', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ results: [] }));
-    await api.search('hello world');
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/search?q=hello%20world');
-  });
-
-  it('appends namespace param when provided', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ results: [] }));
-    await api.search('event', ['orders']);
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('q=event');
-    expect(url).toContain('namespace=orders');
-  });
-
-  it('carries the branch, which it used to drop on the floor', async () => {
-    // Dropping it made a search during a branch preview answer from
-    // baseline: the entity the branch had just added was not findable.
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ results: [] }));
-    await api.search('event', undefined, { branch: 'alex/retention-rework' });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('branch=alex%2Fretention-rework');
-  });
-});
-
-describe('api.changes URL construction', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('encodes the after token in the URL', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ events: [] }));
-    await api.changes('tok/special=value');
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/changes?after=');
-    expect(decodeURIComponent(url.split('after=')[1])).toBe('tok/special=value');
-  });
-});
-
 describe('api branch threading', () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -232,25 +126,11 @@ describe('api branch threading', () => {
     expect(url).toBe('/api/info');
   });
 
-  it('appends ?branch= to a bare URL', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ namespaces: [] }));
-    await api.namespaces({ branch: 'alex/retention-rework' });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/namespaces?branch=alex%2Fretention-rework');
-  });
-
   it('appends &branch= to a URL that already has a query string', async () => {
     fetchSpy.mockResolvedValueOnce(makeOkResponse({ entities: [] }));
     await api.model(['orders'], { branch: 'my-branch' });
     const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/model?namespace=orders&branch=my-branch');
-  });
-
-  it('threads branch through api.changes', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ events: [] }));
-    await api.changes('tok', { branch: 'my-branch' });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/changes?after=tok&branch=my-branch');
   });
 
   it('threads branch through api.overview', async () => {
@@ -272,37 +152,6 @@ describe('api branch threading', () => {
     await api.eventModel('ns', 'slug', { branch: 'my-branch' });
     const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/event-model/ns/slug?branch=my-branch');
-  });
-});
-
-describe('api.branches / api.branchDiff', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('fetches /api/branches', async () => {
-    fetchSpy.mockResolvedValueOnce(
-      makeOkResponse({ branches: [{ name: 'alex/x', doc: '', createdAt: '', deltaCount: 1 }] }),
-    );
-    const result = await api.branches();
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/branches');
-    expect(result.branches).toHaveLength(1);
-  });
-
-  it('encodes the name query param on /api/branch-diff', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ entries: [] }));
-    await api.branchDiff('alex/retention-rework');
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/api/branch-diff?name=alex%2Fretention-rework');
   });
 });
 
@@ -394,92 +243,6 @@ describe('BUG: timeout and error parsing', () => {
   });
 });
 
-describe('BUG: validate / validate-project client surface', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('api.validate encodes namespace, slug, and version query params', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ issues: [] }));
-    await api.validate({ namespace: 'shop', slug: 'orders', version: '2' });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/validate?');
-    expect(url).toContain('namespace=shop');
-    expect(url).toContain('slug=orders');
-    expect(url).toContain('version=2');
-  });
-
-  it('api.validateProject encodes projectVersion (and domainVersion) query params', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ reports: [], totalErrors: 0 }));
-    await api.validateProject({
-      projectNamespace: 'acme',
-      projectSlug: 'platform',
-      projectVersion: '3',
-    });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/validate-project?');
-    expect(url).toContain('projectNamespace=acme');
-    expect(url).toContain('projectSlug=platform');
-    expect(url).toContain('projectVersion=3');
-  });
-
-  it('api.validateProject threads ?branch= for branch-scoped validation', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ reports: [] }));
-    await api.validateProject(
-      { domainNamespace: 'acme', domainSlug: 'commerce', domainVersion: '1' },
-      { branch: 'alex/rework' },
-    );
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('domainNamespace=acme');
-    expect(url).toContain('domainVersion=1');
-    expect(url).toContain('branch=alex%2Frework');
-  });
-
-  it('api.validateProject encodes a namespace scope', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ reports: [] }));
-    await api.validateProject({ namespace: 'accounts' });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/validate-project?');
-    expect(url).toContain('namespace=accounts');
-    expect(url).not.toContain('projectNamespace');
-  });
-
-  it('offers no bulk deletion, since agents own every edit', () => {
-    expect(api).not.toHaveProperty('deleteByQuery');
-  });
-});
-
-describe('BUG: changes pagination query params', () => {
-  let fetchSpy: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-    vi.stubGlobal('window', makeWindowShim());
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('api.changes accepts pageSize and forwards it as pageSize query param', async () => {
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ events: [], nextToken: 'next' }));
-    await api.changes('tok', { pageSize: 25 });
-    const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/changes?');
-    expect(url).toContain('after=tok');
-    expect(url).toContain('pageSize=25');
-  });
-});
-
 describe('BUG: branch forwarded as x-trogon-atlas-branch request header', () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -554,13 +317,10 @@ describe('api credential forwarding', () => {
   it('keeps the branch header alongside the credential rather than replacing it', async () => {
     const { setCredential } = await import('./credential');
     setCredential('alice-key');
-    fetchSpy.mockResolvedValueOnce(makeOkResponse({ namespaces: [], labels: {} }));
+    const calls = mockAtlas({ listNamespaces: () => ({}) });
     await api.namespaces({ branch: 'alex/retention-rework' });
-    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).toMatchObject({
-      Authorization: 'Bearer alice-key',
-      'x-trogon-atlas-branch': 'alex/retention-rework',
-    });
+    expect(calls[0].headers.get('authorization')).toBe('Bearer alice-key');
+    expect(calls[0].headers.get('x-trogon-atlas-branch')).toBe('alex/retention-rework');
   });
 
   it('forgets a credential the bridge rejected and tells subscribers once', async () => {
@@ -587,4 +347,104 @@ describe('api credential forwarding', () => {
     // would log the reader out for asking one question too many.
     expect(getCredential()).toBe('reader-key');
   });
+});
+
+describe('generated Atlas reads', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps registry identity separate from display labels and qualifies duplicate names', async () => {
+    const calls = mockAtlas({
+      listNamespaces: () => ({
+        namespaces: [
+          { id: 'two', name: 'Orders', parent: 'West' },
+          { id: 'one', name: 'Orders', parent: 'East' },
+          { name: 'unregistered' },
+        ],
+      }),
+    });
+    expect(await api.namespaces({ branch: 'preview' })).toEqual({
+      namespaces: ['one', 'two', 'unregistered'],
+      labels: { one: 'Orders (East)', two: 'Orders (West)', unregistered: 'unregistered' },
+    });
+    const registry = await api.namespaceRegistry({ branch: 'preview' });
+    expect(registry.namespaces.find((n) => n.name === 'unregistered')).toEqual({
+      name: 'unregistered',
+      parent: '',
+      id: '',
+      entityCount: 0,
+      registered: false,
+    });
+    expect(calls[0].headers.get('x-trogon-atlas-branch')).toBe('preview');
+    expect(calls[1].headers.has('x-trogon-atlas-branch')).toBe(false);
+    expect(api).not.toHaveProperty('registerNamespace');
+    expect(api).not.toHaveProperty('deleteEntities');
+  });
+
+  it('sends opaque search and change cursors with branch metadata', async () => {
+    const calls = mockAtlas({ searchEntities: () => ({}), listChanges: () => ({ nextToken: 'next' }) });
+    await api.search('x & y', ['orders', 'shop'], { branch: 'alice/test' });
+    expect(await api.changes('tok/special=value', { pageSize: 25, branch: 'alice/test' })).toEqual({
+      nextToken: 'next',
+    });
+    expect(calls.map((c) => c.input)).toEqual([
+      { query: 'x & y', namespaces: ['orders', 'shop'], limit: 25 },
+      { sinceToken: 'tok/special=value', pageSize: 25 },
+    ]);
+    for (const c of calls) expect(c.headers.get('x-trogon-atlas-branch')).toBe('alice/test');
+  });
+
+  it('preserves baseline reads and supplies empty branch collections', async () => {
+    const calls = mockAtlas({ listBranches: () => ({}), diffBranch: () => ({}) });
+    expect(await api.branches()).toEqual({ branches: [] });
+    expect(await api.branchDiff('alex/retention-rework')).toEqual({ entries: [] });
+    expect(calls[1].input).toEqual({ name: 'alex/retention-rework' });
+    for (const c of calls) expect(c.headers.has('x-trogon-atlas-branch')).toBe(false);
+  });
+
+  it('preserves pinned uint64 versions, validation scopes and preview context', async () => {
+    const calls = mockAtlas({
+      validateEventModel: () => ({}),
+      validateProject: () => ({}),
+      getEntityHistory: () => ({}),
+    });
+    const id = { namespace: 'shop', slug: 'orders', version: '9007199254740993' };
+    await api.validate(id);
+    await api.validateProject(
+      { projectNamespace: id.namespace, projectSlug: id.slug, projectVersion: id.version },
+      { branch: 'preview' },
+    );
+    await api.validateProject({ domainNamespace: 'shop', domainSlug: 'shipping' });
+    await api.validateProject({ namespace: 'accounts' });
+    await api.entityHistory({ kind: 'readModel', ...id }, 'cursor');
+    expect(calls.map((c) => c.input)).toEqual([
+      { eventModelId: id },
+      { projectId: id },
+      { domainId: { namespace: 'shop', slug: 'shipping', version: '1' } },
+      { namespace: 'accounts' },
+      { ref: { kind: 'ENTITY_KIND_READ_MODEL', id }, pageToken: 'cursor' },
+    ]);
+    expect(calls[1].headers.get('x-trogon-atlas-branch')).toBe('preview');
+  });
+
+  it('keeps provider outages distinct from ended sessions', async () => {
+    mockAtlas({
+      listBranches: () => {
+        throw new ConnectError('offline', Code.Unavailable);
+      },
+    });
+    await expect(api.branches()).rejects.toMatchObject({ status: 503, message: 'offline' });
+  });
+});
+
+it('refuses unsupported queries before a server can silently ignore the requested filter', async () => {
+  const calls = mockAtlas({ getServerInfo: () => ({ contractRevision: 29 }) });
+  try {
+    await expect(
+      listGlossaryEntries({ selection: { namespaces: ['shop'] }, exactLabel: 'Item' }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(exploreVocabularies({})).rejects.toMatchObject({ status: 501 });
+    expect(calls.map((c) => c.method)).toEqual(['getServerInfo', 'getServerInfo']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

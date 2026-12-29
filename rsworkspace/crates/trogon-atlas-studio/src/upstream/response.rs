@@ -1,17 +1,25 @@
-use prost_reflect::{DynamicMessage, Kind, ReflectMessage, SerializeOptions, Value as Proto};
+use std::sync::LazyLock;
+
+use prost_reflect::{DescriptorPool, DynamicMessage, Kind, ReflectMessage, Value as Proto};
 use serde_json::{json, Map, Value};
 use tonic::Status;
+use trogon_atlas_proto::FILE_DESCRIPTOR_SET;
 
-pub(super) fn json(message: &DynamicMessage, vocabulary: bool) -> Result<Value, Status> {
-    if vocabulary {
-        return message
-            .serialize_with_options(
-                serde_json::value::Serializer,
-                &SerializeOptions::new().skip_default_fields(false),
-            )
-            .map_err(|_| Status::internal("invalid vocabulary response"));
-    }
-    Ok(object(message, 0))
+// Only the composite board, SSE and bootstrap views need the Studio JSON shape.
+// RPCs consumed by Connect-ES never pass through this projection.
+static POOL: LazyLock<Result<DescriptorPool, prost_reflect::DescriptorError>> =
+    LazyLock::new(|| DescriptorPool::decode(FILE_DESCRIPTOR_SET));
+
+pub(super) fn view(name: &str, message: &impl prost::Message) -> Result<Value, Status> {
+    let descriptor = POOL
+        .as_ref()
+        .ok()
+        .and_then(|pool| pool.get_message_by_name(&format!("trogonatlas.api.v1alpha1.{name}")))
+        .ok_or_else(|| Status::internal("missing view descriptor"))?;
+    let mut view = DynamicMessage::new(descriptor);
+    view.transcode_from(message)
+        .map_err(|_| Status::internal("invalid view"))?;
+    Ok(object(&view, 0))
 }
 
 // Studio's wire shape predates canonical proto JSON. Preserve byte buffers, nested
@@ -95,4 +103,60 @@ fn annotation(message: &DynamicMessage, depth: u8) -> Option<Value> {
     let mut result = object(&payload, depth + 1);
     result["@type"] = Value::String(url.to_owned());
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use prost::Message;
+
+    use super::*;
+    #[test]
+    fn preserves_struct_and_annotation_failures() {
+        let pool = POOL.as_ref().unwrap();
+        let unpack = |name: &str, bytes: Vec<u8>| {
+            let mut any =
+                DynamicMessage::new(pool.get_message_by_name("google.protobuf.Any").unwrap());
+            any.set_field_by_name(
+                "type_url",
+                Proto::String(format!("type.googleapis.com/{name}")),
+            );
+            any.set_field_by_name("value", Proto::Bytes(bytes.into()));
+            object(&any, 0)
+        };
+        let payload = json!({"status":"approved","scores":[0.0,null]});
+        let descriptor = pool.get_message_by_name("google.protobuf.Struct").unwrap();
+        let bytes = DynamicMessage::deserialize(descriptor, payload.clone())
+            .unwrap()
+            .encode_to_vec();
+        assert_eq!(unpack("google.protobuf.Struct", bytes)["value"], payload);
+        for name in [
+            "trogonatlas.adr.v1alpha1.RecordAnnotation",
+            "trogonatlas.architecture.v1alpha1.AgentAnnotation",
+            "trogonatlas.annotation.v1alpha1.LifecycleAnnotation",
+            "trogonatlas.annotation.v1alpha1.BadgesAnnotation",
+            "trogonatlas.annotation.v1alpha1.ResourceGroupsAnnotation",
+        ] {
+            assert_eq!(
+                unpack(name, vec![0xff]),
+                json!({
+                    "@type":format!("type.googleapis.com/{name}"),"@decodeError":"Malformed native annotation"
+                })
+            );
+        }
+        for name in [
+            "trogonatlas.eventmodel.v1alpha1.AgentAnnotation",
+            "trogonatlas.eventmodel.v1alpha1.Schema",
+            "trogonatlas.schema.v1alpha1.FailureModeAnnotation",
+            "acme.v1.AgentAnnotation",
+            "not.trogonatlas.architecture.v1alpha1.AgentAnnotation",
+        ] {
+            assert_eq!(
+                unpack(name, vec![10, 1, 97]),
+                json!({
+                    "typeUrl":format!("type.googleapis.com/{name}"),"value":{"type":"Buffer","data":[10,1,97]}
+                })
+            );
+        }
+    }
 }

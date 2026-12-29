@@ -189,22 +189,28 @@ pub async fn guard(
         );
     }
     if let Some(origin) = origin {
+        let rpc = path
+            .strip_prefix("/api/rpc")
+            .and_then(crate::rpc::read)
+            .is_some();
         h.insert("access-control-allow-origin", origin);
         h.insert("vary", HeaderValue::from_static("Origin"));
         h.insert(
             "access-control-allow-methods",
-            HeaderValue::from_static(if path == "/api/vocabularies/explore" {
-                "POST, OPTIONS"
-            } else {
-                "GET, OPTIONS"
-            }),
+            HeaderValue::from_static(if rpc { "POST, OPTIONS" } else { "GET, OPTIONS" }),
         );
         h.insert(
             "access-control-allow-headers",
             HeaderValue::from_static(
-                "Content-Type, Authorization, X-Request-Id, x-trogon-atlas-branch",
+                "Content-Type, Authorization, X-Request-Id, x-trogon-atlas-branch, X-Grpc-Web, X-User-Agent, Grpc-Timeout",
             ),
         );
+        if rpc {
+            h.insert(
+                "access-control-expose-headers",
+                HeaderValue::from_static("Grpc-Status, Grpc-Message, X-Request-Id"),
+            );
+        }
         h.insert("access-control-max-age", HeaderValue::from_static("600"));
         h.insert(
             "cross-origin-resource-policy",
@@ -278,7 +284,7 @@ pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Res
         if let Some(login) = &app.login {
             match login.bearer(&headers).await {
                 Ok(_) => (),
-                Err(SessionError::Unauthenticated) => return login.start(&uri, &headers).await,
+                Err(SessionError::Unauthenticated) => return login.start(&uri, &headers),
                 Err(SessionError::Unavailable) => {
                     return StatusCode::SERVICE_UNAVAILABLE.into_response()
                 }

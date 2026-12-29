@@ -25,6 +25,7 @@ docker exec "$container" sh -ec '
   script=$(echo "$page" | sed -n "s|.*src=\"\(/assets/[^\"]*\.js\)\".*|\1|p" | head -1)
   test -n "$script"
   for asset in "$script" /snapshot/runtime.js /review/review.js; do
-    wget -qO /dev/null "$origin$asset"
+    headers=$(wget --header="Accept: text/javascript" -S -O /dev/null "$origin$asset" 2>&1)
+    echo "$headers" | grep -Eiq "^[[:space:]]*content-type: (application|text)/javascript([;[:space:]]|$)"
   done
 '

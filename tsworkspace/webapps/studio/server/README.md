@@ -1,15 +1,23 @@
 # Studio Gateway Server
 
 The standalone [Studio binary](../../../../rsworkspace/crates/trogon-atlas-studio/src/main.rs)
-uses Axum to serve the React application and translate browser requests to
-Atlas gRPC reads. [Build and run Studio](../README.md#run) from the repository root.
+uses Axum to serve React and manage browser sessions. Studio calls Atlas
+through Connect-ES with the binary gRPC-Web transport. Axum uses `tonic-web`
+to forward those reads to the existing Atlas gRPC listener. Agents continue
+to use Atlas Server directly. [Build and run Studio](../README.md#run) from the repository root.
+
+The Studio build runs `pnpm run generate:rpc` to generate TypeScript schemas
+from the repository's protobuf files. Run that command again after editing
+the schemas while the dev server is running.
 
 ## Observation only
 
-Studio is an observation surface. Agents make every change, including namespace registration, ownership moves, deletion, and model edits, through the CLI or MCP. The bridge enforces that rather than relying on the SPA not offering a button:
-
-- The bridge accepts `GET`, `HEAD` and `OPTIONS` for reads. Type-library compilation and vocabulary exploration also accept `POST` on their exact routes so source text, domain descriptions and selections travel in the request body. Both routes use the normal authentication and rate limits. Other methods and `POST` paths receive `403` before body parsing or credential handling.
-- The bridge forwards only RPCs on an allowlist of reads. An RPC added to the proto later is refused until someone adds it to that list.
+- Studio accepts binary gRPC-Web `POST` requests only for the
+  [reviewed service and method pairs](../../../../rsworkspace/crates/trogon-atlas-studio/src/rpc.rs).
+  New methods are denied by default. Studio selects the upstream credential
+  and forwards only the request ID and validated branch context alongside it.
+- Studio builds board views from multiple reads and polls for live updates
+  with the generated Rust client. Saved boards retain their offline response keys.
 - The credential Studio uses upstream must belong to a `reader` principal, so a key copied out of a browser and sent straight to the gRPC server is refused every write there too. See [issue an API key](../../../../docs/how-to/issue-an-api-key.md).
 
 ## Routes
@@ -22,24 +30,12 @@ Studio is an observation surface. Agents make every change, including namespace 
 | GET | `/auth/callback` | Pending login | Verify the authorization response and start a session |
 | POST | `/auth/logout` | Same-origin | End the Studio session and clear its cookies |
 | GET | `/api/info` | No | Server version and feature flags |
-| GET | `/api/namespaces` | Yes (when token configured) | Distinct namespaces from event model roots |
-| GET | `/api/namespaces/registry` | Yes (when token configured) | Namespace registry rows with owner, id, and entity count |
-| GET | `/api/branches` | Yes (when token configured) | Branches and their delta counts |
-| GET | `/api/branch-diff` | Yes (when token configured) | Diff of one branch against baseline via `?name=` |
+| POST | `/api/rpc/:service/:method` | Yes (when configured) | Binary gRPC-Web reads for AtlasService and DecisionLogService |
 | GET | `/api/model` | Yes (when token configured) | Paginated entity list, filtered by `?namespace=` |
 | GET | `/api/overview` | Yes (when token configured) | Problem-space entities (read models, event models, bounded contexts, domains, subdomains) |
 | GET | `/api/event-models` | Yes (when token configured) | All EventModel entities (index page) |
 | GET | `/api/event-model/:namespace/:slug` | Yes (when token configured) | Single EventModel with halo and knowledge graph |
-| GET | `/api/search` | Yes (when token configured) | Full-text entity search via `?q=` |
-| GET | `/api/changes` | Yes (when token configured) | Change feed page via `?after=` |
 | GET | `/api/changes/stream` | Yes (when token configured) | SSE stream of the change feed |
-| GET | `/api/validate` | Yes (when token configured) | Validate one EventModel via `?namespace=&slug=` |
-| GET | `/api/validate-project` | Yes (when token configured) | Validate all EventModels in a project or domain |
-| GET | `/api/entity-kinds` | Yes (when token configured) | Static catalog of all EntityKind values |
-| GET | `/api/validation-rules` | Yes (when token configured) | Static catalog of all validation rules |
-| GET | `/api/by-domain/:namespace/:slug` | Yes (when token configured) | Entities scoped to an exact Domain version, with [filter and pagination controls](../../../../docs/reference/domain-scoped-listing.md#studio-http-bridge) |
-| POST | `/api/type-libraries/compile` | Yes (when token configured) | Compiles a type library's source text without saving it; returns diagnostics and compatibility violations |
-| POST | `/api/vocabularies/explore` | Yes (when token configured) | Finds standard RDF terms, compares options and returns a requested selection as Turtle and JSON |
 | GET | `/api/type-libraries/messages` | Yes (when token configured) | Message full names the live type libraries in `?namespace=` declare |
 | GET | `/api/nats-auth` | Yes (when token configured) | Returns `{ token: string \| null, transport: "nats" \| "sse" }` naming the realtime channel the caller may use |
 
@@ -54,7 +50,7 @@ the subject with `trogon_claims`. Refresh tokens stay in process memory.
 The issuer controls renewal. Studio applies no absolute session limit by default.
 Only the access token travels to Atlas Server. Native sessions take precedence
 over API-key authentication and reject requests carrying an Authorization header.
-If the browser receives HTTP 401 after sign-in, check whether an ingress adds
+If the browser receives HTTP 401 or gRPC Unauthenticated after sign-in, check whether an ingress adds
 that header, even with an empty value. Remove it on the native Studio origin.
 The CORS allowlist supports API keys and bearer callers only. Browser sessions
 and sign-out require the Studio origin.

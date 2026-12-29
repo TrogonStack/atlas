@@ -1,4 +1,7 @@
+FROM --platform=$BUILDPLATFORM bufbuild/buf:1.76.0@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed AS buf
+
 FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web-deps
+COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG BUILDARCH
 ARG PNPM_VERSION=10.3.0
 ARG PNPM_LINUXSTATIC_X64_SHA256=13319046c28ab9cf18838aea7a06afcba20156c90ee3f164b9e0d11360b0bbd9
@@ -25,9 +28,8 @@ FROM web-deps AS web
 RUN --mount=type=bind,source=tsworkspace,target=/mnt/tsworkspace \
     cp -r /mnt/tsworkspace/. .
 
-RUN pnpm --filter trogon-atlas-studio run build
+RUN --mount=type=bind,source=proto,target=/proto pnpm --filter trogon-atlas-studio run build
 
-FROM --platform=$BUILDPLATFORM bufbuild/buf:1.76.0@sha256:d81ef436d89faaffda2f5241ebccc9e4a5a9c3aed626a2dab1a54086b01487ed AS buf
 FROM --platform=$BUILDPLATFORM rust:1.100-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 ARG TARGETARCH
@@ -62,7 +64,7 @@ RUN --mount=type=cache,target=/src/rsworkspace/target,id=trogon-atlas-studio-tar
 FROM web-deps AS dev
 COPY --from=builder /usr/local/bin/trogon-atlas-studio /usr/local/bin/
 WORKDIR /src/webapps/studio
-CMD ["pnpm", "exec", "concurrently", "-k", "trogon-atlas-studio", "vite --host 0.0.0.0 --port 80"]
+CMD ["pnpm", "exec", "concurrently", "-k", "trogon-atlas-studio", "pnpm run dev:web --host 0.0.0.0 --port 80"]
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates

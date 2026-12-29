@@ -5,23 +5,27 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"pnpm run dev:api\" \"vite\"",
-    "dev:web": "vite",
+    "generate:rpc": "buf generate ../../../proto --template buf.gen.yaml",
+    "dev": "pnpm run generate:rpc && concurrently -k \"pnpm run dev:api\" \"vite\"",
+    "dev:web": "pnpm run generate:rpc && vite",
     "dev:api": "cargo run --locked --manifest-path ../../../rsworkspace/Cargo.toml -p trogon-atlas-studio",
-    "build": "tsc --noEmit -p tsconfig.json && pnpm run build:snapshot && vite build && pnpm run build:review",
+    "build": "pnpm run generate:rpc && tsc --noEmit -p tsconfig.json && pnpm run build:snapshot && vite build && pnpm run build:review",
     "build:api": "cargo build --locked --manifest-path ../../../rsworkspace/Cargo.toml -p trogon-atlas-studio",
     "build:review": "vite build -c vite.review.config.ts",
     "build:snapshot": "vite build -c vite.snapshot.config.ts",
     "serve": "pnpm run dev:api --release --features embed",
     "lint": "oxlint -c ../../.oxlintrc.json . && oxfmt -c ../../.oxfmtrc.json --check .",
     "format": "oxfmt -c ../../.oxfmtrc.json --write . && oxlint -c ../../.oxlintrc.json --fix .",
-    "test": "pnpm run build:api && vitest run",
-    "test:coverage": "pnpm run build:api && vitest run --coverage",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.shared.json",
-    "test:e2e": "playwright test"
+    "test": "pnpm run generate:rpc && pnpm run build:api && vitest run",
+    "test:coverage": "pnpm run generate:rpc && pnpm run build:api && vitest run --coverage",
+    "typecheck": "pnpm run generate:rpc && tsc --noEmit -p tsconfig.json && tsc -p tsconfig.shared.json",
+    "test:e2e": "pnpm run generate:rpc && playwright test"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-web": "2.4.2",
     "@pierre/words": "0.3.0",
     "@tanstack/react-hotkeys": "1.0.1",
     "@xyflow/react": "13.1.0",
@@ -38,6 +42,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@playwright/test": "^1.66.1",

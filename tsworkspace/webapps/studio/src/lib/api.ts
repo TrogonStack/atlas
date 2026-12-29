@@ -1,3 +1,5 @@
+import { Code, ConnectError, type CallOptions } from '@connectrpc/connect';
+import type { Message } from '@bufbuild/protobuf';
 import type { HumanInteractionRequest, HumanInteractionResponse } from '@/lib/human-interaction';
 import type { CatalogInspection, CatalogSubject, DocumentSelection } from '@/lib/decision-document';
 import { authHeaders, onUnauthenticated } from '@/lib/credential';
@@ -36,17 +38,12 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 export interface FetchOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
-  /**
-   * Branch preview context. When set, forwarded to the bridge as `?branch=`
-   * and as the `x-trogon-atlas-branch` request header (the bridge re-emits the
-   * query as gRPC metadata). Omitted → baseline, byte-identical to
-   * pre-branching behavior.
-   */
+  /** Sent as gRPC metadata, and as a query parameter on composite board reads. */
   branch?: string;
 }
 
 export interface ChangesFetchOptions extends FetchOptions {
-  /** Forwarded as `?pageSize=` for ListChanges. Server default is 100. */
+  /** ListChanges page size. Defaults to 100. */
   pageSize?: number;
 }
 
@@ -175,34 +172,43 @@ async function getJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
   }
 }
 
-async function postJson<T>(url: string, body: unknown, opts: FetchOptions = {}): Promise<T> {
-  if (activeSnapshot()) throw notInSnapshot(url);
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const timeoutCtrl = new AbortController();
-  const timer =
-    timeoutMs > 0 ? window.setTimeout(() => timeoutCtrl.abort(new Error('request timed out')), timeoutMs) : null;
-  const signal = combineSignals([opts.signal, timeoutCtrl.signal]);
+type Rpc = typeof import('./rpc');
+
+async function call<T>(invoke: (rpc: Rpc, options: CallOptions) => Promise<T>, opts: FetchOptions = {}): Promise<T> {
+  if (activeSnapshot()) throw notInSnapshot('Atlas RPC');
+  const rpc = await import('./rpc');
   try {
-    const res = await fetch(withBranchParam(url, opts.branch), {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', ...branchHeaders(opts.branch), ...authHeaders() },
-      body: JSON.stringify(body),
+    return await invoke(rpc, {
+      headers: { ...authHeaders(), ...branchHeaders(opts.branch) },
+      signal: opts.signal,
+      timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     });
-    if (!res.ok) {
-      const message = await readErrorMessage(res);
-      rejectIfUnauthenticated(res, message);
-      throw new Error(message);
+  } catch (error) {
+    if (!(error instanceof ConnectError)) throw error;
+    if (error.code === Code.Unauthenticated) {
+      reportUnauthenticated(error.rawMessage);
+      throw new UnauthenticatedError(error.rawMessage);
     }
-    return (await res.json()) as T;
-  } catch (e) {
-    if (isTimeoutAbort(timeoutCtrl.signal, opts.signal)) {
-      throw new Error('request timed out');
-    }
-    throw e;
-  } finally {
-    if (timer != null) window.clearTimeout(timer);
+    if (error.code === Code.Canceled) throw new DOMException('Request canceled', 'AbortError');
+    if (error.code === Code.DeadlineExceeded) throw new Error('request timed out');
+    const status: Partial<Record<Code, number>> = {
+      [Code.InvalidArgument]: 400,
+      [Code.NotFound]: 404,
+      [Code.PermissionDenied]: 403,
+      [Code.ResourceExhausted]: 429,
+      [Code.Unimplemented]: 501,
+      [Code.Unavailable]: 503,
+      [Code.Aborted]: 409,
+      [Code.AlreadyExists]: 409,
+      [Code.FailedPrecondition]: 412,
+      [Code.DataLoss]: 502,
+    };
+    throw new ApiStatusError(error.rawMessage, status[error.code] ?? 500);
   }
+}
+
+function view<T>(invoke: (rpc: Rpc, options: CallOptions) => Promise<Message>, opts?: FetchOptions): Promise<T> {
+  return call(async (rpc, options) => rpc.studioView(await invoke(rpc, options)) as T, opts);
 }
 
 interface AbortSignalWithAny {
@@ -227,6 +233,7 @@ function combineSignals(signals: (AbortSignal | undefined)[]): AbortSignal {
 }
 
 export interface ServerInfo {
+  contractRevision?: number;
   schemaVersion?: string;
   serverVersion?: string;
   features?: Record<string, boolean>;
@@ -393,16 +400,31 @@ export const boardPaths = {
 
 export const api = {
   info: (opts?: Omit<FetchOptions, 'branch'>) => getJson<ServerInfo>(boardPaths.info(), opts),
-  // `namespaces` are NamespaceIds, which is what every other endpoint
-  // filters on; `labels` maps each to the name to show a person.
   namespaces: (opts?: FetchOptions) =>
-    getJson<{ namespaces: string[]; labels?: Record<string, string> }>('/api/namespaces', opts),
-  // The registry behind the picker. `namespaces` above collapses `id || name`
-  // so every row has something to filter on; this one keeps them apart,
-  // because a row with no id is a namespace the directory hides from every
-  // scoped caller and that is the whole reason to look at this screen.
+    call(async ({ atlasClient }, options) => {
+      const { namespaces } = await atlasClient.listNamespaces({}, options);
+      const counts = new Map<string, number>();
+      for (const { name } of namespaces) counts.set(name, (counts.get(name) ?? 0) + 1);
+      const labels = Object.fromEntries(
+        namespaces.map(({ id, name, parent }) => [
+          id || name,
+          (counts.get(name) ?? 0) > 1 && parent ? `${name} (${parent})` : name || id,
+        ]),
+      );
+      return { namespaces: Object.keys(labels).sort(), labels };
+    }, opts),
   namespaceRegistry: (opts?: FetchOptions) =>
-    getJson<{ namespaces: NamespaceRegistryRow[] }>('/api/namespaces/registry', opts),
+    call(
+      async ({ atlasClient }, options) => {
+        const { namespaces } = await atlasClient.listNamespaces({}, options);
+        return {
+          namespaces: namespaces
+            .map(({ id, name, parent, entityCount }) => ({ id, name, parent, entityCount, registered: !!id }))
+            .sort((a, b) => a.name.localeCompare(b.name) || a.parent.localeCompare(b.parent)),
+        };
+      },
+      { ...opts, branch: undefined },
+    ),
   model: (namespaces?: string[], opts?: FetchOptions) =>
     getJson<{ entities: WireEntityEnvelope[] }>(
       namespaces && namespaces.length > 0
@@ -410,20 +432,17 @@ export const api = {
         : '/api/model',
       opts,
     ),
-  search: (q: string, namespaces?: string[], opts?: FetchOptions) =>
-    getJson<{ results?: SearchHit[] }>(
-      `/api/search?q=${encodeURIComponent(q)}${
-        namespaces && namespaces.length > 0 ? `&namespace=${encodeURIComponent(namespaces.join(','))}` : ''
-      }`,
+  search: (query: string, namespaces?: string[], opts?: FetchOptions) =>
+    view<{ results?: SearchHit[] }>(
+      ({ atlasClient }, o) => atlasClient.searchEntities({ query, namespaces, limit: 25 }, o),
       opts,
     ),
-  changes: (after: string, opts?: ChangesFetchOptions) => {
-    const qs = buildQuery({
-      after,
-      pageSize: opts?.pageSize,
-    });
-    return getJson<ChangesPage>(`/api/changes${qs}`, opts);
-  },
+  changes: (sinceToken: string, opts?: ChangesFetchOptions) =>
+    view<ChangesPage>(
+      ({ atlasClient }, o) =>
+        atlasClient.listChanges({ sinceToken, pageSize: Math.min(opts?.pageSize || 100, 500) }, o),
+      opts,
+    ),
   overview: (opts?: FetchOptions) => getJson<{ entities: WireEntityEnvelope[] }>('/api/overview', opts),
   eventModels: (opts?: FetchOptions) => getJson<{ entities: WireEntityEnvelope[] }>('/api/event-models', opts),
   /** `asOf` reads the board right after that baseline changeset; it cannot be combined with `branch`. */
@@ -433,38 +452,141 @@ export const api = {
       `${boardPaths.eventModel(namespace, slug)}${buildQuery({ asOf: opts?.asOf })}`,
       opts,
     ),
-  branches: (opts?: Omit<FetchOptions, 'branch'>) => getJson<{ branches: BranchInfo[] }>('/api/branches', opts),
-  branchDiff: (name: string, opts?: Omit<FetchOptions, 'branch'>) =>
-    getJson<{ entries: BranchDiffEntry[] }>(`/api/branch-diff?name=${encodeURIComponent(name)}`, opts),
-  entityHistory: (
-    ref: { kind: string; namespace: string; slug: string; version?: string },
+  branches: (opts?: Omit<FetchOptions, 'branch'>) =>
+    call(async ({ atlasClient }, o) => {
+      const { branches } = await atlasClient.listBranches({}, o);
+      return {
+        branches: branches.map(({ name, doc, createdAt, deltaCount }) => ({
+          name,
+          doc,
+          createdAt,
+          deltaCount: Number(deltaCount),
+        })),
+      };
+    }, opts),
+  branchDiff: async (name: string, opts?: Omit<FetchOptions, 'branch'>) => {
+    const { entries = [] } = await view<{ entries?: Partial<BranchDiffEntry>[] }>(
+      ({ atlasClient }, o) => atlasClient.diffBranch({ name }, o),
+      opts,
+    );
+    return {
+      entries: entries.map((row) => ({
+        ref: null,
+        status: 'STATUS_UNSPECIFIED',
+        base: null,
+        baseEtag: '',
+        ours: null,
+        theirs: null,
+        conflictFieldPaths: [],
+        ...row,
+      })),
+    };
+  },
+  entityHistory: async (
+    { kind, version = '1', ...id }: { kind: string; namespace: string; slug: string; version?: string },
     pageToken?: string,
     opts?: FetchOptions,
-  ) => getJson<EntityHistoryPage>(`/api/entity-history${buildQuery({ ...ref, pageToken })}`, opts),
-  changesets: (namespace: string, pageToken?: string, opts?: FetchOptions) =>
-    getJson<ChangesetsPage>(`/api/changesets${buildQuery({ namespace, pageToken })}`, opts),
-  changeset: (id: string, opts?: Omit<FetchOptions, 'branch'>) =>
-    getJson<{ changeset: ChangesetView | null }>(`/api/changesets/${encodeURIComponent(id)}`, opts),
-  validate: (id: { namespace: string; slug: string; version?: string }, opts?: FetchOptions) =>
-    getJson<{ issues?: unknown[] }>(boardPaths.validate(id), opts),
+  ): Promise<EntityHistoryPage> => {
+    const wire = kind.startsWith('ENTITY_KIND_')
+      ? kind
+      : 'ENTITY_KIND_' + kind.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase();
+    const { revisions = [], nextPageToken = '' } = await view<EntityHistoryPage>(
+      ({ atlasClient, AtlasService, rpcInput }, o) =>
+        atlasClient.getEntityHistory(
+          rpcInput(AtlasService.method.getEntityHistory, { ref: { kind: wire, id: { ...id, version } }, pageToken }),
+          o,
+        ),
+      opts,
+    );
+    return {
+      revisions: revisions.map((row) => ({
+        ...row,
+        branch: row.branch ?? '',
+        before: row.before ?? null,
+        after: row.after ?? null,
+        author: row.author ?? '',
+        rpc: row.rpc ?? '',
+        kind: row.kind ?? 'KIND_UNSPECIFIED',
+      })),
+      nextPageToken,
+    };
+  },
+  changesets: async (namespace: string, pageToken?: string, opts?: FetchOptions): Promise<ChangesetsPage> => {
+    const { changesets = [], nextPageToken = '' } = await view<{ changesets?: WireChange[]; nextPageToken?: string }>(
+      ({ atlasClient }, o) => atlasClient.listChangesets({ namespace, pageToken, branch: opts?.branch }, o),
+      opts,
+    );
+    return { changesets: changesets.map(changeView), nextPageToken };
+  },
+  changeset: async (id: string, opts?: Omit<FetchOptions, 'branch'>) => {
+    const { changeset } = await view<{ changeset?: WireChange }>(
+      ({ atlasClient }, o) => atlasClient.getChangeset({ id }, o),
+      opts,
+    );
+    return { changeset: changeset ? changeView(changeset) : null };
+  },
+  validate: async (id: { namespace: string; slug: string; version?: string }, opts?: FetchOptions) => {
+    const snapshot = activeSnapshot();
+    if (snapshot) return snapshotResponse(snapshot, boardPaths.validate(id)) as { issues?: unknown[] };
+    return view<{ issues?: unknown[] }>(
+      ({ atlasClient }, o) =>
+        atlasClient.validateEventModel({ eventModelId: { ...id, version: BigInt(id.version ?? 1) } }, o),
+      opts,
+    );
+  },
   manifests: (namespace: string, slug: string, opts?: FetchOptions) =>
-    getJson<BoardManifests>(`${boardPaths.eventModel(namespace, slug)}/manifests`, opts),
-  compileTypeLibrary: (library: TypeLibraryWire, opts?: FetchOptions) =>
-    postJson<CompileTypeLibraryResult>('/api/type-libraries/compile', { library }, opts),
-  validateProject: (scope: ValidateProjectScope, opts?: FetchOptions) =>
-    getJson<{ reports?: unknown[]; totalErrors?: number; totalWarnings?: number; totalInfo?: number }>(
-      `/api/validate-project${buildQuery({
-        projectNamespace: scope.projectNamespace,
-        projectSlug: scope.projectSlug,
-        projectVersion: scope.projectVersion,
-        domainNamespace: scope.domainNamespace,
-        domainSlug: scope.domainSlug,
-        domainVersion: scope.domainVersion,
-        namespace: scope.namespace,
-      })}`,
+    view<BoardManifests>(
+      ({ atlasClient }, o) => atlasClient.exportEventModelManifests({ id: { namespace, slug, version: 1n } }, o),
       opts,
     ),
+  compileTypeLibrary: (library: TypeLibraryWire, opts?: FetchOptions) =>
+    view<CompileTypeLibraryResult>(
+      ({ atlasClient, AtlasService, rpcInput }, o) =>
+        atlasClient.compileTypeLibrary(rpcInput(AtlasService.method.compileTypeLibrary, { library }), o),
+      opts,
+    ),
+  validateProject: (scope: ValidateProjectScope, opts?: FetchOptions) => {
+    const input = scope.namespace
+      ? { namespace: scope.namespace }
+      : scope.projectNamespace
+        ? {
+            projectId: {
+              namespace: scope.projectNamespace,
+              slug: scope.projectSlug,
+              version: scope.projectVersion ?? '1',
+            },
+          }
+        : {
+            domainId: { namespace: scope.domainNamespace, slug: scope.domainSlug, version: scope.domainVersion ?? '1' },
+          };
+    return view<{ reports?: unknown[]; totalErrors?: number; totalWarnings?: number; totalInfo?: number }>(
+      ({ atlasClient, AtlasService, rpcInput }, o) =>
+        atlasClient.validateProject(rpcInput(AtlasService.method.validateProject, input), o),
+      opts,
+    );
+  },
 };
+
+type WireChange = Omit<ChangesetView, 'ops'> & { ops?: { kind: string; entity: { kind: string; id: EntityId } }[] };
+function changeView({
+  id,
+  author = '',
+  at = '',
+  message = '',
+  branch = '',
+  rpc = '',
+  ops = [],
+}: WireChange): ChangesetView {
+  return {
+    id,
+    author,
+    at,
+    message,
+    branch,
+    rpc,
+    ops: ops.map(({ kind, entity }) => ({ kind, entity: { kind: entity.kind, ...entity.id } })),
+  };
+}
 
 export interface DataProductPortState {
   port?: { portId?: { value?: string }; direction?: string };
@@ -487,80 +609,135 @@ export interface DataProductInspection {
 }
 
 export function inspectDataProduct(id: EntityId, opts: FetchOptions = {}): Promise<DataProductInspection> {
-  return getJson(
-    `/api/data-product/${encodeURIComponent(id.namespace)}/${encodeURIComponent(id.slug)}/inspect?version=${encodeURIComponent(id.version)}`,
+  return view(
+    ({ atlasClient }, o) =>
+      atlasClient.inspectDataProduct({ product: { id: { ...id, version: BigInt(id.version) } } }, o),
     opts,
   );
 }
 
-function responsibilityQuery<T>(query: string, request: unknown, opts: FetchOptions): Promise<T> {
-  return getJson(`/api/responsibility/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
-}
 export function listSubjectAssignments(request: SubjectAssignmentsRequest, opts: FetchOptions = {}) {
-  return responsibilityQuery<ResponsibilityAssignments>('subject-assignments', request, opts);
+  return view<ResponsibilityAssignments>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listSubjectAssignments(rpcInput(AtlasService.method.listSubjectAssignments, request), o),
+    opts,
+  );
 }
 export function listAssigneeResponsibilities(request: AssigneeResponsibilitiesRequest, opts: FetchOptions = {}) {
-  return responsibilityQuery<ResponsibilityAssignments>('assignee-responsibilities', request, opts);
+  return view<ResponsibilityAssignments>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listAssigneeResponsibilities(rpcInput(AtlasService.method.listAssigneeResponsibilities, request), o),
+    opts,
+  );
 }
 export function listTeamMembers(team: DirectoryRef, opts: FetchOptions = {}) {
-  return responsibilityQuery<ResponsibilityMemberships>('team-members', { team }, opts);
+  return view<ResponsibilityMemberships>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listTeamMembers(rpcInput(AtlasService.method.listTeamMembers, { team }), o),
+    opts,
+  );
 }
 export function listPersonTeams(person: DirectoryRef, opts: FetchOptions = {}) {
-  return responsibilityQuery<ResponsibilityMemberships>('person-teams', { person }, opts);
+  return view<ResponsibilityMemberships>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listPersonTeams(rpcInput(AtlasService.method.listPersonTeams, { person }), o),
+    opts,
+  );
 }
 export function getTeamContacts(team: DirectoryRef, includeMembers = false, opts: FetchOptions = {}) {
-  return responsibilityQuery<ResponsibilityContacts>('team-contacts', { team, includeMembers }, opts);
-}
-
-function catalogQuery(query: string, request: unknown, opts: FetchOptions): Promise<CatalogInspection> {
-  return getJson(`/api/catalog/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view<ResponsibilityContacts>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getTeamContacts(rpcInput(AtlasService.method.getTeamContacts, { team, includeMembers }), o),
+    opts,
+  );
 }
 
 export function exploreVocabularies(request: OntologyQuery, opts: FetchOptions = {}): Promise<OntologyReport> {
-  return postJson('/api/vocabularies/explore', request, opts);
+  return view(async ({ atlasClient, AtlasService, rpcInput }, o) => {
+    if (!(await atlasClient.getServerInfo({}, o)).features?.exploreVocabularies) {
+      throw new ApiStatusError('This Atlas server does not support vocabulary exploration.', 501);
+    }
+    return atlasClient.exploreVocabularies(rpcInput(AtlasService.method.exploreVocabularies, request), o);
+  }, opts);
 }
 
 export function listGlossaryEntries(
   request: { selection: GlossarySelection; pageSize?: number; pageToken?: string; exactLabel?: string },
   opts: FetchOptions = {},
 ): Promise<GlossaryIndex> {
-  return getJson(`/api/glossary/entries?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(async ({ atlasClient, AtlasService, rpcInput }, o) => {
+    if (request.exactLabel !== undefined && (await atlasClient.getServerInfo({}, o)).contractRevision < 30) {
+      throw new ApiStatusError('Exact label search requires Atlas contract revision 30 or newer.', 409);
+    }
+    return atlasClient.listGlossaryEntries(rpcInput(AtlasService.method.listGlossaryEntries, request), o);
+  }, opts);
 }
 export function getGlossaryTerm(
   request: { term: GlossaryTermRef },
   opts: FetchOptions = {},
 ): Promise<GlossaryTermDetail> {
-  return getJson(`/api/glossary/term?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getGlossaryTerm(rpcInput(AtlasService.method.getGlossaryTerm, request), o),
+    opts,
+  );
 }
 export function inspectGlossarySources(
   request: { documents: readonly GlossaryDocumentRef[] },
   opts: FetchOptions = {},
 ): Promise<GlossarySources> {
-  return getJson(`/api/glossary/sources?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.inspectGlossarySources(rpcInput(AtlasService.method.inspectGlossarySources, request), o),
+    opts,
+  );
 }
 export function compareGlossaries(
   request: { left: GlossarySelection; right: GlossarySelection },
   opts: FetchOptions = {},
 ): Promise<GlossaryComparison> {
-  return getJson(`/api/glossary/compare?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.compareGlossaries(rpcInput(AtlasService.method.compareGlossaries, request), o),
+    opts,
+  );
 }
 export function inspectGlossaryRefresh(
   request: { selection: GlossarySelection; documents: readonly GlossaryDocumentRef[]; generationRevision: string },
   opts: FetchOptions = {},
 ): Promise<GlossaryRefresh> {
-  return getJson(`/api/glossary/refresh?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.inspectGlossaryRefresh(rpcInput(AtlasService.method.inspectGlossaryRefresh, request), o),
+    opts,
+  );
 }
 export function getGlossaryUsage(
   request: { kind: string; id: EntityId },
   opts: FetchOptions = {},
 ): Promise<{ entity?: WireEntityEnvelope; etag?: string }> {
-  return getJson(`/api/glossary/usage?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getEntity(rpcInput(AtlasService.method.getEntity, request), o),
+    opts,
+  );
 }
 export function listSubjectDecisions(subject: CatalogSubject, status?: string, opts: FetchOptions = {}) {
-  return catalogQuery('subject-decisions', { subject, ...(status === undefined ? {} : { status }) }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listSubjectDecisions(
+        rpcInput(AtlasService.method.listSubjectDecisions, { subject, ...(status === undefined ? {} : { status }) }),
+        o,
+      ),
+    opts,
+  );
 }
 export function listSubjectDocuments(subject: CatalogSubject, opts: FetchOptions = {}) {
-  return catalogQuery('subject-documents', { subject }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listSubjectDocuments(rpcInput(AtlasService.method.listSubjectDocuments, { subject }), o),
+    opts,
+  );
 }
 export function listDecisionAmendments(
   decision: { id: EntityId },
@@ -568,41 +745,99 @@ export function listDecisionAmendments(
   pageToken = '',
   opts: FetchOptions = {},
 ) {
-  return catalogQuery('decision-amendments', { decision, direction, pageSize: 100, pageToken }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listDecisionAmendments(
+        rpcInput(AtlasService.method.listDecisionAmendments, { decision, direction, pageSize: 100, pageToken }),
+        o,
+      ),
+    opts,
+  );
 }
 export function getDecisionDetail(decision: { id: EntityId }, followReplacement = false, opts: FetchOptions = {}) {
-  return catalogQuery('decision-detail', { decision, followReplacement }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getDecisionDetail(
+        rpcInput(AtlasService.method.getDecisionDetail, { decision, followReplacement }),
+        o,
+      ),
+    opts,
+  );
 }
 export function getDocumentDetail(document: DocumentSelection, opts: FetchOptions = {}) {
-  return catalogQuery('document-detail', { document }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getDocumentDetail(rpcInput(AtlasService.method.getDocumentDetail, { document }), o),
+    opts,
+  );
 }
 export function listIncomingDecisionDeclarations(decision: { id: EntityId }, opts: FetchOptions = {}) {
-  return catalogQuery('incoming-decisions', { decision }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listIncomingDecisionDeclarations(
+        rpcInput(AtlasService.method.listIncomingDecisionDeclarations, { decision }),
+        o,
+      ),
+    opts,
+  );
 }
 export function listIncomingDocumentDeclarations(document: DocumentSelection, opts: FetchOptions = {}) {
-  return catalogQuery('incoming-documents', { document }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listIncomingDocumentDeclarations(
+        rpcInput(AtlasService.method.listIncomingDocumentDeclarations, { document }),
+        o,
+      ),
+    opts,
+  );
 }
 export function inspectHumanInteraction(
   request: HumanInteractionRequest,
   opts: FetchOptions = {},
 ): Promise<HumanInteractionResponse> {
-  return getJson(`/api/catalog/human-interaction?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.inspectHumanInteraction(rpcInput(AtlasService.method.inspectHumanInteraction, request), o),
+    opts,
+  );
 }
 export function getDesignGraphDetail(graph: { id: EntityId }, opts: FetchOptions = {}) {
-  return catalogQuery('design-graph-detail', { graph }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.getDesignGraphDetail(rpcInput(AtlasService.method.getDesignGraphDetail, { graph }), o),
+    opts,
+  );
 }
 export function listSubjectDesignGraphs(subject: CatalogSubject, opts: FetchOptions = {}) {
-  return catalogQuery('subject-design-graphs', { subject }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listSubjectDesignGraphs(rpcInput(AtlasService.method.listSubjectDesignGraphs, { subject }), o),
+    opts,
+  );
 }
 export function traverseDesignGraphTopology(
   root: { id: EntityId },
   options: { followSubflows?: boolean; maxDepth?: number } = {},
   opts: FetchOptions = {},
 ) {
-  return catalogQuery('design-topology', { root, ...options }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.traverseDesignGraphTopology(
+        rpcInput(AtlasService.method.traverseDesignGraphTopology, { root, ...options }),
+        o,
+      ),
+    opts,
+  );
 }
 export function listIncomingDesignGraphSubflows(graph: { id: EntityId }, opts: FetchOptions = {}) {
-  return catalogQuery('incoming-subflows', { graph }, opts);
+  return view<CatalogInspection>(
+    ({ atlasClient, AtlasService, rpcInput }, o) =>
+      atlasClient.listIncomingDesignGraphSubflows(
+        rpcInput(AtlasService.method.listIncomingDesignGraphSubflows, { graph }),
+        o,
+      ),
+    opts,
+  );
 }
 
 export type SourceQuery =
@@ -634,24 +869,58 @@ export function inspectSource(
   request: Record<string, unknown>,
   opts: FetchOptions = {},
 ): Promise<SourceInspection> {
-  return getJson(`/api/source/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
+  return view(({ atlasClient, AtlasService, rpcInput }, o) => {
+    switch (query) {
+      case 'registration':
+        return atlasClient.getSourceRegistration(rpcInput(AtlasService.method.getSourceRegistration, request), o);
+      case 'registrations':
+        return atlasClient.listSourceRegistrations(rpcInput(AtlasService.method.listSourceRegistrations, request), o);
+      case 'snapshot':
+        return atlasClient.getSourceSnapshot(rpcInput(AtlasService.method.getSourceSnapshot, request), o);
+      case 'snapshots':
+        return atlasClient.listSourceSnapshots(rpcInput(AtlasService.method.listSourceSnapshots, request), o);
+      case 'mapping':
+        return atlasClient.getSourceMapping(rpcInput(AtlasService.method.getSourceMapping, request), o);
+      case 'mappings':
+        return atlasClient.listSourceMappings(rpcInput(AtlasService.method.listSourceMappings, request), o);
+      case 'overlay':
+        return atlasClient.getSourceOverlay(rpcInput(AtlasService.method.getSourceOverlay, request), o);
+      case 'run':
+        return atlasClient.getSourceRun(rpcInput(AtlasService.method.getSourceRun, request), o);
+      case 'runs':
+        return atlasClient.listSourceRuns(rpcInput(AtlasService.method.listSourceRuns, request), o);
+      case 'run-results':
+        return atlasClient.listSourceRunResults(rpcInput(AtlasService.method.listSourceRunResults, request), o);
+      case 'run-operations':
+        return atlasClient.listSourceRunOperations(rpcInput(AtlasService.method.listSourceRunOperations, request), o);
+    }
+  }, opts);
 }
 
-function decisionLogQuery<T>(query: 'logs' | 'records' | 'record', request: unknown, opts: FetchOptions): Promise<T> {
-  return getJson(`/api/decision-log/${query}?request=${encodeURIComponent(JSON.stringify(request))}`, opts);
-}
 export function listDecisionLogs(
   request: { namespaces?: readonly string[] } = {},
   opts: FetchOptions = {},
 ): Promise<ListDecisionLogsResponse> {
-  return decisionLogQuery('logs', request, opts);
+  return view(
+    ({ decisionClient, DecisionLogService, rpcInput }, o) =>
+      decisionClient.listDecisionLogs(rpcInput(DecisionLogService.method.listDecisionLogs, request), o),
+    opts,
+  );
 }
 export function listDecisionRecords(request: object, opts: FetchOptions = {}): Promise<ListDecisionRecordsResponse> {
-  return decisionLogQuery('records', request, opts);
+  return view(
+    ({ decisionClient, DecisionLogService, rpcInput }, o) =>
+      decisionClient.listDecisionRecords(rpcInput(DecisionLogService.method.listDecisionRecords, request), o),
+    opts,
+  );
 }
 export function getDecisionRecord(
   request: { namespace: string; log: { value: string }; recordId: { value: string } },
   opts: FetchOptions = {},
 ): Promise<GetDecisionRecordResponse> {
-  return decisionLogQuery('record', request, opts);
+  return view(
+    ({ decisionClient, DecisionLogService, rpcInput }, o) =>
+      decisionClient.getDecisionRecord(rpcInput(DecisionLogService.method.getDecisionRecord, request), o),
+    opts,
+  );
 }

@@ -9,6 +9,7 @@ anyhow.workspace = true
 async-stream = "0.3"
 axum = "0.8"
 futures.workspace = true
+http-body-util = "0.1"
 mime_guess = "2"
 prost.workspace = true
 prost-reflect = { version = "0.16", features = ["serde"] }
@@ -21,6 +22,8 @@ sha2.workspace = true
 subtle = "2"
 tokio = { workspace = true, features = ["net", "signal", "time", "fs", "sync"] }
 tonic = { workspace = true, features = ["tls-webpki-roots", "tls-ring"] }
+tonic-web = "0.14"
+tower = { version = "0.5", features = ["util"] }
 trogon-atlas-proto.workspace = true
 trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "17bf2581dfb2de3983c97e7c28bb02332facbb1e", features = [
   "json",
@@ -28,9 +31,6 @@ trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "
 trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "17bf2581dfb2de3983c97e7c28bb02332facbb1e" }
 url = "2"
 uuid = { workspace = true, features = ["v4"] }
-
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true

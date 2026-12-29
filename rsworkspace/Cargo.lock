@@ -4881,6 +4881,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tonic-web"
+version = "0.14.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "036d5a47337486a8ed34c3468690df4788d8aef2b0a184f52f13bc0f23ec58b7"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "http",
+ "http-body",
+ "pin-project",
+ "tokio-stream",
+ "tonic",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5270,6 +5288,7 @@ dependencies = [
  "async-stream",
  "axum",
  "futures",
+ "http-body-util",
  "mime_guess",
  "prost",
  "prost-reflect",
@@ -5282,6 +5301,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tonic",
+ "tonic-web",
  "tower",
  "trogon-atlas-proto",
  "trogon_claims",

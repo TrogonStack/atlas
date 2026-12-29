@@ -3,7 +3,10 @@ use std::collections::{HashMap, HashSet};
 use futures::{stream, StreamExt};
 use serde_json::{json, Value};
 use tonic::Status;
-use trogon_atlas_proto::{canonical::parse_kind, EntityKey, EntityKind};
+use trogon_atlas_proto::{
+    canonical::parse_kind, EntityKey, EntityKind, GetEntityRequest, GetEventModelProjectionRequest,
+    Id, ListEntitiesRequest,
+};
 
 use crate::api::Reads;
 
@@ -76,13 +79,35 @@ fn historical(data: &Value, ns: &str) -> Result<Value, Status> {
     Ok(output)
 }
 
+fn lookup(reference: &Value) -> Option<GetEntityRequest> {
+    let id = &reference["id"];
+    Some(GetEntityRequest {
+        kind: i32::try_from(reference["kind"].as_i64()?).ok()?,
+        id: Some(Id {
+            namespace: id["namespace"].as_str()?.to_owned(),
+            slug: id["slug"].as_str()?.to_owned(),
+            version: id["version"].as_str()?.parse().ok()?,
+        }),
+    })
+}
+
 impl Reads {
-    async fn list(&self, mut request: Value) -> Result<Vec<Value>, Status> {
+    async fn list(
+        &self,
+        kinds: &[EntityKind],
+        namespaces: &[&str],
+        page_size: i32,
+    ) -> Result<Vec<Value>, Status> {
         let mut rows = vec![];
-        request["pageToken"] = json!("");
-        request["latestVersionsOnly"] = json!(true);
+        let mut request = ListEntitiesRequest {
+            kinds: kinds.iter().map(|k| *k as i32).collect(),
+            namespaces: namespaces.iter().map(|s| (*s).to_owned()).collect(),
+            latest_versions_only: true,
+            page_size,
+            ..Default::default()
+        };
         for _ in 0..self.max_pages {
-            let mut page = self.call("listEntities", request.clone()).await?;
+            let mut page = self.entities(request.clone()).await?;
             if let Some(entities) = page["entities"].as_array_mut() {
                 rows.append(entities);
             }
@@ -90,10 +115,10 @@ impl Reads {
             if next.is_empty() {
                 return Ok(rows);
             }
-            if request["pageToken"] == next {
+            if request.page_token == next {
                 return Err(Status::data_loss("repeated page token"));
             }
-            request["pageToken"] = json!(next);
+            next.clone_into(&mut request.page_token);
         }
         Err(Status::data_loss("pagination cap reached"))
     }
@@ -107,20 +132,14 @@ impl Reads {
                     EntityKind::Domain,
                     EntityKind::Subdomain,
                 ]
-                .map(|k| self.list(json!({"kinds":[k as i32],"pageSize":500}))),
+                .map(|k| async move { self.list(&[k], &[], 500).await }),
             )
             .await?
             .into_iter()
             .flatten()
             .collect(),
-            "event-models" => {
-                self.list(json!({"kinds":[EntityKind::EventModel as i32],"pageSize":200}))
-                    .await?
-            }
-            _ => {
-                self.list(json!({"namespaces":namespaces,"pageSize":500}))
-                    .await?
-            }
+            "event-models" => self.list(&[EntityKind::EventModel], &[], 200).await?,
+            _ => self.list(&[], &namespaces, 500).await?,
         };
         Ok(Value::Object(serde_json::Map::from_iter([(
             "entities".to_owned(),
@@ -130,7 +149,7 @@ impl Reads {
     async fn fetch(&self, refs: Vec<Value>) -> Vec<Value> {
         stream::iter(refs)
             .map(|r| async move {
-                let mut data = self.call("getEntity", r).await.ok()?;
+                let mut data = self.entity(lookup(&r)?).await.ok()?;
                 data.get_mut("entity").map(Value::take)
             })
             .buffered(25)
@@ -138,22 +157,24 @@ impl Reads {
             .collect()
             .await
     }
-    pub async fn board(&self, id: Value, at: &str) -> Result<Value, Status> {
-        let ns = id["namespace"].as_str().unwrap_or_default();
+    pub async fn board(&self, id: Id, at: &str) -> Result<Value, Status> {
+        let ns = id.namespace.as_str();
         if !at.is_empty() {
             let data = self
-                .call(
-                    "getEventModelProjection",
-                    json!({"id":id,"includeCrossModel":true,"asOfChangeset":at}),
-                )
+                .projection(GetEventModelProjectionRequest {
+                    id: Some(id.clone()),
+                    include_cross_model: true,
+                    as_of_changeset: at.to_owned(),
+                    ..Default::default()
+                })
                 .await?;
             return historical(&data, ns);
         }
         let model = self
-            .call(
-                "getEntity",
-                json!({"kind":EntityKind::EventModel as i32,"id":id}),
-            )
+            .entity(GetEntityRequest {
+                kind: EntityKind::EventModel as i32,
+                id: Some(id.clone()),
+            })
             .await?["entity"]
             .take();
         if model["eventModel"].is_null() {
@@ -215,7 +236,7 @@ impl Reads {
         rows.extend(self.fetch(domains).await);
         if !keys.is_empty() {
             let siblings = self
-                .list(json!({"kinds":[EntityKind::BoundedContext as i32],"pageSize":500}))
+                .list(&[EntityKind::BoundedContext], &[], 500)
                 .await
                 .unwrap_or_default();
             rows.extend(siblings.into_iter().filter(|e| {
@@ -230,7 +251,7 @@ impl Reads {
             .map(|key| (key.kind, key.namespace, key.slug))
             .collect();
         let declared = self
-            .list(json!({"namespaces":[ns],"kinds":[EntityKind::Domain as i32,EntityKind::Subdomain as i32],"pageSize":500}))
+            .list(&[EntityKind::Domain, EntityKind::Subdomain], &[ns], 500)
             .await
             .unwrap_or_default();
         rows.extend(declared.into_iter().filter(|e| {
