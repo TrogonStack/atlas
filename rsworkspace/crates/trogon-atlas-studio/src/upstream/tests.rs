@@ -50,3 +50,54 @@ async fn forwards_the_callers_branch_and_identity() -> anyhow::Result<()> {
     assert_eq!(metadata.get("x-trogon-atlas-branch").unwrap(), "review");
     Ok(())
 }
+
+#[tokio::test]
+async fn changes_deadline_includes_response_body_and_trailers() -> anyhow::Result<()> {
+    use axum::{body::Body, http::HeaderMap, routing::post, Router};
+    use tonic::transport::{server::TcpIncoming, Server};
+
+    for send_message in [false, true] {
+        let listener = TcpIncoming::bind("127.0.0.1:0".parse()?)?;
+        let reads = Reads {
+            upstream: Upstream::new(
+                &listener.local_addr()?.to_string(),
+                Duration::from_millis(500),
+            )?,
+            token: None,
+            branch: None,
+            max_pages: 1,
+        };
+        let (started, mut observed) = tokio::sync::mpsc::channel(1);
+        let routes = Router::new().route(
+            "/trogonatlas.api.v1alpha1.AtlasService/ListChanges",
+            post(move |headers: HeaderMap| async move {
+                let body = async_stream::stream! {
+                    if send_message {
+                        // An empty protobuf message, with no following gRPC trailers.
+                        yield Ok::<_, std::convert::Infallible>([0_u8; 5].as_slice());
+                    }
+                    let _ = started.send(headers.contains_key("grpc-timeout")).await;
+                    std::future::pending::<()>().await;
+                };
+                (
+                    [("content-type", "application/grpc")],
+                    Body::from_stream(body),
+                )
+            }),
+        );
+        let server = tokio::spawn(
+            Server::builder()
+                .add_routes(routes.into())
+                .serve_with_incoming(listener),
+        );
+        let result = tokio::time::timeout(Duration::from_secs(3), reads.changes("")).await;
+        server.abort();
+        assert_eq!(
+            observed.try_recv(),
+            Ok(true),
+            "server must enter the stalled body with a deadline"
+        );
+        assert_eq!(result?.unwrap_err().code(), tonic::Code::DeadlineExceeded);
+    }
+    Ok(())
+}

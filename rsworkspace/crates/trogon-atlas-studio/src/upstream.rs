@@ -52,8 +52,22 @@ impl Upstream {
         }
     }
 
-    fn client(&self) -> AtlasServiceClient<Channel> {
-        AtlasServiceClient::new(self.channel.clone()).max_decoding_message_size(MESSAGE_LIMIT)
+    // Endpoint timeouts stop at the response headers. The generated unary
+    // future also waits for the message and the final gRPC status.
+    async fn unary<I, O>(
+        &self,
+        method: impl AsyncFnOnce(
+            &mut AtlasServiceClient<Channel>,
+            Request<I>,
+        ) -> Result<tonic::Response<O>, Status>,
+        request: Request<I>,
+    ) -> Result<O, Status> {
+        let mut client =
+            AtlasServiceClient::new(self.channel.clone()).max_decoding_message_size(MESSAGE_LIMIT);
+        tokio::time::timeout(self.deadline, method(&mut client, request))
+            .await
+            .map_err(|_| Status::deadline_exceeded("Atlas request timed out"))?
+            .map(tonic::Response::into_inner)
     }
 
     pub(crate) fn request<T>(
@@ -89,9 +103,11 @@ impl Upstream {
     }
 
     pub(crate) async fn info(&self, token: Option<&str>) -> Result<(), Status> {
-        self.client()
-            .get_server_info(self.request(GetServerInfoRequest {}, token, None)?)
-            .await?;
+        self.unary(
+            AtlasServiceClient::get_server_info,
+            self.request(GetServerInfoRequest {}, token, None)?,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -105,34 +121,39 @@ impl Reads {
     pub(crate) async fn server_info(&self) -> Result<Value, Status> {
         let reply = self
             .upstream
-            .client()
-            .get_server_info(self.request(GetServerInfoRequest {})?)
+            .unary(
+                AtlasServiceClient::get_server_info,
+                self.request(GetServerInfoRequest {})?,
+            )
             .await?;
-        response::view("GetServerInfoResponse", reply.get_ref())
+        response::view("GetServerInfoResponse", &reply)
     }
 
     pub(crate) async fn changes(&self, cursor: &str) -> Result<Value, Status> {
         let reply = self
             .upstream
-            .client()
-            .list_changes(self.request(ListChangesRequest {
-                since_token: cursor.to_owned(),
-                page_size: 100,
-                ..Default::default()
-            })?)
+            .unary(
+                AtlasServiceClient::list_changes,
+                self.request(ListChangesRequest {
+                    since_token: cursor.to_owned(),
+                    page_size: 100,
+                    ..Default::default()
+                })?,
+            )
             .await?;
-        response::view("ListChangesResponse", reply.get_ref())
+        response::view("ListChangesResponse", &reply)
     }
 
     pub(crate) async fn messages(&self, namespace: &str) -> Result<Value, Status> {
         let mut reply = self
             .upstream
-            .client()
-            .get_type_library_descriptor_set(self.request(GetTypeLibraryDescriptorSetRequest {
-                namespace: namespace.to_owned(),
-            })?)
-            .await?
-            .into_inner();
+            .unary(
+                AtlasServiceClient::get_type_library_descriptor_set,
+                self.request(GetTypeLibraryDescriptorSetRequest {
+                    namespace: namespace.to_owned(),
+                })?,
+            )
+            .await?;
         reply.file_descriptor_set.clear();
         let mut data = response::view("GetTypeLibraryDescriptorSetResponse", &reply)?;
         Ok(
@@ -143,19 +164,17 @@ impl Reads {
     pub(crate) async fn entities(&self, request: ListEntitiesRequest) -> Result<Value, Status> {
         let reply = self
             .upstream
-            .client()
-            .list_entities(self.request(request)?)
+            .unary(AtlasServiceClient::list_entities, self.request(request)?)
             .await?;
-        response::view("ListEntitiesResponse", reply.get_ref())
+        response::view("ListEntitiesResponse", &reply)
     }
 
     pub(crate) async fn entity(&self, request: GetEntityRequest) -> Result<Value, Status> {
         let reply = self
             .upstream
-            .client()
-            .get_entity(self.request(request)?)
+            .unary(AtlasServiceClient::get_entity, self.request(request)?)
             .await?;
-        response::view("GetEntityResponse", reply.get_ref())
+        response::view("GetEntityResponse", &reply)
     }
 
     pub(crate) async fn projection(
@@ -164,10 +183,12 @@ impl Reads {
     ) -> Result<Value, Status> {
         let reply = self
             .upstream
-            .client()
-            .get_event_model_projection(self.request(request)?)
+            .unary(
+                AtlasServiceClient::get_event_model_projection,
+                self.request(request)?,
+            )
             .await?;
-        response::view("GetEventModelProjectionResponse", reply.get_ref())
+        response::view("GetEventModelProjectionResponse", &reply)
     }
 }
 

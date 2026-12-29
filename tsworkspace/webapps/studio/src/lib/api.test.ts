@@ -426,6 +426,20 @@ describe('generated Atlas reads', () => {
     expect(calls[1].headers.get('x-trogon-atlas-branch')).toBe('preview');
   });
 
+  it('surfaces upstream cancellation when the caller is still waiting', async () => {
+    mockAtlas({
+      listBranches: () => {
+        throw new ConnectError('upstream canceled', Code.Canceled);
+      },
+    });
+    const controller = new AbortController();
+    await expect(api.branches({ signal: controller.signal })).rejects.toMatchObject({
+      name: 'ApiStatusError',
+      message: 'upstream canceled',
+    });
+    expect(controller.signal.aborted).toBe(false);
+  });
+
   it('keeps provider outages distinct from ended sessions', async () => {
     mockAtlas({
       listBranches: () => {

@@ -1111,9 +1111,8 @@ describe('BUG: zero/invalid GRPC timeout disables deadlines', () => {
     fakeClient.getServerInfo = original;
 
     expect(res.status).toBe(200);
-    // Correct: a positive deadline Date must always be present so a hung
-    // upstream cannot pin a gateway worker forever.
-    expect(receivedOpts?.deadline).toBeInstanceOf(Date);
+    // A missing grpc-timeout produces an Invalid Date in the fixture.
+    expect(Number.isFinite(receivedOpts?.deadline?.getTime())).toBe(true);
   });
 });
 

@@ -7,7 +7,7 @@ Status: verified automated acceptance for the
 [CLI](../../rsworkspace/crates/trogon-atlas-cli/tests/decision_log_cli_integration.rs)
 and [MCP](../../rsworkspace/crates/trogon-atlas-mcp/tests/decision_log_mcp_integration.rs)
 integration, the Studio
-[gateway contract](../../rsworkspace/crates/trogon-atlas-studio/src/bridge/tests.rs)
+[RPC allowlist](../../rsworkspace/crates/trogon-atlas-studio/src/rpc.rs)
 and [gateway bridge](../../tsworkspace/webapps/studio/server/decision-log-bridge.test.mjs)
 tests, and the Studio page tests for the
 [dashboard](../../tsworkspace/webapps/studio/src/components/DecisionLogsPage.test.tsx),

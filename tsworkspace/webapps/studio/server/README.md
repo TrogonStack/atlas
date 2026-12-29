@@ -107,7 +107,7 @@ Neither calls the server. The bridge calls `GetServerInfo` every 10 seconds with
 
 ## CORS Policy
 
-CORS is disabled by default (empty `TROGON_ATLAS_STUDIO_CORS_ORIGINS`). For allowed origins the vocabulary explorer advertises `POST` and `OPTIONS` at its exact path. Other paths advertise `GET` and `OPTIONS`. Set the origin list to `*` for fully public read APIs.
+CORS is disabled by default (empty `TROGON_ATLAS_STUDIO_CORS_ORIGINS`). For allowed origins, Studio advertises `POST` and `OPTIONS` on allowlisted gRPC-Web routes under `/api/rpc/`. Other paths advertise `GET` and `OPTIONS`. Set the origin list to `*` for fully public read APIs.
 
 ## Security Headers
 

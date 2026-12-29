@@ -189,7 +189,7 @@ async function call<T>(invoke: (rpc: Rpc, options: CallOptions) => Promise<T>, o
       reportUnauthenticated(error.rawMessage);
       throw new UnauthenticatedError(error.rawMessage);
     }
-    if (error.code === Code.Canceled) throw new DOMException('Request canceled', 'AbortError');
+    if (error.code === Code.Canceled && opts.signal?.aborted) throw new DOMException('Request canceled', 'AbortError');
     if (error.code === Code.DeadlineExceeded) throw new Error('request timed out');
     const status: Partial<Record<Code, number>> = {
       [Code.InvalidArgument]: 400,
