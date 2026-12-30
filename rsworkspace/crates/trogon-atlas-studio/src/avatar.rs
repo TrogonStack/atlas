@@ -44,9 +44,16 @@ impl AvatarUrl {
         &self.origin
     }
 
-    pub(crate) fn for_username(&self, username: &str) -> String {
-        let username: String = url::form_urlencoded::byte_serialize(username.as_bytes()).collect();
-        format!("{}{username}{}", self.before, self.after)
+    pub(crate) fn for_username(&self, username: &str) -> Option<String> {
+        // Browsers resolve dot segments even when they are percent-encoded.
+        if matches!(username, "." | "..") {
+            return None;
+        }
+        // Form encoding writes a space as "+", which a URL path takes literally.
+        let username = url::form_urlencoded::byte_serialize(username.as_bytes())
+            .collect::<String>()
+            .replace('+', "%20");
+        Some(format!("{}{username}{}", self.before, self.after))
     }
 }
 
@@ -61,14 +68,18 @@ mod tests {
         let avatar =
             AvatarUrl::parse("https://avatars.example.org/{preferred_username}?s=64").unwrap();
         assert_eq!(avatar.origin(), "https://avatars.example.org");
-        assert_eq!(
-            avatar.for_username("viewer"),
-            "https://avatars.example.org/viewer?s=64"
-        );
-        assert_eq!(
-            avatar.for_username("../a?b#c"),
-            "https://avatars.example.org/..%2Fa%3Fb%23c?s=64"
-        );
+        for (username, path) in [
+            ("viewer", "viewer"),
+            ("../a?b#c", "..%2Fa%3Fb%23c"),
+            ("Ada Viewer+1", "Ada%20Viewer%2B1"),
+        ] {
+            assert_eq!(
+                avatar.for_username(username).unwrap(),
+                format!("https://avatars.example.org/{path}?s=64")
+            );
+        }
+        assert_eq!(avatar.for_username("."), None);
+        assert_eq!(avatar.for_username(".."), None);
     }
 
     #[test]

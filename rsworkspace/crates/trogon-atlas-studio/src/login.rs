@@ -679,7 +679,7 @@ impl Profile {
             name: claim("name"),
             avatar_url: avatar
                 .zip(username.as_deref())
-                .map(|(avatar, username)| avatar.for_username(username)),
+                .and_then(|(avatar, username)| avatar.for_username(username)),
             username,
             email: claim("email"),
         }

@@ -46,6 +46,41 @@ describe('AccountMenu', () => {
     expect(trigger.textContent).toBe('AV');
   });
 
+  it('follows the session when another tab signs in as someone else or signs out', async () => {
+    const grace = { ...ADA, name: 'Grace Writer', avatar_url: 'https://avatars.example.org/grace' };
+    let answer = () => Response.json(ADA);
+    stubStudio(() => answer());
+    render(<AccountMenu onSignedOut={vi.fn()} />);
+    const ada = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
+    const picture = ada.querySelector('img');
+    if (!picture) throw new Error('expected a picture');
+    fireEvent.error(picture);
+
+    answer = () => Response.json(grace);
+    fireEvent.focus(window);
+    const trigger = await screen.findByRole('button', { name: 'Account: Grace Writer' });
+    expect(trigger.querySelector('img')?.getAttribute('src')).toBe(grace.avatar_url);
+
+    answer = () => new Response(null, { status: 401 });
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByRole('button', { name: 'Account' });
+  });
+
+  it('ignores an earlier answer that arrives after a newer one', async () => {
+    const answers: Array<(response: Response) => void> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => answers.push(resolve))),
+    );
+    render(<AccountMenu onSignedOut={vi.fn()} />);
+    fireEvent.focus(window);
+    answers[1](Response.json({ ...ADA, name: 'Grace Writer' }));
+    await screen.findByRole('button', { name: 'Account: Grace Writer' });
+    answers[0](Response.json(ADA));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole('button', { name: 'Account: Grace Writer' })).toBeTruthy();
+  });
+
   it('can still sign out when the issuer shares no profile or it cannot be read', async () => {
     const nobody = { name: null, username: null, email: null, avatar_url: null };
     for (const session of [() => Response.json(nobody), () => new Response(null, { status: 503 })]) {

@@ -35,17 +35,31 @@ export function AccountMenu({ onSignedOut }: { onSignedOut: () => void }) {
   const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
 
   useEffect(() => {
-    const controller = new AbortController();
+    let controller = new AbortController();
     async function load() {
+      controller.abort();
+      controller = new AbortController();
+      const { signal } = controller;
       try {
-        const response = await fetch('/auth/session', { signal: controller.signal, redirect: 'error' });
-        if (response.ok) setProfile(await response.json());
+        const response = await fetch('/auth/session', { signal, redirect: 'error' });
+        const next = response.ok ? await response.json() : undefined;
+        if (!signal.aborted && (response.ok || response.status === 401)) setProfile(next);
       } catch {
         // The menu still works without a profile, and signing out matters more.
       }
     }
+    // Another tab can sign in as someone else, and every tab shares that session.
+    function reload() {
+      if (document.visibilityState === 'visible') load();
+    }
     load();
-    return () => controller.abort();
+    window.addEventListener('focus', reload);
+    document.addEventListener('visibilitychange', reload);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', reload);
+      document.removeEventListener('visibilitychange', reload);
+    };
   }, []);
 
   async function signOut() {
@@ -84,7 +98,7 @@ export function AccountMenu({ onSignedOut }: { onSignedOut: () => void }) {
             />
           }
         >
-          <Avatar label={label} url={profile?.avatar_url} />
+          <Avatar key={profile?.avatar_url} label={label} url={profile?.avatar_url} />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {label && (
