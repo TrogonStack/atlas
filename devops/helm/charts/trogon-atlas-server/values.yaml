@@ -77,6 +77,12 @@ config:
   natsUrlSecret:
     name: ""
     key: url
+  # Mount a `.creds` file (user JWT and nkey seed) from an existing Secret,
+  # for a NATS server in operator mode. Leave the URL without credentials:
+  # the server refuses to start with both.
+  natsCreds:
+    existingSecret: ""
+    key: user.creds
   # Optional NATS TLS client material. The Secret should contain the CA bundle,
   # client certificate, and client key under these keys. Setting this Secret
   # enables TLS for the server and artifact catalog connections.

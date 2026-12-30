@@ -141,7 +141,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $auth := $server.auth }}
 {{- $hasTokensFile := or $auth.tokensFile.content $auth.tokensFile.existingSecret }}
 {{- $hasToken := or $auth.token.value $auth.token.existingSecret }}
-{{- if and (or $hasTokensFile $hasToken) (not $server.config.natsUrlSecret.name) (not $server.config.acknowledgeUnauthenticatedStore) }}
+{{- if and (or $hasTokensFile $hasToken) (not $server.config.natsUrlSecret.name) (not $server.config.natsCreds.existingSecret) (not $server.config.acknowledgeUnauthenticatedStore) }}
 {{- $anonymous := list }}
 {{- range (splitList "," $server.config.natsUrl) }}
 {{- $url := trim . }}
@@ -150,7 +150,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end }}
 {{- if $anonymous }}
-{{- fail (printf "server.config.natsUrl carries no credentials (%s) while server.auth is configured. The namespace registry that decides who owns what is a KV bucket in that store, so an unauthenticated NATS is a way around the server rather than a way into it. Put credentials in server.config.natsUrlSecret, or set server.config.acknowledgeUnauthenticatedStore=true if the store is closed some other way." (join ", " $anonymous)) }}
+{{- fail (printf "server.config.natsUrl carries no credentials (%s) while server.auth is configured. The namespace registry that decides who owns what is a KV bucket in that store, so an unauthenticated NATS is a way around the server rather than a way into it. Put credentials in server.config.natsUrlSecret or server.config.natsCreds, or set server.config.acknowledgeUnauthenticatedStore=true if the store is closed some other way." (join ", " $anonymous)) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -36,7 +36,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -232,43 +232,89 @@ const LIVE_TAIL_RETRY_DELAY_MIN: Duration = Duration::from_millis(100);
 /// Maximum reconnect delay for the change tail loop.
 const LIVE_TAIL_RETRY_DELAY_MAX: Duration = Duration::from_secs(30);
 
-/// Username and password for a NATS server that requires authentication.
+/// Credentials for a NATS server that requires authentication.
 ///
 /// Kept apart from the URL because every error and trace in this module
 /// interpolates [`NatsStoreConfig::url`], and a secret embedded there would
 /// end up in the operator's logs.
 #[derive(Clone, PartialEq, Eq)]
-pub struct NatsCredentials {
-    user: String,
-    /// async-nats cannot send a user without a password, so [`Self::apply`]
-    /// sends an empty one when this is `None`.
-    password: Option<String>,
+pub struct NatsCredentials(Credentials);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Credentials {
+    UserPassword {
+        user: String,
+        /// async-nats cannot send a user without a password, so
+        /// [`NatsCredentials::apply`] sends an empty one when this is `None`.
+        password: Option<String>,
+    },
+    /// The contents of a `.creds` file: a user JWT and the nkey seed that
+    /// signs the server's nonce.
+    CredsFile(String),
 }
 
 impl NatsCredentials {
     pub fn new(user: impl Into<String>, password: Option<impl Into<String>>) -> Self {
-        Self {
+        Self(Credentials::UserPassword {
             user: user.into(),
             password: password.map(Into::into),
+        })
+    }
+
+    /// The username, or `None` for a `.creds` file, whose identity is its JWT.
+    #[must_use]
+    pub fn user(&self) -> Option<&str> {
+        match &self.0 {
+            Credentials::UserPassword { user, .. } => Some(user),
+            Credentials::CredsFile(_) => None,
         }
     }
 
-    #[must_use]
-    pub fn user(&self) -> &str {
-        &self.user
+    /// Read a `.creds` file, as issued by `nsc` for a server in operator
+    /// mode. A file without a usable JWT and seed is refused here rather
+    /// than as an authorization failure at connect time.
+    pub fn from_creds_file(path: &Path) -> StoreResult<Self> {
+        let contents = std::fs::read_to_string(path).map_err(|e| {
+            StoreError::InvalidArgument(format!("NATS creds file {}: {e}", path.display()))
+        })?;
+        // The parse error is dropped because it can quote the file.
+        if async_nats::ConnectOptions::with_credentials(&contents).is_err() {
+            return Err(StoreError::InvalidArgument(format!(
+                "NATS creds file {} does not hold a user JWT and an nkey seed",
+                path.display()
+            )));
+        }
+        Ok(Self(Credentials::CredsFile(contents)))
     }
 
-    fn apply(&self, options: async_nats::ConnectOptions) -> async_nats::ConnectOptions {
-        options.user_and_password(self.user.clone(), self.password.clone().unwrap_or_default())
+    fn apply(
+        &self,
+        options: async_nats::ConnectOptions,
+    ) -> StoreResult<async_nats::ConnectOptions> {
+        match &self.0 {
+            Credentials::UserPassword { user, password } => {
+                Ok(options.user_and_password(user.clone(), password.clone().unwrap_or_default()))
+            }
+            Credentials::CredsFile(contents) => options
+                .credentials(contents)
+                .map_err(|_| StoreError::InvalidArgument("invalid NATS creds".into())),
+        }
     }
 }
 
 impl fmt::Debug for NatsCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("NatsCredentials")
-            .field("user", &self.user)
-            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
-            .finish()
+        match &self.0 {
+            Credentials::UserPassword { user, password } => f
+                .debug_struct("NatsCredentials")
+                .field("user", user)
+                .field("password", &password.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Credentials::CredsFile(_) => f
+                .debug_struct("NatsCredentials")
+                .field("creds", &"<redacted>")
+                .finish(),
+        }
     }
 }
 
@@ -301,13 +347,20 @@ fn split_url_credentials(url: &str) -> (String, Option<NatsCredentials>) {
     (stripped, Some(NatsCredentials::new(user, password)))
 }
 
+/// The NATS default. Ordinary records are far below it.
+const MIN_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
+
+/// Room for every record an accepted entity can produce: a branch delta holds
+/// two images of an entity of up to 1 MiB, plus its envelope and headers.
+const FULL_MAX_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+
 /// Connection and resource configuration for [`NatsStore`].
 #[derive(Debug, Clone)]
 pub struct NatsStoreConfig {
     pub url: String,
     /// Credentials for a server with authentication enabled. Populated from
     /// the URL's userinfo when `url` carries one; set it directly to keep the
-    /// secret out of the URL entirely.
+    /// secret out of the URL entirely, or to use a `.creds` file.
     pub credentials: Option<NatsCredentials>,
     /// CA bundle used to verify the NATS server. Setting this enables TLS and
     /// replaces the platform root store with the supplied bundle.
@@ -379,7 +432,7 @@ impl NatsStoreConfig {
         self.validate_tls()?;
         let mut options = async_nats::ConnectOptions::new();
         if let Some(credentials) = &self.credentials {
-            options = credentials.apply(options);
+            options = credentials.apply(options)?;
         }
         if let Some(root_cert) = &self.tls_root_cert {
             options = options.add_root_certificates(root_cert.clone());
@@ -713,10 +766,17 @@ impl NatsStore {
             .await
             .map_err(|e| StoreError::Unavailable(format!("NATS capacity negotiation: {e}")))?;
         let max_payload = client.max_payload();
-        if max_payload < 8_388_608 {
+        if max_payload < MIN_MAX_PAYLOAD_BYTES {
             return Err(StoreError::Unavailable(format!(
-                "NATS max_payload is {max_payload} bytes; Atlas requires at least 8388608 bytes for accepted entity sizes and storage envelopes; configure max_payload: 8388608"
+                "NATS max_payload is {max_payload} bytes; Atlas requires at least {MIN_MAX_PAYLOAD_BYTES}"
             )));
+        }
+        if max_payload < FULL_MAX_PAYLOAD_BYTES {
+            tracing::warn!(
+                max_payload,
+                full_max_payload = FULL_MAX_PAYLOAD_BYTES,
+                "NATS max_payload is below the largest record Atlas can produce; a write that does not fit is refused"
+            );
         }
         let js = jetstream::new(client);
         let config = Arc::new(config);
@@ -6642,17 +6702,17 @@ mod tests {
             NatsStoreConfig::new("nats://service:s3cr3t@nats:4222", StoreMetrics::default());
         assert_eq!(config.url, "nats://nats:4222");
         let credentials = config.credentials.expect("credentials");
-        assert_eq!(credentials.user(), "service");
-        assert_eq!(credentials.password.as_deref(), Some("s3cr3t"));
+        assert_eq!(credentials, NatsCredentials::new("service", Some("s3cr3t")));
     }
 
     #[test]
     fn a_user_without_a_password_has_no_password() {
         let (url, credentials) = split_url_credentials("nats://service@nats:4222");
         assert_eq!(url, "nats://nats:4222");
-        let credentials = credentials.expect("credentials");
-        assert_eq!(credentials.user(), "service");
-        assert_eq!(credentials.password, None);
+        assert_eq!(
+            credentials.expect("credentials"),
+            NatsCredentials::new("service", None::<String>)
+        );
     }
 
     #[test]
@@ -6660,8 +6720,8 @@ mod tests {
         let (url, credentials) = split_url_credentials("nats://service:p@ss@nats:4222");
         assert_eq!(url, "nats://nats:4222");
         assert_eq!(
-            credentials.expect("credentials").password.as_deref(),
-            Some("p@ss")
+            credentials.expect("credentials"),
+            NatsCredentials::new("service", Some("p@ss"))
         );
     }
 
@@ -6679,7 +6739,10 @@ mod tests {
         config.credentials = Some(NatsCredentials::new("explicit", Some("pw")));
         config.take_url_credentials();
         assert_eq!(config.url, "nats://nats:4222");
-        assert_eq!(config.credentials.expect("credentials").user(), "explicit");
+        assert_eq!(
+            config.credentials.expect("credentials"),
+            NatsCredentials::new("explicit", Some("pw"))
+        );
     }
 
     #[test]

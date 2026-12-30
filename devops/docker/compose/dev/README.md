@@ -187,6 +187,7 @@ for server settings, direct S3 uploads, CLI/MCP operations, and retention.
 | `--listen` | `TROGON_ATLAS_LISTEN` | `0.0.0.0:50069` |
 | `--store` | `TROGON_ATLAS_STORE` | `memory` (ephemeral; use `nats` in production) |
 | `--nats-url` | `TROGON_ATLAS_NATS_URL` | `nats://127.0.0.1:4222` |
+| `--nats-creds` | `TROGON_ATLAS_NATS_CREDS` | unset |
 | `--nats-tls-ca` | `TROGON_ATLAS_NATS_TLS_CA` | unset |
 | `--nats-tls-cert` | `TROGON_ATLAS_NATS_TLS_CERT` | unset |
 | `--nats-tls-key` | `TROGON_ATLAS_NATS_TLS_KEY` | unset |
@@ -293,12 +294,23 @@ files together. If a second how-to is added, move both into
 
 - `RUNBOOK.md` (how-to): operations, backup/restore.
 
-Atlas requires NATS JetStream with `max_payload: 8388608` (8 MiB).
-The 1 MiB catalog owner contract covers the complete prepared Entity, including
-assigned identities and SystemMeta. KV headers and journal or branch envelopes
-need additional transport capacity. The Store checks the negotiated server capacity
-before opening buckets. Configure every server in an external NATS cluster with this
-capacity; the Helm chart does not install or configure NATS. This transport
-capacity does not increase entity validation limits. Existing stream-specific
-message limits must also permit these messages. Backups and restores retain
-the existing stream and KV formats; restore servers need the same capacity.
+Run NATS JetStream with `max_payload: 8388608` (8 MiB) to store every record
+Atlas accepts. An entity may be up to 1 MiB, and a branch record holds two
+images of it plus an envelope and headers.
+
+Atlas also starts on the NATS default of 1 MiB and logs a warning. Entities up
+to about 512 KiB are unaffected. Above that, two images no longer fit in one
+record:
+
+- An edit on a branch is refused with a `storage error`. The server logs the
+  cause as `Payload size limit of ... exceeded`.
+- An edit on baseline is saved, but its revision is lost. The server logs
+  `record_revision failed` and increments `trogon_atlas.store.revisions.lost`.
+
+Alert on both log messages when running below 8 MiB.
+Below 1 MiB Atlas refuses to start.
+
+Configure every server in an external NATS cluster with the same capacity; the
+Helm chart does not install or configure NATS. Stream-specific message limits
+must also permit these messages, and a restore server needs at least the
+capacity of the server it restores.

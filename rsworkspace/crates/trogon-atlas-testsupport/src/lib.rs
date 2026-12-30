@@ -74,13 +74,17 @@ impl TestNats {
     /// bind. Callers that want a panicking convenience shim should use
     /// [`TestNats::start`].
     pub async fn try_start() -> Result<Self, String> {
+        Self::try_start_with(&["-c", "/etc/atlas-test-nats.conf"]).await
+    }
+
+    async fn try_start_with(args: &[&str]) -> Result<Self, String> {
         use testcontainers::runners::AsyncRunner;
         let container = Nats::default()
             .with_copy_to(
                 "/etc/atlas-test-nats.conf",
                 include_bytes!("../nats-server.conf").to_vec(),
             )
-            .with_cmd(["-c", "/etc/atlas-test-nats.conf"])
+            .with_cmd(args.iter().copied())
             .start()
             .await
             .map_err(|e| {
@@ -113,6 +117,20 @@ impl TestNats {
                 backend: NatsBackend::Dedicated,
             },
             None => Self::start().await,
+        }
+    }
+
+    /// A separate server with the stock NATS configuration, whose
+    /// `max_payload` is 1 MiB.
+    pub async fn dedicated_with_default_payload(variable: &str) -> Self {
+        match external_url(variable) {
+            Some(url) => Self {
+                url,
+                backend: NatsBackend::Dedicated,
+            },
+            None => Self::try_start_with(&["-js"])
+                .await
+                .unwrap_or_else(|e| panic!("{e}")),
         }
     }
 

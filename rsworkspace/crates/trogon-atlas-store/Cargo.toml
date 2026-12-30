@@ -35,6 +35,10 @@ trogon-atlas-semconv = { workspace = true }
 testcontainers = "0.27"
 trogon-atlas-testsupport = { path = "../trogon-atlas-testsupport" }
 async-nats = { workspace = true }
+base64 = { workspace = true }
+nkeys = "0.4"
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net"] }
 proptest = "1"
 opentelemetry_sdk = { version = "0.33", features = ["testing"] }
 

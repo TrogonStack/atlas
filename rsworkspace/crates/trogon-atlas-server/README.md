@@ -21,6 +21,7 @@ for the full list. The key ones:
 | `--listen`                        | `TROGON_ATLAS_LISTEN`                  | `0.0.0.0:50069`        |
 | `--store`                         | `TROGON_ATLAS_STORE`                   | `nats`                 |
 | `--nats-url`                      | `TROGON_ATLAS_NATS_URL`                | `nats://127.0.0.1:4222`|
+| `--nats-creds`                    | `TROGON_ATLAS_NATS_CREDS`              | (unset)               |
 | `--nats-tls-ca`                   | `TROGON_ATLAS_NATS_TLS_CA`             | (unset)               |
 | `--nats-tls-cert`                 | `TROGON_ATLAS_NATS_TLS_CERT`           | (unset)               |
 | `--nats-tls-key`                  | `TROGON_ATLAS_NATS_TLS_KEY`            | (unset)               |
@@ -51,6 +52,10 @@ for the full list. The key ones:
 (`nats://service:secret@host:4222`) for a server with authentication enabled.
 They are lifted out of the URL into the connection options at connect time, so
 the URL that reaches logs and error messages no longer carries the secret.
+
+For a NATS server in operator mode, set `TROGON_ATLAS_NATS_CREDS` to the path
+of a `.creds` file instead. The file is read at startup, so restart the server
+after replacing it. Setting it together with credentials in the URL is refused.
 
 Set `TROGON_ATLAS_NATS_TLS_CA` to a PEM CA bundle to require TLS and verify
 the NATS server with that bundle. Set `TROGON_ATLAS_NATS_TLS_CERT` and
