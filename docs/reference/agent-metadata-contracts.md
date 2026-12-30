@@ -182,7 +182,7 @@ Trace anchors for implementation review:
 - `rsworkspace/crates/trogon-atlas-server/src/validation.rs`: entity_metadata and annotation findings; diagnostics are not sufficient mutation admission.
 - `rsworkspace/crates/trogon-atlas-core/src/transcode.rs`: shared built-in and tenant descriptor JSON Any handling.
 - `rsworkspace/crates/trogon-atlas-client/src/manifest_schema.rs`: well_known_schema currently requires @type but leaves Any payload permissive; schema success is not semantic validity.
-- `tsworkspace/webapps/studio/server/index.mjs`: decodeAnnotations; real-codec and Inspector fixtures verify retained annotation content.
+- `rsworkspace/crates/trogon-atlas-studio/src/bridge/` decodes protobuf annotations for the Inspector.
 - `proto/trogonatlas/responsibility/v1alpha1/responsibility.proto` and `rsworkspace/crates/trogon-atlas-core/src/responsibility_refs.rs`: existing closed typed subject inventory.
 
 Acceptance verifies occurrence admission inside Any, ordered semantic equality

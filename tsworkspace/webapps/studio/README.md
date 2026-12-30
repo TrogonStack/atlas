@@ -50,28 +50,38 @@ snapshots do not include the 3D views.
 
 ## Architecture
 
-The browser cannot speak tonic gRPC, so `server/index.mjs` is a thin Node
-bridge: it loads the canonical proto directly from
-`../../../proto/trogonatlas/api/v1alpha1/service.proto` with `@grpc/grpc-js` and exposes
-JSON endpoints over `/api/`. Every route is read-only: Studio is an
-observation surface, and agents make every change through the CLI or MCP.
-The bridge forwards only read RPCs. It should hold a `reader` key so the
-server enforces that policy for the credential too. The Vite dev server proxies `/api` to it. See [`server/README.md`](./server/README.md) for the
-full route table and authentication documentation.
+Studio runs separately from Atlas Server. React renders the board in the browser.
+The [Axum server](../../../rsworkspace/crates/trogon-atlas-studio/src/main.rs)
+serves the Vite build, manages optional OIDC sessions and exposes read-only JSON
+and change-stream routes. Its Tonic client uses the Atlas protobuf descriptors
+compiled into the binary. Atlas Server enforces permissions on each call.
+Agents use the CLI, MCP or gRPC directly.
+
+See the [Studio server reference](./server/README.md) for authentication,
+routes and deployment settings.
 
 ## Run
 
-```bash
-# backend: NATS + trogon-atlas-server, see ../../../devops/docker/compose/dev/README.md
+Start [Atlas Server and NATS](../../../devops/docker/compose/dev/README.md).
+From the repository root, install the frontend dependencies and run Studio.
 
-npm install
-cd webapps/studio
+```sh
+mise exec -- pnpm --dir tsworkspace install --frozen-lockfile
+mise exec -- pnpm --dir tsworkspace/webapps/studio dev
+```
 
-# bridge (terminal 1)
-TROGON_ATLAS_GRPC=http://127.0.0.1:50069 TROGON_ATLAS_AUTH_TOKEN=... npm run dev:api
+Open <http://127.0.0.1:5179>. Vite proxies `/api` and `/auth` to Axum on
+port 8787. For native sign-in use the built Studio origin behind HTTPS,
+so Axum serves the session-aware HTML.
 
-# web (terminal 2)
-npm run dev:web   # http://localhost:5179
+## Package the frontend with the server
+
+Build the frontend first. Cargo embeds the resulting assets when you enable
+the `embed` feature. Run the resulting binary independently of Node.js.
+
+```sh
+mise exec -- pnpm --dir tsworkspace/webapps/studio build
+mise exec -- cargo build --manifest-path rsworkspace/Cargo.toml --release --locked -p trogon-atlas-studio --features embed
 ```
 
 | Env | Default | Purpose |

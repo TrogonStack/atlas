@@ -1,4 +1,7 @@
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -755,6 +758,27 @@ enum AdrCmd {
         /// Without it they stay and are listed.
         #[arg(long)]
         prune: bool,
+        /// Also write what merging the files approves: the top-level --branch
+        /// and the digest of everything it would land. `adr land` reads it.
+        #[arg(long, conflicts_with = "check")]
+        request_approval: bool,
+    },
+    /// Land every draft whose approval request is in the repository and has
+    /// not landed yet. Meant to run after a pull request with rendered records
+    /// merges, with a credential that may approve them. The files must be
+    /// exactly what the draft renders. Exits 1 when a request cannot land or
+    /// the repository does not match Atlas, and can be run again.
+    Land {
+        /// The layout YAML `adr render` used.
+        #[arg(long)]
+        layout: PathBuf,
+        /// Repository root the layout's directory is relative to.
+        #[arg(long, default_value = ".")]
+        repository: PathBuf,
+        /// Change nothing, and say whether everything would land. For a check
+        /// on the pull request, with any credential that may write.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -1362,6 +1386,22 @@ fn render_landing_approval(
     )
 }
 
+fn adr_layout(path: &Path) -> Result<adr_render::Layout> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        trogon_atlas_client::failure::invalid_input(format!("{}: {e}", path.display()))
+    })?;
+    adr_render::Layout::parse(&text)
+}
+
+/// 1 says the repository is not what Atlas holds.
+fn adr_exit_code(matches: bool) -> ExitCode {
+    if matches {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_FINDINGS)
+    }
+}
+
 async fn connect_mutating_client(
     endpoint: &str,
     auth_token: Option<&str>,
@@ -1746,19 +1786,23 @@ async fn run(
                     repository,
                     check,
                     prune,
+                    request_approval,
                 },
         } => {
-            let layout = std::fs::read_to_string(&layout)
-                .map_err(|e| {
-                    trogon_atlas_client::failure::invalid_input(format!(
-                        "{}: {e}",
-                        layout.display()
-                    ))
-                })
-                .and_then(|text| adr_render::Layout::parse(&text))?;
+            let layout = adr_layout(&layout)?;
+            if request_approval && branch.is_none() {
+                trogon_atlas_client::invalid_input!(
+                    "--request-approval needs the draft to approve; add --branch <name>"
+                );
+            }
             adr_render::destination(&repository, &layout)?;
-            let client =
-                connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
+            let client = connect_client(
+                &endpoint,
+                auth_token.as_deref(),
+                rpc_timeout_secs,
+                branch.clone(),
+            )
+            .await?;
             let catalog = adr_render::fetch(&client, &layout).await?;
             let records = adr_render::render_log(&layout, &catalog)?;
             let mode = if check {
@@ -1766,16 +1810,64 @@ async fn run(
             } else {
                 adr_render::Mode::Write { prune }
             };
+            // Before the files, so a draft that cannot be approved writes none.
+            let requested = match branch.filter(|_| request_approval) {
+                Some(branch) => {
+                    let mut baseline =
+                        connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, None)
+                            .await?;
+                    let requested = adr_render::request_approval(
+                        &mut baseline,
+                        &repository,
+                        &layout,
+                        &branch,
+                        &records,
+                    )
+                    .await?;
+                    Some(requested)
+                }
+                None => None,
+            };
             let report = adr_render::sync(&repository, &layout, &records, mode)?;
             if text {
                 print!("{}", report.render_text());
             }
-            let code = if report.matches {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
+            let mut data = serde_json::to_value(&report)?;
+            if let Some(requested) = requested.filter(|_| report.matches) {
+                requested.write(&repository, &layout)?;
+                if text {
+                    println!("merging approves {}", requested.records.join(", "));
+                }
+                data["approval_request"] = serde_json::to_value(requested)?;
+            }
+            Ok((adr_exit_code(report.matches), Some(data)))
+        }
+        Cmd::Adr {
+            cmd:
+                AdrCmd::Land {
+                    layout,
+                    repository,
+                    dry_run,
+                },
+        } => {
+            let layout = adr_layout(&layout)?;
+            if branch.is_some() {
+                trogon_atlas_client::invalid_input!(
+                    "adr land reads the branches from the repository; drop --branch"
+                );
+            }
+            adr_render::destination(&repository, &layout)?;
+            let connect = async |branch: Option<String>| {
+                connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await
             };
-            Ok((code, Some(serde_json::to_value(&report)?)))
+            let report = adr_render::land(connect, &repository, &layout, dry_run).await?;
+            if text {
+                print!("{}", report.render_text());
+            }
+            Ok((
+                adr_exit_code(report.matches),
+                Some(serde_json::to_value(&report)?),
+            ))
         }
         Cmd::Schema => {
             let schema = manifest_schema::generate()?;

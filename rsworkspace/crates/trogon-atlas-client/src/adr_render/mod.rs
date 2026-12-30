@@ -7,19 +7,23 @@
 
 mod catalog;
 mod files;
+mod landing;
 mod layout;
 mod markdown;
 mod path;
 mod record;
+mod request;
 
 use std::collections::BTreeMap;
 
 use anyhow::Result;
 pub use catalog::{fetch, Catalog};
 pub use files::{destination, sync, FileOutcome, Mode, Outcome, Report};
+pub use landing::{land, request_approval, LandReport, Landing, Refusal, Requested};
 pub use layout::{Layout, LAYOUT_VERSION};
 pub use path::RecordPath;
 pub use record::RenderedRecord;
+pub use request::ApprovalRequest;
 
 use crate::export::entity_label;
 
@@ -27,6 +31,19 @@ use crate::export::entity_label;
 /// cannot be rendered fails the whole log, and the error names every such
 /// record: a partial set of files would read as the whole log.
 pub fn render_log(layout: &Layout, catalog: &Catalog) -> Result<Vec<RenderedRecord>> {
+    let records = render_records(layout, catalog)?;
+    if records.is_empty() {
+        crate::invalid_input!(
+            "decision log {:?} has no records in namespace {:?}, or this credential cannot see them",
+            layout.log,
+            layout.namespace
+        );
+    }
+    Ok(records)
+}
+
+/// [`render_log`], for a caller that expects a log to start out empty.
+fn render_records(layout: &Layout, catalog: &Catalog) -> Result<Vec<RenderedRecord>> {
     let mut rendered = BTreeMap::new();
     let mut folders = BTreeMap::new();
     let mut problems = Vec::new();
@@ -59,13 +76,6 @@ pub fn render_log(layout: &Layout, catalog: &Catalog) -> Result<Vec<RenderedReco
         crate::invalid_input!(
             "nothing was written, because these records cannot be rendered:\n  {}",
             problems.join("\n  ")
-        );
-    }
-    if rendered.is_empty() {
-        crate::invalid_input!(
-            "decision log {:?} has no records in namespace {:?}, or this credential cannot see them",
-            layout.log,
-            layout.namespace
         );
     }
     Ok(rendered.into_values().collect())

@@ -9,4 +9,9 @@
 .git
 docs
 examples
-rsworkspace
+.trogonai
+**/.trogonai
+**/*.internal.trogonai.md
+**/*.key
+**/.npmrc
+**/public/snapshot

@@ -1,9 +1,3 @@
-/**
- * Wire-level contract tests for the e2e fake gRPC backend.
- * Responses must survive a real protobuf encode/decode round-trip with
- * the same proto-loader options the studio bridge uses; wrong field
- * names are silently stripped on the wire (defaults:false).
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import grpc from '@grpc/grpc-js';
 import protoLoader from '@grpc/proto-loader';
@@ -13,15 +7,10 @@ import {
   ORDER_MODEL_ID,
   startFakeGrpcServer,
 } from './fake-grpc-server.mjs';
-import { resolveProtoLayout } from '../../server/proto-paths.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROTO_LAYOUT = resolveProtoLayout(
-  path.resolve(__dirname, '../../../../../proto/trogonatlas/api/v1alpha1/service.proto'),
-);
-const PROTO_PATH = PROTO_LAYOUT.servicePath;
-const PROTO_INCLUDES = PROTO_LAYOUT.includeDirs;
-const DECISION_LOG_PROTO_PATH = PROTO_LAYOUT.decisionLogPath;
+const protoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../proto');
+const PROTO_PATH = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
+const PROTO_INCLUDES = [protoRoot];
+const DECISION_LOG_PROTO_PATH = path.join(protoRoot, 'trogonatlas/api/adr/v1alpha1/decision_log.proto');
 
 /** @type {{ url: string; stop: () => Promise<void> }} */
 let server;

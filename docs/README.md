@@ -24,6 +24,7 @@ Solve a specific problem:
 - [Export and verify an attested model](how-to/export-and-verify-an-attested-model.md)
 - [Generate and maintain a glossary](how-to/generate-and-maintain-a-glossary.md)
 - [Generate decision record files from Atlas](how-to/generate-decision-record-files.md)
+- [Approve decision records by merging a pull request](how-to/approve-decision-records-by-merging.md)
 - [Issue an API key to a client](how-to/issue-an-api-key.md)
 - [Upload and retrieve artifacts](how-to/manage-artifacts.md)
 - [Sign attested bundles](how-to/sign-attested-bundles.md)

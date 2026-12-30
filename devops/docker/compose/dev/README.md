@@ -8,6 +8,21 @@ There is no second data model. MCP tools call gRPC; the service is the source
 of truth; the canonical proto contract lives at
 `proto/trogonatlas/api/v1alpha1/service.proto`.
 
+## Studio
+
+Open `http://127.0.0.1:8788` after starting the stack. The development
+image runs Vite against the mounted workspace and proxies `/api` and
+`/auth` to the Rust Studio server. Frontend edits hot-reload. Rebuild
+the service after changes to Rust, protobuf definitions or dependencies.
+
+```sh
+docker compose -f devops/docker/compose/dev/compose.yaml up -d --build trogon-atlas-studio
+```
+
+For native browser login use the release image behind HTTPS. The release
+binary serves the Vite assets itself and handles the sign-in redirect before
+returning the application shell.
+
 ## What this is
 
 - A keyspace over the entity kinds defined in the identity and model packages (events,

@@ -37,6 +37,7 @@ pub mod enumeration;
 pub mod fingerprint;
 pub mod glossary;
 pub mod id_component;
+pub mod landing;
 pub mod message_claims;
 pub mod namespace;
 pub mod natural_order;

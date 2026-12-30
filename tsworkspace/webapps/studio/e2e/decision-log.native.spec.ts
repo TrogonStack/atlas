@@ -1,3 +1,4 @@
+import { buildStudio } from './fixtures/build-studio.mjs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
@@ -147,6 +148,7 @@ test('decision log browsing renders Markdown and the retained source in both mod
   if (!(await realpath(evidence)).startsWith(`${await realpath(root)}/.trogonai/`))
     throw new Error('Native evidence must remain under .trogonai');
   const scratch = await mkdtemp(path.join(evidence, 'decision-log-'));
+  const studio = buildStudio();
   const children: ChildProcess[] = [];
   const logs: string[] = [];
   const errors: string[] = [];
@@ -238,7 +240,7 @@ test('decision log browsing renders Markdown and the retained source in both mod
       .toBe(true);
 
     const bridgePort = await freePort();
-    child(process.execPath, ['tsworkspace/webapps/studio/server/index.mjs'], {
+    child(studio, [], {
       ...process.env,
       TROGON_ATLAS_GRPC: endpoint,
       PORT: String(bridgePort),
