@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   relay-hadolint:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -59,13 +59,13 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: hadolint
         run: mise run github:workflows:infra:hadolint
 
   relay-helm:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: helm lint
         run: mise run github:workflows:infra:helm-lint
@@ -89,7 +89,7 @@ jobs:
         run: mise run github:workflows:infra:kubeconform
 
   relay-charts:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -105,13 +105,13 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: ct lint
         run: mise run github:workflows:infra:ct-lint
 
   relay-docker:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -129,7 +129,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: Reclaim runner disk
         uses: ./.github/actions/reclaim-disk
@@ -161,7 +161,7 @@ jobs:
           sarif_file: trivy-results
 
   relay-trivy:
-    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98 # v1.7.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -176,7 +176,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
       - name: trivy config
         run: mise run github:workflows:infra:trivy-config
