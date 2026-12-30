@@ -25,10 +25,10 @@ tonic = { workspace = true, features = ["tls-webpki-roots", "tls-ring"] }
 tonic-web = "0.14"
 tower = { version = "0.5", features = ["util"] }
 trogon-atlas-proto.workspace = true
-trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "0f700e26f4321388d04ecbd48b4d2ed09b4a45b7", features = [
+trogon_claims = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "6843a346d88ee60fdbfd76fd6a6789c8a4ae244f", features = [
   "json",
 ] }
-trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "0f700e26f4321388d04ecbd48b4d2ed09b4a45b7" }
+trogon_oidc = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "6843a346d88ee60fdbfd76fd6a6789c8a4ae244f" }
 url = "2"
 uuid = { workspace = true, features = ["v4"] }
 

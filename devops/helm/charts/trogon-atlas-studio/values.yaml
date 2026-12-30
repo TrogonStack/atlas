@@ -41,6 +41,7 @@ auth:
   passthrough: false
   # Configure issuer, clientId and redirectUri to let Studio handle login.
   # A confidential client also needs existingSecret and optionally key.
+  # Set apiTokens to true to also accept API tokens on the same Studio.
   oidc: {}
 
 # The gRPC server this studio talks to. Leaving host empty targets the

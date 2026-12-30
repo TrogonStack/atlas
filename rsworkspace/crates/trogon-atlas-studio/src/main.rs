@@ -28,10 +28,12 @@ use tokio::{net::TcpListener, signal, sync::watch, time};
 use upstream::Upstream;
 
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+const API_TOKENS_ENV: &str = "TROGON_ATLAS_STUDIO_API_TOKENS";
 
 struct Studio {
     upstream: Upstream,
     login: Option<Login>,
+    api_tokens: bool,
     probe: Option<String>,
     passthrough: bool,
     sse: bool,
@@ -66,9 +68,19 @@ fn require_secure_upstream(endpoint: &str, externally_secured: Option<&str>) -> 
     Ok(())
 }
 
+fn require_login_for_api_tokens(api_tokens: bool, login: bool) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        login || !api_tokens,
+        "{API_TOKENS_ENV} adds API tokens to native OIDC sign-in; without it use TROGON_ATLAS_AUTH_PASSTHROUGH"
+    );
+    Ok(())
+}
+
 impl Studio {
     async fn new(stop: watch::Receiver<bool>) -> anyhow::Result<App> {
         let login = Login::from_env().await?;
+        let api_tokens = setting(API_TOKENS_ENV).as_deref() == Some("true");
+        require_login_for_api_tokens(api_tokens, login.is_some())?;
         let probe = setting("TROGON_ATLAS_AUTH_TOKEN");
         let passthrough =
             login.is_some() || setting("TROGON_ATLAS_AUTH_PASSTHROUGH").as_deref() == Some("true");
@@ -86,6 +98,7 @@ impl Studio {
         Ok(Arc::new(Self {
             upstream: Upstream::new(&endpoint, timeout)?,
             login,
+            api_tokens,
             probe,
             passthrough,
             sse,
@@ -263,6 +276,14 @@ mod tests {
             assert!(require_secure_upstream(endpoint, None).is_err());
             assert!(require_secure_upstream(endpoint, Some("false")).is_err());
             assert!(require_secure_upstream(endpoint, Some("true")).is_ok());
+        }
+    }
+
+    #[test]
+    fn api_tokens_are_an_addition_to_native_sign_in() {
+        assert!(require_login_for_api_tokens(true, false).is_err());
+        for (api_tokens, login) in [(true, true), (false, true), (false, false)] {
+            assert!(require_login_for_api_tokens(api_tokens, login).is_ok());
         }
     }
 

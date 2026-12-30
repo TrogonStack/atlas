@@ -104,6 +104,10 @@ the provider requires additional scopes. Leave `auth.oidc.maxSessionSeconds`
 unset to let the issuer control renewal. Set a positive integer only to
 impose an absolute time limit in seconds from sign-in.
 
+Set `auth.oidc.apiTokens: true` to let API clients use the same Studio with
+`Authorization: Bearer`. It is off by default. See
+[Accept API tokens beside browser sign-in](../../../../docs/how-to/use-oidc-with-a-gateway.md#accept-api-tokens-beside-browser-sign-in).
+
 Studio uses each signed-in user's access token automatically. The reader key
 remains available for server information and health checks. Serve the entire
 Studio origin over HTTPS. Keep one replica or configure sticky routing for the
@@ -173,6 +177,7 @@ from `/api/info` and TCP checks to `/-/readiness` and `/-/liveness`.
 | `auth.token.value` | `""` | bearer token sent to the server as `TROGON_ATLAS_AUTH_TOKEN` |
 | `auth.token.existingSecret` | `""` | read that token from an existing Secret instead |
 | `auth.passthrough` | `false` | forward each caller's own bearer token instead of the bridge's |
+| `auth.oidc.apiTokens` | unset | also accept API tokens on a Studio with native browser sign-in |
 | `config.natsWsUrl` | `""` | browser-reachable NATS WebSocket URL for the realtime feed; used only under `insecureAllowAnonymous` |
 | `config.natsWsAuthToken.value` | `""` | credential closing that listener; forces the per-caller change-stream path instead of enabling it |
 | `ingress.enabled` | `false` | front the Service with an Ingress |

@@ -178,6 +178,34 @@ restart. To end the local session, choose **Sign out** on **Overview**.
 This sends a same-origin `POST /auth/logout`. The issuer's own sign-in
 session remains active.
 
+## Accept API tokens beside browser sign-in
+
+By default, a Studio that owns browser sign-in refuses every request with an
+`Authorization` header. To serve people and API clients from one Studio, set
+`TROGON_ATLAS_STUDIO_API_TOKENS=true`, or `auth.oidc.apiTokens: true` in the
+Studio chart.
+
+Each request to `/api` then uses exactly one credential:
+
+- With an `Authorization` header, only that header counts. Studio forwards the
+  token to Atlas Server, which verifies it and resolves its principal. It can be
+  an API key or an access token that Atlas Server accepts.
+- An unusable header or a rejected token returns HTTP 401. Studio never falls
+  back to the browser session sent with the request.
+- Without the header, the browser session works as before.
+
+Pages and the routes under `/auth/` belong to browser sign-in and do not accept
+API tokens. Keep the ingress from adding an `Authorization` header, including
+HTTP Basic, because every browser request would then be refused.
+
+To check both methods, sign in with the browser, then call the same Studio with
+a token:
+
+```sh
+curl -H "Authorization: Bearer $TROGON_ATLAS_AUTH_TOKEN" \
+  https://studio.example.org/api/overview
+```
+
 ## Verify attribution
 
 1. Sign in as different people and check that each sees the expected

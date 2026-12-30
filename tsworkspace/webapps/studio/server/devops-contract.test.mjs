@@ -531,6 +531,18 @@ print(${pythonExpr})
     expect(() => render([...oidcTls, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
   });
 
+  it('accepts API tokens beside native OIDC only when an operator turns them on', () => {
+    const name = 'TROGON_ATLAS_STUDIO_API_TOKENS';
+    expect(render(oidcTls)).not.toContain(name);
+    expect(render([...oidcTls, '--set', 'auth.oidc.apiTokens=false'])).not.toContain(name);
+    expect(() => render([...oidcTls, '--set-string', 'auth.oidc.apiTokens=true'])).toThrow(/must be a boolean/);
+    const rendered = render([...oidcTls, '--set', 'auth.oidc.apiTokens=true']);
+    const env = JSON.parse(
+      studioDeploymentField(rendered, '__import__("json").dumps(d["spec"]["template"]["spec"]["containers"][0]["env"])'),
+    );
+    expect(env).toContainEqual({ name, value: 'true' });
+  });
+
   it('mounts only the selected OIDC credential and supplies its file path', () => {
     const rendered = render([
       ...oidcTls,
