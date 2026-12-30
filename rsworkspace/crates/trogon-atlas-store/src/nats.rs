@@ -88,11 +88,6 @@ use crate::{
     },
 };
 
-fn prepare_entity(previous: Option<&Entity>, entity: &Entity) -> StoreResult<Entity> {
-    trogon_atlas_core::connection_persistence::prepare_entity(previous, entity)
-        .map_err(|error| StoreError::InvalidArgument(error.to_string()))
-}
-
 fn unchanged_entity(previous: &Entity, prepared: &Entity) -> bool {
     trogon_atlas_core::semantically_equal(previous, prepared)
 }
@@ -350,9 +345,21 @@ fn split_url_credentials(url: &str) -> (String, Option<NatsCredentials>) {
 /// The NATS default. Ordinary records are far below it.
 const MIN_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
-/// Room for every record an accepted entity can produce: a branch delta holds
-/// two images of an entity of up to 1 MiB, plus its envelope and headers.
+/// Room for two images of the largest entity any kind admits (1 MiB).
 const FULL_MAX_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+
+/// Allowance for what a record carries besides its entity images: ids,
+/// attribution, field framing and NATS headers.
+const RECORD_ENVELOPE_BYTES: usize = 64 * 1024;
+
+/// The largest entity whose every derived record fits one NATS message.
+///
+/// Branch deltas, revisions and journal rows each hold two images. Without
+/// this bound a write could commit and then fail to record its revision, and
+/// a journaled batch would stay in recovery forever.
+const fn max_entity_bytes(max_payload: usize) -> usize {
+    max_payload.saturating_sub(RECORD_ENVELOPE_BYTES) / 2
+}
 
 /// Connection and resource configuration for [`NatsStore`].
 #[derive(Debug, Clone)]
@@ -594,6 +601,7 @@ pub struct NatsStore {
     changesets_kv: KvStore,
     /// KV bucket holding the per-entity revision log.
     revisions_kv: KvStore,
+    max_entity_bytes: usize,
     /// KV bucket holding the journal of baseline batches in flight.
     batches_kv: KvStore,
     source_kv: KvStore,
@@ -775,7 +783,8 @@ impl NatsStore {
             tracing::warn!(
                 max_payload,
                 full_max_payload = FULL_MAX_PAYLOAD_BYTES,
-                "NATS max_payload is below the largest record Atlas can produce; a write that does not fit is refused"
+                max_entity_bytes = max_entity_bytes(max_payload),
+                "NATS max_payload lowers the largest entity Atlas accepts"
             );
         }
         let js = jetstream::new(client);
@@ -874,6 +883,7 @@ impl NatsStore {
             branches_kv,
             changesets_kv,
             revisions_kv,
+            max_entity_bytes: max_entity_bytes(max_payload),
             batches_kv,
             source_kv,
             lease_kv,
@@ -1189,6 +1199,46 @@ impl NatsStore {
         }
     }
 
+    pub(super) fn prepare_entity(
+        &self,
+        previous: Option<&Entity>,
+        entity: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared = trogon_atlas_core::connection_persistence::prepare_entity(previous, entity)
+            .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
+    fn prepare_landing(
+        &self,
+        base: Option<&Entity>,
+        previous: Option<&Entity>,
+        entity: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared =
+            trogon_atlas_core::connection_persistence::prepare_landing(base, previous, entity)
+                .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
+    fn require_storable(&self, prepared: Entity) -> StoreResult<Entity> {
+        let size = prepared.encoded_len();
+        let limit = self.max_entity_bytes;
+        if size <= limit {
+            return Ok(prepared);
+        }
+        // Operators alert on this message.
+        tracing::warn!(
+            size,
+            limit,
+            id = ?entity_id(&prepared),
+            "entity refused: larger than NATS max_payload allows"
+        );
+        Err(StoreError::InvalidArgument(format!(
+            "entity is {size} bytes; this server stores at most {limit} (set by its NATS max_payload)"
+        )))
+    }
+
     fn validate(kind: EntityKind, entity: &Entity) -> StoreResult<&Id> {
         let actual = kind_of(entity)
             .ok_or_else(|| StoreError::InvalidArgument("entity.kind oneof unset".into()))?;
@@ -1256,7 +1306,7 @@ impl NatsStore {
                 }
                 None => (None, None),
             };
-            let prepared = prepare_entity(prev.as_ref(), entity)?;
+            let prepared = self.prepare_entity(prev.as_ref(), entity)?;
             if !force {
                 if let (Some(prev_entity), Some(rev)) = (prev.as_ref(), revision) {
                     if unchanged_entity(prev_entity, &prepared) {
@@ -1720,14 +1770,9 @@ impl NatsStore {
                 projected.get(&key).and_then(Option::as_ref)
             };
             let prepared = match ctx.connection_admission() {
-                crate::store::ConnectionAdmission::Active => prepare_entity(previous, entity),
+                crate::store::ConnectionAdmission::Active => self.prepare_entity(previous, entity),
                 crate::store::ConnectionAdmission::BranchMerge { base } => {
-                    trogon_atlas_core::connection_persistence::prepare_landing(
-                        Some(base),
-                        previous,
-                        entity,
-                    )
-                    .map_err(|error| StoreError::InvalidArgument(error.to_string()))
+                    self.prepare_landing(Some(base), previous, entity)
                 }
             }
             .map_err(|source| StoreError::BatchFailed {
@@ -2950,7 +2995,7 @@ impl Store for NatsStore {
                         if prev_entity.is_some() {
                             return Err(StoreError::AlreadyExists);
                         }
-                        let stamped = prepare_entity(None, entity)?;
+                        let stamped = self.prepare_entity(None, entity)?;
                         let (base_entity, base_etag) = match base {
                             Some((e, etag)) => (Some(e), etag),
                             None => (None, String::new()),
@@ -2978,7 +3023,7 @@ impl Store for NatsStore {
                 return Ok(wrote.written);
             }
             let key = entity_key(kind, &id);
-            let stamped = prepare_entity(None, entity)?;
+            let stamped = self.prepare_entity(None, entity)?;
             let bytes = encode_entity(&stamped);
             let rev = match tokio::time::timeout(KV_OP_TIMEOUT, self.kv.create(&key, bytes.clone()))
                 .await
@@ -3126,15 +3171,10 @@ impl Store for NatsStore {
                     |prev_entity, _prev_etag, base| {
                         let prepared = match ctx.connection_admission() {
                             crate::store::ConnectionAdmission::Active => {
-                                prepare_entity(prev_entity.as_ref(), entity)?
+                                self.prepare_entity(prev_entity.as_ref(), entity)?
                             }
                             crate::store::ConnectionAdmission::BranchMerge { base } => {
-                                trogon_atlas_core::connection_persistence::prepare_landing(
-                                    Some(base),
-                                    prev_entity.as_ref(),
-                                    entity,
-                                )
-                                .map_err(|error| StoreError::InvalidArgument(error.to_string()))?
+                                self.prepare_landing(Some(base), prev_entity.as_ref(), entity)?
                             }
                         };
                         if !force {
@@ -3234,7 +3274,7 @@ impl Store for NatsStore {
                                 found,
                             });
                         }
-                        let prepared = prepare_entity(Some(&prev), entity)?;
+                        let prepared = self.prepare_entity(Some(&prev), entity)?;
                         if !force && unchanged_entity(&prev, &prepared) {
                             return Ok(None);
                         }
@@ -3311,7 +3351,7 @@ impl Store for NatsStore {
                 // can distinguish "key vanished" from a generic backend error.
                 _ => return Err(StoreError::NotFound),
             };
-            let prepared = prepare_entity(prev.as_ref(), entity)?;
+            let prepared = self.prepare_entity(prev.as_ref(), entity)?;
             // Same no-op semantics as `put`: the etag guard must still hold,
             // and a semantically identical row is not rewritten.
             if !force {
@@ -4105,7 +4145,7 @@ impl Store for NatsStore {
                         Err(e) => break 'create Err(e),
                     };
                     let key = entity_key(*kind, &id);
-                    let stamped = match prepare_entity(None, entity) {
+                    let stamped = match self.prepare_entity(None, entity) {
                         Ok(prepared) => prepared,
                         Err(error) => break 'create Err(error),
                     };
@@ -4258,7 +4298,7 @@ impl Store for NatsStore {
                                 }
                                 _ => break 'update Err(StoreError::NotFound),
                             };
-                            let prepared = match prepare_entity(prev.as_ref(), entity) {
+                            let prepared = match self.prepare_entity(prev.as_ref(), entity) {
                                 Ok(prepared) => prepared,
                                 Err(error) => break 'update Err(error),
                             };
@@ -5309,15 +5349,15 @@ impl Store for NatsStore {
                         kind, ours, base, ..
                     } => {
                         let id = Self::validate(*kind, ours)?;
-                        trogon_atlas_core::connection_persistence::prepare_landing(
+                        self.prepare_landing(
                             base.as_deref(),
                             baseline_before(*kind, id).as_ref(),
                             ours,
                         )
                         .map(Some)
-                        .map_err(|error| StoreError::BatchFailed {
+                        .map_err(|source| StoreError::BatchFailed {
                             index,
-                            source: Box::new(StoreError::InvalidArgument(error.to_string())),
+                            source: Box::new(source),
                         })
                     }
                     BranchLandOp::Delete { .. } => Ok(None),
@@ -5615,12 +5655,7 @@ impl Store for NatsStore {
                             .ours
                             .as_ref()
                             .map(|ours| {
-                                trogon_atlas_core::connection_persistence::prepare_landing(
-                                    delta.base.as_ref(),
-                                    Some(base_entity),
-                                    ours,
-                                )
-                                .map_err(|error| StoreError::InvalidArgument(error.to_string()))
+                                self.prepare_landing(delta.base.as_ref(), Some(base_entity), ours)
                             })
                             .transpose()?;
                         let updated = trogon_atlas_proto::BranchDelta {

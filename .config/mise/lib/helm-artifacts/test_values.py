@@ -309,6 +309,25 @@ class NatsCredsValuesTest(unittest.TestCase):
                 }
                 self.assertEqual(secrets["nats-creds"], "fixture-creds")
 
+    def test_a_key_that_reads_as_a_boolean_stays_a_string(self):
+        rendered = self.render(
+            "config.natsCreds.existingSecret=fixture-creds",
+            "gitMirror.enabled=true",
+            "spicedb.endpoint=http://spicedb:50051",
+            "spicedb.presharedKey.value=fixture",
+            "spicedb.sync.enabled=true",
+            "config.natsCreds.key=true",
+        )
+        pods = self.containers(rendered)
+        for name in ["server", "reconcile", "spicedb-sync"]:
+            with self.subTest(container=name):
+                items = [
+                    v["secret"]["items"]
+                    for v in pods[name]["volumes"]
+                    if v["name"] == "nats-creds"
+                ]
+                self.assertEqual(items, [[{"key": "true", "path": "true"}]])
+
     def test_an_authenticated_server_still_refuses_an_unauthenticated_store(self):
         rendered = self.render()
         self.assertNotEqual(rendered.returncode, 0)

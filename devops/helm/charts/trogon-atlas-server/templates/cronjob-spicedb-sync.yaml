@@ -82,7 +82,7 @@ spec:
                 {{- end }}
                 {{- if $server.config.natsCreds.existingSecret }}
                 - name: TROGON_ATLAS_NATS_CREDS
-                  value: /etc/trogon-atlas/nats-creds/{{ $server.config.natsCreds.key }}
+                  value: {{ printf "/etc/trogon-atlas/nats-creds/%s" $server.config.natsCreds.key | quote }}
                 {{- end }}
                 {{- if $server.config.natsTls.existingSecret }}
                 - name: TROGON_ATLAS_NATS_TLS_CA
@@ -153,10 +153,10 @@ spec:
             {{- if $server.config.natsCreds.existingSecret }}
             - name: nats-creds
               secret:
-                secretName: {{ $server.config.natsCreds.existingSecret }}
+                secretName: {{ $server.config.natsCreds.existingSecret | quote }}
                 items:
-                  - key: {{ $server.config.natsCreds.key }}
-                    path: {{ $server.config.natsCreds.key }}
+                  - key: {{ $server.config.natsCreds.key | quote }}
+                    path: {{ $server.config.natsCreds.key | quote }}
             {{- end }}
             {{- if $server.config.natsTls.existingSecret }}
             - name: nats-tls

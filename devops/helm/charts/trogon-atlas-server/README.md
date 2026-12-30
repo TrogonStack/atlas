@@ -320,21 +320,18 @@ Not done by the server, deliberately: a daemon holding push credentials is a dif
 
 See `values.yaml` for the full list.
 
-Run NATS JetStream with `max_payload: 8388608` (8 MiB) to store every record
-Atlas accepts. An entity may be up to 1 MiB, and a branch record holds two
-images of it plus an envelope and headers.
+Run NATS JetStream with `max_payload: 8388608` (8 MiB) to accept every entity,
+which may be up to 1 MiB.
 
-Atlas also starts on the NATS default of 1 MiB and logs a warning. Entities up
-to about 512 KiB are unaffected. Above that, two images no longer fit in one
-record:
+Atlas also starts on the NATS default of 1 MiB and logs a warning. Branch,
+revision and recovery records each hold two images of an entity, so Atlas
+accepts an entity only when two of them fit in one message: about 480 KiB at
+the default. A larger one is refused before anything is written, with an error
+naming the limit, and the server logs `entity refused: larger than NATS
+max_payload allows`. Below 1 MiB Atlas refuses to start.
 
-- An edit on a branch is refused with a `storage error`. The server logs the
-  cause as `Payload size limit of ... exceeded`.
-- An edit on baseline is saved, but its revision is lost. The server logs
-  `record_revision failed` and increments `trogon_atlas.store.revisions.lost`.
-
-Alert on both log messages when running below 8 MiB.
-Below 1 MiB Atlas refuses to start.
+Do not lower `max_payload` on a store that already holds larger entities: an
+edit could then commit without its revision.
 
 Configure every server in an external NATS cluster with the same capacity; the
 Helm chart does not install or configure NATS. Stream-specific message limits
