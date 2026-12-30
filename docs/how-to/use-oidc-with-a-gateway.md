@@ -135,6 +135,11 @@ registry, namespace permissions and audience limits.
    Studio enables passthrough and the SSE change feed
    automatically. Keep the reader probe key for server information and
    readiness.
+1. To show people's names in Studio, request the scopes that carry the
+   `name`, `preferred_username` and `email` claims, usually `profile` and
+   `email`. Studio shows initials unless you set
+   `TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL` to an HTTPS picture URL containing
+   `{preferred_username}`.
 1. Open a Studio board in a fresh browser session and sign in. Verify that
    the browser returns to the original path and query. Confirm the mapped
    principal on Atlas Server and verify that a request to a protected API
@@ -174,7 +179,8 @@ issuer records one refresh exchange for both tabs. Verify the same Atlas
 principal before and after renewal.
 
 Choose **Sign in again** after session expiry, a rejected refresh or a
-restart. To end the local session, choose **Sign out** on **Overview**.
+restart. To end the local session, open the account menu on
+**Overview** and choose **Sign out**.
 This sends a same-origin `POST /auth/logout`. The issuer's own sign-in
 session remains active.
 

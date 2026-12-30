@@ -33,6 +33,7 @@ fn login_with_limit(max_session: Option<Duration>) -> Login {
         client,
         auth: ClientAuthentication::Public,
         max_session,
+        avatar: None,
         sessions: std::sync::Mutex::default(),
     }))
 }
@@ -202,6 +203,60 @@ async fn expired_attempts_and_foreign_callbacks_cannot_establish_sessions() {
 }
 
 #[tokio::test]
+async fn the_profile_belongs_to_the_session_and_ends_with_it() {
+    let mut login = login();
+    Arc::get_mut(&mut login.0).unwrap().avatar =
+        Some(AvatarUrl::parse("https://avatars.example.org/{preferred_username}").unwrap());
+    let profile = async |headers: HeaderMap| {
+        let mut request = Request::get("/auth/session").body(Body::empty()).unwrap();
+        *request.headers_mut() = headers;
+        let response = login.router().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap_or(json!(null)))
+    };
+    let unauthenticated = (StatusCode::UNAUTHORIZED, json!(null));
+    assert_eq!(profile(HeaderMap::new()).await, unauthenticated);
+
+    let mut claims = verified();
+    claims.extra.extend([
+        ("name".to_owned(), json!("Ada Viewer")),
+        ("preferred_username".to_owned(), json!("ada")),
+        ("email".to_owned(), json!(" ")),
+        ("groups".to_owned(), json!(["private-group"])),
+    ]);
+    let issued = issue_session(&login.0, &HeaderMap::new(), "/", claims, tokens()).unwrap();
+    let mut headers = browser(&issued, SESSION);
+    assert_eq!(
+        profile(headers.clone()).await,
+        (
+            StatusCode::OK,
+            json!({
+                "name": "Ada Viewer",
+                "username": "ada",
+                "email": null,
+                "avatar_url": "https://avatars.example.org/ada"
+            })
+        )
+    );
+    headers.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    logout(State(login.clone()), headers.clone()).await;
+    assert_eq!(profile(headers).await, unauthenticated);
+
+    // An issuer that shares only a subject still gets a signed-in person.
+    let issued = issue_session(&login.0, &HeaderMap::new(), "/", verified(), tokens()).unwrap();
+    assert_eq!(
+        profile(browser(&issued, SESSION)).await,
+        (
+            StatusCode::OK,
+            json!({"name": null, "username": null, "email": null, "avatar_url": null})
+        )
+    );
+}
+
+#[tokio::test]
 async fn only_access_tokens_are_relayed_until_expiry_or_same_origin_logout() {
     let login = login();
     let tokens = tokens();
@@ -309,7 +364,7 @@ fn studio_routes(
         max_pages: 50,
         ready: AtomicBool::new(false),
         stop,
-        policy: crate::web::Policy::new(),
+        policy: crate::web::Policy::new(None),
     });
     let routes = crate::router(app).layer(axum::Extension(ConnectInfo(SocketAddr::from((
         [127, 0, 0, 1],

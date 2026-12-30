@@ -536,6 +536,7 @@ print(${pythonExpr})
       ...oidcTls,
       '--set', 'auth.oidc.scopes=openid profile',
       '--set', 'auth.oidc.maxSessionSeconds=7200',
+      '--set-json', 'auth.oidc.avatarUrl="https://avatars.example/{preferred_username}"',
       '--set', 'auth.oidc.existingSecret=studio-oidc',
       '--set', 'auth.oidc.key=confidential-client',
     ]);
@@ -552,6 +553,7 @@ print(${pythonExpr})
       TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: 'https://studio.example/auth/callback',
       TROGON_ATLAS_STUDIO_OIDC_SCOPES: 'openid profile',
       TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS: '7200',
+      TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL: 'https://avatars.example/{preferred_username}',
       TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE: '/var/run/atlas-oidc/client-secret',
     });
   });

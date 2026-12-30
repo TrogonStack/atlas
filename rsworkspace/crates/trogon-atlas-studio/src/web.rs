@@ -34,13 +34,16 @@ pub struct Policy {
     hsts: bool,
 }
 impl Policy {
-    pub fn new() -> Self {
+    pub fn new(avatar_origin: Option<&str>) -> Self {
         let ws = setting("TROGON_ATLAS_STUDIO_NATS_WS_URL")
             .and_then(|s| url::Url::parse(&s).ok())
             .filter(|u| matches!(u.scheme(), "ws" | "wss"))
             .map(|url| format!(" {}", url.origin().ascii_serialization()))
             .unwrap_or_default();
-        let csp = format!("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'{ws}; frame-ancestors 'none'");
+        let avatars = avatar_origin
+            .map(|origin| format!(" {origin}"))
+            .unwrap_or_default();
+        let csp = format!("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:{avatars}; connect-src 'self'{ws}; frame-ancestors 'none'");
         Self {
             buckets: Mutex::default(),
             window: Duration::from_millis(number("RATE_WINDOW_MS", 60000) as u64),
@@ -318,11 +321,27 @@ mod tests {
     }
 
     #[test]
+    fn pictures_load_only_from_the_configured_host() {
+        let images = |origin| {
+            let policy = Policy::new(origin);
+            let csp = policy.csp.to_str().unwrap_or_default().to_owned();
+            csp.split("; ")
+                .find(|directive| directive.starts_with("img-src"))
+                .map(str::to_owned)
+        };
+        assert_eq!(images(None).as_deref(), Some("img-src 'self' data:"));
+        assert_eq!(
+            images(Some("https://avatars.example.org")).as_deref(),
+            Some("img-src 'self' data: https://avatars.example.org")
+        );
+    }
+
+    #[test]
     fn stream_reservation_covers_the_upstream_auth_check() {
         let policy = Policy {
             streams: 1,
             rate: 0,
-            ..Policy::new()
+            ..Policy::new(None)
         };
         let ip = IpAddr::from([127, 0, 0, 1]);
         let reserve = || policy.admit(ip, "/api/changes/stream");

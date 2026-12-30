@@ -96,6 +96,10 @@ spec:
             - name: TROGON_ATLAS_STUDIO_OIDC_SCOPES
               value: {{ . | quote }}
             {{- end }}
+            {{- with .avatarUrl }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .existingSecret }}
             - name: TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE
               value: /var/run/atlas-oidc/client-secret

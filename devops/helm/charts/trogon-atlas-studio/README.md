@@ -104,6 +104,13 @@ the provider requires additional scopes. Leave `auth.oidc.maxSessionSeconds`
 unset to let the issuer control renewal. Set a positive integer only to
 impose an absolute time limit in seconds from sign-in.
 
+Studio shows who is signed in from the `name`, `preferred_username` and `email`
+claims, which most issuers send only for the `profile` and `email` scopes. To
+show pictures instead of initials, set `auth.oidc.avatarUrl` to an HTTPS URL
+containing `{preferred_username}`, such as
+`https://avatars.githubusercontent.com/{preferred_username}` for GitHub logins.
+Browsers request pictures from that host directly.
+
 Studio uses each signed-in user's access token automatically. The reader key
 remains available for server information and health checks. Serve the entire
 Studio origin over HTTPS. Keep one replica or configure sticky routing for the
