@@ -1,0 +1,94 @@
+---
+name: atlas-oidc-local
+# Only the browser ports and the test gRPC endpoint leave the network namespace.
+services:
+  local:
+    image: python:3.13-slim
+    command: ["python", "/init.py"]
+    environment:
+      - INTROSPECTION_SECRET
+      - PROBE_KEY
+    volumes:
+      - ./init.py:/init.py:ro
+      - ./realm.py:/realm.py:ro
+      - auth:/auth
+      - realm:/import
+      - certificates:/tls
+    ports:
+      - "127.0.0.1:38443:38443"
+      - "127.0.0.1:38444:38444"
+      - "127.0.0.1:38445:50069"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/ready"]
+      interval: 2s
+      retries: 15
+  identity:
+    image: quay.io/keycloak/keycloak:26.7.3
+    network_mode: service:local
+    depends_on:
+      local: {condition: service_healthy}
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: https://127.0.0.1:38444
+      KC_HTTP_HOST: 127.0.0.1
+      KC_PROXY_HEADERS: xforwarded
+      TEST_PASSWORD: ${TEST_PASSWORD:?use run.py}
+      INTROSPECTION_SECRET: ${INTROSPECTION_SECRET:?use run.py}
+    volumes:
+      - realm:/opt/keycloak/data/import:ro
+  proxy:
+    image: nginx:1.30.9-alpine
+    network_mode: service:local
+    depends_on:
+      local: {condition: service_healthy}
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - certificates:/tls:ro
+  nats:
+    image: nats:2.10.22-alpine
+    network_mode: service:local
+    command: ["-c", "/etc/nats/local.conf"]
+    environment:
+      - NATS_PASSWORD
+    volumes:
+      - ./nats.conf:/etc/nats/local.conf:ro
+  server:
+    image: atlas-oidc-server:${ATLAS_REVISION}-ca
+    network_mode: service:local
+    depends_on:
+      local: {condition: service_healthy}
+      nats: {condition: service_started}
+    environment:
+      SSL_CERT_FILE: /tls/ca.pem
+      TROGON_ATLAS_AUTH_TOKENS_FILE: /auth/tokens.toml
+      TROGON_ATLAS_NATS_URL: >-
+        nats://atlas:${NATS_PASSWORD:?use run.py}@127.0.0.1:4222
+    volumes:
+      - auth:/auth:ro
+      - certificates:/tls:ro
+  studio:
+    image: atlas-oidc-studio:${ATLAS_REVISION}
+    network_mode: service:local
+    depends_on:
+      server: {condition: service_healthy}
+      proxy: {condition: service_started}
+    restart: on-failure:15
+    environment:
+      HOST: 127.0.0.1
+      PORT: "8787"
+      SSL_CERT_FILE: /tls/ca.pem
+      TROGON_ATLAS_AUTH_TOKEN: ${PROBE_KEY:?use run.py}
+      TROGON_ATLAS_GRPC: http://127.0.0.1:50069
+      # The upstream hop stays inside this isolated test namespace.
+      TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED: "true"
+      TROGON_ATLAS_STUDIO_OIDC_ISSUER: https://127.0.0.1:38444/realms/atlas
+      TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID: atlas-studio
+      TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: >-
+        https://localhost:38443/auth/callback
+    volumes:
+      - certificates:/tls:ro
+volumes:
+  certificates: &ephemeral
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=4m"}
+  auth: *ephemeral
+  realm: *ephemeral
