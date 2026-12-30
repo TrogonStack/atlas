@@ -91,6 +91,7 @@ In passthrough mode `/api/changes/stream` asks the server to vouch for the calle
 | `TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE` | unset | Mounted secret for a confidential client. Omit for a public client. |
 | `TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS` | unset | Optional positive lifetime in seconds from sign-in. Leave unset for issuer-controlled renewal. |
 | `TROGON_ATLAS_STUDIO_OIDC_SCOPES` | `openid` | Space-separated scopes including `openid` |
+| `TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN` | `true` | Start signing in as soon as a page opens without a session. Set to `false` to show a **Sign in** page and wait. |
 | `TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL` | unset | HTTPS picture URL containing `{preferred_username}`. Adds its host to the image policy. Studio shows initials when unset. |
 | `NATS_WS_AUTH_TOKEN` | _(empty)_ | The credential the NATS WebSocket listener requires, if you closed it. `/api/nats-auth` never hands it to a browser: one shared token is one shared permission set, so a bridge that authenticates its callers owes them a per-principal answer, and a bridge that does not would be publishing the credential to the stranger it was meant to stop. Setting it therefore only routes the realtime feed through `/api/changes/stream`. |
 | `TROGON_ATLAS_STUDIO_CORS_ORIGINS` | _(empty)_ | Comma-separated allowed CORS origins. Empty = same-origin only. |

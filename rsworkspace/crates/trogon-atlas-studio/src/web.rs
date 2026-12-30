@@ -242,9 +242,15 @@ async fn read(path: &str) -> Option<Vec<u8>> {
     }
     tokio::fs::read(file).await.ok()
 }
-fn oidc_document(data: Vec<u8>) -> Option<Vec<u8>> {
+fn oidc_document(data: Vec<u8>, signed_in: bool) -> Option<Vec<u8>> {
     let mut html = String::from_utf8(data).ok()?;
     let end = html.find("</head>")?;
+    if !signed_in {
+        html.insert_str(
+            end,
+            r#"<meta name="atlas-auth-state" content="signed-out">"#,
+        );
+    }
     html.insert_str(end, r#"<meta name="atlas-auth-mode" content="oidc">"#);
     Some(html.into_bytes())
 }
@@ -285,14 +291,17 @@ pub async fn assets(State(app): State<App>, uri: Uri, headers: HeaderMap) -> Res
     };
     if path == "index.html" {
         if let Some(login) = &app.login {
-            match login.bearer(&headers).await {
-                Ok(_) => (),
-                Err(SessionError::Unauthenticated) => return login.start(&uri, &headers),
+            let signed_in = match login.bearer(&headers).await {
+                Ok(_) => true,
+                Err(SessionError::Unauthenticated) if login.auto_login() => {
+                    return login.start(&uri, &headers)
+                }
+                Err(SessionError::Unauthenticated) => false,
                 Err(SessionError::Unavailable) => {
                     return StatusCode::SERVICE_UNAVAILABLE.into_response()
                 }
-            }
-            let Some(html) = oidc_document(data) else {
+            };
+            let Some(html) = oidc_document(data, signed_in) else {
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             };
             data = html;
@@ -316,8 +325,8 @@ mod tests {
 
     #[test]
     fn oidc_requires_a_place_to_declare_cookie_authentication() {
-        assert!(oidc_document(b"<html><body></body></html>".to_vec()).is_none());
-        assert!(oidc_document(vec![0xff]).is_none());
+        assert!(oidc_document(b"<html><body></body></html>".to_vec(), true).is_none());
+        assert!(oidc_document(vec![0xff], true).is_none());
     }
 
     #[test]

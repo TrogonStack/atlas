@@ -531,6 +531,14 @@ print(${pythonExpr})
     expect(() => render([...oidcTls, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
   });
 
+  it('leaves automatic sign-in to Studio unless it is set, and passes false through', () => {
+    expect(render(oidcTls)).not.toContain('TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN');
+    expect(render([...oidcTls, '--set', 'auth.oidc.autoLogin=false'])).toMatch(
+      /name: TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN\n\s+value: "false"/,
+    );
+    expect(() => render([...oidcTls, '--set-string', 'auth.oidc.autoLogin=false'])).toThrow(/must be a boolean/);
+  });
+
   it('mounts only the selected OIDC credential and supplies its file path', () => {
     const rendered = render([
       ...oidcTls,

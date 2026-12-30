@@ -15,6 +15,10 @@ fn login() -> Login {
 }
 
 fn login_with_limit(max_session: Option<Duration>) -> Login {
+    login_with(max_session, true)
+}
+
+fn login_with(max_session: Option<Duration>, auto_login: bool) -> Login {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config =
         DirectOidcConfig::try_new(ISSUER, "studio", CALLBACK_URI, None, ["openid"]).unwrap();
@@ -34,6 +38,7 @@ fn login_with_limit(max_session: Option<Duration>) -> Login {
         auth: ClientAuthentication::Public,
         max_session,
         avatar: None,
+        auto_login,
         sessions: std::sync::Mutex::default(),
     }))
 }
@@ -480,6 +485,58 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
         get("/api/model", cookie).await.unwrap().status(),
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[cfg(feature = "embed")]
+#[tokio::test]
+async fn without_auto_login_signing_in_waits_for_the_person() {
+    let login = login_with(None, false);
+    let (routes, _stop) = studio_routes(&login, true);
+    let get = |path: &str, headers: HeaderMap| {
+        let mut request = Request::get(path).body(Body::empty()).unwrap();
+        *request.headers_mut() = headers;
+        routes.clone().oneshot(request)
+    };
+    let path = "/em/shop/checkout?branch=main";
+    let signed_out = r#"<meta name="atlas-auth-state" content="signed-out">"#;
+    let page = async |headers: HeaderMap| {
+        let response = get(path, headers).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+
+    let html = page(HeaderMap::new()).await;
+    assert!(html.contains(signed_out));
+    assert!(html.contains(r#"<meta name="atlas-auth-mode" content="oidc">"#));
+    let protected = get("/api/model", HeaderMap::new()).await.unwrap();
+    assert_eq!(protected.status(), StatusCode::UNAUTHORIZED);
+
+    let asked = get("/auth/login?return_to=%2Fem%2Fshop", HeaderMap::new());
+    assert_eq!(asked.await.unwrap().status(), StatusCode::SEE_OTHER);
+
+    let issued = issue_session(&login.0, &HeaderMap::new(), path, verified(), tokens()).unwrap();
+    let mut cookie = browser(&issued, SESSION);
+    assert!(!page(cookie.clone()).await.contains(signed_out));
+    cookie.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    let mut end = Request::post("/auth/logout").body(Body::empty()).unwrap();
+    *end.headers_mut() = cookie.clone();
+    let ended = routes.clone().oneshot(end).await.unwrap();
+    assert_eq!(ended.status(), StatusCode::NO_CONTENT);
+    assert!(page(cookie).await.contains(signed_out));
+}
+
+#[test]
+fn auto_login_accepts_only_true_or_false() {
+    assert!(auto_login("true").unwrap());
+    assert!(!auto_login("false").unwrap());
+    for raw in ["", "0", "no", "False"] {
+        assert!(auto_login(raw).is_err());
+    }
 }
 
 fn renewable(login: &Login) -> (HeaderMap, Session) {
