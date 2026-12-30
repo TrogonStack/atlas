@@ -15,6 +15,10 @@ fn login() -> Login {
 }
 
 fn login_with_limit(max_session: Option<Duration>) -> Login {
+    login_with(max_session, true)
+}
+
+fn login_with(max_session: Option<Duration>, auto_login: bool) -> Login {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config =
         DirectOidcConfig::try_new(ISSUER, "studio", CALLBACK_URI, None, ["openid"]).unwrap();
@@ -33,6 +37,8 @@ fn login_with_limit(max_session: Option<Duration>) -> Login {
         client,
         auth: ClientAuthentication::Public,
         max_session,
+        avatar: None,
+        auto_login,
         sessions: std::sync::Mutex::default(),
     }))
 }
@@ -202,6 +208,60 @@ async fn expired_attempts_and_foreign_callbacks_cannot_establish_sessions() {
 }
 
 #[tokio::test]
+async fn the_profile_belongs_to_the_session_and_ends_with_it() {
+    let mut login = login();
+    Arc::get_mut(&mut login.0).unwrap().avatar =
+        Some(AvatarUrl::parse("https://avatars.example.org/{preferred_username}").unwrap());
+    let profile = async |headers: HeaderMap| {
+        let mut request = Request::get("/auth/session").body(Body::empty()).unwrap();
+        *request.headers_mut() = headers;
+        let response = login.router().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap_or(json!(null)))
+    };
+    let unauthenticated = (StatusCode::UNAUTHORIZED, json!(null));
+    assert_eq!(profile(HeaderMap::new()).await, unauthenticated);
+
+    let mut claims = verified();
+    claims.extra.extend([
+        ("name".to_owned(), json!("Ada Viewer")),
+        ("preferred_username".to_owned(), json!("ada")),
+        ("email".to_owned(), json!(" ")),
+        ("groups".to_owned(), json!(["private-group"])),
+    ]);
+    let issued = issue_session(&login.0, &HeaderMap::new(), "/", claims, tokens()).unwrap();
+    let mut headers = browser(&issued, SESSION);
+    assert_eq!(
+        profile(headers.clone()).await,
+        (
+            StatusCode::OK,
+            json!({
+                "name": "Ada Viewer",
+                "username": "ada",
+                "email": null,
+                "avatar_url": "https://avatars.example.org/ada"
+            })
+        )
+    );
+    headers.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    logout(State(login.clone()), headers.clone()).await;
+    assert_eq!(profile(headers).await, unauthenticated);
+
+    // An issuer that shares only a subject still gets a signed-in person.
+    let issued = issue_session(&login.0, &HeaderMap::new(), "/", verified(), tokens()).unwrap();
+    assert_eq!(
+        profile(browser(&issued, SESSION)).await,
+        (
+            StatusCode::OK,
+            json!({"name": null, "username": null, "email": null, "avatar_url": null})
+        )
+    );
+}
+
+#[tokio::test]
 async fn only_access_tokens_are_relayed_until_expiry_or_same_origin_logout() {
     let login = login();
     let tokens = tokens();
@@ -361,7 +421,7 @@ fn studio(
         max_pages: 50,
         ready: std::sync::atomic::AtomicBool::new(false),
         stop,
-        policy: crate::web::Policy::new(),
+        policy: crate::web::Policy::new(None),
     });
     (app, tx)
 }
@@ -525,6 +585,58 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
         get("/api/model", cookie).await.unwrap().status(),
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[cfg(feature = "embed")]
+#[tokio::test]
+async fn without_auto_login_signing_in_waits_for_the_person() {
+    let login = login_with(None, false);
+    let (routes, _stop) = studio_routes(&login, true);
+    let get = |path: &str, headers: HeaderMap| {
+        let mut request = Request::get(path).body(Body::empty()).unwrap();
+        *request.headers_mut() = headers;
+        routes.clone().oneshot(request)
+    };
+    let path = "/em/shop/checkout?branch=main";
+    let signed_out = r#"<meta name="atlas-auth-state" content="signed-out">"#;
+    let page = async |headers: HeaderMap| {
+        let response = get(path, headers).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+
+    let html = page(HeaderMap::new()).await;
+    assert!(html.contains(signed_out));
+    assert!(html.contains(r#"<meta name="atlas-auth-mode" content="oidc">"#));
+    let protected = get("/api/model", HeaderMap::new()).await.unwrap();
+    assert_eq!(protected.status(), StatusCode::UNAUTHORIZED);
+
+    let asked = get("/auth/login?return_to=%2Fem%2Fshop", HeaderMap::new());
+    assert_eq!(asked.await.unwrap().status(), StatusCode::SEE_OTHER);
+
+    let issued = issue_session(&login.0, &HeaderMap::new(), path, verified(), tokens()).unwrap();
+    let mut cookie = browser(&issued, SESSION);
+    assert!(!page(cookie.clone()).await.contains(signed_out));
+    cookie.insert(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    let mut end = Request::post("/auth/logout").body(Body::empty()).unwrap();
+    *end.headers_mut() = cookie.clone();
+    let ended = routes.clone().oneshot(end).await.unwrap();
+    assert_eq!(ended.status(), StatusCode::NO_CONTENT);
+    assert!(page(cookie).await.contains(signed_out));
+}
+
+#[test]
+fn auto_login_accepts_only_true_or_false() {
+    assert!(auto_login("true").unwrap());
+    assert!(!auto_login("false").unwrap());
+    for raw in ["", "0", "no", "False"] {
+        assert!(auto_login(raw).is_err());
+    }
 }
 
 fn renewable(login: &Login) -> (HeaderMap, Session) {

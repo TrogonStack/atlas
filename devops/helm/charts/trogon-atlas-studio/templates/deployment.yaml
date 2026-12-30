@@ -94,14 +94,26 @@ spec:
             {{- end }}
             {{- end }}
             {{- if hasKey . "maxSessionSeconds" }}
-            {{- if not (regexMatch "^[1-9][0-9]*$" (toString .maxSessionSeconds)) }}
+            {{- $maxSessionSeconds := include "trogon-atlas-studio.number" .maxSessionSeconds }}
+            {{- if not (regexMatch "^[1-9][0-9]*$" $maxSessionSeconds) }}
             {{- fail "auth.oidc.maxSessionSeconds must be a positive integer" }}
             {{- end }}
             - name: TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS
-              value: {{ .maxSessionSeconds | quote }}
+              value: {{ $maxSessionSeconds | quote }}
             {{- end }}
             {{- with .scopes }}
             - name: TROGON_ATLAS_STUDIO_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if hasKey . "autoLogin" }}
+            {{- if not (kindIs "bool" .autoLogin) }}
+            {{- fail "auth.oidc.autoLogin must be a boolean" }}
+            {{- end }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN
+              value: {{ .autoLogin | quote }}
+            {{- end }}
+            {{- with .avatarUrl }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL
               value: {{ . | quote }}
             {{- end }}
             {{- if .existingSecret }}

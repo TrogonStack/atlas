@@ -61,11 +61,20 @@ export function clearCredential(): void {
   setCredential('');
 }
 
-export function usesOidc(): boolean {
+function declares(name: string, content: string): boolean {
   return (
     typeof document !== 'undefined' &&
-    document.head.querySelector('meta[name="atlas-auth-mode"]')?.getAttribute('content') === 'oidc'
+    document.head.querySelector(`meta[name="${name}"]`)?.getAttribute('content') === content
   );
+}
+
+export function usesOidc(): boolean {
+  return declares('atlas-auth-mode', 'oidc');
+}
+
+/** The server sent this page without a session instead of starting a sign-in. */
+export function loadedSignedOut(): boolean {
+  return usesOidc() && declares('atlas-auth-state', 'signed-out');
 }
 
 /** Header for a request that should carry the browser's identity. */

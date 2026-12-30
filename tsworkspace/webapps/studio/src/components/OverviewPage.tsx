@@ -8,8 +8,9 @@
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
 import { ReactFlowProvider } from '@xyflow/react';
-import { BookOpen, Boxes, Compass, Eye, Library, LogOut, ScrollText, Search, SearchX } from 'lucide-react';
+import { BookOpen, Boxes, Compass, Eye, Library, ScrollText, Search, SearchX } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { AccountMenu } from '@/components/AccountMenu';
 import type { Selection } from '@/components/canvas/Board';
 import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
 import { DomainChartBoard } from '@/components/canvas/DomainChartBoard';
@@ -139,33 +140,6 @@ function persistMode(mode: OverviewMode) {
   } catch {
     // localStorage may be unavailable; URL is the source of truth.
   }
-}
-
-function SignOut({ onSignedOut }: { onSignedOut: () => void }) {
-  const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
-
-  async function signOut() {
-    setState('pending');
-    try {
-      const response = await fetch('/auth/logout', { method: 'POST', redirect: 'error' });
-      if (response.status === 204) {
-        onSignedOut();
-        return;
-      }
-    } catch {
-      // Keep the page open until Studio confirms that the session ended.
-    }
-    setState('failed');
-  }
-
-  return (
-    <>
-      <Button variant="outline" size="sm" disabled={state === 'pending'} onClick={signOut}>
-        <LogOut aria-hidden="true" /> Sign out
-      </Button>
-      {state === 'failed' && <span role="alert">Could not sign out. Try again.</span>}
-    </>
-  );
 }
 
 export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
@@ -508,7 +482,6 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
             >
               <Eye aria-hidden="true" /> Feature Preview
             </Button>
-            {onSignedOut && <SignOut onSignedOut={onSignedOut} />}
             {previewOpen && (
               <Suspense fallback={null}>
                 <FeaturePreviewDialog
@@ -520,6 +493,7 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
                 />
               </Suspense>
             )}
+            {onSignedOut && <AccountMenu onSignedOut={onSignedOut} />}
           </div>
         </div>
         <div className="mt-3 flex max-w-xl items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm">

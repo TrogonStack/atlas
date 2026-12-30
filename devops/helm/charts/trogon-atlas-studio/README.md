@@ -104,6 +104,17 @@ the provider requires additional scopes. Leave `auth.oidc.maxSessionSeconds`
 unset to let the issuer control renewal. Set a positive integer only to
 impose an absolute time limit in seconds from sign-in.
 
+Studio shows who is signed in from the `name`, `preferred_username` and `email`
+claims, which most issuers send only for the `profile` and `email` scopes. To
+show pictures instead of initials, set `auth.oidc.avatarUrl` to an HTTPS URL
+containing `{preferred_username}`, such as
+`https://avatars.githubusercontent.com/{preferred_username}` for GitHub logins.
+Browsers request pictures from that host directly.
+
+Opening Studio without a session starts signing in right away. Set
+`auth.oidc.autoLogin: false` to show a **Sign in** page and wait, so that
+**Sign out** also holds after a reload.
+
 Set `auth.oidc.apiTokens: true` to let API clients use the same Studio with
 `Authorization: Bearer`. It is off by default. See
 [Accept API tokens beside browser sign-in](../../../../docs/how-to/use-oidc-with-a-gateway.md#accept-api-tokens-beside-browser-sign-in).

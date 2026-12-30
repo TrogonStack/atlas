@@ -53,7 +53,7 @@ async function login(context, page) {
   await page.locator('#password').fill(password);
   await page.locator('#kc-login').click();
   await page.waitForURL(destination);
-  await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  await page.getByRole('button', { name: /^Account/ }).waitFor();
 
   stage = 'session cookie attributes';
   const cookies = await context.cookies(studio);
@@ -139,7 +139,7 @@ async function run(browser, context) {
   stage = 'second Studio tab';
   const second = await context.newPage();
   await second.goto(studio);
-  await second.getByRole('button', { name: 'Sign out' }).waitFor();
+  await second.getByRole('button', { name: /^Account/ }).waitFor();
   stage = 'opening SSE';
   await openFeed(second);
   const start = performance.now();
@@ -165,7 +165,8 @@ async function run(browser, context) {
 
   stage = 'Studio logout';
   const loggedOut = first.waitForResponse(studio + '/auth/logout');
-  await first.getByRole('button', { name: 'Sign out' }).click();
+  await first.getByRole('button', { name: /^Account/ }).click();
+  await first.getByRole('menuitem', { name: 'Sign out' }).click();
   check((await loggedOut).status() === 204);
   await first.getByRole('heading', { name: 'Signed out of Studio' }).waitFor();
   stage = 'both tabs and open SSE after logout';

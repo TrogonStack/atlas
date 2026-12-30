@@ -140,19 +140,19 @@ spec:
             - name: TROGON_ATLAS_NATS_SUBJECT_ROOT
               value: {{ $server.config.natsSubjectRoot | quote }}
             - name: TROGON_ATLAS_CHANGES_MAX_AGE_DAYS
-              value: {{ $server.config.changesMaxAgeDays | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.changesMaxAgeDays | quote }}
             - name: TROGON_ATLAS_CHANGES_MAX_MSGS
-              value: {{ $server.config.changesMaxMsgs | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.changesMaxMsgs | quote }}
             - name: TROGON_ATLAS_CHANGES_MAX_BYTES
-              value: {{ $server.config.changesMaxBytes | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.changesMaxBytes | quote }}
             - name: TROGON_ATLAS_MAX_MESSAGE_BYTES
               value: {{ $server.config.maxMessageBytes | int64 | quote }}
             - name: TROGON_ATLAS_CONCURRENCY_LIMIT
-              value: {{ $server.config.concurrencyLimit | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.concurrencyLimit | quote }}
             - name: TROGON_ATLAS_RPC_TIMEOUT_SECS
-              value: {{ $server.config.rpcTimeoutSecs | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.rpcTimeoutSecs | quote }}
             - name: TROGON_ATLAS_SHUTDOWN_DRAIN_SECS
-              value: {{ $server.config.shutdownDrainSecs | quote }}
+              value: {{ include "trogon-atlas-server.number" $server.config.shutdownDrainSecs | quote }}
             - name: RUST_LOG
               value: {{ $server.config.logLevel | quote }}
             {{- with $server.config.otlpEndpoint }}

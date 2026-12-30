@@ -92,3 +92,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "trogon-atlas-studio.grpcUrl" -}}
 {{- default (printf "http://%s:%d" (include "trogon-atlas-studio.serverFullname" .) (int .Values.server.port)) .Values.config.grpcUrl }}
 {{- end }}
+
+{{/*
+Helm reads numbers as floats, which print as 1e+06 from a million up. Anything
+but a whole number passes through unchanged, so it is refused and not truncated.
+*/}}
+{{- define "trogon-atlas-studio.number" -}}
+{{- if and (kindIs "float64" .) (eq . (floor .)) }}
+{{- int64 . }}
+{{- else }}
+{{- . }}
+{{- end }}
+{{- end }}

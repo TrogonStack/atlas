@@ -11,10 +11,10 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
-    Router,
+    Json, Router,
 };
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use trogon_claims::SubjectId;
 use trogon_oidc::{
@@ -23,11 +23,14 @@ use trogon_oidc::{
 };
 use uuid::Uuid;
 
+use crate::avatar::{AvatarUrl, AVATAR_URL_ENV};
+
 const CALLBACK: &str = "/auth/callback";
 const PENDING: &str = "__Host-atlas-login";
 const SESSION: &str = "__Host-atlas-session";
 const LOGIN_SECONDS: u64 = 300;
 const MAX_SESSION_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS";
+const AUTO_LOGIN_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN";
 const MAX_ENTRIES: usize = 4096;
 pub(crate) const REFRESH_BACKOFF: Duration = Duration::from_secs(5);
 
@@ -45,6 +48,8 @@ struct Provider {
     client: OidcClient,
     auth: ClientAuthentication,
     max_session: Option<Duration>,
+    avatar: Option<AvatarUrl>,
+    auto_login: bool,
     sessions: std::sync::Mutex<Store>,
 }
 
@@ -270,6 +275,11 @@ fn session_limit(raw: &str) -> anyhow::Result<Duration> {
     Ok(duration)
 }
 
+fn auto_login(raw: &str) -> anyhow::Result<bool> {
+    raw.parse()
+        .with_context(|| format!("{AUTO_LOGIN_ENV} must be true or false"))
+}
+
 impl Login {
     pub(crate) async fn from_env() -> anyhow::Result<Option<Self>> {
         let Some(config) =
@@ -280,6 +290,11 @@ impl Login {
         let max_session = env::var_os(MAX_SESSION_ENV)
             .map(|v| session_limit(v.to_str().unwrap_or_default()))
             .transpose()?;
+        let avatar = env::var_os(AVATAR_URL_ENV)
+            .map(|v| AvatarUrl::parse(v.to_str().unwrap_or_default()))
+            .transpose()?;
+        let auto_login = env::var_os(AUTO_LOGIN_ENV)
+            .map_or(Ok(true), |v| auto_login(v.to_str().unwrap_or_default()))?;
         let auth = match &config.client_secret_file {
             Some(path) => {
                 let secret = SecretString::from(
@@ -301,8 +316,18 @@ impl Login {
             client,
             auth,
             max_session,
+            avatar,
+            auto_login,
             sessions: std::sync::Mutex::default(),
         }))))
+    }
+
+    pub(crate) fn avatar_origin(&self) -> Option<&str> {
+        self.0.avatar.as_ref().map(AvatarUrl::origin)
+    }
+
+    pub(crate) fn auto_login(&self) -> bool {
+        self.0.auto_login
     }
 
     pub(crate) fn router(&self) -> Router {
@@ -320,6 +345,7 @@ impl Login {
                 ),
             )
             .route(CALLBACK, get(callback))
+            .route("/auth/session", get(session))
             .route("/auth/logout", post(logout))
             .with_state(self.clone())
     }
@@ -631,6 +657,48 @@ fn establish(
     set_cookie(&mut response, PENDING, Uuid::nil(), Some(0));
     set_cookie(&mut response, SESSION, id, ttl.map(|d| d.as_secs()));
     Ok(response)
+}
+
+/// What the browser may show about the person who is signed in.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Profile {
+    name: Option<String>,
+    username: Option<String>,
+    email: Option<String>,
+    avatar_url: Option<String>,
+}
+
+impl Profile {
+    fn new(claims: &IdTokenClaims, avatar: Option<&AvatarUrl>) -> Self {
+        let claim = |key: &str| {
+            let value = claims.extra.get(key)?.as_str()?.trim();
+            (!value.is_empty()).then(|| value.to_owned())
+        };
+        let username = claim("preferred_username");
+        Self {
+            name: claim("name"),
+            avatar_url: avatar
+                .zip(username.as_deref())
+                .and_then(|(avatar, username)| avatar.for_username(username)),
+            username,
+            email: claim("email"),
+        }
+    }
+}
+
+async fn session(State(login): State<Login>, headers: HeaderMap) -> Result<Response, StatusCode> {
+    login.bearer(&headers).await.map_err(|error| match error {
+        SessionError::Unauthenticated => StatusCode::UNAUTHORIZED,
+        SessionError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    })?;
+    let identity = cookie(&headers, SESSION)
+        .and_then(|id| {
+            let sessions = login.0.sessions();
+            sessions.active.get(&id).map(|s| s.identity.clone())
+        })
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let profile = Profile::new(identity.claims(), login.0.avatar.as_ref());
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(profile)).into_response())
 }
 
 async fn logout(State(login): State<Login>, headers: HeaderMap) -> Response {
