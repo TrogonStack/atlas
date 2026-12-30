@@ -33,7 +33,7 @@ trogon-atlas-authzed = { workspace = true }
 trogon-atlas-client = { workspace = true }
 trogon-atlas-mcp = { workspace = true }
 tonic = { workspace = true, features = ["tls-connect-info"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "ring", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 tonic-health = { workspace = true }
 tonic-types = { workspace = true }
 axum = { version = "0.8", default-features = false }

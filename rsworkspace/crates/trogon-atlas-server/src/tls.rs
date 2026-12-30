@@ -18,7 +18,7 @@ use tokio_rustls::{
     rustls::{
         self,
         pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer},
-        ServerConfig,
+        ConfigBuilder, ServerConfig, WantsVerifier,
     },
     server::TlsStream,
 };
@@ -42,6 +42,11 @@ pub enum TlsConfigError {
     Rustls(#[from] rustls::Error),
 }
 
+fn server_config_builder() -> Result<ConfigBuilder<ServerConfig, WantsVerifier>, rustls::Error> {
+    ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .with_safe_default_protocol_versions()
+}
+
 #[derive(Clone)]
 pub struct TlsAcceptor {
     acceptor: tokio_rustls::TlsAcceptor,
@@ -57,11 +62,9 @@ impl TlsAcceptor {
             return Err(TlsConfigError::EmptyCertificateChain);
         }
         let key = PrivateKeyDer::from_pem_slice(private_key).map_err(TlsConfigError::PrivateKey)?;
-        let mut config =
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()?
-                .with_no_client_auth()
-                .with_single_cert(certs, key)?;
+        let mut config = server_config_builder()?
+            .with_no_client_auth()
+            .with_single_cert(certs, key)?;
         config.alpn_protocols = vec![ALPN_H2.to_vec(), ALPN_HTTP_1_1.to_vec()];
         Ok(Self {
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)),
@@ -156,25 +159,18 @@ impl Stream for TlsIncoming {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use super::rustls;
 
     #[test]
-    fn explicit_ring_provider_builds_when_rustls_features_are_ambiguous() {
-        let automatic_builder = std::panic::catch_unwind(super::rustls::ServerConfig::builder);
-        assert!(
-            automatic_builder.is_err(),
-            "the workspace enables both ring and aws-lc-rs, so implicit provider selection must fail"
-        );
-        let builder = match super::rustls::ServerConfig::builder_with_provider(Arc::new(
-            super::rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        {
-            Ok(builder) => builder,
-            Err(error) => {
-                panic!("the explicit ring provider supports the configured protocols: {error}")
-            }
-        };
-        let _config = builder.with_no_client_auth();
+    fn server_uses_aws_lc_rs_default_key_exchange_groups() -> Result<(), rustls::Error> {
+        let builder = super::server_config_builder()?;
+        let expected = rustls::crypto::aws_lc_rs::default_provider();
+        assert!(builder
+            .crypto_provider()
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .eq(expected.kx_groups.iter().map(|group| group.name())));
+        Ok(())
     }
 }

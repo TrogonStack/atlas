@@ -15,7 +15,7 @@ fn login() -> Login {
 }
 
 fn login_with_limit(max_session: Option<Duration>) -> Login {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config =
         DirectOidcConfig::try_new(ISSUER, "studio", CALLBACK_URI, None, ["openid"]).unwrap();
     let client = OidcClient::from_metadata(
