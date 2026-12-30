@@ -6,7 +6,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { buttonVariants } from '@/components/ui/button';
 import { subscribeUnauthenticated } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
-import { usesOidc } from '@/lib/credential';
+import { loadedSignedOut, usesOidc } from '@/lib/credential';
 import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { type DecisionRoute, parseDecisionsPath } from '@/lib/decision-log';
 import { isSafeNamespace } from '../shared/safe-namespace.mjs';
@@ -186,6 +186,34 @@ function ChunkLoadFallback({ error, reset }: { error: Error; reset: () => void }
   );
 }
 
+const SIGN_IN_PROMPTS = {
+  arrived: { title: 'Sign in to Studio', detail: 'Continue with your identity provider.', action: 'Sign in' },
+  signedOut: {
+    title: 'Signed out of Studio',
+    detail: 'Your identity provider may still have an active session.',
+    action: 'Sign in again',
+  },
+  expired: {
+    title: 'Sign in to continue',
+    detail: 'Studio could not verify your session.',
+    action: 'Sign in again',
+  },
+};
+
+function SignInPage({ reason }: { reason: keyof typeof SIGN_IN_PROMPTS }) {
+  const { title, detail, action } = SIGN_IN_PROMPTS[reason];
+  const destination = encodeURIComponent(window.location.pathname + window.location.search);
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-foreground">
+      <h1 className="text-lg font-semibold">{title}</h1>
+      <p className="text-sm text-muted-foreground">{detail}</p>
+      <a href={`/auth/login?return_to=${destination}`} className={buttonVariants()}>
+        {action}
+      </a>
+    </main>
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(parseLocation);
   const [signedOut, setSignedOut] = useState(false);
@@ -200,22 +228,9 @@ export default function App() {
   useEffect(() => subscribeUnauthenticated((message) => setAuthFailure(message)), []);
 
   const oidc = usesOidc();
-  if (oidc && (signedOut || authFailure !== null)) {
-    const destination = encodeURIComponent(window.location.pathname + window.location.search);
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-foreground">
-        <h1 className="text-lg font-semibold">{signedOut ? 'Signed out of Studio' : 'Sign in to continue'}</h1>
-        <p className="text-sm text-muted-foreground">
-          {signedOut
-            ? 'Your identity provider may still have an active session.'
-            : 'Studio could not verify your session.'}
-        </p>
-        <a href={`/auth/login?return_to=${destination}`} className={buttonVariants()}>
-          Sign in again
-        </a>
-      </main>
-    );
-  }
+  if (loadedSignedOut()) return <SignInPage reason="arrived" />;
+  if (oidc && signedOut) return <SignInPage reason="signedOut" />;
+  if (oidc && authFailure !== null) return <SignInPage reason="expired" />;
 
   return (
     <ErrorBoundary fallback={(props) => <ChunkLoadFallback {...props} />}>

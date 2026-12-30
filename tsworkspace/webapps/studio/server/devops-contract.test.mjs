@@ -531,11 +531,20 @@ print(${pythonExpr})
     expect(() => render([...oidcTls, '--set', 'auth.oidc.maxSessionSeconds=0'])).toThrow(/positive integer/);
   });
 
+  it('leaves automatic sign-in to Studio unless it is set, and passes false through', () => {
+    expect(render(oidcTls)).not.toContain('TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN');
+    expect(render([...oidcTls, '--set', 'auth.oidc.autoLogin=false'])).toMatch(
+      /name: TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN\n\s+value: "false"/,
+    );
+    expect(() => render([...oidcTls, '--set-string', 'auth.oidc.autoLogin=false'])).toThrow(/must be a boolean/);
+  });
+
   it('mounts only the selected OIDC credential and supplies its file path', () => {
     const rendered = render([
       ...oidcTls,
       '--set', 'auth.oidc.scopes=openid profile',
       '--set', 'auth.oidc.maxSessionSeconds=7200',
+      '--set-json', 'auth.oidc.avatarUrl="https://avatars.example/{preferred_username}"',
       '--set', 'auth.oidc.existingSecret=studio-oidc',
       '--set', 'auth.oidc.key=confidential-client',
     ]);
@@ -552,6 +561,7 @@ print(${pythonExpr})
       TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: 'https://studio.example/auth/callback',
       TROGON_ATLAS_STUDIO_OIDC_SCOPES: 'openid profile',
       TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS: '7200',
+      TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL: 'https://avatars.example/{preferred_username}',
       TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE: '/var/run/atlas-oidc/client-secret',
     });
   });

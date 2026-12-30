@@ -1,4 +1,5 @@
 mod api;
+mod avatar;
 mod board;
 mod login;
 mod rpc;
@@ -83,6 +84,7 @@ impl Studio {
         }
         let ms = number("GRPC_TIMEOUT_MS", 15000);
         let timeout = Duration::from_millis(if ms == 0 { 15000 } else { ms as u64 });
+        let policy = web::Policy::new(login.as_ref().and_then(Login::avatar_origin));
         Ok(Arc::new(Self {
             upstream: Upstream::new(&endpoint, timeout)?,
             login,
@@ -92,7 +94,7 @@ impl Studio {
             max_pages: number("MAX_PAGES", 50).max(1),
             ready: AtomicBool::new(false),
             stop,
-            policy: web::Policy::new(),
+            policy,
         }))
     }
     async fn monitor(self: Arc<Self>) {

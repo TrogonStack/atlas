@@ -95,21 +95,13 @@ describe('OverviewPage', () => {
     cleanup();
   });
 
-  it('only reports sign-out after the server closes the session', async () => {
-    const onSignedOut = vi.fn();
-    const logout = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(null, { status: 403 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', logout);
-    render(<OverviewPage onSignedOut={onSignedOut} />);
-    const button = await screen.findByRole('button', { name: 'Sign out' });
-    fireEvent.click(button);
-    await screen.findByText('Could not sign out. Try again.');
-    expect(onSignedOut).not.toHaveBeenCalled();
-    expect(logout).toHaveBeenCalledWith('/auth/logout', { method: 'POST', redirect: 'error' });
-    await act(async () => fireEvent.click(button));
-    expect(onSignedOut).toHaveBeenCalledOnce();
+  it('offers the account menu only to a browser session', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    const { rerender } = render(<OverviewPage />);
+    await screen.findByRole('button', { name: 'Feature Preview' });
+    expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
+    rerender(<OverviewPage onSignedOut={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
   });
 
   it('shows the glossary and exposes the vocabulary explorer only after opting in', async () => {

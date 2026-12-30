@@ -7,6 +7,9 @@ test('OIDC sign out sends the Studio origin under the shipped no-referrer policy
     const body = (await response.text()).replace('</head>', '<meta name="atlas-auth-mode" content="oidc"></head>');
     await route.fulfill({ response, body, headers: { ...response.headers(), 'referrer-policy': 'no-referrer' } });
   });
+  await page.route('/auth/session', (route) =>
+    route.fulfill({ json: { name: 'Ada Viewer', username: 'ada', email: null, avatar_url: null } }),
+  );
   await page.route('/auth/logout', async (route) => {
     const request = route.request();
     const origin = await request.headerValue('origin');
@@ -16,7 +19,8 @@ test('OIDC sign out sends the Studio origin under the shipped no-referrer policy
 
   await page.goto('/');
   const logout = page.waitForRequest('/auth/logout');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Account: Ada Viewer' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
   const request = await logout;
   expect(request.method()).toBe('POST');
   expect(await request.headerValue('referer')).toBeNull();
