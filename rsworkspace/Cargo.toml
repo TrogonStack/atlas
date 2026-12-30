@@ -10,6 +10,7 @@ members = [
   "crates/trogon-atlas-semconv",
   "crates/trogon-atlas-server",
   "crates/trogon-atlas-store",
+  "crates/trogon-atlas-studio",
   "crates/trogon-atlas-testsupport",
   "crates/trogon-atlas-types",
 ]

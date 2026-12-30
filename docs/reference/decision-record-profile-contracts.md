@@ -182,7 +182,7 @@ as, or merged with, the Decision's native status.
   Documents.
 - `rsworkspace/crates/trogon-atlas-core/src/agent_metadata.rs` also holds the
   participant rules, their reference extraction and retargeting.
-- `tsworkspace/webapps/studio/server/index.mjs`: the protobuf load list and
-  the native metadata type list.
+- `rsworkspace/crates/trogon-atlas-studio/src/bridge/` decodes native metadata
+  using the compiled Atlas descriptors.
 - `tsworkspace/webapps/studio/src/lib/agent-metadata.ts`: the read-only
   Inspector projection.

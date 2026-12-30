@@ -47,6 +47,16 @@ impl Catalog {
         }
     }
 
+    /// The Decision or Document as it was read.
+    pub fn entity(&self, reference: &pb::EntityRef) -> Option<&pb::Entity> {
+        let id = reference.id.as_ref()?;
+        match reference.kind() {
+            pb::EntityKind::Decision => self.decisions.get(&key(id)),
+            pb::EntityKind::Document => self.documents.get(&key(id)),
+            _ => None,
+        }
+    }
+
     pub fn document(&self, id: &pb::Id) -> Option<&pb::Document> {
         match &self.documents.get(&key(id))?.kind {
             Some(pb::entity::Kind::Document(document)) => Some(document),
@@ -171,12 +181,17 @@ pub fn attachments(document: &pb::Document) -> Vec<&pb::Id> {
     found
 }
 
+/// A client that reads answers as large as the server sends them. The images
+/// of one record can exceed the default limit.
+pub fn unlimited(client: Client) -> Client {
+    client
+        .max_decoding_message_size(MAX_MESSAGE_BYTES)
+        .max_encoding_message_size(MAX_MESSAGE_BYTES)
+}
+
 /// Read what the log needs from the client's branch.
 pub async fn fetch(client: &Client, layout: &Layout) -> Result<Catalog> {
-    let client = client
-        .clone()
-        .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
+    let client = unlimited(client.clone());
     settled(|| {
         let mut client = client.clone();
         async move { read(&mut client, &layout.namespace).await }
@@ -234,17 +249,8 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Option<Catalog>> {
     // the second round reads what the first one revealed. Whatever is still
     // missing after that is reported by the render.
     for _ in 0..2 {
-        for keys in catalog.missing(namespace)?.chunks(PAGE_SIZE) {
-            let found = client
-                .batch_get_entities(pb::BatchGetEntitiesRequest {
-                    keys: keys.to_vec(),
-                    dense: false,
-                })
-                .await
-                .context("BatchGetEntities failed")?
-                .into_inner();
-            catalog.extend(found.entities);
-        }
+        let missing = catalog.missing(namespace)?;
+        catalog.extend(exact(client, &missing).await?);
     }
 
     let namespaces: BTreeSet<String> = catalog
@@ -270,6 +276,23 @@ async fn read(client: &mut Client, namespace: &str) -> Result<Option<Catalog>> {
     refuse_partial(namespace, state.truncated)?;
     let agrees = catalog.agrees_with(namespace, &state.entries)?;
     Ok(agrees.then_some(catalog))
+}
+
+/// These entities, without the ones the client cannot see.
+pub async fn exact(client: &mut Client, wanted: &[pb::EntityRef]) -> Result<Vec<pb::Entity>> {
+    let mut found = Vec::new();
+    for keys in wanted.chunks(PAGE_SIZE) {
+        let page = client
+            .batch_get_entities(pb::BatchGetEntitiesRequest {
+                keys: keys.to_vec(),
+                dense: false,
+            })
+            .await
+            .context("BatchGetEntities failed")?
+            .into_inner();
+        found.extend(page.entities);
+    }
+    Ok(found)
 }
 
 fn refuse_partial(namespace: &str, truncated: bool) -> Result<()> {

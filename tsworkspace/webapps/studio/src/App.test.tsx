@@ -43,6 +43,8 @@ vi.mock('@/components/DecisionRecordPage', () => ({
 }));
 
 import App from './App';
+import { reportUnauthenticated } from '@/lib/api';
+import { authHeaders, setCredential } from '@/lib/credential';
 import { resetFeatureFlagsForTests } from '@/lib/feature-flags';
 
 function renderApp() {
@@ -64,6 +66,27 @@ describe('App routing', () => {
     cleanup();
     window.history.replaceState(null, '', '/');
     vi.restoreAllMocks();
+  });
+
+  it('requests a fresh browser session instead of prompting for a key when OIDC expires', async () => {
+    const mode = document.createElement('meta');
+    mode.name = 'atlas-auth-mode';
+    mode.content = 'oidc';
+    document.head.append(mode);
+    try {
+      setCredential('stale');
+      expect(authHeaders()).toEqual({});
+      window.history.replaceState(null, '', '/em/shop/checkout?branch=review');
+      renderApp();
+      await screen.findByTestId('em-page');
+      act(() => reportUnauthenticated('unauthenticated'));
+      expect(screen.queryByTestId('em-page')).toBeNull();
+      expect(screen.queryByLabelText('API key')).toBeNull();
+      const link = screen.getByRole('link', { name: 'Sign in again' });
+      expect(link.getAttribute('href')).toBe('/auth/login?return_to=%2Fem%2Fshop%2Fcheckout%3Fbranch%3Dreview');
+    } finally {
+      mode.remove();
+    }
   });
 
   it('renders Overview on /', async () => {

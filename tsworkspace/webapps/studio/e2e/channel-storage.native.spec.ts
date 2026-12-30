@@ -1,3 +1,4 @@
+import { buildStudio } from './fixtures/build-studio.mjs';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createServer as netServer } from 'node:net';
 import { mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises';
@@ -74,6 +75,7 @@ test('authenticated native Channel and storage declarations keep exact identitie
     throw new Error('Evidence must remain under .trogonai');
   const receiptFile = path.join(evidence, 'fixture.internal.trogonai.md');
   await rm(receiptFile, { force: true });
+  const studio = buildStudio();
   const children: ChildProcess[] = [];
   const logs: string[] = [];
   function child(command: string, args: string[], env: NodeJS.ProcessEnv) {
@@ -109,8 +111,8 @@ test('authenticated native Channel and storage declarations keep exact identitie
         '-p',
         'trogon-atlas-server',
         '--test',
-        'channel_storage_browser_fixture',
-        'serve_channel_storage_fixture',
+        'integration',
+        'channel_storage_browser_fixture::serve_channel_storage_fixture',
         '--',
         '--ignored',
         '--exact',
@@ -136,7 +138,7 @@ test('authenticated native Channel and storage declarations keep exact identitie
     const fixture: Receipt = JSON.parse(await readFile(receiptFile, 'utf8'));
     const ns = fixture.namespace;
     const bridgePort = await freePort();
-    child(process.execPath, ['tsworkspace/webapps/studio/server/index.mjs'], {
+    child(studio, [], {
       ...process.env,
       TROGON_ATLAS_GRPC: fixture.grpc,
       TROGON_ATLAS_AUTH_PASSTHROUGH: 'true',

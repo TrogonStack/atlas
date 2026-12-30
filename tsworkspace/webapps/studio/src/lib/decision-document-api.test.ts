@@ -1,3 +1,7 @@
+import { fromJson } from '@bufbuild/protobuf';
+import { AtlasService } from './rpc';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { mockAtlas } from './rpc.fixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getDecisionDetail,
@@ -28,17 +32,23 @@ const document = {
   },
 };
 afterEach(() => vi.unstubAllGlobals());
-describe('typed native catalog HTTP requests', () => {
+describe('native catalog RPCs', () => {
   it('preserves selector/pin presence and checked results for every read-only query', async () => {
     const result = {
       incomplete: true,
       scope: { revision: 'checked', visitedDocuments: [document] },
       failures: [{ code: 14, message: 'Unavailable' }],
     };
-    const fetch = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(result), { status: 200 })));
-    vi.stubGlobal('fetch', fetch);
+    const calls = mockAtlas({
+      listSubjectDecisions: () => fromJson(AtlasService.method.listSubjectDecisions.output, result),
+      listSubjectDocuments: () => fromJson(AtlasService.method.listSubjectDocuments.output, result),
+      getDecisionDetail: () => fromJson(AtlasService.method.getDecisionDetail.output, result),
+      getDocumentDetail: () => fromJson(AtlasService.method.getDocumentDetail.output, result),
+      listIncomingDecisionDeclarations: () =>
+        fromJson(AtlasService.method.listIncomingDecisionDeclarations.output, result),
+      listIncomingDocumentDeclarations: () =>
+        fromJson(AtlasService.method.listIncomingDocumentDeclarations.output, result),
+    });
     const opts = { branch: 'review' };
     for (const call of [
       () => listSubjectDecisions(subject, undefined, opts),
@@ -49,44 +59,36 @@ describe('typed native catalog HTTP requests', () => {
       () => listIncomingDocumentDeclarations(document, opts),
     ])
       await expect(call()).resolves.toEqual(result);
-    const inputs = fetch.mock.calls.map(([url, options]) => {
-      const parsed = new URL(url, 'http://localhost');
-      expect(parsed.searchParams.get('branch')).toBe('review');
-      expect(options.headers['x-trogon-atlas-branch']).toBe('review');
-      expect(options.method).toBeUndefined();
-      return JSON.parse(parsed.searchParams.get('request') ?? '');
-    });
-    expect(inputs).toEqual([
-      { subject },
-      { subject },
-      { decision: { id }, followReplacement: false },
-      { document },
-      { decision: { id } },
-      { document },
+    for (const call of calls) expect(call.headers.get('x-trogon-atlas-branch')).toBe('review');
+    expect(calls.map(({ method, input }) => [method, input])).toEqual([
+      ['listSubjectDecisions', { subject }],
+      ['listSubjectDocuments', { subject }],
+      ['getDecisionDetail', { decision: { id } }],
+      ['getDocumentDetail', { document }],
+      ['listIncomingDecisionDeclarations', { decision: { id } }],
+      ['listIncomingDocumentDeclarations', { document }],
     ]);
   });
   it('retains backend failure rather than manufacturing complete empty declarations', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'budget exhausted' }), { status: 429 })),
-    );
+    mockAtlas({
+      getDocumentDetail: () => {
+        throw new ConnectError('budget exhausted', Code.ResourceExhausted);
+      },
+    });
     await expect(getDocumentDetail(document)).rejects.toThrow('budget exhausted');
   });
 });
 
 it('preserves amendment direction, opaque page context and branch', async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(new Response(JSON.stringify({ nextPageToken: 'next', incomplete: false }), { status: 200 }));
-  vi.stubGlobal('fetch', fetch);
-  await listDecisionAmendments({ id }, 'DECISION_AMENDMENT_DIRECTION_INCOMING', 'opaque-page', { branch: 'review' });
-  const url = new URL(fetch.mock.calls[0][0], 'http://localhost');
-  expect(url.pathname).toBe('/api/catalog/decision-amendments');
-  expect(JSON.parse(url.searchParams.get('request') ?? '')).toEqual({
+  const calls = mockAtlas({ listDecisionAmendments: () => ({ nextPageToken: 'next' }) });
+  await expect(
+    listDecisionAmendments({ id }, 'DECISION_AMENDMENT_DIRECTION_INCOMING', 'opaque-page', { branch: 'review' }),
+  ).resolves.toMatchObject({ nextPageToken: 'next' });
+  expect(calls[0].input).toEqual({
     decision: { id },
     direction: 'DECISION_AMENDMENT_DIRECTION_INCOMING',
     pageSize: 100,
     pageToken: 'opaque-page',
   });
-  expect(url.searchParams.get('branch')).toBe('review');
+  expect(calls[0].headers.get('x-trogon-atlas-branch')).toBe('review');
 });

@@ -7,6 +7,7 @@ import studio from './vite.config.ts';
 
 // Modules a saved board never runs, swapped for stubs by resolved path.
 const STUBS: [RegExp, string][] = [
+  [/\/src\/lib\/rpc(\.ts)?$/, path.resolve(import.meta.dirname, 'src/lib/rpc.snapshot.ts')],
   [/\/src\/lib\/realtime(\.ts)?$/, path.resolve(import.meta.dirname, 'src/lib/realtime.snapshot.ts')],
   [/\/src\/lib\/export-html(\.ts)?$/, path.resolve(import.meta.dirname, 'src/lib/export-html.snapshot.ts')],
   // The 3D views pull in three.js, about 580 kB, and a saved board does not offer them.
@@ -23,8 +24,11 @@ export default defineConfig((env) =>
       {
         name: 'snapshot-stubs',
         enforce: 'pre',
-        // Runs after the `@` alias, so it sees the resolved path.
-        resolveId: (id: string) => STUBS.find(([pattern]) => pattern.test(id))?.[1],
+        // The alias plugin resolves @ imports first. Resolve relative imports from their owner.
+        resolveId(id, importer) {
+          const file = importer && id.startsWith('.') ? path.resolve(path.dirname(importer), id) : id;
+          return STUBS.find(([pattern]) => pattern.test(file))?.[1];
+        },
       },
     ],
     build: {

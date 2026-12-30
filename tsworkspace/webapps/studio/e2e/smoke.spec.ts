@@ -1,8 +1,4 @@
-// Real-stack smoke suite: real Vite dev server, real Express bridge
-// (server/index.mjs), real proto decoding, backed by the hermetic fake
-// gRPC server started by e2e/fixtures/run-e2e-stack.mjs (see
-// playwright.config.ts's webServer and e2e/README.md for why).
-//
+// Runs against Axum, Vite and a hermetic gRPC fixture.
 // This is the suite that would have caught the bug that motivated it: a
 // stale in-tab ES module of shared/safe-namespace.mjs broke the app with
 // "doesn't provide an export named isSafeBranchName" in a real browser,

@@ -123,7 +123,7 @@ export interface StickyData extends Record<string, unknown> {
   // Lifecycle row with an empty `next`: nothing may follow this event.
   terminal?: boolean;
   // Branch review status (Phase 3: Studio) stamped by matching this
-  // sticky's entity against a `/api/branch-diff` lookup at the board level
+  // sticky's entity against a `DiffBranch` lookup at the board level
   // (see `applyBranchStatus` in branch.ts); never computed inside
   // `layoutBoard` itself. One of "added" | "changed" | "conflict"; absent
   // when the entity has no corresponding diff entry (baseline, or

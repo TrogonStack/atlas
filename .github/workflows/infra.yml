@@ -148,6 +148,9 @@ jobs:
       - name: build images
         run: mise run github:workflows:infra:docker-build
 
+      - name: verify packaged Studio
+        run: mise run github:workflows:infra:studio-smoke
+
       - name: trivy image
         run: mise run github:workflows:infra:trivy-image
 

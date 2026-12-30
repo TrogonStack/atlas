@@ -1,33 +1,22 @@
+import { rpc, studio } from './studio-fixture.mjs';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const upstream = vi.hoisted(() => ({
   getServerInfo: vi.fn(),
   exploreVocabularies: vi.fn(),
 }));
-vi.mock('@grpc/grpc-js', async (importOriginal) => {
-  const actual = await importOriginal();
-  const mocked = {
-    ...actual,
-    loadPackageDefinition: () => ({
-      trogonatlas: { api: { v1alpha1: { AtlasService: function () { return upstream; } } } },
-    }),
-  };
-  return { ...mocked, default: mocked };
-});
-
-const path = '/api/vocabularies/explore';
+const path = '/api/rpc/trogonatlas.api.v1alpha1.AtlasService/ExploreVocabularies';
 const origin = 'https://studio.example.com';
 const reader = 'Bearer fixture-reader';
 let app;
 
 beforeAll(async () => {
-  vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('TROGON_ATLAS_AUTH_PASSTHROUGH', 'true');
-  vi.stubEnv('TROGON_ATLAS_STUDIO_CORS_ORIGINS', origin);
-  ({ app } = await import('./index.mjs'));
-});
-afterAll(() => vi.unstubAllEnvs());
+  ({ app } = await studio(upstream, {
+    TROGON_ATLAS_AUTH_PASSTHROUGH: 'true',
+    TROGON_ATLAS_STUDIO_CORS_ORIGINS: origin,
+  }));
+}, 60000);
 beforeEach(() => {
   vi.resetAllMocks();
   upstream.getServerInfo.mockImplementation((_req, _md, _opts, callback) =>
@@ -52,14 +41,12 @@ describe('vocabulary exploration bridge', () => {
       catalogOrder: true,
       selectedTerms: ['skos:Concept'],
     };
-    const res = await request(app).post(path).query({ branch: 'review' }).set('Authorization', reader).send(input);
-    expect(res.status).toBe(200);
-    for (const call of [upstream.getServerInfo.mock.calls[0], upstream.exploreVocabularies.mock.calls[0]]) {
-      expect(call[1].get('authorization')).toEqual([reader]);
-      expect(call[1].get('x-trogon-atlas-branch')).toEqual(['review']);
-    }
-    expect(upstream.exploreVocabularies.mock.calls[0][0]).toEqual(input);
-    expect(res.body).toMatchObject({
+    const result = await rpc(app, 'exploreVocabularies', input, { branch: 'review', authorization: reader });
+    const [received, meta] = upstream.exploreVocabularies.mock.calls[0];
+    expect(meta.get('authorization')).toEqual([reader]);
+    expect(meta.get('x-trogon-atlas-branch')).toEqual(['review']);
+    expect(received).toEqual(input);
+    expect(result).toMatchObject({
       vocabularies: [{ prefix: 'skos', matchedTerms: 0, terms: [] }],
       comparisons: [{ suggestedTerm: '', reason: '', options: [{ id: 'skos:Concept', matchedKeywords: [] }] }],
       concepts: [],
@@ -73,10 +60,9 @@ describe('vocabulary exploration bridge', () => {
   });
 
   it('requires credentials and permits only the read action', async () => {
-    expect((await request(app).post(path).send({})).status).toBe(401);
-    expect((await request(app).put(path).send({})).status).toBe(403);
-    expect((await request(app).post('/api/vocabularies/apply').send({})).status).toBe(403);
-    expect(upstream.getServerInfo).not.toHaveBeenCalled();
+    await expect(rpc(app, 'exploreVocabularies')).rejects.toMatchObject({ code: 16 });
+    expect((await request(app).put(path).send({})).status).toBe(405);
+    expect((await request(app).post(path).send({})).status).toBe(415);
     expect(upstream.exploreVocabularies).not.toHaveBeenCalled();
   });
 
@@ -87,35 +73,31 @@ describe('vocabulary exploration bridge', () => {
     expect(allowed.headers['access-control-allow-methods']).toContain('POST');
     const denied = await request(app).options(path).set('Origin', 'https://other.example.com');
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
-    const otherPath = await request(app).options('/api/vocabularies/apply').set('Origin', origin);
+    expect(allowed.headers['access-control-allow-headers']).toContain('X-Grpc-Web');
+    expect(allowed.headers['access-control-expose-headers']).toContain('Grpc-Status');
+    const otherPath = await request(app)
+      .options('/api/rpc/trogonatlas.api.v1alpha1.AtlasService/PutEntity')
+      .set('Origin', origin);
     expect(otherPath.headers['access-control-allow-methods']).not.toContain('POST');
   });
 
-  it.each([
-    { selectedTerms: ['schema:Person', 1] },
-    { selectedTerms: Array(257).fill('schema:Person') },
-    { description: 'é'.repeat(8193) },
-    { selected_terms: ['schema:Person'] },
-    { matchesOnly: 'true' },
-    { sample: ['ferry-dispatch'] },
-    { unexpected: true },
-  ])('rejects malformed requests before sending an RPC', async (body) => {
-    expect((await request(app).post(path).set('Authorization', reader).send(body)).status).toBe(400);
-    expect(upstream.getServerInfo).not.toHaveBeenCalled();
+  it('refuses oversized requests before sending an RPC', async () => {
+    const result = await request(app)
+      .post(path)
+      .set('Authorization', reader)
+      .set('Content-Type', 'application/grpc-web+proto')
+      .send(Buffer.alloc(128 * 1024 + 1));
+    expect(result.status).toBe(413);
     expect(upstream.exploreVocabularies).not.toHaveBeenCalled();
   });
 
-  it('explains an older server and propagates a backend failure', async () => {
-    upstream.getServerInfo.mockImplementationOnce((_req, _md, _opts, callback) => callback(null, {}));
-    const old = await request(app).post(path).set('Authorization', reader).send({});
-    expect(old.status).toBe(501);
-    expect(old.body.error).toContain('does not support vocabulary exploration');
-    expect(upstream.exploreVocabularies).not.toHaveBeenCalled();
+  it.each([12, 14])('preserves unavailable features and backend failure %s', async (code) => {
     upstream.exploreVocabularies.mockImplementationOnce((_req, _md, _opts, callback) =>
-      callback(Object.assign(new Error('catalog unavailable'), { code: 14 })),
+      callback(Object.assign(new Error('catalog unavailable'), { code })),
     );
-    const failed = await request(app).post(path).set('Authorization', reader).send({});
-    expect(failed.status).toBe(503);
-    expect(failed.body.error).toBe('catalog unavailable');
+    await expect(rpc(app, 'exploreVocabularies', {}, { authorization: reader })).rejects.toMatchObject({
+      code,
+      rawMessage: 'catalog unavailable',
+    });
   });
 });

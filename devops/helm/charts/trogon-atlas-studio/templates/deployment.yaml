@@ -1,4 +1,5 @@
 {{- $studio := .Values }}
+{{- $grpcUrl := include "trogon-atlas-studio.grpcUrl" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,10 +49,8 @@ spec:
               containerPort: 80
               protocol: TCP
           env:
-            - name: NODE_ENV
-              value: production
             - name: TROGON_ATLAS_GRPC
-              value: {{ include "trogon-atlas-studio.grpcUrl" . | quote }}
+              value: {{ $grpcUrl | quote }}
             {{- if $studio.auth.token.value }}
             - name: TROGON_ATLAS_AUTH_TOKEN
               valueFrom:
@@ -68,6 +67,38 @@ spec:
             {{- if $studio.auth.passthrough }}
             - name: TROGON_ATLAS_AUTH_PASSTHROUGH
               value: "true"
+            {{- end }}
+            {{- with $studio.auth.oidc }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_ISSUER
+              value: {{ required "auth.oidc.issuer is required" .issuer | quote }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID
+              value: {{ required "auth.oidc.clientId is required" .clientId | quote }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI
+              value: {{ required "auth.oidc.redirectUri is required" .redirectUri | quote }}
+            {{- if not (kindIs "bool" $studio.config.grpcExternallySecured) }}
+            {{- fail "config.grpcExternallySecured must be a boolean" }}
+            {{- end }}
+            {{- if $studio.config.grpcExternallySecured }}
+            - name: TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED
+              value: "true"
+            {{- else if not (regexMatch "^https://[^/?#[:space:]]" $grpcUrl) }}
+            {{- fail "auth.oidc requires an HTTPS config.grpcUrl or config.grpcExternallySecured=true when an external transport protects the gRPC connection" }}
+            {{- end }}
+            {{- if hasKey . "maxSessionSeconds" }}
+            {{- if not (regexMatch "^[1-9][0-9]*$" (toString .maxSessionSeconds)) }}
+            {{- fail "auth.oidc.maxSessionSeconds must be a positive integer" }}
+            {{- end }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS
+              value: {{ .maxSessionSeconds | quote }}
+            {{- end }}
+            {{- with .scopes }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .existingSecret }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_CLIENT_SECRET_FILE
+              value: /var/run/atlas-oidc/client-secret
+            {{- end }}
             {{- end }}
             {{- with $studio.config.corsOrigins }}
             - name: TROGON_ATLAS_STUDIO_CORS_ORIGINS
@@ -117,7 +148,20 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $studio.auth.oidc.existingSecret }}
+            - name: oidc
+              mountPath: /var/run/atlas-oidc
+              readOnly: true
+            {{- end }}
       volumes:
+        {{- with $studio.auth.oidc.existingSecret }}
+        - name: oidc
+          secret:
+            secretName: {{ . | quote }}
+            items:
+              - key: {{ $studio.auth.oidc.key | default "client-secret" | quote }}
+                path: client-secret
+        {{- end }}
         - name: tmp
           emptyDir: {}
       {{- with $studio.nodeSelector }}

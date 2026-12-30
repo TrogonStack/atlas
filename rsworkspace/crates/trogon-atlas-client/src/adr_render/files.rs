@@ -68,6 +68,20 @@ pub struct Report {
 }
 
 impl Report {
+    /// What is wrong with one record's folder.
+    pub(super) fn of_record<'a>(
+        &'a self,
+        layout: &Layout,
+        record_id: &str,
+    ) -> impl Iterator<Item = &'a FileOutcome> {
+        let folder = layout.folder(record_id);
+        self.files.iter().filter(move |file| {
+            file.path
+                .strip_prefix(&folder)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+
     pub fn render_text(&self) -> String {
         use std::fmt::Write as _;
         let mut out = String::new();
@@ -205,7 +219,7 @@ pub fn sync(
 
 /// Put a whole new file at `target`. Writing into the one that is there could
 /// change a file elsewhere that shares its content through a hard link.
-fn replace(target: &Path, content: &[u8]) -> io::Result<()> {
+pub(super) fn replace(target: &Path, content: &[u8]) -> io::Result<()> {
     let folder = target.parent().unwrap_or(target);
     fs::create_dir_all(folder)?;
     // Created like any other file, because the default for a temporary one is
@@ -234,7 +248,7 @@ fn remove_empty_parents(folder: &Path, removed: &Path) {
 
 /// The file's content, or none when there is no file by that name, even if
 /// something else is in its way.
-fn read(path: &Path) -> Result<Option<Vec<u8>>> {
+pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>> {
     use io::ErrorKind::{IsADirectory, NotADirectory, NotFound};
     match fs::read(path) {
         Ok(content) => Ok(Some(content)),
@@ -248,7 +262,7 @@ fn not_a_directory(path: &Path) -> anyhow::Error {
 }
 
 /// Writing through a link could change a file outside the repository.
-fn refuse_link(path: &Path) -> Result<()> {
+pub(super) fn refuse_link(path: &Path) -> Result<()> {
     match fs::symlink_metadata(path) {
         Ok(found) if found.is_symlink() => {
             crate::invalid_input!(
@@ -282,7 +296,7 @@ fn files_under(folder: &Path) -> Result<Vec<String>> {
     Ok(found)
 }
 
-fn folders_in(directory: &Path) -> Result<Vec<String>> {
+pub(super) fn folders_in(directory: &Path) -> Result<Vec<String>> {
     Ok(entries(directory)?
         .into_iter()
         .filter_map(|(name, is_directory)| is_directory.then_some(name))
