@@ -499,11 +499,8 @@ impl NatsStore {
                     {
                         let before = value.entity.as_ref();
                         value.entity = Some(
-                            trogon_atlas_core::connection_persistence::prepare_entity(
-                                before,
-                                put.entity.as_ref().ok_or_else(blocked)?,
-                            )
-                            .map_err(|_| blocked())?,
+                            self.prepare_entity(before, put.entity.as_ref().ok_or_else(blocked)?)
+                                .map_err(|_| blocked())?,
                         );
                         if let Some(observed) = &mut value.observed {
                             observed.uid = value

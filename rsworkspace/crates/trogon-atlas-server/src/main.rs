@@ -18,7 +18,7 @@ use trogon_atlas_server::{
     telemetry::TelemetryGuard,
 };
 use trogon_atlas_store::{
-    nats::{NatsStore, NatsStoreConfig},
+    nats::{NatsCredentials, NatsStore, NatsStoreConfig},
     refs::{entity_id, entity_kind},
     ConflictResolution, LegacyFieldsShape, MigrationMode, Store, StoreMetrics, StoreOpenMode,
 };
@@ -49,6 +49,10 @@ struct Args {
         default_value = "nats://127.0.0.1:4222"
     )]
     nats_url: String,
+    /// NATS `.creds` file (user JWT and nkey seed) for a server in operator
+    /// mode. Read at startup. Cannot be combined with credentials in the URL.
+    #[arg(long, env = "TROGON_ATLAS_NATS_CREDS", hide_env_values = true)]
+    nats_creds: Option<PathBuf>,
     /// PEM CA bundle used to verify the NATS server. Setting any NATS TLS
     /// path requires TLS for every NATS connection.
     #[arg(long, env = "TROGON_ATLAS_NATS_TLS_CA", hide_env_values = true)]
@@ -508,7 +512,7 @@ async fn build_nats_store(
 ) -> Result<NatsStore> {
     match args.store.as_str() {
         "nats" => {
-            let mut config = nats_connection_config(args, metrics);
+            let mut config = nats_connection_config(args, metrics)?;
             config.bucket = args.nats_bucket.clone();
             config.stream = args.nats_stream.clone();
             config.subject_root = args.nats_subject_root.clone();
@@ -538,12 +542,19 @@ async fn build_nats_store(
     }
 }
 
-fn nats_connection_config(args: &Args, metrics: StoreMetrics) -> NatsStoreConfig {
+fn nats_connection_config(args: &Args, metrics: StoreMetrics) -> anyhow::Result<NatsStoreConfig> {
     let mut config = NatsStoreConfig::new(&args.nats_url, metrics);
+    if let Some(path) = &args.nats_creds {
+        anyhow::ensure!(
+            config.credentials.is_none(),
+            "TROGON_ATLAS_NATS_CREDS and credentials in TROGON_ATLAS_NATS_URL are both set; keep one"
+        );
+        config.credentials = Some(NatsCredentials::from_creds_file(path)?);
+    }
     config.tls_root_cert.clone_from(&args.nats_tls_ca);
     config.tls_client_cert.clone_from(&args.nats_tls_cert);
     config.tls_client_key.clone_from(&args.nats_tls_key);
-    config
+    Ok(config)
 }
 
 /// Wait for either SIGINT (`ctrl_c`) or SIGTERM and resolve. On non-unix
@@ -753,7 +764,7 @@ async fn run(
     if let Some(artifacts) = args
         .artifacts
         .open(
-            &nats_connection_config(&args, StoreMetrics::default()),
+            &nats_connection_config(&args, StoreMetrics::default())?,
             args.max_message_bytes,
             store.clone(),
         )

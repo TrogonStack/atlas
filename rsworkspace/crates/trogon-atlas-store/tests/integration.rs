@@ -17,6 +17,8 @@ mod list_bounded;
 mod metrics;
 mod namespaces;
 mod native_owner_capacity;
+mod nats_creds;
+mod nats_default_payload;
 mod nats_error_arms;
 mod nats_integration;
 mod read_markers;

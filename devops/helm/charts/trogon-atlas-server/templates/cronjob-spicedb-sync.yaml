@@ -80,6 +80,10 @@ spec:
                 - name: TROGON_ATLAS_NATS_URL
                   value: {{ $server.config.natsUrl | quote }}
                 {{- end }}
+                {{- if $server.config.natsCreds.existingSecret }}
+                - name: TROGON_ATLAS_NATS_CREDS
+                  value: {{ printf "/etc/trogon-atlas/nats-creds/%s" $server.config.natsCreds.key | quote }}
+                {{- end }}
                 {{- if $server.config.natsTls.existingSecret }}
                 - name: TROGON_ATLAS_NATS_TLS_CA
                   value: /etc/trogon-atlas/nats-tls/{{ $server.config.natsTls.caKey }}
@@ -128,6 +132,11 @@ spec:
                   mountPath: /etc/trogon-atlas/auth
                   readOnly: true
                 {{- end }}
+                {{- if $server.config.natsCreds.existingSecret }}
+                - name: nats-creds
+                  mountPath: /etc/trogon-atlas/nats-creds
+                  readOnly: true
+                {{- end }}
                 {{- if $server.config.natsTls.existingSecret }}
                 - name: nats-tls
                   mountPath: /etc/trogon-atlas/nats-tls
@@ -140,6 +149,14 @@ spec:
             - name: auth-tokens
               secret:
                 secretName: {{ $tokensSecret }}
+            {{- end }}
+            {{- if $server.config.natsCreds.existingSecret }}
+            - name: nats-creds
+              secret:
+                secretName: {{ $server.config.natsCreds.existingSecret | quote }}
+                items:
+                  - key: {{ $server.config.natsCreds.key | quote }}
+                    path: {{ $server.config.natsCreds.key | quote }}
             {{- end }}
             {{- if $server.config.natsTls.existingSecret }}
             - name: nats-tls

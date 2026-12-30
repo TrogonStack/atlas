@@ -54,6 +54,7 @@ type Atlas {
       .withoutExposedPort(8222)
       .withExposedPort(4222)
     let args = ["-c", "/etc/atlas.conf"]
+    let defaultPayload = artifact.asService(args: ["-js"], useEntrypoint: true, disableDaggerInDagger: true)
     let fixture = "trogon-atlas-test-password"
     let auth = artifact.asService(args: args + ["--user", "fixture", "--pass", fixture], useEntrypoint: true, disableDaggerInDagger: true)
     let spicedb = container.from("authzed/spicedb:v1.53.0")
@@ -86,6 +87,8 @@ type Atlas {
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CAPACITY_URL", "nats://capacity:4222")
       .withServiceBinding("catalog", nats(ws, "catalog", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_CATALOG_URL", "nats://catalog:4222")
+      .withServiceBinding("default-payload", defaultPayload)
+      .withEnvVariable("TROGON_ATLAS_TEST_NATS_DEFAULT_PAYLOAD_URL", "nats://default-payload:4222")
       .withServiceBinding("errors", nats(ws, "errors", outage: true))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_ERRORS_URL", "nats://errors:4222")
       .withServiceBinding("topology", nats(ws, "topology", outage: true))

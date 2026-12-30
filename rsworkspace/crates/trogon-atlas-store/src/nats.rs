@@ -36,7 +36,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -87,11 +87,6 @@ use crate::{
         ValidationReceipt, WriteContext, WriterStatus, Written,
     },
 };
-
-fn prepare_entity(previous: Option<&Entity>, entity: &Entity) -> StoreResult<Entity> {
-    trogon_atlas_core::connection_persistence::prepare_entity(previous, entity)
-        .map_err(|error| StoreError::InvalidArgument(error.to_string()))
-}
 
 fn unchanged_entity(previous: &Entity, prepared: &Entity) -> bool {
     trogon_atlas_core::semantically_equal(previous, prepared)
@@ -232,43 +227,89 @@ const LIVE_TAIL_RETRY_DELAY_MIN: Duration = Duration::from_millis(100);
 /// Maximum reconnect delay for the change tail loop.
 const LIVE_TAIL_RETRY_DELAY_MAX: Duration = Duration::from_secs(30);
 
-/// Username and password for a NATS server that requires authentication.
+/// Credentials for a NATS server that requires authentication.
 ///
 /// Kept apart from the URL because every error and trace in this module
 /// interpolates [`NatsStoreConfig::url`], and a secret embedded there would
 /// end up in the operator's logs.
 #[derive(Clone, PartialEq, Eq)]
-pub struct NatsCredentials {
-    user: String,
-    /// async-nats cannot send a user without a password, so [`Self::apply`]
-    /// sends an empty one when this is `None`.
-    password: Option<String>,
+pub struct NatsCredentials(Credentials);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Credentials {
+    UserPassword {
+        user: String,
+        /// async-nats cannot send a user without a password, so
+        /// [`NatsCredentials::apply`] sends an empty one when this is `None`.
+        password: Option<String>,
+    },
+    /// The contents of a `.creds` file: a user JWT and the nkey seed that
+    /// signs the server's nonce.
+    CredsFile(String),
 }
 
 impl NatsCredentials {
     pub fn new(user: impl Into<String>, password: Option<impl Into<String>>) -> Self {
-        Self {
+        Self(Credentials::UserPassword {
             user: user.into(),
             password: password.map(Into::into),
+        })
+    }
+
+    /// The username, or `None` for a `.creds` file, whose identity is its JWT.
+    #[must_use]
+    pub fn user(&self) -> Option<&str> {
+        match &self.0 {
+            Credentials::UserPassword { user, .. } => Some(user),
+            Credentials::CredsFile(_) => None,
         }
     }
 
-    #[must_use]
-    pub fn user(&self) -> &str {
-        &self.user
+    /// Read a `.creds` file, as issued by `nsc` for a server in operator
+    /// mode. A file without a usable JWT and seed is refused here rather
+    /// than as an authorization failure at connect time.
+    pub fn from_creds_file(path: &Path) -> StoreResult<Self> {
+        let contents = std::fs::read_to_string(path).map_err(|e| {
+            StoreError::InvalidArgument(format!("NATS creds file {}: {e}", path.display()))
+        })?;
+        // The parse error is dropped because it can quote the file.
+        if async_nats::ConnectOptions::with_credentials(&contents).is_err() {
+            return Err(StoreError::InvalidArgument(format!(
+                "NATS creds file {} does not hold a user JWT and an nkey seed",
+                path.display()
+            )));
+        }
+        Ok(Self(Credentials::CredsFile(contents)))
     }
 
-    fn apply(&self, options: async_nats::ConnectOptions) -> async_nats::ConnectOptions {
-        options.user_and_password(self.user.clone(), self.password.clone().unwrap_or_default())
+    fn apply(
+        &self,
+        options: async_nats::ConnectOptions,
+    ) -> StoreResult<async_nats::ConnectOptions> {
+        match &self.0 {
+            Credentials::UserPassword { user, password } => {
+                Ok(options.user_and_password(user.clone(), password.clone().unwrap_or_default()))
+            }
+            Credentials::CredsFile(contents) => options
+                .credentials(contents)
+                .map_err(|_| StoreError::InvalidArgument("invalid NATS creds".into())),
+        }
     }
 }
 
 impl fmt::Debug for NatsCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("NatsCredentials")
-            .field("user", &self.user)
-            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
-            .finish()
+        match &self.0 {
+            Credentials::UserPassword { user, password } => f
+                .debug_struct("NatsCredentials")
+                .field("user", user)
+                .field("password", &password.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Credentials::CredsFile(_) => f
+                .debug_struct("NatsCredentials")
+                .field("creds", &"<redacted>")
+                .finish(),
+        }
     }
 }
 
@@ -301,13 +342,32 @@ fn split_url_credentials(url: &str) -> (String, Option<NatsCredentials>) {
     (stripped, Some(NatsCredentials::new(user, password)))
 }
 
+/// The NATS default. Ordinary records are far below it.
+const MIN_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
+
+/// Room for two images of the largest entity any kind admits (1 MiB).
+const FULL_MAX_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+
+/// Allowance for what a record carries besides its entity images: ids,
+/// attribution, field framing and NATS headers.
+const RECORD_ENVELOPE_BYTES: usize = 64 * 1024;
+
+/// The largest entity whose every derived record fits one NATS message.
+///
+/// Branch deltas, revisions and journal rows each hold two images. Without
+/// this bound a write could commit and then fail to record its revision, and
+/// a journaled batch would stay in recovery forever.
+const fn max_entity_bytes(max_payload: usize) -> usize {
+    max_payload.saturating_sub(RECORD_ENVELOPE_BYTES) / 2
+}
+
 /// Connection and resource configuration for [`NatsStore`].
 #[derive(Debug, Clone)]
 pub struct NatsStoreConfig {
     pub url: String,
     /// Credentials for a server with authentication enabled. Populated from
     /// the URL's userinfo when `url` carries one; set it directly to keep the
-    /// secret out of the URL entirely.
+    /// secret out of the URL entirely, or to use a `.creds` file.
     pub credentials: Option<NatsCredentials>,
     /// CA bundle used to verify the NATS server. Setting this enables TLS and
     /// replaces the platform root store with the supplied bundle.
@@ -379,7 +439,7 @@ impl NatsStoreConfig {
         self.validate_tls()?;
         let mut options = async_nats::ConnectOptions::new();
         if let Some(credentials) = &self.credentials {
-            options = credentials.apply(options);
+            options = credentials.apply(options)?;
         }
         if let Some(root_cert) = &self.tls_root_cert {
             options = options.add_root_certificates(root_cert.clone());
@@ -541,6 +601,7 @@ pub struct NatsStore {
     changesets_kv: KvStore,
     /// KV bucket holding the per-entity revision log.
     revisions_kv: KvStore,
+    max_entity_bytes: usize,
     /// KV bucket holding the journal of baseline batches in flight.
     batches_kv: KvStore,
     source_kv: KvStore,
@@ -713,10 +774,18 @@ impl NatsStore {
             .await
             .map_err(|e| StoreError::Unavailable(format!("NATS capacity negotiation: {e}")))?;
         let max_payload = client.max_payload();
-        if max_payload < 8_388_608 {
+        if max_payload < MIN_MAX_PAYLOAD_BYTES {
             return Err(StoreError::Unavailable(format!(
-                "NATS max_payload is {max_payload} bytes; Atlas requires at least 8388608 bytes for accepted entity sizes and storage envelopes; configure max_payload: 8388608"
+                "NATS max_payload is {max_payload} bytes; Atlas requires at least {MIN_MAX_PAYLOAD_BYTES}"
             )));
+        }
+        if max_payload < FULL_MAX_PAYLOAD_BYTES {
+            tracing::warn!(
+                max_payload,
+                full_max_payload = FULL_MAX_PAYLOAD_BYTES,
+                max_entity_bytes = max_entity_bytes(max_payload),
+                "NATS max_payload lowers the largest entity Atlas accepts"
+            );
         }
         let js = jetstream::new(client);
         let config = Arc::new(config);
@@ -814,6 +883,7 @@ impl NatsStore {
             branches_kv,
             changesets_kv,
             revisions_kv,
+            max_entity_bytes: max_entity_bytes(max_payload),
             batches_kv,
             source_kv,
             lease_kv,
@@ -1129,6 +1199,61 @@ impl NatsStore {
         }
     }
 
+    pub(super) fn prepare_entity(
+        &self,
+        previous: Option<&Entity>,
+        entity: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared = trogon_atlas_core::connection_persistence::prepare_entity(previous, entity)
+            .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
+    fn prepare_landing(
+        &self,
+        base: Option<&Entity>,
+        previous: Option<&Entity>,
+        entity: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared =
+            trogon_atlas_core::connection_persistence::prepare_landing(base, previous, entity)
+                .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
+    /// Resolving a branch conflict can add connection ids, so the result may
+    /// outgrow the images it was built from.
+    fn prepare_resolution(
+        &self,
+        base: Option<&Entity>,
+        discarded: Option<&Entity>,
+        selected: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared = trogon_atlas_core::connection_persistence::prepare_resolution(
+            base, discarded, selected,
+        )
+        .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
+    fn require_storable(&self, prepared: Entity) -> StoreResult<Entity> {
+        let size = prepared.encoded_len();
+        let limit = self.max_entity_bytes;
+        if size <= limit {
+            return Ok(prepared);
+        }
+        // Operators alert on this message.
+        tracing::warn!(
+            size,
+            limit,
+            id = ?entity_id(&prepared),
+            "entity refused: larger than NATS max_payload allows"
+        );
+        Err(StoreError::InvalidArgument(format!(
+            "entity is {size} bytes; this server stores at most {limit} (set by its NATS max_payload)"
+        )))
+    }
+
     fn validate(kind: EntityKind, entity: &Entity) -> StoreResult<&Id> {
         let actual = kind_of(entity)
             .ok_or_else(|| StoreError::InvalidArgument("entity.kind oneof unset".into()))?;
@@ -1196,7 +1321,7 @@ impl NatsStore {
                 }
                 None => (None, None),
             };
-            let prepared = prepare_entity(prev.as_ref(), entity)?;
+            let prepared = self.prepare_entity(prev.as_ref(), entity)?;
             if !force {
                 if let (Some(prev_entity), Some(rev)) = (prev.as_ref(), revision) {
                     if unchanged_entity(prev_entity, &prepared) {
@@ -1660,14 +1785,9 @@ impl NatsStore {
                 projected.get(&key).and_then(Option::as_ref)
             };
             let prepared = match ctx.connection_admission() {
-                crate::store::ConnectionAdmission::Active => prepare_entity(previous, entity),
+                crate::store::ConnectionAdmission::Active => self.prepare_entity(previous, entity),
                 crate::store::ConnectionAdmission::BranchMerge { base } => {
-                    trogon_atlas_core::connection_persistence::prepare_landing(
-                        Some(base),
-                        previous,
-                        entity,
-                    )
-                    .map_err(|error| StoreError::InvalidArgument(error.to_string()))
+                    self.prepare_landing(Some(base), previous, entity)
                 }
             }
             .map_err(|source| StoreError::BatchFailed {
@@ -2890,7 +3010,7 @@ impl Store for NatsStore {
                         if prev_entity.is_some() {
                             return Err(StoreError::AlreadyExists);
                         }
-                        let stamped = prepare_entity(None, entity)?;
+                        let stamped = self.prepare_entity(None, entity)?;
                         let (base_entity, base_etag) = match base {
                             Some((e, etag)) => (Some(e), etag),
                             None => (None, String::new()),
@@ -2918,7 +3038,7 @@ impl Store for NatsStore {
                 return Ok(wrote.written);
             }
             let key = entity_key(kind, &id);
-            let stamped = prepare_entity(None, entity)?;
+            let stamped = self.prepare_entity(None, entity)?;
             let bytes = encode_entity(&stamped);
             let rev = match tokio::time::timeout(KV_OP_TIMEOUT, self.kv.create(&key, bytes.clone()))
                 .await
@@ -3066,15 +3186,10 @@ impl Store for NatsStore {
                     |prev_entity, _prev_etag, base| {
                         let prepared = match ctx.connection_admission() {
                             crate::store::ConnectionAdmission::Active => {
-                                prepare_entity(prev_entity.as_ref(), entity)?
+                                self.prepare_entity(prev_entity.as_ref(), entity)?
                             }
                             crate::store::ConnectionAdmission::BranchMerge { base } => {
-                                trogon_atlas_core::connection_persistence::prepare_landing(
-                                    Some(base),
-                                    prev_entity.as_ref(),
-                                    entity,
-                                )
-                                .map_err(|error| StoreError::InvalidArgument(error.to_string()))?
+                                self.prepare_landing(Some(base), prev_entity.as_ref(), entity)?
                             }
                         };
                         if !force {
@@ -3174,7 +3289,7 @@ impl Store for NatsStore {
                                 found,
                             });
                         }
-                        let prepared = prepare_entity(Some(&prev), entity)?;
+                        let prepared = self.prepare_entity(Some(&prev), entity)?;
                         if !force && unchanged_entity(&prev, &prepared) {
                             return Ok(None);
                         }
@@ -3251,7 +3366,7 @@ impl Store for NatsStore {
                 // can distinguish "key vanished" from a generic backend error.
                 _ => return Err(StoreError::NotFound),
             };
-            let prepared = prepare_entity(prev.as_ref(), entity)?;
+            let prepared = self.prepare_entity(prev.as_ref(), entity)?;
             // Same no-op semantics as `put`: the etag guard must still hold,
             // and a semantically identical row is not rewritten.
             if !force {
@@ -4045,7 +4160,7 @@ impl Store for NatsStore {
                         Err(e) => break 'create Err(e),
                     };
                     let key = entity_key(*kind, &id);
-                    let stamped = match prepare_entity(None, entity) {
+                    let stamped = match self.prepare_entity(None, entity) {
                         Ok(prepared) => prepared,
                         Err(error) => break 'create Err(error),
                     };
@@ -4198,7 +4313,7 @@ impl Store for NatsStore {
                                 }
                                 _ => break 'update Err(StoreError::NotFound),
                             };
-                            let prepared = match prepare_entity(prev.as_ref(), entity) {
+                            let prepared = match self.prepare_entity(prev.as_ref(), entity) {
                                 Ok(prepared) => prepared,
                                 Err(error) => break 'update Err(error),
                             };
@@ -5249,15 +5364,15 @@ impl Store for NatsStore {
                         kind, ours, base, ..
                     } => {
                         let id = Self::validate(*kind, ours)?;
-                        trogon_atlas_core::connection_persistence::prepare_landing(
+                        self.prepare_landing(
                             base.as_deref(),
                             baseline_before(*kind, id).as_ref(),
                             ours,
                         )
                         .map(Some)
-                        .map_err(|error| StoreError::BatchFailed {
+                        .map_err(|source| StoreError::BatchFailed {
                             index,
-                            source: Box::new(StoreError::InvalidArgument(error.to_string())),
+                            source: Box::new(source),
                         })
                     }
                     BranchLandOp::Delete { .. } => Ok(None),
@@ -5555,12 +5670,7 @@ impl Store for NatsStore {
                             .ours
                             .as_ref()
                             .map(|ours| {
-                                trogon_atlas_core::connection_persistence::prepare_landing(
-                                    delta.base.as_ref(),
-                                    Some(base_entity),
-                                    ours,
-                                )
-                                .map_err(|error| StoreError::InvalidArgument(error.to_string()))
+                                self.prepare_landing(delta.base.as_ref(), Some(base_entity), ours)
                             })
                             .transpose()?;
                         let updated = trogon_atlas_proto::BranchDelta {
@@ -5614,12 +5724,11 @@ impl Store for NatsStore {
                     Some(be) => {
                         let baseline_entity = decode_entity(&be.value)?;
                         let baseline_etag = be.revision.to_string();
-                        let ours = trogon_atlas_core::connection_persistence::prepare_resolution(
+                        let ours = self.prepare_resolution(
                             delta.base.as_ref(),
                             delta.ours.as_ref(),
                             &baseline_entity,
-                        )
-                        .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+                        )?;
                         let updated = trogon_atlas_proto::BranchDelta {
                             base: Some(baseline_entity.clone()),
                             base_etag: baseline_etag,
@@ -5666,14 +5775,7 @@ impl Store for NatsStore {
             let ours = delta
                 .ours
                 .as_ref()
-                .map(|ours| {
-                    trogon_atlas_core::connection_persistence::prepare_resolution(
-                        delta.base.as_ref(),
-                        new_base.as_ref(),
-                        ours,
-                    )
-                    .map_err(|error| StoreError::InvalidArgument(error.to_string()))
-                })
+                .map(|ours| self.prepare_resolution(delta.base.as_ref(), new_base.as_ref(), ours))
                 .transpose()?;
             let updated = trogon_atlas_proto::BranchDelta {
                 base: new_base,
@@ -6642,17 +6744,17 @@ mod tests {
             NatsStoreConfig::new("nats://service:s3cr3t@nats:4222", StoreMetrics::default());
         assert_eq!(config.url, "nats://nats:4222");
         let credentials = config.credentials.expect("credentials");
-        assert_eq!(credentials.user(), "service");
-        assert_eq!(credentials.password.as_deref(), Some("s3cr3t"));
+        assert_eq!(credentials, NatsCredentials::new("service", Some("s3cr3t")));
     }
 
     #[test]
     fn a_user_without_a_password_has_no_password() {
         let (url, credentials) = split_url_credentials("nats://service@nats:4222");
         assert_eq!(url, "nats://nats:4222");
-        let credentials = credentials.expect("credentials");
-        assert_eq!(credentials.user(), "service");
-        assert_eq!(credentials.password, None);
+        assert_eq!(
+            credentials.expect("credentials"),
+            NatsCredentials::new("service", None::<String>)
+        );
     }
 
     #[test]
@@ -6660,8 +6762,8 @@ mod tests {
         let (url, credentials) = split_url_credentials("nats://service:p@ss@nats:4222");
         assert_eq!(url, "nats://nats:4222");
         assert_eq!(
-            credentials.expect("credentials").password.as_deref(),
-            Some("p@ss")
+            credentials.expect("credentials"),
+            NatsCredentials::new("service", Some("p@ss"))
         );
     }
 
@@ -6679,7 +6781,10 @@ mod tests {
         config.credentials = Some(NatsCredentials::new("explicit", Some("pw")));
         config.take_url_credentials();
         assert_eq!(config.url, "nats://nats:4222");
-        assert_eq!(config.credentials.expect("credentials").user(), "explicit");
+        assert_eq!(
+            config.credentials.expect("credentials"),
+            NatsCredentials::new("explicit", Some("pw"))
+        );
     }
 
     #[test]

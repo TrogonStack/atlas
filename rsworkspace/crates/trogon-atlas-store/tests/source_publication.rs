@@ -1466,6 +1466,7 @@ async fn source_store_review_nats_client(configuration: &NatsStoreConfig) -> asy
                 .as_ref()
                 .expect("external test credentials")
                 .user()
+                .expect("external test username")
                 .to_owned(),
             password,
         ),

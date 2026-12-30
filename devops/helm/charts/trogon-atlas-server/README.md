@@ -60,7 +60,7 @@ Independently, `auth.protectBaseline=true` refuses direct writes to baseline so 
 
 Ownership is not held in the server. The namespace registry that decides which owner a namespace belongs to is a KV bucket in NATS, alongside the entities themselves, so anything that can reach the store unauthenticated can read every tenant's data without an RPC and reassign ownership without one either. The server goes on enforcing against a registry that anyone may edit, and nothing about that looks wrong from the outside.
 
-Not publishing the port is not the control. So when `auth` is configured, `config.natsUrl` must carry userinfo or `config.natsUrlSecret.name` must be set. `config.acknowledgeUnauthenticatedStore=true` overrides it, for deployments that close the store some other way (mesh mTLS, a NetworkPolicy that isolates the bucket).
+Not publishing the port is not the control. So when `auth` is configured, `config.natsUrl` must carry userinfo, or `config.natsUrlSecret.name` or `config.natsCreds.existingSecret` must be set. `config.acknowledgeUnauthenticatedStore=true` overrides it, for deployments that close the store some other way (mesh mTLS, a NetworkPolicy that isolates the bucket).
 
 ## Who may see a namespace
 
@@ -294,6 +294,8 @@ Not done by the server, deliberately: a daemon holding push credentials is a dif
 | `config.natsUrl` | `nats://nats:4222` | NATS JetStream URL. Credentials may be embedded as userinfo, but land in the Deployment env in plaintext |
 | `config.natsUrlSecret.name` | `""` | Read the whole URL from this Secret instead; wins over `natsUrl` |
 | `config.natsUrlSecret.key` | `url` | Key within that Secret |
+| `config.natsCreds.existingSecret` | `""` | Secret holding a NATS `.creds` file, for a server in operator mode |
+| `config.natsCreds.key` | `user.creds` | Key within that Secret |
 | `config.natsTls.existingSecret` | `""` | Secret containing the NATS CA, client certificate, and client key |
 | `config.natsTls.caKey` | `ca.crt` | Secret key for the NATS server CA bundle |
 | `config.natsTls.certKey` | `tls.crt` | Secret key for the NATS client certificate |
@@ -318,12 +320,20 @@ Not done by the server, deliberately: a daemon holding push credentials is a dif
 
 See `values.yaml` for the full list.
 
-Atlas requires NATS JetStream with `max_payload: 8388608` (8 MiB).
-The 1 MiB catalog owner contract covers the complete prepared Entity, including
-assigned identities and SystemMeta. KV headers and journal or branch envelopes
-need additional transport capacity. The Store checks the negotiated server capacity
-before opening buckets. Configure every server in an external NATS cluster with this
-capacity; the Helm chart does not install or configure NATS. This transport
-capacity does not increase entity validation limits. Existing stream-specific
-message limits must also permit these messages. Backups and restores retain
-the existing stream and KV formats; restore servers need the same capacity.
+Run NATS JetStream with `max_payload: 8388608` (8 MiB) to accept every entity,
+which may be up to 1 MiB.
+
+Atlas also starts on the NATS default of 1 MiB and logs a warning. Branch,
+revision and recovery records each hold two images of an entity, so Atlas
+accepts an entity only when two of them fit in one message: about 480 KiB at
+the default. A larger one is refused before anything is written, with an error
+naming the limit, and the server logs `entity refused: larger than NATS
+max_payload allows`. Below 1 MiB Atlas refuses to start.
+
+Do not lower `max_payload` on a store that already holds larger entities: an
+edit could then commit without its revision.
+
+Configure every server in an external NATS cluster with the same capacity; the
+Helm chart does not install or configure NATS. Stream-specific message limits
+must also permit these messages, and a restore server needs at least the
+capacity of the server it restores.

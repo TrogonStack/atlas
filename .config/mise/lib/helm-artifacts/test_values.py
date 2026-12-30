@@ -239,5 +239,100 @@ class ArtifactValuesTest(unittest.TestCase):
                     self.assert_invalid(artifacts)
 
 
+class NatsCredsValuesTest(unittest.TestCase):
+    MOUNT = "/etc/trogon-atlas/nats-creds"
+
+    def render(self, *settings):
+        arguments = [
+            "helm",
+            "template",
+            "nats-creds",
+            str(CHART),
+            "--set",
+            "auth.token.value=fixture",
+            "--set",
+            "config.natsUrl=nats://nats:4222",
+        ]
+        for setting in settings:
+            arguments += ["--set", setting]
+        return subprocess.run(
+            arguments, capture_output=True, text=True, check=False, timeout=30
+        )
+
+    def containers(self, rendered):
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        decoded = subprocess.run(
+            [
+                "yq",
+                "-o=json",
+                "-I=0",
+                (
+                    '(select(.kind == "Deployment") | .spec.template.spec), '
+                    '(select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec)'
+                ),
+            ],
+            input=rendered.stdout,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        return {
+            pod["containers"][0]["name"]: pod
+            for pod in map(json.loads, decoded.stdout.splitlines())
+        }
+
+    def test_every_store_client_mounts_the_creds_file(self):
+        pods = self.containers(
+            self.render(
+                "config.natsCreds.existingSecret=fixture-creds",
+                "gitMirror.enabled=true",
+                "spicedb.endpoint=http://spicedb:50051",
+                "spicedb.presharedKey.value=fixture",
+                "spicedb.sync.enabled=true",
+            )
+        )
+        for name in ["server", "reconcile", "spicedb-sync"]:
+            with self.subTest(container=name):
+                pod = pods[name]
+                container = pod["containers"][0]
+                env = {item["name"]: item.get("value") for item in container["env"]}
+                self.assertEqual(
+                    env["TROGON_ATLAS_NATS_CREDS"], f"{self.MOUNT}/user.creds"
+                )
+                mounts = {m["name"]: m["mountPath"] for m in container["volumeMounts"]}
+                self.assertEqual(mounts["nats-creds"], self.MOUNT)
+                secrets = {
+                    v["name"]: v["secret"]["secretName"]
+                    for v in pod["volumes"]
+                    if "secret" in v
+                }
+                self.assertEqual(secrets["nats-creds"], "fixture-creds")
+
+    def test_a_key_that_reads_as_a_boolean_stays_a_string(self):
+        rendered = self.render(
+            "config.natsCreds.existingSecret=fixture-creds",
+            "gitMirror.enabled=true",
+            "spicedb.endpoint=http://spicedb:50051",
+            "spicedb.presharedKey.value=fixture",
+            "spicedb.sync.enabled=true",
+            "config.natsCreds.key=true",
+        )
+        pods = self.containers(rendered)
+        for name in ["server", "reconcile", "spicedb-sync"]:
+            with self.subTest(container=name):
+                items = [
+                    v["secret"]["items"]
+                    for v in pods[name]["volumes"]
+                    if v["name"] == "nats-creds"
+                ]
+                self.assertEqual(items, [[{"key": "true", "path": "true"}]])
+
+    def test_an_authenticated_server_still_refuses_an_unauthenticated_store(self):
+        rendered = self.render()
+        self.assertNotEqual(rendered.returncode, 0)
+        self.assertIn("natsCreds", rendered.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
