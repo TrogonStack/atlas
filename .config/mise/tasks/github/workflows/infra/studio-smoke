@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Verify the packaged Studio can serve a board without a writable filesystem or Node.js"
+set -euo pipefail
+
+container=$(docker run --rm --detach --network none --read-only --cap-drop ALL trogon-atlas/trogon-atlas-studio:local)
+trap 'docker stop "$container" >/dev/null' EXIT
+
+for attempt in {1..15}; do
+  if docker exec "$container" wget -qO /dev/null http://127.0.0.1/-/liveness; then
+    break
+  fi
+  if ((attempt == 15)); then
+    echo "Studio did not become live" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+docker exec "$container" sh -ec '
+  test "$(id -u)" != 0
+  if command -v node; then exit 1; fi
+  origin=http://127.0.0.1
+  wget -S -O /dev/null "$origin/-/liveness" 2>&1 | grep -iq "strict-transport-security: max-age=63072000; includeSubDomains"
+  page=$(wget --header="Accept: text/html" -qO- "$origin/em/shop/order-service")
+  script=$(echo "$page" | sed -n "s|.*src=\"\(/assets/[^\"]*\.js\)\".*|\1|p" | head -1)
+  test -n "$script"
+  for asset in "$script" /snapshot/runtime.js /review/review.js; do
+    headers=$(wget --header="Accept: text/javascript" -S -O /dev/null "$origin$asset" 2>&1)
+    echo "$headers" | grep -Eiq "^[[:space:]]*content-type: (application|text)/javascript([;[:space:]]|$)"
+  done
+'

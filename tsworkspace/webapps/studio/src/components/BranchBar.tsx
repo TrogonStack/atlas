@@ -2,7 +2,7 @@
 // Rendered in TopBar only when relevant. The trigger reads as state the way
 // a git client's branch switcher does: it names the current ref ("baseline"
 // or the branch) and turns amber with a read-only-preview tag while a branch
-// is active. Opening it lists /api/branches plus "baseline" to exit, so a
+// is active. Opening it lists ListBranches plus "baseline" to exit, so a
 // baseline user can jump onto a branch from anywhere in the studio.
 //
 // A hand-rolled disclosure rather than src/components/ui/dropdown-menu: its

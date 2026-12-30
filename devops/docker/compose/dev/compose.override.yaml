@@ -1,4 +1,0 @@
-services:
-  trogon-atlas-studio:
-    environment:
-      PROTO_PATH: /app/proto/trogonatlas/api/v1alpha1/service.proto

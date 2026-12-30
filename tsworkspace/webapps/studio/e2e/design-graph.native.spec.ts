@@ -1,3 +1,4 @@
+import { buildStudio } from './fixtures/build-studio.mjs';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createServer as netServer } from 'node:net';
 import { mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises';
@@ -24,11 +25,12 @@ test('authenticated native DesignGraph identities survive the production bridge'
     throw new Error('Evidence must remain under .trogonai');
   const receipt = path.join(evidence, 'fixture.internal.trogonai.md');
   await rm(receipt, { force: true });
+  const studio = buildStudio();
   const children: ChildProcess[] = [];
   const logs: string[] = [];
   function child(command: string, args: string[], env: NodeJS.ProcessEnv) {
     logs.push(JSON.stringify({ command, args }));
-    const process = spawn(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const process = spawn(command, args, { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(process);
     process.stdout?.on('data', (data) => logs.push(String(data)));
     process.stderr?.on('data', (data) => logs.push(String(data)));
@@ -57,8 +59,8 @@ test('authenticated native DesignGraph identities survive the production bridge'
         '-p',
         'trogon-atlas-server',
         '--test',
-        'connected_architecture_fixture',
-        'serve_connected_architecture_fixture',
+        'integration',
+        'connected_architecture_fixture::serve_connected_architecture_fixture',
         '--',
         '--ignored',
         '--exact',
@@ -83,7 +85,7 @@ test('authenticated native DesignGraph identities survive the production bridge'
       .not.toBe('');
     const fixture = JSON.parse(await readFile(receipt, 'utf8'));
     const bridgePort = await freePort();
-    child(process.execPath, ['tsworkspace/webapps/studio/server/index.mjs'], {
+    child(studio, [], {
       ...process.env,
       TROGON_ATLAS_GRPC: fixture.grpc,
       TROGON_ATLAS_AUTH_PASSTHROUGH: 'true',
@@ -155,7 +157,7 @@ test('authenticated native DesignGraph identities survive the production bridge'
     await vite?.close();
     for (const process of children.reverse()) {
       if (process.exitCode === null) {
-        process.kill('SIGINT');
+        if (process.pid !== undefined) globalThis.process.kill(-process.pid, 'SIGINT');
         await new Promise<void>((resolve) => {
           process.once('exit', () => resolve());
           setTimeout(resolve, 5000).unref();

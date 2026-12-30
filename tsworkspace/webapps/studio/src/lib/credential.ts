@@ -61,8 +61,16 @@ export function clearCredential(): void {
   setCredential('');
 }
 
+export function usesOidc(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.head.querySelector('meta[name="atlas-auth-mode"]')?.getAttribute('content') === 'oidc'
+  );
+}
+
 /** Header for a request that should carry the browser's identity. */
 export function authHeaders(): Record<string, string> {
+  if (usesOidc()) return {};
   const token = getCredential();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

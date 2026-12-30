@@ -39,6 +39,9 @@ auth:
   # the server scopes each person by their own key. Turn this on for any
   # deployment with more than one user.
   passthrough: false
+  # Configure issuer, clientId and redirectUri to let Studio handle login.
+  # A confidential client also needs existingSecret and optionally key.
+  oidc: {}
 
 # The gRPC server this studio talks to. Leaving host empty targets the
 # trogon-atlas-server Service from the same release (see fullname rules in
@@ -51,6 +54,9 @@ server:
 config:
   # gRPC address of the server; defaults to http://<server.host>:<server.port>.
   grpcUrl: ""
+  # Native OIDC requires an HTTPS grpcUrl unless a separate layer such as
+  # a strict mTLS service mesh already protects all Studio-to-Atlas traffic.
+  grpcExternallySecured: false
   corsOrigins: ""
   # Browser-reachable NATS WebSocket URL for the realtime change feed.
   # Only used when the server runs with insecureAllowAnonymous: that
