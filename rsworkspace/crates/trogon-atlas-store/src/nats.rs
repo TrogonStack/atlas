@@ -1221,6 +1221,21 @@ impl NatsStore {
         self.require_storable(prepared)
     }
 
+    /// Resolving a branch conflict can add connection ids, so the result may
+    /// outgrow the images it was built from.
+    fn prepare_resolution(
+        &self,
+        base: Option<&Entity>,
+        discarded: Option<&Entity>,
+        selected: &Entity,
+    ) -> StoreResult<Entity> {
+        let prepared = trogon_atlas_core::connection_persistence::prepare_resolution(
+            base, discarded, selected,
+        )
+        .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+        self.require_storable(prepared)
+    }
+
     fn require_storable(&self, prepared: Entity) -> StoreResult<Entity> {
         let size = prepared.encoded_len();
         let limit = self.max_entity_bytes;
@@ -5709,12 +5724,11 @@ impl Store for NatsStore {
                     Some(be) => {
                         let baseline_entity = decode_entity(&be.value)?;
                         let baseline_etag = be.revision.to_string();
-                        let ours = trogon_atlas_core::connection_persistence::prepare_resolution(
+                        let ours = self.prepare_resolution(
                             delta.base.as_ref(),
                             delta.ours.as_ref(),
                             &baseline_entity,
-                        )
-                        .map_err(|error| StoreError::InvalidArgument(error.to_string()))?;
+                        )?;
                         let updated = trogon_atlas_proto::BranchDelta {
                             base: Some(baseline_entity.clone()),
                             base_etag: baseline_etag,
@@ -5761,14 +5775,7 @@ impl Store for NatsStore {
             let ours = delta
                 .ours
                 .as_ref()
-                .map(|ours| {
-                    trogon_atlas_core::connection_persistence::prepare_resolution(
-                        delta.base.as_ref(),
-                        new_base.as_ref(),
-                        ours,
-                    )
-                    .map_err(|error| StoreError::InvalidArgument(error.to_string()))
-                })
+                .map(|ours| self.prepare_resolution(delta.base.as_ref(), new_base.as_ref(), ours))
                 .transpose()?;
             let updated = trogon_atlas_proto::BranchDelta {
                 base: new_base,
