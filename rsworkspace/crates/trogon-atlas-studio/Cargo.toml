@@ -14,7 +14,7 @@ mime_guess = "2"
 prost.workspace = true
 prost-reflect = { version = "0.16", features = ["serde"] }
 rust-embed = { version = "8", optional = true }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 secrecy = "0.10"
 serde.workspace = true
 serde_json.workspace = true

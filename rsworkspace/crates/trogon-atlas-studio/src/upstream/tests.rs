@@ -4,7 +4,7 @@ use super::*;
 async fn https_starts_a_tls_handshake_offering_http2() -> anyhow::Result<()> {
     use tokio::io::AsyncReadExt;
 
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let timeout = Duration::from_secs(5);
     let upstream = Upstream::new(&format!("https://{}", listener.local_addr()?), timeout)?;

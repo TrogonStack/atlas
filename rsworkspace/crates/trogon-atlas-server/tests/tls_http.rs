@@ -77,7 +77,7 @@ async fn server_sends_nats_connect_over_tls_at_startup() {
     let ca = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(ca.path(), &PEM.ca).unwrap();
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .unwrap()
@@ -177,12 +177,13 @@ impl TlsServer {
         for cert in CertificateDer::pem_slice_iter(PEM.ca.as_bytes()) {
             roots.add(cert.unwrap()).unwrap();
         }
-        let mut config =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+        let mut config = ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
         config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
 
         let tcp = TcpStream::connect(self.addr).await.unwrap();

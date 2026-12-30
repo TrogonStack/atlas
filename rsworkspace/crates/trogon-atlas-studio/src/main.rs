@@ -185,7 +185,7 @@ fn router(app: App) -> Router {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let host = setting("HOST").unwrap_or_else(|| "127.0.0.1".into());
     let port = setting("PORT")
         .and_then(|v| v.parse::<u16>().ok())
