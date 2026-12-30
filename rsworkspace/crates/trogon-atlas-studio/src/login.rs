@@ -30,6 +30,7 @@ const PENDING: &str = "__Host-atlas-login";
 const SESSION: &str = "__Host-atlas-session";
 const LOGIN_SECONDS: u64 = 300;
 const MAX_SESSION_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS";
+const AUTO_LOGIN_ENV: &str = "TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN";
 const MAX_ENTRIES: usize = 4096;
 pub(crate) const REFRESH_BACKOFF: Duration = Duration::from_secs(5);
 
@@ -48,6 +49,7 @@ struct Provider {
     auth: ClientAuthentication,
     max_session: Option<Duration>,
     avatar: Option<AvatarUrl>,
+    auto_login: bool,
     sessions: std::sync::Mutex<Store>,
 }
 
@@ -273,6 +275,11 @@ fn session_limit(raw: &str) -> anyhow::Result<Duration> {
     Ok(duration)
 }
 
+fn auto_login(raw: &str) -> anyhow::Result<bool> {
+    raw.parse()
+        .with_context(|| format!("{AUTO_LOGIN_ENV} must be true or false"))
+}
+
 impl Login {
     pub(crate) async fn from_env() -> anyhow::Result<Option<Self>> {
         let Some(config) =
@@ -286,6 +293,8 @@ impl Login {
         let avatar = env::var_os(AVATAR_URL_ENV)
             .map(|v| AvatarUrl::parse(v.to_str().unwrap_or_default()))
             .transpose()?;
+        let auto_login = env::var_os(AUTO_LOGIN_ENV)
+            .map_or(Ok(true), |v| auto_login(v.to_str().unwrap_or_default()))?;
         let auth = match &config.client_secret_file {
             Some(path) => {
                 let secret = SecretString::from(
@@ -308,12 +317,17 @@ impl Login {
             auth,
             max_session,
             avatar,
+            auto_login,
             sessions: std::sync::Mutex::default(),
         }))))
     }
 
     pub(crate) fn avatar_origin(&self) -> Option<&str> {
         self.0.avatar.as_ref().map(AvatarUrl::origin)
+    }
+
+    pub(crate) fn auto_login(&self) -> bool {
+        self.0.auto_login
     }
 
     pub(crate) fn router(&self) -> Router {

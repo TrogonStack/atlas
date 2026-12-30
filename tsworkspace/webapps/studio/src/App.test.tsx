@@ -89,6 +89,23 @@ describe('App routing', () => {
     }
   });
 
+  it('waits for the person to sign in when the server sends the page without a session', () => {
+    const metas = Object.entries({ 'atlas-auth-mode': 'oidc', 'atlas-auth-state': 'signed-out' }).map(
+      ([name, content]) => Object.assign(document.createElement('meta'), { name, content }),
+    );
+    document.head.append(...metas);
+    try {
+      window.history.replaceState(null, '', '/em/shop/checkout?branch=review');
+      renderApp();
+      expect(screen.getByRole('heading', { name: 'Sign in to Studio' })).toBeDefined();
+      expect(screen.queryByTestId('em-page')).toBeNull();
+      const link = screen.getByRole('link', { name: 'Sign in' });
+      expect(link.getAttribute('href')).toBe('/auth/login?return_to=%2Fem%2Fshop%2Fcheckout%3Fbranch%3Dreview');
+    } finally {
+      for (const meta of metas) meta.remove();
+    }
+  });
+
   it('renders Overview on /', async () => {
     renderApp();
     await waitFor(() => {

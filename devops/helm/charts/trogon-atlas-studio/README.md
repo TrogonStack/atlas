@@ -111,6 +111,10 @@ containing `{preferred_username}`, such as
 `https://avatars.githubusercontent.com/{preferred_username}` for GitHub logins.
 Browsers request pictures from that host directly.
 
+Opening Studio without a session starts signing in right away. Set
+`auth.oidc.autoLogin: false` to show a **Sign in** page and wait, so that
+**Sign out** also holds after a reload.
+
 Studio uses each signed-in user's access token automatically. The reader key
 remains available for server information and health checks. Serve the entire
 Studio origin over HTTPS. Keep one replica or configure sticky routing for the

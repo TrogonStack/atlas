@@ -184,6 +184,12 @@ restart. To end the local session, open the account menu on
 This sends a same-origin `POST /auth/logout`. The issuer's own sign-in
 session remains active.
 
+By default Studio starts signing in as soon as a page opens without a
+session. An issuer that still remembers the person signs them straight
+back in, so reloading after **Sign out** undoes it. Set
+`TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN=false`, or `auth.oidc.autoLogin: false`
+in Helm, to show a **Sign in** page and wait instead.
+
 ## Verify attribution
 
 1. Sign in as different people and check that each sees the expected

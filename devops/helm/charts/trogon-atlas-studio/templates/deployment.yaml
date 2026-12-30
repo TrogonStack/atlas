@@ -96,6 +96,13 @@ spec:
             - name: TROGON_ATLAS_STUDIO_OIDC_SCOPES
               value: {{ . | quote }}
             {{- end }}
+            {{- if hasKey . "autoLogin" }}
+            {{- if not (kindIs "bool" .autoLogin) }}
+            {{- fail "auth.oidc.autoLogin must be a boolean" }}
+            {{- end }}
+            - name: TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN
+              value: {{ .autoLogin | quote }}
+            {{- end }}
             {{- with .avatarUrl }}
             - name: TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL
               value: {{ . | quote }}
