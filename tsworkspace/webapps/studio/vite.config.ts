@@ -31,6 +31,7 @@ export default defineConfig(({ command }) => ({
     port: 5179,
     proxy: {
       '/api': 'http://127.0.0.1:8787',
+      '/auth': 'http://127.0.0.1:8787',
     },
     allowedHosts: ['.orb.local', 'localhost'],
   },

@@ -93,7 +93,7 @@ mise exec -- pnpm --dir tsworkspace/webapps/studio build
 mise exec -- env TROGON_ATLAS_GRPC='<grpc-endpoint>' \
   TROGON_ATLAS_AUTH_TOKEN=connected-fixture-admin \
   TROGON_ATLAS_AUTH_PASSTHROUGH=true PORT=19475 HOST=127.0.0.1 \
-  node tsworkspace/webapps/studio/server/index.mjs
+  cargo run --locked --manifest-path rsworkspace/Cargo.toml -p trogon-atlas-studio
 ```
 
 Open `http://127.0.0.1:19475/em/<namespace>/model`, enter the fixture key when

@@ -25,6 +25,8 @@ allow = [
   "CDLA-Permissive-2.0",
 ]
 private = { ignore = true }
+# fluent-uri uses this helper for JWT claim and JSON Schema URI validation.
+exceptions = [{ crate = "borrow-or-share@=0.2.4", allow = ["MIT-0"] }]
 
 [bans]
 multiple-versions = "deny"
@@ -40,6 +42,8 @@ deny = [
 # third-party dependencies. These are not security concerns; skip them
 # until the direct deps align on a common version.
 skip = [
+  { crate = "untrusted@=0.7.1", reason = "aws-lc-rs requires 0.7 for OIDC signature verification while ring requires 0.9" },
+  { crate = "windows-link@=0.100.0", reason = "jni 0.22 requires 0.100 on Windows while windows-sys and chrono require 0.2" },
   { crate = "itertools@0.15", reason = "object_store 0.14 requires 0.15 while prost 0.14 still requires 0.14" },
   { name = "base64" },
   { name = "darling" },

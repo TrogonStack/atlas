@@ -11,6 +11,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["server", "shared"],
-  "exclude": ["server/**/*.test.mjs"]
+  "include": ["shared/safe-namespace.mjs"]
 }

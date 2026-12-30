@@ -1,30 +1,11 @@
-// A minimal, hermetic stand-in for the trogon-atlas gRPC server. Loaded
-// through the same `service.proto` bundle the real bridge (server/index.mjs)
-// uses, so it is wire-compatible with the client the bridge constructs --
-// but it never touches Docker, NATS, or the Rust server. This lets e2e
-// specs boot the *real* bridge process (real Express app, real proto
-// decoding, real HTTP, real shared/safe-namespace.mjs import) fronting a
-// backend that returns deterministic fixture data instead of live/shared
-// data.
-//
-// Only the RPCs the bridge actually calls (see server/index.mjs) are
-// implemented. Anything else the studio might call falls through to
-// `UNIMPLEMENTED`, which surfaces immediately as a loud gRPC error rather
-// than a silent success -- if a spec needs a new RPC, add it here.
-
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import grpc from '@grpc/grpc-js';
 import protoLoader from '@grpc/proto-loader';
-import { resolveProtoLayout } from '../../server/proto-paths.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PROTO_LAYOUT = resolveProtoLayout(
-  path.resolve(__dirname, '../../../../../proto/trogonatlas/api/v1alpha1/service.proto'),
-);
-const PROTO_PATH = PROTO_LAYOUT.servicePath;
-const PROTO_INCLUDES = PROTO_LAYOUT.includeDirs;
-const DECISION_LOG_PROTO_PATH = PROTO_LAYOUT.decisionLogPath;
+const protoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../proto');
+const PROTO_PATH = path.join(protoRoot, 'trogonatlas/api/v1alpha1/service.proto');
+const PROTO_INCLUDES = [protoRoot];
+const DECISION_LOG_PROTO_PATH = path.join(protoRoot, 'trogonatlas/api/adr/v1alpha1/decision_log.proto');
 
 export const ORDER_MODEL_ID = { namespace: 'shop', slug: 'order-service', version: '1' };
 
@@ -51,7 +32,7 @@ export const ORDER_EVENT_MODEL = {
 // A single fixture branch, standing in for one that would be created
 // through the CLI/gRPC CreateBranch RPC before the suite runs -- the studio
 // bridge itself never exposes a create-branch HTTP route (see the comment
-// on ListBranches in server/index.mjs: CreateBranch/ListBranches/DeleteBranch
+// on ListBranches in the bridge: CreateBranch/ListBranches/DeleteBranch
 // are exempt from branch-context resolution and the bridge only proxies the
 // read side). Its diff has one entry so the conflict drawer has something
 // to render.
@@ -321,7 +302,19 @@ function unimplemented(_call, callback) {
  * Starts the fixture gRPC server on an OS-assigned loopback port.
  * @returns {Promise<{ url: string; stop: () => Promise<void> }>}
  */
-export async function startFakeGrpcServer() {
+export async function startFakeGrpcServer(handlers) {
+  function overrides(service) {
+    const methods = {};
+    for (const {originalName: name} of Object.values(service)) {
+      if (!handlers) continue;
+      methods[name] = (call, callback) => {
+        if (name === 'getServerInfo' && !call.metadata.get('x-request-id').length) return callback(null, {});
+        if (!handlers[name]) return unimplemented(call, callback);
+        handlers[name](call.request, call.metadata, { deadline: new Date(call.getDeadline()) }, callback);
+      };
+    }
+    return methods;
+  }
   const definition = protoLoader.loadSync([PROTO_PATH, DECISION_LOG_PROTO_PATH], {
     keepCase: false,
     longs: String,
@@ -339,6 +332,7 @@ export async function startFakeGrpcServer() {
     listDecisionLogs: (_call, callback) => callback(null, { logs: [] }),
     listDecisionRecords: (_call, callback) => callback(null, { records: [] }),
     getDecisionRecord: (_call, callback) => callback({ code: grpc.status.NOT_FOUND, details: 'decision record not found' }),
+    ...overrides(adr.DecisionLogService.service),
   });
   server.addService(pkg.AtlasService.service, {
     getServerInfo: (_call, callback) => callback(null, {
@@ -376,6 +370,7 @@ export async function startFakeGrpcServer() {
     resolveBranchEntry: unimplemented,
     inferDataFlow: unimplemented,
     checkInformationCompleteness: unimplemented,
+    ...overrides(pkg.AtlasService.service),
   });
 
   const port = await new Promise((resolve, reject) => {

@@ -1,7 +1,7 @@
 # trogon-atlas-studio Helm chart
 
-Deploys the trogon-atlas-studio UI, a web frontend for browsing and editing
-the event model served by trogon-atlas-server.
+Deploys the read-only Studio UI. The standalone Axum server serves the
+embedded Vite build and forwards reads to trogon-atlas-server over gRPC.
 
 Installed on its own, every value below drops the `studio.` prefix it would
 carry under the `trogon-atlas` umbrella chart; `studio.auth.token.value`
@@ -64,6 +64,52 @@ When the server is reachable anonymously (`auth.insecureAllowAnonymous=true`
 on trogon-atlas-server), studio needs no token and this chart renders
 without one.
 
+### Native browser sign-in
+
+Configure a Studio client and a reader principal as described in the
+[OIDC guide](../../../../docs/how-to/use-oidc-with-a-gateway.md#sign-in-directly-through-studio).
+Supply the following values to the standalone chart, or nest them under
+`studio` in the umbrella chart.
+
+```yaml
+config:
+  grpcUrl: https://atlas.example.org:50069
+auth:
+  token:
+    existingSecret: atlas-studio-probe
+  oidc:
+    issuer: https://issuer.example.org
+    clientId: atlas-studio
+    redirectUri: https://studio.example.org/auth/callback
+    existingSecret: atlas-studio-oidc
+    key: client-secret
+```
+
+Studio forwards access tokens to Atlas. Browser HTTPS ends at the ingress,
+so secure the gRPC connection separately. Set `config.grpcUrl` to an HTTPS
+endpoint whose hostname matches a certificate trusted by the Studio
+client's WebPKI roots. The chart rejects the default HTTP connection for
+native OIDC.
+
+If a service mesh enforces authenticated encryption between Studio and
+Atlas, set `config.grpcExternallySecured: true` and retain the default
+service address. This setting asserts that protection already exists.
+It does not enable TLS. With the umbrella chart, use
+`studio.config.grpcUrl` or `studio.config.grpcExternallySecured`.
+
+Use a public client by omitting `auth.oidc.existingSecret` and `auth.oidc.key`.
+For a confidential client the selected Secret key is mounted read-only.
+Set `auth.oidc.scopes` to a space-separated list including `openid` if
+the provider requires additional scopes. Leave `auth.oidc.maxSessionSeconds`
+unset to let the issuer control renewal. Set a positive integer only to
+impose an absolute time limit in seconds from sign-in.
+
+Studio uses each signed-in user's access token automatically. The reader key
+remains available for server information and health checks. Serve the entire
+Studio origin over HTTPS. Keep one replica or configure sticky routing for the
+full session, including the login callback. Signing in again is required after
+a pod restart.
+
 ## The realtime feed follows the credential
 
 Studio can watch the entity bucket over a NATS WebSocket for live updates,
@@ -100,6 +146,8 @@ the bridge makes every 10 seconds with its own credential, so it tracks
 whether the server answers without each probe calling it, and goes not
 ready as soon as shutdown begins. Liveness depends on nothing upstream, so
 a server outage takes studio out of the Service without restarting it.
+On SIGTERM or Ctrl+C the server allows up to 10 seconds for requests to
+finish before it exits, including when a client stalls during an upload.
 The startup probe uses `/-/liveness`. Add `?verbose` to either path to
 list each check.
 
@@ -121,6 +169,7 @@ from `/api/info` and TCP checks to `/-/readiness` and `/-/liveness`.
 | `server.host` | `""` | server Service name; empty derives `<release>-trogon-atlas-server` |
 | `server.port` | `50069` | the server Service's `private` port |
 | `config.grpcUrl` | `""` | full override of the derived server URL |
+| `config.grpcExternallySecured` | `false` | permit native OIDC over HTTP when the gRPC connection has external transport protection |
 | `auth.token.value` | `""` | bearer token sent to the server as `TROGON_ATLAS_AUTH_TOKEN` |
 | `auth.token.existingSecret` | `""` | read that token from an existing Secret instead |
 | `auth.passthrough` | `false` | forward each caller's own bearer token instead of the bridge's |

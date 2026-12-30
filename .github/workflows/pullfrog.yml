@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: false
           cache: false
@@ -91,7 +91,7 @@ jobs:
         run: mise run --skip-tools github:workflows:pullfrog:drop-google-credentials
 
       - name: Run agent
-        uses: pullfrog/pullfrog@688120843bcb22ed96d190c407c781ca03b6a729 # v0.1.204
+        uses: pullfrog/pullfrog@39235bdf70edcf27216aeae4a53a3054635413dd # v0.1.212
         with:
           prompt: ${{ inputs.prompt }}
           push: disabled

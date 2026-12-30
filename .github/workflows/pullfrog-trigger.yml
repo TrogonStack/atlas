@@ -24,7 +24,7 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && !github.event.pull_request.draft
-    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 
@@ -45,7 +45,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: false
       - name: Dispatch the review

@@ -8,7 +8,7 @@ permissions: {}
 
 jobs:
   relay-lint-pr-title:
-    uses: relayrunner/actions/.github/workflows/relay.yml@32cbcb83f46e42cc0b53f5e1a4f8e474cc1b836d # v1.8.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
     with:
       os: linux
 

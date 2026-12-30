@@ -1,11 +1,10 @@
-// Normalization of the gRPC bridge's wire JSON (proto-loader camelCase,
-// no virtual oneof discriminators: the envelope kind is whichever member
-// key is present) into flat view models the canvas and inspector consume.
+// Live RPCs and saved boards use the same view shape. The populated
+// envelope field identifies the entity kind.
 
 export interface EntityId {
   namespace: string;
   slug: string;
-  // Wire shape: the bridge serializes proto uint64 with `longs: String`,
+  // Studio preserves protobuf uint64 values as decimal strings,
   // so this comes through as a string. Always coerce via `versionOf()`
   // before comparing numerically; never use `>` directly on the field.
   version: string;
@@ -13,7 +12,7 @@ export interface EntityId {
 
 /**
  * Coerces an `EntityId.version` (string on the wire) to a number for
- * comparison or arithmetic. Returns `0` for unparseable inputs so a
+ * comparison or arithmetic. Returns `0` for invalid inputs so a
  * malformed version sorts before any real value.
  */
 export function versionOf(id: { version: string } | undefined | null): number {

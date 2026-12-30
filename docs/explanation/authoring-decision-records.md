@@ -1,8 +1,9 @@
 # Authoring decision records in Atlas
 
-Status: [approval](#approval), the [revision queries](#revisions) and
-[generated files](#generated-files) are implemented. The rest of this page is
-proposed. [Architecture decision records](architecture-decision-records.md)
+Status: [approval](#approval), the [revision queries](#revisions),
+[generated files](#generated-files) and
+[approving by merging](#approving-by-merging-a-pull-request) are implemented.
+The rest of this page is proposed. [Architecture decision records](architecture-decision-records.md)
 describes the workflow in use until then, where Markdown files are the source
 and Atlas plans manifests from them.
 
@@ -208,21 +209,30 @@ changeset log lists them for a later review.
 
 ## Approving by merging a pull request
 
-Status: proposed.
-
 Merging the generated pull request is the approval. The reader gets a familiar
-diff and discussion, and Studio stays read-only.
+diff and discussion, and Studio stays read-only. The
+[guide](../how-to/approve-decision-records-by-merging.md) has the workflow.
 
 | Step | Who acts | Outcome |
 | --- | --- | --- |
-| Pull request opens or updates | Repository workflow | Checks that the files match the Atlas branch and records the digest of the dry run. A hand-edited file fails. |
-| Pull request merges | Repository workflow, with the approver credential | Merges the Atlas branch with the digest that was checked. |
+| The draft is rendered | Its author | The files come with an approval request: the Atlas branch and the digest of what it would land. |
+| Pull request opens or updates | Repository workflow | Checks that the files and the digest are what the branch holds now. A hand-edited file fails. |
+| Pull request merges | Repository workflow, with the approver credential | Merges the Atlas branch with the digest in the request. |
 | Approval fails after the merge | Repository workflow | The run fails and names the reason. Repeating it is safe. |
 
-The credential is a secret of the repository workflow, so agents never hold it.
-Atlas knows nothing about the pull request: the workflow is one client of
-`MergeBranch`, and the CLI is another. The Git host decides who may merge, so
-the repository must restrict that to its approvers.
+The request is a file in the repository, so the commit that was merged says by
+itself what was approved. A description or a label can change after the review,
+and a Git host keeps them outside the history. The file also keeps the link from
+a commit to its changeset in Atlas, which records the same digest.
+
+What is left to land is worked out from the requests and from the landings Atlas
+recorded, instead of from the event that started the run. A run that failed or was
+skipped is therefore made up for by the next one.
+
+The credential is a secret that only a workflow on the main branch can read, so
+agents never hold it. Atlas knows nothing about the pull request: the workflow
+is one client of `MergeBranch`, and the CLI is another. The Git host decides who
+may merge, so the repository must restrict that to its approvers.
 
 ## Generated files
 
@@ -281,7 +291,7 @@ Each slice is reviewable alone and leaves Atlas coherent.
 | Approval (shipped) | The grant, the digest on `MergeBranch`, the approval on the changeset and refusals on every write route, with CLI support. | A writer and an admin without the grant are refused on each route, and an approver lands a record. |
 | Revisions (shipped, except anchor reuse) | The date query, a revision list per record, anchor reuse checks, and refusing a landing that leaves no single revision in force or omits `decided_on`. | A record with several revisions answers for each date, including an unknown one. |
 | Rendering (shipped) | The Markdown renderer and its comparison check. | Rendering twice gives the same bytes, and a hand edit is reported. |
-| Pull requests | The repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
+| Pull requests (shipped) | The approval request, the command that lands it and the repository workflow. | A merge approves the revision, and a failed approval can be repeated. |
 | Durability | The policy exemption and a tested restore. | A restored server answers with the same revisions and approvals. |
 | Loading | A real log moved into Atlas. | Rendered files match the reviewed text of every record. |
 

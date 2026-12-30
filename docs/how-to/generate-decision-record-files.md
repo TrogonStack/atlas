@@ -88,7 +88,8 @@ git diff
 ```
 
 After the draft lands in Atlas, the same files match baseline, so what was
-reviewed is what landed.
+reviewed is what landed. To let the merge of these files land the draft,
+[approve decision records by merging](approve-decision-records-by-merging.md).
 
 ## Check the files in CI
 

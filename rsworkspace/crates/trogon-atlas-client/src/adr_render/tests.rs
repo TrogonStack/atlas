@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 use serde_json::{json, Value};
 use trogon_atlas_core::{
     entity_content_hash,
+    landing::landing_digest,
     refs::{entity_id, entity_kind},
     specification::content_digest,
 };
@@ -1060,4 +1061,96 @@ fn a_link_is_never_followed() {
         assert_eq!(untouched, usize::from(target.is_file()));
         assert!(!root.path().join("src/adrs/0007/README.md").is_file() || target.is_file());
     }
+}
+
+#[test]
+fn an_approval_request_reads_back_and_a_damaged_one_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join(".approval.yaml");
+    assert_eq!(ApprovalRequest::read(folder.path()).unwrap(), None);
+
+    let digest = content_digest(BODY).sha256;
+    let request = ApprovalRequest::new("@alice:adr-0007", &digest).unwrap();
+    request.write(folder.path()).unwrap();
+    let written = fs::read_to_string(&path).unwrap();
+    let read = ApprovalRequest::read(folder.path()).unwrap();
+    assert_eq!(read, Some(request));
+
+    for (from, to) in [
+        ("@alice:adr-0007", "@alice:"),
+        (&digest[..8], "not a digest"),
+        ("branch:", "branches:"),
+        ("digest:", "reason: urgent\ndigest:"),
+        ("branch:", "<<<<<<< main\nbranch:"),
+    ] {
+        assert!(written.contains(from), "{from}");
+        fs::write(&path, written.replacen(from, to, 1)).unwrap();
+        let error = ApprovalRequest::read(folder.path()).unwrap_err();
+        assert!(format!("{error:#}").contains(".approval.yaml"), "{error:#}");
+    }
+}
+
+#[test]
+fn files_are_compared_with_exactly_what_is_approved() {
+    use pb::branch_diff_entry::Status::{Added, Converged};
+    let state = |body: &str, file: &str| {
+        pinned(&[
+            document("queues", 1, &text_with_files(body, &["notes"]), None),
+            decision("queues", "0007", 1, &json!({})),
+            document(
+                "notes",
+                1,
+                &text(file),
+                Some("src/adrs/0007/references/notes.md"),
+            ),
+        ])
+    };
+    let diff = |manifests: &[Value], status: pb::branch_diff_entry::Status| {
+        entities(manifests)
+            .into_iter()
+            .map(|entity| pb::BranchDiffEntry {
+                r#ref: Some(pb::EntityRef {
+                    kind: entity_kind(&entity).unwrap() as i32,
+                    id: entity_id(&entity).cloned(),
+                }),
+                status: status as i32,
+                ours: Some(entity),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    // The text and the record land. The file they use is on baseline already.
+    let approved = state(BODY, "Notes");
+    let landing = diff(&approved[..2], Added);
+    let digest = landing_digest(landing.iter().map(|entry| {
+        let reference = entry.r#ref.as_ref().unwrap();
+        let id = reference.id.as_ref().unwrap();
+        (reference.kind(), id, entry.ours.as_ref())
+    }))
+    .unwrap();
+    let shown = &render_log(&layout(), &unpinned_catalog(&approved)).unwrap()[0].entities;
+    assert_eq!(shown.len(), 3);
+    let held = unpinned_catalog(&approved[2..]);
+    let holds = |read: &[Value], landing: &[pb::BranchDiffEntry]| {
+        let read = unpinned_catalog(read);
+        landing::is_approved_content(&read, shown, &held, landing, digest).unwrap()
+    };
+    assert!(holds(&approved, &landing));
+
+    let other = state("# Read in between\n", "Notes");
+    let mut with_converged = landing.clone();
+    with_converged.extend(diff(&other[..2], Converged));
+    assert!(holds(&approved, &with_converged), "does not land");
+
+    assert!(!holds(&other, &landing), "the files show another draft");
+    assert!(
+        !holds(&other, &diff(&other[..2], Added)),
+        "nobody approved it"
+    );
+    assert!(!holds(&approved[1..], &landing), "a text was not read");
+    let swapped = state(BODY, "Changed for a moment");
+    assert!(
+        !holds(&swapped, &landing),
+        "the files show a file that does not land"
+    );
 }

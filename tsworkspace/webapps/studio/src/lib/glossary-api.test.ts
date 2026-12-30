@@ -1,3 +1,5 @@
+import { Code, ConnectError } from '@connectrpc/connect';
+import { mockAtlas } from './rpc.fixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   compareGlossaries,
@@ -13,44 +15,66 @@ const selection = { namespaces: ['sales'], audience: 'customer', includeUnreview
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('glossary read-only HTTP requests', () => {
+describe('glossary read-only RPCs', () => {
   it('preserves exact selection, version, paging and backend incomplete state', async () => {
     const result = { incomplete: true, snapshotRevision: 'checked', nextPageToken: 'opaque' };
-    const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(result))));
-    vi.stubGlobal('fetch', fetch);
+    const calls = mockAtlas({
+      listGlossaryEntries: () => result,
+      getGlossaryTerm: () => ({ incomplete: true }),
+      inspectGlossarySources: () => result,
+      compareGlossaries: () => result,
+      inspectGlossaryRefresh: () => result,
+      getEntity: () => ({ etag: 'checked' }),
+    });
     const options = { branch: 'review' };
     const requests = [
-      ['entries', { selection, pageSize: 100, pageToken: 'page' }],
-      ['term', { term: { id } }],
-      ['sources', { documents: [{ id }] }],
-      ['compare', { left: selection, right: { namespaces: ['shipping'] } }],
-      ['refresh', { selection, documents: [{ id }], generationRevision: 'extract-v1' }],
-      ['usage', { kind: 'ENTITY_KIND_COMMAND', id }],
+      ['listGlossaryEntries', { selection, pageSize: 100, pageToken: 'page' }],
+      ['getGlossaryTerm', { term: { id } }],
+      ['inspectGlossarySources', { documents: [{ id }] }],
+      ['compareGlossaries', { left: selection, right: { namespaces: ['shipping'] } }],
+      ['inspectGlossaryRefresh', { selection, documents: [{ id }], generationRevision: 'extract-v1' }],
+      ['getEntity', { kind: 'ENTITY_KIND_COMMAND', id }],
     ] as const;
-    const calls = [
-      () => listGlossaryEntries(requests[0][1], options),
-      () => getGlossaryTerm(requests[1][1], options),
-      () => inspectGlossarySources(requests[2][1], options),
-      () => compareGlossaries(requests[3][1], options),
-      () => inspectGlossaryRefresh(requests[4][1], options),
-      () => getGlossaryUsage(requests[5][1], options),
-    ];
-    for (const call of calls) await expect(call()).resolves.toEqual(result);
-    fetch.mock.calls.forEach(([input, init], index) => {
-      const url = new URL(input, 'http://localhost');
-      expect(url.pathname).toBe(`/api/glossary/${requests[index][0]}`);
-      expect(url.searchParams.get('branch')).toBe('review');
-      expect(JSON.parse(url.searchParams.get('request') ?? '')).toEqual(requests[index][1]);
-      expect(init.method).toBeUndefined();
-      expect(init.headers['x-trogon-atlas-branch']).toBe('review');
+    await expect(listGlossaryEntries(requests[0][1], options)).resolves.toEqual(result);
+    await expect(getGlossaryTerm(requests[1][1], options)).resolves.toEqual({ incomplete: true });
+    await expect(inspectGlossarySources(requests[2][1], options)).resolves.toMatchObject({
+      incomplete: true,
+      snapshotRevision: 'checked',
     });
+    await expect(compareGlossaries(requests[3][1], options)).resolves.toMatchObject({
+      incomplete: true,
+      snapshotRevision: 'checked',
+    });
+    await expect(inspectGlossaryRefresh(requests[4][1], options)).resolves.toMatchObject({
+      incomplete: true,
+      snapshotRevision: 'checked',
+    });
+    await expect(getGlossaryUsage(requests[5][1], options)).resolves.toEqual({ etag: 'checked' });
+    expect(calls.map(({ method, input }) => [method, input])).toEqual(requests);
+    for (const call of calls) expect(call.headers.get('x-trogon-atlas-branch')).toBe('review');
+  });
+
+  it('refuses exact label searches when the upstream revision would ignore the label', async () => {
+    const calls = mockAtlas({ getServerInfo: () => ({ contractRevision: 29 }) });
+    await expect(listGlossaryEntries({ selection, exactLabel: 'Order' })).rejects.toMatchObject({ status: 409 });
+    expect(calls.map((call) => call.method)).toEqual(['getServerInfo']);
+  });
+
+  it('sends exact label searches to supported revisions', async () => {
+    const calls = mockAtlas({
+      getServerInfo: () => ({ contractRevision: 30 }),
+      listGlossaryEntries: () => ({}),
+    });
+    await listGlossaryEntries({ selection, exactLabel: 'Order' });
+    expect(calls[1]).toMatchObject({ method: 'listGlossaryEntries', input: { selection, exactLabel: 'Order' } });
   });
 
   it('retains failed inspection rather than manufacturing empty results', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'source unavailable' }), { status: 503 })),
-    );
+    mockAtlas({
+      getGlossaryTerm: () => {
+        throw new ConnectError('source unavailable', Code.Unavailable);
+      },
+    });
     await expect(getGlossaryTerm({ term: { id } })).rejects.toThrow('source unavailable');
   });
 });

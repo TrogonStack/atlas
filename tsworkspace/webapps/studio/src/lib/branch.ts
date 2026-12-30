@@ -134,7 +134,7 @@ export function branchEntryStatus(wireStatus: string): BranchStatus | undefined 
 }
 
 /**
- * Builds a `(kind, namespace, slug)` → status lookup from a `/api/branch-diff`
+ * Builds a `(kind, namespace, slug)` → status lookup from a `DiffBranch`
  * response, ignoring version (mirrors `slugKey`'s precedent in multiboard.ts
  * for post-hoc node-to-entity matching: a diff entry targets "the entity",
  * not one specific version pinned in a rendered node).

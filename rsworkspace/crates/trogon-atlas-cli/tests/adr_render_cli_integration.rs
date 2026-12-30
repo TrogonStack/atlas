@@ -8,7 +8,7 @@ use trogon_atlas_core::specification::content_digest;
 use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{metrics::ServerMetrics, service::AtlasServiceImpl};
 
-const LAYOUT: &str = "version: 1
+pub(crate) const LAYOUT: &str = "version: 1
 log: platform
 namespace: decisions
 directory: src/adrs
@@ -79,7 +79,7 @@ impl Atlas {
     }
 }
 
-fn exact(namespace: &str, slug: &str, version: u64) -> Value {
+pub(crate) fn exact(namespace: &str, slug: &str, version: u64) -> Value {
     json!({"id": {"namespace": namespace, "slug": slug, "version": version.to_string()}})
 }
 
@@ -90,7 +90,7 @@ fn subjects() -> Value {
     }}}])
 }
 
-fn event() -> Value {
+pub(crate) fn event() -> Value {
     json!({
         "apiVersion": "eventmodel.atlas.trogonstack.com/v1alpha1",
         "kind": "Event",
@@ -100,7 +100,7 @@ fn event() -> Value {
 }
 
 /// A file kept in another namespace than the record that lists it.
-fn notes(content: &str) -> Value {
+pub(crate) fn notes(content: &str) -> Value {
     json!({
         "apiVersion": "decision.atlas.trogonstack.com/v1alpha1",
         "kind": "Document",
@@ -122,7 +122,7 @@ fn notes(content: &str) -> Value {
     })
 }
 
-fn text(version: u64, content: &str) -> Value {
+pub(crate) fn text(version: u64, content: &str) -> Value {
     json!({
         "apiVersion": "decision.atlas.trogonstack.com/v1alpha1",
         "kind": "Document",
@@ -143,7 +143,7 @@ fn text(version: u64, content: &str) -> Value {
     })
 }
 
-fn record(version: u64, content: &str, extra: &Value) -> Value {
+pub(crate) fn record(version: u64, content: &str, extra: &Value) -> Value {
     const OPTION: &str = "6f0f7f0e-5d5b-4a53-9b0e-0f6a3f0c8a11";
     let mut spec = json!({
         "title": {"value": "Use queues"},

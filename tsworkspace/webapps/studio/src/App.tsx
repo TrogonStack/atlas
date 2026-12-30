@@ -6,6 +6,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { buttonVariants } from '@/components/ui/button';
 import { subscribeUnauthenticated } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
+import { usesOidc } from '@/lib/credential';
 import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { type DecisionRoute, parseDecisionsPath } from '@/lib/decision-log';
 import { isSafeNamespace } from '../shared/safe-namespace.mjs';
@@ -187,9 +188,7 @@ function ChunkLoadFallback({ error, reset }: { error: Error; reset: () => void }
 
 export default function App() {
   const [route, setRoute] = useState<Route>(parseLocation);
-  // Set by the first 401 from anywhere in the app, cleared once a key is
-  // entered. The pages behind it stay mounted: their next fetch carries the
-  // new key, so there is nothing to reload.
+  const [signedOut, setSignedOut] = useState(false);
   const [authFailure, setAuthFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -199,6 +198,24 @@ export default function App() {
   }, []);
 
   useEffect(() => subscribeUnauthenticated((message) => setAuthFailure(message)), []);
+
+  const oidc = usesOidc();
+  if (oidc && (signedOut || authFailure !== null)) {
+    const destination = encodeURIComponent(window.location.pathname + window.location.search);
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-foreground">
+        <h1 className="text-lg font-semibold">{signedOut ? 'Signed out of Studio' : 'Sign in to continue'}</h1>
+        <p className="text-sm text-muted-foreground">
+          {signedOut
+            ? 'Your identity provider may still have an active session.'
+            : 'Studio could not verify your session.'}
+        </p>
+        <a href={`/auth/login?return_to=${destination}`} className={buttonVariants()}>
+          Sign in again
+        </a>
+      </main>
+    );
+  }
 
   return (
     <ErrorBoundary fallback={(props) => <ChunkLoadFallback {...props} />}>
@@ -230,7 +247,7 @@ export default function App() {
         ) : route.kind === 'event-model' && route.namespace && route.slug ? (
           <EventModelPage namespace={route.namespace} slug={route.slug} />
         ) : (
-          <OverviewPage />
+          <OverviewPage onSignedOut={oidc ? () => setSignedOut(true) : undefined} />
         )}
       </Suspense>
     </ErrorBoundary>
