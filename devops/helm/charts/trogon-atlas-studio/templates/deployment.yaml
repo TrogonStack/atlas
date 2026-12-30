@@ -85,11 +85,12 @@ spec:
             {{- fail "auth.oidc requires an HTTPS config.grpcUrl or config.grpcExternallySecured=true when an external transport protects the gRPC connection" }}
             {{- end }}
             {{- if hasKey . "maxSessionSeconds" }}
-            {{- if not (regexMatch "^[1-9][0-9]*$" (toString .maxSessionSeconds)) }}
+            {{- $maxSessionSeconds := include "trogon-atlas-studio.number" .maxSessionSeconds }}
+            {{- if not (regexMatch "^[1-9][0-9]*$" $maxSessionSeconds) }}
             {{- fail "auth.oidc.maxSessionSeconds must be a positive integer" }}
             {{- end }}
             - name: TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS
-              value: {{ .maxSessionSeconds | quote }}
+              value: {{ $maxSessionSeconds | quote }}
             {{- end }}
             {{- with .scopes }}
             - name: TROGON_ATLAS_STUDIO_OIDC_SCOPES

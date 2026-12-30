@@ -7,6 +7,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[4]
 CHART = REPO / "devops/helm/charts/trogon-atlas-server"
 PREFIX = "TROGON_ATLAS_ARTIFACT_"
+SERVER_NUMBERS = {
+    "changesMaxAgeDays": "TROGON_ATLAS_CHANGES_MAX_AGE_DAYS",
+    "changesMaxMsgs": "TROGON_ATLAS_CHANGES_MAX_MSGS",
+    "changesMaxBytes": "TROGON_ATLAS_CHANGES_MAX_BYTES",
+    "maxMessageBytes": "TROGON_ATLAS_MAX_MESSAGE_BYTES",
+    "concurrencyLimit": "TROGON_ATLAS_CONCURRENCY_LIMIT",
+    "rpcTimeoutSecs": "TROGON_ATLAS_RPC_TIMEOUT_SECS",
+    "shutdownDrainSecs": "TROGON_ATLAS_SHUTDOWN_DRAIN_SECS",
+}
 
 
 class ArtifactValuesTest(unittest.TestCase):
@@ -332,6 +341,99 @@ class NatsCredsValuesTest(unittest.TestCase):
         rendered = self.render()
         self.assertNotEqual(rendered.returncode, 0)
         self.assertIn("natsCreds", rendered.stderr)
+
+
+class LargeNumberValuesTest(unittest.TestCase):
+    """Helm reads numbers as floats, which print as 1e+06 from a million up."""
+
+    def render(self, chart, values):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "values.json"
+            path.write_text(json.dumps(values))
+            return subprocess.run(
+                [
+                    "helm",
+                    "template",
+                    "large-numbers",
+                    str(REPO / "devops/helm/charts" / chart),
+                    "--show-only",
+                    "templates/deployment.yaml",
+                    "--values",
+                    str(path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+
+    def environment(self, chart, values):
+        rendered = self.render(chart, values)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        decoded = subprocess.run(
+            ["yq", "-o=json", ".spec.template.spec.containers[0].env"],
+            input=rendered.stdout,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        return {item["name"]: item.get("value") for item in json.loads(decoded.stdout)}
+
+    def server(self, config):
+        return self.environment(
+            "trogon-atlas-server",
+            {"auth": {"insecureAllowAnonymous": True}, "config": config},
+        )
+
+    def studio(self, seconds):
+        return {
+            "config": {"grpcExternallySecured": True},
+            "auth": {
+                "oidc": {
+                    "issuer": "https://issuer.example",
+                    "clientId": "studio",
+                    "redirectUri": "https://studio.example/callback",
+                    "maxSessionSeconds": seconds,
+                }
+            },
+        }
+
+    def test_the_default_change_limit_reaches_the_server_as_an_integer(self):
+        self.assertEqual(self.server({})["TROGON_ATLAS_CHANGES_MAX_MSGS"], "1000000")
+
+    def test_large_server_numbers_stay_decimal(self):
+        for value in (268435456, "268435456"):
+            environment = self.server(dict.fromkeys(SERVER_NUMBERS, value))
+            for setting, name in SERVER_NUMBERS.items():
+                with self.subTest(setting=setting, value=value):
+                    self.assertEqual(environment[name], "268435456")
+
+    def test_values_that_are_not_whole_numbers_reach_the_server_unchanged(self):
+        for value in (1.5, "10k"):
+            with self.subTest(value=value):
+                environment = self.server({"changesMaxMsgs": value})
+                self.assertEqual(
+                    environment["TROGON_ATLAS_CHANGES_MAX_MSGS"], str(value)
+                )
+
+    def test_a_thirty_day_studio_session_is_accepted(self):
+        for seconds in (2592000, "2592000"):
+            with self.subTest(seconds=seconds):
+                environment = self.environment(
+                    "trogon-atlas-studio", self.studio(seconds)
+                )
+                self.assertEqual(
+                    environment["TROGON_ATLAS_STUDIO_OIDC_MAX_SESSION_SECONDS"],
+                    "2592000",
+                )
+
+    def test_a_studio_session_must_still_be_a_positive_integer(self):
+        for seconds in (0, -1, 1.5, "1.5", "soon", ""):
+            with self.subTest(seconds=seconds):
+                rendered = self.render("trogon-atlas-studio", self.studio(seconds))
+                self.assertNotEqual(rendered.returncode, 0)
+                self.assertIn("must be a positive integer", rendered.stderr)
 
 
 if __name__ == "__main__":

@@ -216,3 +216,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $hosts = concat $hosts .Values.mcp.allowedHosts }}
 {{- join "," $hosts }}
 {{- end }}
+
+{{/*
+Helm reads numbers as floats, which print as 1e+06 from a million up. Anything
+but a whole number passes through unchanged, so it is refused and not truncated.
+*/}}
+{{- define "trogon-atlas-server.number" -}}
+{{- if and (kindIs "float64" .) (eq . (floor .)) }}
+{{- int64 . }}
+{{- else }}
+{{- . }}
+{{- end }}
+{{- end }}
