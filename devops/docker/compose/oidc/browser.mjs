@@ -64,6 +64,40 @@ async function login(context, page) {
   console.log('Anonymous 401, Keycloak S256 login, original return URL and session cookie verified.');
 }
 
+async function apiToken(context, username) {
+  const response = await context.request.post(issuer + '/realms/atlas/protocol/openid-connect/token', {
+    form: { grant_type: 'password', client_id: 'atlas-api', username, password, scope: 'openid' },
+  });
+  check(response.ok());
+  return (await response.json()).access_token;
+}
+
+// Alice is signed in throughout. An unmapped token must be refused even though
+// her cookie travels with it, which shows the token decides and not the cookie.
+async function apiTokens(browser, signedIn) {
+  const outside = await browser.newContext({ ignoreHTTPSErrors: true });
+  const read = async (context, authorization) => {
+    const response = await context.request.get(studio + '/api/overview', {
+      headers: authorization === undefined ? {} : { Authorization: authorization },
+      maxRedirects: 0,
+    });
+    check(response.headers()['set-cookie'] === undefined);
+    return response.status();
+  };
+
+  stage = 'API token without a browser session';
+  check((await read(outside, 'Bearer ' + (await apiToken(outside, 'bob')))) === 200);
+  check((await read(outside)) === 401);
+  stage = 'API token beside a browser session';
+  check((await read(signedIn, 'Bearer ' + (await apiToken(outside, 'bob')))) === 200);
+  check((await read(signedIn, 'Bearer ' + (await apiToken(outside, 'unmapped')))) === 401);
+  stage = 'unusable Authorization header beside a browser session';
+  for (const value of ['Bearer invalid', 'Bearer', 'Basic YWxpY2U6eA==']) check((await read(signedIn, value)) === 401);
+  check((await read(signedIn)) === 200);
+  await outside.close();
+  console.log('API tokens verified with and without a browser session, and no fallback to the session.');
+}
+
 // A single fetch has no automatic reconnect. Check for ongoing keep-alives
 // and fail on either kind of upstream error, even when the HTTP status is 200.
 async function openFeed(page) {
@@ -98,9 +132,10 @@ async function openFeed(page) {
   await page.waitForFunction(() => window.oidcTestFeed?.frames > 0);
 }
 
-async function run(context) {
+async function run(browser, context) {
   const first = await context.newPage();
   await login(context, first);
+  await apiTokens(browser, context);
   stage = 'second Studio tab';
   const second = await context.newPage();
   await second.goto(studio);
@@ -152,7 +187,7 @@ async function main() {
       const origin = new URL(route.request().url()).origin;
       return origin === studio || origin === issuer ? route.continue() : route.abort();
     });
-    await run(context);
+    await run(browser, context);
   } finally {
     await browser.close();
   }

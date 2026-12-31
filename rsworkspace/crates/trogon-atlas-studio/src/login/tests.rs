@@ -323,6 +323,60 @@ async fn only_access_tokens_are_relayed_until_expiry_or_same_origin_logout() {
     ));
 }
 
+#[tokio::test]
+async fn an_api_token_decides_alone_beside_a_browser_session() {
+    let login = login();
+    let tokens = tokens();
+    let access = tokens.access_token.expose_secret().to_owned();
+    let response = issue_session(&login.0, &HeaderMap::new(), "/", verified(), tokens).unwrap();
+    let session = browser(&response, SESSION);
+    let (both, _stop) = studio(&login, true, true);
+    let (browser_only, _stop) = studio(&login, true, false);
+    let credential = async |app: &crate::App, headers: &HeaderMap| {
+        crate::api::credential(app, headers)
+            .await
+            .map_err(|status| status.code())
+    };
+    let with = |headers: &HeaderMap, values: &[&'static str]| {
+        let mut headers = headers.clone();
+        for value in values {
+            headers.append(header::AUTHORIZATION, HeaderValue::from_static(value));
+        }
+        headers
+    };
+
+    assert_eq!(credential(&both, &session).await, Ok(Some(access)));
+    for headers in [&HeaderMap::new(), &session] {
+        let request = with(headers, &["Bearer opaque-key"]);
+        assert_eq!(
+            credential(&both, &request).await,
+            Ok(Some("opaque-key".to_owned()))
+        );
+        assert_eq!(
+            credential(&browser_only, &request).await,
+            Err(tonic::Code::Unauthenticated)
+        );
+    }
+    let unusable: [&[&str]; 5] = [
+        &[""],
+        &["Bearer"],
+        &["Bearer "],
+        &["Basic YWxpY2U6eA=="],
+        &["Bearer one", "Bearer two"],
+    ];
+    for values in unusable {
+        assert_eq!(
+            credential(&both, &with(&session, values)).await,
+            Err(tonic::Code::Unauthenticated),
+            "{values:?}"
+        );
+    }
+    assert_eq!(
+        credential(&both, &HeaderMap::new()).await,
+        Err(tonic::Code::Unauthenticated)
+    );
+}
+
 #[test]
 fn malformed_identity_and_unusable_credentials_do_not_create_sessions() {
     let login = login();
@@ -351,26 +405,37 @@ fn malformed_identity_and_unusable_credentials_do_not_create_sessions() {
     assert!(login.0.sessions().active.is_empty());
 }
 
-fn studio_routes(
+fn studio(
     login: &Login,
     passthrough: bool,
-) -> (axum::Router, tokio::sync::watch::Sender<bool>) {
-    use std::{net::SocketAddr, sync::atomic::AtomicBool};
-
-    use axum::extract::ConnectInfo;
-
+    api_tokens: bool,
+) -> (crate::App, tokio::sync::watch::Sender<bool>) {
     let (tx, stop) = tokio::sync::watch::channel(false);
     let app = Arc::new(crate::Studio {
         upstream: crate::Upstream::new("http://127.0.0.1:1", Duration::from_secs(1)).unwrap(),
         login: Some(login.clone()),
+        api_tokens,
         probe: None,
         passthrough,
         sse: true,
         max_pages: 50,
-        ready: AtomicBool::new(false),
+        ready: std::sync::atomic::AtomicBool::new(false),
         stop,
         policy: crate::web::Policy::new(None),
     });
+    (app, tx)
+}
+
+fn studio_routes(
+    login: &Login,
+    passthrough: bool,
+    api_tokens: bool,
+) -> (axum::Router, tokio::sync::watch::Sender<bool>) {
+    use std::net::SocketAddr;
+
+    use axum::extract::ConnectInfo;
+
+    let (app, tx) = studio(login, passthrough, api_tokens);
     let routes = crate::router(app).layer(axum::Extension(ConnectInfo(SocketAddr::from((
         [127, 0, 0, 1],
         12345,
@@ -384,7 +449,7 @@ async fn provider_outage_ends_open_stream_and_rejects_rpc_without_clearing_sessi
     let login = login();
     // Skip the optional preflight probe so we can expire the grant between
     // the initial credential check and polling the first stream event.
-    let (routes, _stop) = studio_routes(&login, false);
+    let (routes, _stop) = studio_routes(&login, false, false);
     let (headers, session) = renewable(&login);
     let mut request = Request::get("/api/changes/stream")
         .body(Body::empty())
@@ -424,11 +489,46 @@ async fn provider_outage_ends_open_stream_and_rejects_rpc_without_clearing_sessi
     }
 }
 
+#[tokio::test]
+async fn an_api_token_stream_does_not_depend_on_the_browser_session() {
+    use http_body_util::BodyExt;
+
+    let login = login();
+    // Skip the preflight probe, as no Atlas Server answers here.
+    let (routes, _stop) = studio_routes(&login, false, true);
+    let (mut headers, session) = renewable(&login);
+    *session.grant.lock().await = None;
+    headers.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_static("Bearer opaque-key"),
+    );
+    let mut request = Request::get("/api/changes/stream")
+        .body(Body::empty())
+        .unwrap();
+    *request.headers_mut() = headers.clone();
+    let response = routes.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!response.headers().contains_key(header::SET_COOKIE));
+    let mut body = response.into_body();
+    let mut seen = String::new();
+    while !seen.contains("upstream unavailable") {
+        let frame = tokio::time::timeout(Duration::from_secs(5), body.frame())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        seen.push_str(std::str::from_utf8(frame.data_ref().unwrap()).unwrap());
+    }
+    assert!(!seen.contains("sign-in provider"));
+    let id = cookie(&headers, SESSION).unwrap();
+    assert!(login.0.sessions().active.contains_key(&id));
+}
+
 #[cfg(feature = "embed")]
 #[tokio::test]
 async fn studio_protects_boards_and_api_with_the_same_browser_session() {
     let login = login();
-    let (routes, _stop) = studio_routes(&login, true);
+    let (routes, _stop) = studio_routes(&login, true, false);
     let get = |path: &str, headers: HeaderMap| {
         let mut request = Request::get(path).body(Body::empty()).unwrap();
         *request.headers_mut() = headers;
@@ -491,7 +591,7 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
 #[tokio::test]
 async fn without_auto_login_signing_in_waits_for_the_person() {
     let login = login_with(None, false);
-    let (routes, _stop) = studio_routes(&login, true);
+    let (routes, _stop) = studio_routes(&login, true, false);
     let get = |path: &str, headers: HeaderMap| {
         let mut request = Request::get(path).body(Body::empty()).unwrap();
         *request.headers_mut() = headers;

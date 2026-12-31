@@ -49,8 +49,11 @@ Studio uses `trogon_oidc` for authorization code exchange with PKCE,
 ID-token verification and automatic access token renewal. It validates
 the subject with `trogon_claims`. Refresh tokens stay in process memory.
 The issuer controls renewal. Studio applies no absolute session limit by default.
-Only the access token travels to Atlas Server. Native sessions take precedence
-over API-key authentication and reject requests carrying an Authorization header.
+Only the access token travels to Atlas Server. By default native sign-in rejects
+requests carrying an Authorization header. With `TROGON_ATLAS_STUDIO_API_TOKENS=true`
+the same Studio also
+[accepts API tokens](../../../../docs/how-to/use-oidc-with-a-gateway.md#accept-api-tokens-beside-browser-sign-in):
+the header alone decides, and Studio forwards its token to Atlas Server.
 If the browser receives HTTP 401 or gRPC Unauthenticated after sign-in, check whether an ingress adds
 that header, even with an empty value. Remove it on the native Studio origin.
 The CORS allowlist supports API keys and bearer callers only. Browser sessions
@@ -93,6 +96,7 @@ In passthrough mode `/api/changes/stream` asks the server to vouch for the calle
 | `TROGON_ATLAS_STUDIO_OIDC_SCOPES` | `openid` | Space-separated scopes including `openid` |
 | `TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN` | `true` | Start signing in as soon as a page opens without a session. Set to `false` to show a **Sign in** page and wait. |
 | `TROGON_ATLAS_STUDIO_OIDC_AVATAR_URL` | unset | HTTPS picture URL containing `{preferred_username}`. Adds its host to the image policy. Studio shows initials when unset. |
+| `TROGON_ATLAS_STUDIO_API_TOKENS` | `false` | Also accept API tokens beside native sign-in. Studio does not start if this is `true` without the OIDC settings. |
 | `NATS_WS_AUTH_TOKEN` | _(empty)_ | The credential the NATS WebSocket listener requires, if you closed it. `/api/nats-auth` never hands it to a browser: one shared token is one shared permission set, so a bridge that authenticates its callers owes them a per-principal answer, and a bridge that does not would be publishing the credential to the stranger it was meant to stop. Setting it therefore only routes the realtime feed through `/api/changes/stream`. |
 | `TROGON_ATLAS_STUDIO_CORS_ORIGINS` | _(empty)_ | Comma-separated allowed CORS origins. Empty = same-origin only. |
 | `TROGON_ATLAS_STUDIO_MAX_PAGES` | `50` | Maximum pagination pages per request |

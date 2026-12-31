@@ -9,10 +9,12 @@ use axum::{
     },
     Json,
 };
+use secrecy::ExposeSecret;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tonic::{Code, Status};
+use trogon_oidc::bearer_token;
 
 use crate::{login::SessionError, safe, upstream::Upstream, web::StreamSlot, App};
 
@@ -100,6 +102,13 @@ fn parse_params(query: &str) -> Result<Params> {
 pub(crate) async fn credential(app: &App, headers: &HeaderMap) -> Result<Option<String>> {
     let denied = || Status::unauthenticated("unauthenticated");
     if let Some(login) = &app.login {
+        // Atlas Server verifies the token. An unusable header is refused here, so
+        // it never acts through the browser session it arrived with.
+        if app.api_tokens {
+            if let Some(token) = bearer_token(headers).map_err(|_| denied())? {
+                return Ok(Some(token.expose_secret().to_owned()));
+            }
+        }
         return login
             .bearer(headers)
             .await
@@ -241,11 +250,11 @@ fn stream(
         yield Ok::<_,std::convert::Infallible>(Event::default().comment("connected"));
         let mut failures = 0;
         while !*stop.borrow() {
-            if let Some(login) = &app.login {
-                match login.bearer(&headers).await {
-                    Ok(token) => reads.token = Some(token),
-                    Err(SessionError::Unauthenticated) => break,
-                    Err(SessionError::Unavailable) => {
+            if app.login.is_some() {
+                match credential(&app, &headers).await {
+                    Ok(token) => reads.token = token,
+                    Err(status) if status.code() == Code::Unauthenticated => break,
+                    Err(_) => {
                         yield Ok(Event::default().event("error").data(r#"{"message":"sign-in provider unavailable"}"#));
                         break;
                     }

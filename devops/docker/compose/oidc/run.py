@@ -126,9 +126,9 @@ def main():
         identity_checks(context)
 
         def grants():
-            return compose(
-                "exec", "-T", "proxy", "cat", "/tmp/grants.log", capture=True
-            ).splitlines()
+            log = compose("exec", "-T", "proxy", "cat", "/tmp/grants.log", capture=True)
+            # The API token checks use direct grants, logged as "other".
+            return [line for line in log.splitlines() if not line.startswith(b"other")]
 
         before = len(grants())
         subprocess.run(
