@@ -8,6 +8,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 
 import { api } from '@/lib/api';
 import type { Entity } from '@/lib/model';
+import { selectOption } from '@/test/selectOption';
 import { diagnosticLocation, TypeLibrarySources } from './TypeLibraryPanels';
 
 const compile = vi.mocked(api.compileTypeLibrary);
@@ -55,10 +56,22 @@ describe('TypeLibrarySources', () => {
     });
     render(<TypeLibrarySources entity={library} />);
 
-    fireEvent.change(screen.getByLabelText('Source file'), { target: { value: '1' } });
+    expect(screen.getByRole('combobox', { name: 'Source file' }).textContent).toBe('acme/v1/money.proto');
+    await selectOption('Source file', 'acme/v1/order.proto');
     const editor = screen.getByLabelText('Source of acme/v1/order.proto');
     fireEvent.change(editor, { target: { value: 'syntax = "proto3";\nMoney m = 1;' } });
     expect(screen.getByText(/an agent or the CLI saves them/)).toBeTruthy();
+
+    await selectOption('Source file', 'acme/v1/money.proto');
+    expect(screen.getByLabelText('Source of acme/v1/money.proto')).toHaveProperty(
+      'value',
+      'syntax = "proto3";\npackage acme.v1;',
+    );
+    await selectOption('Source file', 'acme/v1/order.proto');
+    expect(screen.getByLabelText('Source of acme/v1/order.proto')).toHaveProperty(
+      'value',
+      'syntax = "proto3";\nMoney m = 1;',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Compile' }));
     expect(await screen.findByText('acme/v1/order.proto:2:5')).toBeTruthy();

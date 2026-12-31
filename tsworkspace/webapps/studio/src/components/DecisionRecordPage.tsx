@@ -8,24 +8,25 @@
 // Rendered Markdown is an explicit choice and uses the same safe renderer.
 // Structured Decision text is Markdown: raw HTML is omitted and unsafe link
 // schemes are rejected by the renderer.
-import { ChevronRight, Circle, CircleCheck, FileText } from 'lucide-react';
+import { ChevronRight, Circle, CircleCheck } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type ReactNode, useMemo } from 'react';
 import { DecisionMarkdown } from '@/components/DecisionMarkdown';
 import { DecisionRecordLinks } from '@/components/DecisionRecordLinks';
 import {
+  Breadcrumb,
   CompletenessNotice,
   ConsequenceKindBadge,
   captionClass,
   FailureNotice,
-  LoadingNotice,
-  PageShell,
   ScopeFooter,
   SourceStateBadge,
   StatusBadge,
-  tableClass,
   VerdictBadge,
 } from '@/components/DecisionLogParts';
+import { StudioLink, StudioPage } from '@/components/StudioPage';
+import { PageLoading } from '@/components/ui/loading-state';
+import { tableClass } from '@/components/ui/table';
 import { getDecisionRecord } from '@/lib/api';
 import { withBranchQuery } from '@/lib/branch';
 import {
@@ -221,12 +222,12 @@ function Neighbor({ item, branch }: { item: NeighborView; branch: string | undef
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {href && item.record ? (
           // The link stretches over the whole row, so the row is one target and there is no nested anchor.
-          <a
+          <StudioLink
             href={withBranchQuery(href, branch)}
             className="flex flex-wrap items-center gap-2 text-sm font-medium after:absolute after:inset-0"
           >
             <span className={tableClass.chip}>{item.record.recordId}</span> <span>{label}</span>
-          </a>
+          </StudioLink>
         ) : (
           <span className="text-sm font-medium">{label}</span>
         )}
@@ -294,29 +295,24 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
   const decidedOn = row?.decidedOn ?? body?.decidedOn;
 
   return (
-    <PageShell
-      wide
-      crumbs={[
-        { label: 'Overview', href: withBranchQuery('/', branch) },
-        {
-          label: 'Decision logs',
-          href: withBranchQuery(DECISIONS_PATH, branch),
-        },
-        { label: <span className="font-mono">{namespace}</span> },
-        {
-          label: log,
-          href: withBranchQuery(logLink ?? DECISIONS_PATH, branch),
-        },
-        { label: <span className="font-mono">{recordId}</span> },
-      ]}
-      icon={FileText}
+    <StudioPage
+      section="decisions"
+      breadcrumb={
+        <Breadcrumb
+          crumbs={[
+            { label: <span className="font-mono">{namespace}</span> },
+            { label: log, href: withBranchQuery(logLink ?? DECISIONS_PATH, branch) },
+            { label: <span className="font-mono">{recordId}</span> },
+          ]}
+        />
+      }
       title={
         <>
           <span className={cn(tableClass.chip, 'text-sm')}>{recordId}</span>
           {title ? <span>{title}</span> : null}
         </>
       }
-      meta={
+      description={
         row ? (
           <ul
             aria-label="Record summary"
@@ -336,7 +332,7 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
       onRefresh={reload}
       footer={data ? <ScopeFooter scope={data.scope} /> : undefined}
     >
-      {state.phase === 'loading' ? <LoadingNotice>Loading record…</LoadingNotice> : null}
+      {state.phase === 'loading' ? <PageLoading>Loading decision record…</PageLoading> : null}
       {state.phase === 'failed' ? <FailureNotice failure={state.failure} onRetry={reload} /> : null}
 
       {data && row && source ? (
@@ -460,6 +456,6 @@ export function DecisionRecordPage({ namespace, log, recordId }: { namespace: st
           </section>
         </>
       ) : null}
-    </PageShell>
+    </StudioPage>
   );
 }

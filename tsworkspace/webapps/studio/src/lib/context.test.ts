@@ -172,6 +172,15 @@ describe('edgeContext', () => {
     expect(ctx).toContain('An important connection note');
   });
 
+  it('includes the events and views behind a context connection', () => {
+    const edge = makeMinimalEdge();
+    edge.subscription = { intent: 'customer supplier', events: ['order.placed'], views: ['Orders to bill'] };
+    const text = edgeContext(edge);
+    expect(text).toContain('customer supplier');
+    expect(text).toContain('order.placed');
+    expect(text).toContain('Orders to bill');
+  });
+
   it('includes metadata section when metadata is non-empty', () => {
     const edge = makeMinimalEdge();
     edge.metadata = [{ key: 'owner', value: 'team-a' }];

@@ -1,14 +1,17 @@
-import { BookOpen } from 'lucide-react';
+import { BookOpen, SearchX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { GlossaryComparisonPanel, GlossaryFailure, GLOSSARY_SELECT_CLASS } from '@/components/GlossaryReviewParts';
+import { GlossaryComparisonPanel, GlossaryFailure } from '@/components/GlossaryReviewParts';
 import { GlossaryTermPanel } from '@/components/GlossaryTermPanel';
+import { StudioPage } from '@/components/StudioPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { buttonVariants } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { PageEmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { LoadingStatus, PageLoading } from '@/components/ui/loading-state';
+import { Select } from '@/components/ui/select';
 import { api, getGlossaryTerm, listGlossaryEntries } from '@/lib/api';
-import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
-import { useStudioFeatureFlags } from '@/lib/feature-flags';
+import { readBranchFromUrl } from '@/lib/branch';
 import {
   exactGlossaryId,
   glossaryIdLabel,
@@ -18,6 +21,7 @@ import {
 } from '@/lib/glossary';
 import type { EntityId } from '@/lib/model';
 import { useGlossaryRead } from '@/lib/useGlossaryRead';
+import { cn } from '@/lib/utils';
 import { isSafeNamespace } from '../../shared/safe-namespace.mjs';
 
 interface LocationSelection {
@@ -52,7 +56,6 @@ function readLocation(): LocationSelection {
 }
 
 export function GlossaryPage() {
-  const [featureFlags] = useStudioFeatureFlags();
   const [location, setLocation] = useState(readLocation);
   const [pageToken, setPageToken] = useState<string>();
   const [previousPages, setPreviousPages] = useState<(string | undefined)[]>([]);
@@ -89,9 +92,24 @@ export function GlossaryPage() {
     [term, branch],
   );
   const detail = useGlossaryRead(term && !historical ? JSON.stringify([term, branch]) : null, loadDetail);
-  const namespaces = directory.state.status === 'ready' ? directory.state.value.namespaces : [];
-  const labels = directory.state.status === 'ready' ? (directory.state.value.labels ?? {}) : {};
+  const contexts = useMemo(() => {
+    if (directory.state.status !== 'ready') return [];
+    const { namespaces, labels } = directory.state.value;
+    return namespaces.map((value) => ({ value, label: labels?.[value] ?? value }));
+  }, [directory.state]);
+  const availableContexts =
+    namespace && !contexts.some((item) => item.value === namespace)
+      ? [{ value: namespace, label: namespace }, ...contexts]
+      : contexts;
   const entries = catalog.state.status === 'ready' ? (catalog.state.value.entries ?? []) : [];
+  const filtered = Boolean(audience || exactLabel || !includeUnreviewed);
+  const emptyCatalog =
+    !term &&
+    !pageToken &&
+    catalog.state.status === 'ready' &&
+    !catalog.state.value.incomplete &&
+    !catalog.state.value.nextPageToken &&
+    entries.length === 0;
   const updateLocation = (patch: Partial<LocationSelection>, selected?: EntityId) => {
     const next = { ...location, ...patch, term: selected, error: undefined };
     const params = new URLSearchParams(window.location.search);
@@ -111,105 +129,127 @@ export function GlossaryPage() {
       setPreviousPages([]);
     }
   };
+  const refresh = () => {
+    directory.retry();
+    catalog.retry();
+    detail.retry();
+  };
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="flex flex-wrap items-center gap-4 border-b border-border bg-card px-6 py-4">
-        <BookOpen className="size-5 text-muted-foreground" aria-hidden="true" />
-        <div className="flex flex-1 flex-col gap-1">
-          <h1 className="text-lg font-semibold">Glossary</h1>
-          <p className="text-xs text-muted-foreground">Vocabulary, evidence and review within each bounded context.</p>
-        </div>
-        {featureFlags.vocabularyExplorer && (
-          <a
-            href={withBranchQuery('/vocabularies', branch)}
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            Vocabulary explorer
-          </a>
-        )}
-        <a href={withBranchQuery('/', branch)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          Overview
-        </a>
-      </header>
-      <main className="flex flex-1 flex-col gap-6 p-6">
-        {historical ? (
-          <output>
-            Historical glossary inspection is unavailable. Return to the live glossary to inspect current evidence.
-          </output>
-        ) : (
+    <StudioPage
+      section="glossary"
+      onRefresh={historical ? undefined : refresh}
+      actions={
+        !historical && (branch || availableContexts.length > 0) ? (
           <>
-            {location.error ? <p role="alert">{location.error}</p> : null}
-            <div className="flex flex-wrap items-end gap-4">
-              <label className="flex min-w-52 flex-col gap-2 text-sm font-medium">
-                Bounded context
-                <select
-                  className={GLOSSARY_SELECT_CLASS}
-                  value={namespace}
-                  onChange={(event) => updateLocation({ namespace: event.target.value })}
-                >
-                  <option value="">Choose a bounded context</option>
-                  {namespace && !namespaces.includes(namespace) ? <option value={namespace}>{namespace}</option> : null}
-                  {namespaces.map((item) => (
-                    <option key={item} value={item}>
-                      {labels[item] ?? item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label htmlFor="glossary-audience" className="flex min-w-48 flex-col gap-2 text-sm">
-                Audience
-                <Input
-                  id="glossary-audience"
-                  placeholder="Any audience"
-                  value={audience}
-                  onChange={(event) => updateLocation({ audience: event.target.value })}
-                />
-              </label>
-              <label htmlFor="glossary-label" className="flex min-w-48 flex-col gap-2 text-sm">
-                Exact label
-                <Input
-                  id="glossary-label"
-                  placeholder="Title or alternate label"
-                  value={exactLabel}
-                  onChange={(event) => updateLocation({ exactLabel: event.target.value })}
-                />
-              </label>
-              <label className="flex h-9 items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={includeUnreviewed}
-                  onChange={(event) => updateLocation({ includeUnreviewed: event.target.checked })}
-                />
-                Include unreviewed candidates
-              </label>
-              {branch ? <Badge variant="outline">Branch: {branch}</Badge> : null}
-            </div>
-            {directory.state.status === 'failed' ? (
-              <GlossaryFailure message={directory.state.error} retry={directory.retry} />
+            {branch ? (
+              <Badge variant="outline" className="max-w-full wrap-anywhere">
+                Branch: {branch}
+              </Badge>
             ) : null}
-            {!namespace ? (
-              <p className="text-sm text-muted-foreground">Choose a bounded context to inspect its vocabulary.</p>
+            {availableContexts.length > 0 ? (
+              <Select
+                variant="field"
+                aria-label="Bounded context"
+                className="sm:w-64"
+                items={[{ value: '', label: 'Choose a bounded context' }, ...availableContexts]}
+                value={namespace}
+                onValueChange={(namespace) => updateLocation({ namespace })}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
+      filters={
+        !historical && namespace ? (
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+            <label htmlFor="glossary-audience" className="flex w-full flex-col gap-1.5 text-[13px] font-medium sm:w-48">
+              Audience
+              <Input
+                id="glossary-audience"
+                placeholder="Any audience"
+                value={audience}
+                onChange={(event) => updateLocation({ audience: event.target.value })}
+              />
+            </label>
+            <label htmlFor="glossary-label" className="flex w-full flex-col gap-1.5 text-[13px] font-medium sm:w-48">
+              Exact label
+              <Input
+                id="glossary-label"
+                placeholder="Title or alternate label"
+                value={exactLabel}
+                onChange={(event) => updateLocation({ exactLabel: event.target.value })}
+              />
+            </label>
+            <label htmlFor="glossary-unreviewed" className="flex h-9 cursor-pointer items-center gap-2 text-sm">
+              <Checkbox
+                id="glossary-unreviewed"
+                checked={includeUnreviewed}
+                onCheckedChange={(includeUnreviewed) => updateLocation({ includeUnreviewed })}
+              />
+              Include unreviewed candidates
+            </label>
+          </div>
+        ) : null
+      }
+    >
+      {historical ? (
+        <output>
+          Historical glossary inspection is unavailable. Return to the live glossary to inspect current evidence.
+        </output>
+      ) : (
+        <>
+          {location.error ? <p role="alert">{location.error}</p> : null}
+          {directory.state.status === 'failed' ? (
+            <GlossaryFailure message={directory.state.error} retry={directory.retry} />
+          ) : null}
+          {!namespace && directory.state.status === 'loading' ? (
+            <PageLoading>Loading bounded contexts…</PageLoading>
+          ) : null}
+          {!namespace && !location.error && directory.state.status === 'ready' ? (
+            contexts.length === 0 ? (
+              <PageEmptyState icon={BookOpen} title="No bounded contexts available">
+                You need access to a bounded context to browse its glossary.
+              </PageEmptyState>
             ) : (
-              <div className="grid items-start gap-6 lg:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]">
-                <div className="flex min-w-0 flex-col gap-4">
+              <PageEmptyState icon={BookOpen} title="No context selected">
+                Choose a bounded context to inspect its vocabulary.
+              </PageEmptyState>
+            )
+          ) : null}
+          {namespace ? (
+            <div
+              className={cn(
+                'grid gap-6',
+                emptyCatalog ? 'flex-1' : 'items-start lg:grid-cols-[minmax(18rem,1fr)_minmax(0,2fr)]',
+              )}
+            >
+              <div className="flex min-w-0 flex-col gap-4">
+                {emptyCatalog ? (
+                  <PageEmptyState
+                    icon={filtered ? SearchX : BookOpen}
+                    title={filtered ? 'No entries match these filters' : 'No glossary entries'}
+                    action={
+                      filtered ? (
+                        <Button
+                          variant="outline"
+                          onClick={() => updateLocation({ audience: '', exactLabel: '', includeUnreviewed: true })}
+                        >
+                          Clear filters
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {filtered
+                      ? 'Try another label or audience.'
+                      : 'Choose another context or ask an agent to add terms to this one.'}
+                  </PageEmptyState>
+                ) : (
                   <section
                     aria-label="Glossary entries"
                     className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <h2 className="text-sm font-semibold">Vocabulary</h2>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          catalog.retry();
-                          detail.retry();
-                        }}
-                      >
-                        Reload
-                      </Button>
-                    </div>
-                    {catalog.state.status === 'loading' ? <output className="text-xs">Loading glossary…</output> : null}
+                    <h2 className="text-sm font-semibold">Vocabulary</h2>
+                    {catalog.state.status === 'loading' ? <LoadingStatus>Loading glossary…</LoadingStatus> : null}
                     {catalog.state.status === 'failed' ? (
                       <GlossaryFailure message={catalog.state.error} retry={catalog.retry} />
                     ) : null}
@@ -241,7 +281,7 @@ export function GlossaryPage() {
                                     onClick={() => {
                                       if (id) updateLocation({}, id);
                                     }}
-                                    className="flex w-full flex-col gap-2 rounded-md border border-border p-3 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-lime-600 aria-pressed:bg-lime-50"
+                                    className="flex w-full flex-col gap-2 rounded-lg border border-border p-3 text-left wrap-anywhere hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/40 aria-pressed:bg-accent"
                                   >
                                     <span className="text-sm font-medium">
                                       {entry.title || id?.slug || 'Entry unavailable'}
@@ -251,7 +291,7 @@ export function GlossaryPage() {
                                         {entry.summary}
                                       </span>
                                     ) : null}
-                                    <span className="break-all font-mono text-[10px] text-muted-foreground">
+                                    <span className="break-all font-mono text-xs text-muted-foreground">
                                       {id ? glossaryIdLabel(id) : 'Exact identity unavailable'}
                                     </span>
                                     <span className="flex flex-wrap gap-2">
@@ -265,7 +305,7 @@ export function GlossaryPage() {
                             })}
                           </ul>
                         )}
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-2 empty:hidden">
                           {previousPages.length ? (
                             <Button
                               variant="outline"
@@ -296,38 +336,37 @@ export function GlossaryPage() {
                       </>
                     ) : null}
                   </section>
-                  <GlossaryComparisonPanel
-                    key={JSON.stringify(selection)}
+                )}
+                <GlossaryComparisonPanel
+                  key={JSON.stringify(selection)}
+                  selection={selection}
+                  contexts={contexts}
+                  branch={branch}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-4 empty:hidden">
+                {detail.state.status === 'loading' ? <LoadingStatus>Loading exact term…</LoadingStatus> : null}
+                {detail.state.status === 'failed' ? (
+                  <GlossaryFailure message={detail.state.error} retry={detail.retry} />
+                ) : null}
+                {detail.state.status === 'ready' && term ? (
+                  <GlossaryTermPanel
+                    key={JSON.stringify([term, detail.state.value.etag])}
+                    detail={detail.state.value}
+                    selected={term}
                     selection={selection}
-                    namespaces={namespaces}
-                    labels={labels}
                     branch={branch}
                   />
-                </div>
-                <div className="flex min-w-0 flex-col gap-4">
-                  {detail.state.status === 'loading' ? <output className="text-sm">Loading exact term…</output> : null}
-                  {detail.state.status === 'failed' ? (
-                    <GlossaryFailure message={detail.state.error} retry={detail.retry} />
-                  ) : null}
-                  {detail.state.status === 'ready' && term ? (
-                    <GlossaryTermPanel
-                      key={JSON.stringify([term, detail.state.value.etag])}
-                      detail={detail.state.value}
-                      selected={term}
-                      selection={selection}
-                      branch={branch}
-                    />
-                  ) : !term ? (
-                    <p className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
-                      Select a term to inspect its definition, evidence and review.
-                    </p>
-                  ) : null}
-                </div>
+                ) : !term && entries.some((entry) => exactGlossaryId(entry.term?.id)) ? (
+                  <p className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
+                    Select a term to inspect its definition, evidence and review.
+                  </p>
+                ) : null}
               </div>
-            )}
-          </>
-        )}
-      </main>
-    </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </StudioPage>
   );
 }

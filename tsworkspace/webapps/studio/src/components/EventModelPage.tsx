@@ -5,6 +5,7 @@
 // viewing is the EventModel, not the store).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ModelShell } from '@/components/ModelShell';
+import { ModelLoading } from '@/components/ui/loading-state';
 import { api } from '@/lib/api';
 import { readBranchFromUrl, useAsOfParam, withBranchQuery } from '@/lib/branch';
 import { exportBoardHtml } from '@/lib/export-html';
@@ -27,7 +28,8 @@ export function EventModelPage({
   const [loaded, setLoaded] = useState<{ viewKey: string; model: Model }>();
   const [failed, setFailed] = useState<{ viewKey: string; message: string }>();
   const [stampedIssues, setStampedIssues] = useState<{ viewKey: string; index: IssueIndex }>();
-  const [asOf, setAsOf] = useAsOfParam();
+  const [urlAsOf, setAsOf] = useAsOfParam();
+  const asOf = snapshot ? undefined : urlAsOf;
   const [incomplete, setIncomplete] = useState(false);
   const viewKey = JSON.stringify([namespace, slug, asOf ?? null]);
 
@@ -45,7 +47,7 @@ export function EventModelPage({
     ctrlRef.current?.abort();
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
-    const branch = asOf ? undefined : readBranchFromUrl();
+    const branch = snapshot ? snapshot.branch : asOf ? undefined : readBranchFromUrl();
     api
       .eventModel(namespace, slug, { signal: ctrl.signal, branch, ...(asOf ? { asOf } : {}) })
       .then((res) => {
@@ -80,10 +82,13 @@ export function EventModelPage({
         if (ctrl.signal.aborted) return;
         setStampedIssues({
           viewKey,
-          index: buildIssueIndex(undefined, e instanceof Error ? e.message : String(e)),
+          index: buildIssueIndex(
+            undefined,
+            snapshot ? 'Validation was not captured.' : e instanceof Error ? e.message : String(e),
+          ),
         });
       });
-  }, [namespace, slug, asOf, viewKey]);
+  }, [namespace, slug, asOf, snapshot, viewKey]);
 
   useEffect(() => {
     load();
@@ -118,13 +123,7 @@ export function EventModelPage({
     );
   }
 
-  if (!model) {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">
-        Loading {namespace}/{slug}…
-      </div>
-    );
-  }
+  if (!model) return <ModelLoading namespace={namespace} slug={slug} />;
 
   const em = model.entities.find((e) => e.kind === 'eventModel' && e.id.namespace === namespace && e.id.slug === slug);
   const title = em?.title ?? `${namespace}/${slug}`;
@@ -132,14 +131,16 @@ export function EventModelPage({
     <ModelShell
       model={model}
       scopedTitle={title}
-      backHref={withBranchQuery('/', branch)}
+      backHref={snapshot ? undefined : withBranchQuery('/', branch)}
       issues={issues}
       snapshot={snapshot}
       // A snapshot or an as-of board cannot change, so it gets no refetch and therefore no live feed.
       onRefetch={snapshot || asOf ? undefined : load}
       // Read at click time: a branch switch in ModelShell does not re-render this page.
       // An export reads the live board, so a past board offers none.
-      onExportHtml={asOf ? undefined : () => exportBoardHtml({ namespace, slug, branch: readBranchFromUrl(), title })}
+      onExportHtml={
+        snapshot || asOf ? undefined : () => exportBoardHtml({ namespace, slug, branch: readBranchFromUrl(), title })
+      }
       historyNamespace={snapshot ? undefined : namespace}
       asOf={asOf}
       asOfIncomplete={Boolean(asOf) && incomplete}

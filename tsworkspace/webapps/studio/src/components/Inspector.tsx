@@ -191,9 +191,11 @@ function SeamSection({ entity, model, onSelect }: { entity: Entity; model: Model
           </button>
         ))}
       </div>
-      <p className="mt-1 text-[10px] text-muted-foreground">
-        Contexts touch only here: published events flowing into subscription views.
-      </p>
+      {!activeSnapshot() && (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Contexts touch only here: published events flowing into subscription views.
+        </p>
+      )}
     </section>
   );
 }
@@ -394,10 +396,20 @@ function AnnotationView({
         </div>
       );
     }
-    case 'LinkAnnotation':
+    case 'LinkAnnotation': {
+      const href = safeLinkHref(String(d.url ?? '#'));
+      // Relative paths belong to Studio. On disk they would point into the reader's filesystem.
+      if (activeSnapshot() && !URL.canParse(href)) {
+        return (
+          <div className="space-y-1 text-xs wrap-anywhere">
+            {d.title ? <p>{String(d.title)}</p> : null}
+            <code>{String(d.url ?? '')}</code>
+          </div>
+        );
+      }
       return (
         <a
-          href={safeLinkHref(String(d.url ?? '#'))}
+          href={href}
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs hover:bg-accent"
@@ -411,6 +423,7 @@ function AnnotationView({
           ) : null}
         </a>
       );
+    }
     case 'TagAnnotation': {
       const tags = Array.isArray(d.tags) ? d.tags : [];
       return (
@@ -526,8 +539,9 @@ export function Inspector({
   onSelect: (key: string) => void;
 }) {
   const style = kindStyle(entity.kind);
+  const snapshot = activeSnapshot();
   const ownIssues = useMemo(() => issues.for(entity), [issues, entity]);
-  const showValidation = ownIssues.length > 0 || Boolean(issues.error);
+  const showValidation = ownIssues.length > 0 || (!snapshot && Boolean(issues.error));
   const [uncontrolledTab, setUncontrolledTab] = useState<InspectorTab>('details');
   const requestedTab = tab ?? uncontrolledTab;
   // Base-ui's Tabs.Root always gets a concrete value: toggling it between
@@ -539,9 +553,12 @@ export function Inspector({
   };
   const ownSlice = useMemo(() => model.slices.find((s) => s.entity.key === entity.key), [model, entity]);
   const sliceScenarios = ownSlice?.scenarios ?? [];
-  const showScenarios = Boolean(ownSlice);
+  const showScenarios = snapshot ? sliceScenarios.length > 0 : Boolean(ownSlice);
+  const showTabs = !snapshot || showScenarios || showValidation;
   const activeTab =
-    (requestedTab === 'scenarios' && !showScenarios) || (requestedTab === 'validation' && !showValidation)
+    (requestedTab === 'scenarios' && !showScenarios) ||
+    (requestedTab === 'validation' && !showValidation) ||
+    (requestedTab === 'history' && snapshot)
       ? 'details'
       : requestedTab;
   const previousActiveTab = useRef<InspectorTab>('details');
@@ -588,8 +605,8 @@ export function Inspector({
   return (
     <aside className="flex h-full w-[30rem] max-w-[calc(100vw-3rem)] shrink-0 flex-col border-l border-border bg-card">
       <div className="flex items-start gap-2 p-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 wrap-anywhere">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{style.label}</Badge>
             {classificationOf(entity) ? (
               <span
@@ -611,7 +628,7 @@ export function Inspector({
           <div className="font-mono text-[11px] text-muted-foreground">
             {entity.id.namespace}/{entity.id.slug}
           </div>
-          {instanceUid ? (
+          {instanceUid && !snapshot ? (
             <div
               title="the defining slice's uid scoped by the type's uid (uuidv5): this moment, not the type"
               className="mt-1 flex items-center gap-1.5"
@@ -623,46 +640,60 @@ export function Inspector({
             </div>
           ) : null}
         </div>
-        <Button variant="ghost" size="icon" className="ml-auto" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close inspector"
+          className="ml-auto shrink-0 max-sm:size-10"
+          onClick={onClose}
+        >
           <X />
         </Button>
       </div>
-      <div className="px-4 pb-3">
-        <CopyContextButton getText={() => entityContext(model, entity, momentKey, ownIssues)} />
-      </div>
+      {!snapshot && (
+        <div className="px-4 pb-3">
+          <CopyContextButton getText={() => entityContext(model, entity, momentKey, ownIssues)} />
+        </div>
+      )}
       <Tabs
         value={activeTab}
         onValueChange={(value) => handleTabChange(value as InspectorTab)}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsList variant="underline" className="overflow-x-auto px-4">
-          <TabsTab value="details">Details</TabsTab>
-          {showScenarios ? <TabsTab value="scenarios">Scenarios ({sliceScenarios.length})</TabsTab> : null}
-          {showValidation ? (
-            <TabsTab value="validation">
-              Validation
-              {/* "validation did not run" (error) and "validation found nothing" (no
+        {showTabs && (
+          <TabsList variant="underline" className="overflow-x-auto px-4">
+            <TabsTab value="details">Details</TabsTab>
+            {showScenarios ? <TabsTab value="scenarios">Scenarios ({sliceScenarios.length})</TabsTab> : null}
+            {showValidation ? (
+              <TabsTab value="validation">
+                Validation
+                {/* "validation did not run" (error) and "validation found nothing" (no
                 issues) are different states; the tab marker must not look the same
                 for both. */}
-              {issues.error ? (
-                // SVG has no `title` attribute of its own (unlike HTML elements); the
-                // wrapping span carries it so the native tooltip still shows on hover.
-                <span title="Validation unavailable">
-                  <TriangleAlert aria-label="unavailable" className="h-3 w-3 text-amber-700" />
-                </span>
-              ) : ownIssues.length > 0 ? (
-                <span
-                  className={`rounded-full px-1.5 text-[10px] font-semibold ${VALIDATION_TAB_PILL_STYLE[ownIssues[0].severity]}`}
-                >
-                  {ownIssues.length}
-                </span>
-              ) : null}
-            </TabsTab>
-          ) : null}
-          {/* A saved snapshot has no server to read history from. */}
-          {activeSnapshot() ? null : <TabsTab value="history">History</TabsTab>}
-        </TabsList>
-        <TabsPanel value="details" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+                {issues.error ? (
+                  // SVG has no `title` attribute of its own (unlike HTML elements); the
+                  // wrapping span carries it so the native tooltip still shows on hover.
+                  <span title="Validation unavailable">
+                    <TriangleAlert aria-label="unavailable" className="h-3 w-3 text-amber-700" />
+                  </span>
+                ) : ownIssues.length > 0 ? (
+                  <span
+                    className={`rounded-full px-1.5 text-[10px] font-semibold ${VALIDATION_TAB_PILL_STYLE[ownIssues[0].severity]}`}
+                  >
+                    {ownIssues.length}
+                  </span>
+                ) : null}
+              </TabsTab>
+            ) : null}
+            {/* A saved snapshot has no server to read history from. */}
+            {!snapshot && <TabsTab value="history">History</TabsTab>}
+          </TabsList>
+        )}
+        <TabsPanel
+          value="details"
+          aria-label={showTabs ? undefined : 'Details'}
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm"
+        >
           {entity.doc ? (
             <section>
               <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Doc</h3>
@@ -1323,9 +1354,11 @@ export function Inspector({
             <IssueList issues={ownIssues} error={issues.error} model={model} momentKey={momentKey} />
           </TabsPanel>
         ) : null}
-        <TabsPanel value="history" className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
-          <EntityHistory key={entity.key} entity={entity} />
-        </TabsPanel>
+        {!snapshot && (
+          <TabsPanel value="history" className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">
+            <EntityHistory key={entity.key} entity={entity} />
+          </TabsPanel>
+        )}
       </Tabs>
     </aside>
   );

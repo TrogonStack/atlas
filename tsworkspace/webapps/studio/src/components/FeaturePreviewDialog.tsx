@@ -33,7 +33,7 @@ const PREVIEWS = [
     id: 'vocabularyExplorer',
     title: 'Vocabulary explorer',
     description: 'Match a domain description to standard RDF terms, compare alternatives, and export your selection.',
-    instructions: 'Turn this preview on, then open Vocabulary explorer from Overview or Glossary.',
+    instructions: 'Turn this preview on to add Vocabulary explorer to the Studio navigation.',
   },
 ] as const;
 const PREVIEW_IDS: ReadonlySet<string> = new Set(PREVIEWS.map((preview) => preview.id));

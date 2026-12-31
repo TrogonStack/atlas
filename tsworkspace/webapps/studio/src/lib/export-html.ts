@@ -111,8 +111,7 @@ async function captureSnapshot({
   branch?: string;
 }): Promise<StudioSnapshot> {
   const id = { namespace, slug };
-  const [info, eventModel, validate, manifests] = await Promise.all([
-    api.info(),
+  const [eventModel, validate, manifests] = await Promise.all([
     api.eventModel(namespace, slug, { branch }),
     // A validator that is down should not block the export; the snapshot
     // then shows validation as not run, the same as the live page does.
@@ -121,7 +120,6 @@ async function captureSnapshot({
     api.manifests(namespace, slug, { branch }).catch(() => undefined),
   ]);
   const responses: Record<string, unknown> = {
-    [boardPaths.info()]: info,
     [boardPaths.eventModel(namespace, slug)]: eventModel,
   };
   if (validate) responses[boardPaths.validate(id)] = validate;

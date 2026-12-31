@@ -9,6 +9,7 @@ import {
   inspectGlossarySources,
   listGlossaryEntries,
 } from '@/lib/api';
+import { selectOption } from '@/test/selectOption';
 import { GlossaryPage } from './GlossaryPage';
 import type { GlossaryIndexEntry, GlossaryTermDetail } from '@/lib/glossary';
 
@@ -126,34 +127,116 @@ afterEach(() => {
 });
 
 async function chooseSales() {
-  await screen.findByRole('option', { name: 'Sales' });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Bounded context' }), { target: { value: 'sales' } });
+  await screen.findByRole('combobox', { name: 'Bounded context' });
+  await selectOption('Bounded context', 'Sales');
 }
 
 describe('glossary review page', () => {
-  it('shows the branch-scoped explorer link only when its preview is enabled', async () => {
-    const key = 'trogon-atlas.studio.feature-flags';
-    window.history.replaceState(null, '', '/glossary?branch=review');
-    render(<GlossaryPage />);
-    await screen.findByRole('option', { name: 'Sales' });
-    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
-    window.localStorage.setItem(key, JSON.stringify({ vocabularyExplorer: true }));
-    fireEvent(window, new StorageEvent('storage', { key }));
-    expect(screen.getByRole('link', { name: 'Vocabulary explorer' }).getAttribute('href')).toBe(
-      '/vocabularies?branch=review',
-    );
-    window.localStorage.removeItem(key);
-    fireEvent(window, new StorageEvent('storage', { key }));
-    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
-  });
-
-  it('starts with explicit context selection rather than claiming an empty glossary', () => {
+  it('offers context selection once the directory loads without claiming an empty glossary', async () => {
     render(<GlossaryPage />);
     expect(screen.getByRole('heading', { name: 'Glossary', level: 1 })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Bounded context' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Loading bounded contexts…');
+    expect(screen.queryByText('No context selected')).toBeNull();
+    expect(screen.queryByText('No bounded contexts available')).toBeNull();
+    expect(await screen.findByRole('combobox', { name: 'Bounded context' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByText('Choose a bounded context to inspect its vocabulary.')).toBeTruthy();
-    expect(screen.queryByText('No glossary entries.')).toBeNull();
+    expect(screen.queryByText('No glossary entries')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(approve|publish|save|delete)(?:\s|$)/i })).toBeNull();
+  });
+
+  it('offers refresh instead of an unusable context picker when the directory is empty', async () => {
+    vi.mocked(api.namespaces).mockResolvedValueOnce({ namespaces: [], labels: {} });
+    render(<GlossaryPage />);
+    expect(await screen.findByText('No bounded contexts available')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Bounded context' })).toBeNull();
+    expect(screen.queryByText('No context selected')).toBeNull();
+    expect(listGlossaryEntries).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('No context selected')).toBeTruthy();
+    await chooseSales();
+    expect(screen.getByRole('combobox', { name: 'Bounded context' }).textContent).toBe('Sales');
+  });
+
+  it('only offers term inspection when there is a term to select', async () => {
+    vi.mocked(listGlossaryEntries).mockResolvedValueOnce({ entries: [] });
+    render(<GlossaryPage />);
+    await chooseSales();
+    expect(await screen.findByText('No glossary entries')).toBeTruthy();
+    expect(screen.queryByText(/Select a term to inspect/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(/Select a term to inspect/)).toBeTruthy();
+  });
+
+  it('clears empty glossary filters without leaving the selected context or branch', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/glossary?namespace=sales&branch=review&audience=internal&exactLabel=invoice&unreviewed=false',
+    );
+    vi.mocked(listGlossaryEntries).mockResolvedValueOnce({ entries: [] });
+    render(<GlossaryPage />);
+    expect(await screen.findByRole('heading', { name: 'No entries match these filters' })).toBeTruthy();
+    expect(screen.queryByText('No glossary entries')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByRole('button', { name: /^Order/ })).toBeTruthy();
+    expect(window.location.search).toBe('?branch=review&namespace=sales');
+    expect(screen.getByRole('checkbox', { name: 'Include unreviewed candidates', checked: true })).toBeTruthy();
+  });
+
+  it('distinguishes a directory failure from a missing context', async () => {
+    vi.mocked(api.namespaces).mockRejectedValueOnce(new Error('Directory unavailable'));
+    render(<GlossaryPage />);
+    expect(await screen.findByText('Directory unavailable')).toBeTruthy();
+    expect(screen.queryByText('No bounded contexts available')).toBeNull();
+    expect(screen.queryByText('No context selected')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await chooseSales();
+    expect(await screen.findByRole('region', { name: 'Glossary entries' })).toBeTruthy();
+  });
+
+  it('keeps a deep-linked context outside the directory and clears the exact term on context change', async () => {
+    vi.mocked(api.namespaces).mockResolvedValueOnce({ namespaces: ['shipping'], labels: { shipping: 'Shipping' } });
+    window.history.replaceState(null, '', `/glossary?namespace=sales&slug=order&version=${id.version}&branch=review`);
+    render(<GlossaryPage />);
+    await screen.findByRole('region', { name: 'Selected glossary entry' });
+    expect(screen.getByRole('combobox', { name: 'Bounded context' }).textContent).toBe('sales');
+
+    await selectOption('Bounded context', 'Shipping');
+    expect(screen.queryByRole('region', { name: 'Selected glossary entry' })).toBeNull();
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      namespace: 'shipping',
+      branch: 'review',
+    });
+    expect(listGlossaryEntries).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selection: { namespaces: ['shipping'], includeUnreviewed: true } }),
+      expect.objectContaining({ branch: 'review' }),
+    );
+    await selectOption('Bounded context', 'Choose a bounded context');
+    expect(screen.getByText('No context selected')).toBeTruthy();
+    expect(window.location.search).toBe('?branch=review');
+  });
+
+  it('toggles unreviewed candidates through the label and checkbox while preserving the branch', async () => {
+    window.history.replaceState(null, '', `/glossary?namespace=sales&slug=order&version=${id.version}&branch=review`);
+    render(<GlossaryPage />);
+    await screen.findByRole('region', { name: 'Selected glossary entry' });
+    const name = 'Include unreviewed candidates';
+    expect(screen.getByRole('checkbox', { name, checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByText(name));
+    expect(screen.queryByRole('region', { name: 'Selected glossary entry' })).toBeNull();
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      namespace: 'sales',
+      branch: 'review',
+      unreviewed: 'false',
+    });
+    expect(listGlossaryEntries).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selection: { namespaces: ['sales'], includeUnreviewed: false } }),
+      expect.objectContaining({ branch: 'review' }),
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name, checked: false }));
+    expect(screen.getByRole('checkbox', { name, checked: true })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).has('unreviewed')).toBe(false);
   });
 
   it('previews the authored summary and opens the full definition', async () => {
@@ -235,7 +318,7 @@ describe('glossary review page', () => {
       pageToken: 'opaque-page',
     });
     expect(await screen.findByText('No entries on this page.')).toBeTruthy();
-    expect(screen.queryByText('No glossary entries.')).toBeNull();
+    expect(screen.queryByText('No glossary entries')).toBeNull();
   });
 
   it('reloads the selected exact detail along with the catalog', async () => {
@@ -248,7 +331,7 @@ describe('glossary review page', () => {
       etag: 'updated-term-etag',
       entity: { ...detail.entity, term: { ...detail.entity.term, doc: 'The reviewed definition has changed.' } },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('The reviewed definition has changed.')).toBeTruthy();
     expect(screen.queryByText('A customer request awaiting fulfillment.')).toBeNull();
     expect(getGlossaryTerm).toHaveBeenCalledTimes(2);
@@ -413,13 +496,13 @@ describe('glossary review page', () => {
       'textContent',
       expect.stringContaining('catalog unavailable'),
     );
-    expect(screen.queryByText('No glossary entries.')).toBeNull();
+    expect(screen.queryByText('No glossary entries')).toBeNull();
   });
 
   it('compares bounded contexts without treating a difference as a ruling', async () => {
     render(<GlossaryPage />);
     await chooseSales();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Compare with context' }), { target: { value: 'shipping' } });
+    await selectOption('Compare with context', 'Shipping');
     fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }));
     expect(await screen.findByText('The contexts use order differently.')).toBeTruthy();
     expect(screen.getByText('Comparison is incomplete.')).toBeTruthy();
@@ -433,13 +516,16 @@ describe('glossary review page', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }));
     await waitFor(() => expect(compareGlossaries).toHaveBeenCalledTimes(2));
+    await selectOption('Compare with context', 'Choose a context');
+    expect(screen.getByRole('button', { name: 'Compare contexts' })).toHaveProperty('disabled', true);
+    expect(screen.queryByText('The contexts use order differently.')).toBeNull();
   });
 
   it('compares independently selected audiences and clears a superseded comparison', async () => {
     render(<GlossaryPage />);
     await chooseSales();
     fireEvent.change(screen.getByRole('textbox', { name: 'Audience' }), { target: { value: 'internal' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Compare with context' }), { target: { value: 'shipping' } });
+    await selectOption('Compare with context', 'Shipping');
     fireEvent.change(screen.getByRole('textbox', { name: 'Comparison audience' }), { target: { value: 'customer' } });
     fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }));
     expect(await screen.findByText('The contexts use order differently.')).toBeTruthy();
@@ -466,9 +552,7 @@ describe('glossary review page', () => {
     render(<GlossaryPage />);
     await chooseSales();
     fireEvent.change(screen.getByRole('textbox', { name: 'Audience' }), { target: { value: 'internal' } });
-    const target = screen.getByRole('combobox', { name: 'Compare with context' });
-    expect(within(target).getByRole('option', { name: 'Sales' })).toBeTruthy();
-    fireEvent.change(target, { target: { value: 'sales' } });
+    await selectOption('Compare with context', 'Sales');
     fireEvent.change(screen.getByRole('textbox', { name: 'Comparison audience' }), { target: { value: 'code' } });
     fireEvent.click(screen.getByRole('button', { name: 'Compare contexts' }));
     await waitFor(() => expect(compareGlossaries).toHaveBeenCalled());

@@ -1,9 +1,10 @@
 # Explore standard vocabularies for a domain
 
-In Atlas Studio, open **Feature Preview** from **Overview**, choose **Vocabulary
-explorer**, and turn on its switch. The preview starts off. Studio saves your
-choice in this browser. Close the dialog and open **Vocabulary explorer** from
-**Overview** or **Glossary**.
+From **Overview**, open your **Account** menu. If you use an API key, select
+the **Atlas Studio** name or logo instead. Choose **Feature Preview**, select
+**Vocabulary explorer**, and turn it on. Studio saves your choice in this
+browser. Close the dialog and open **Vocabulary explorer** from the navigation.
+
 Describe what your application does, or choose **Ferry dispatch** under
 **Start with a sample domain**. The dispatcher needs to know whether a ferry
 route stays within a dredged channel. Open the **Where** recommendation to see

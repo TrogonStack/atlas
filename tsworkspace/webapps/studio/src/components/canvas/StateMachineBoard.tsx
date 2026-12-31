@@ -228,7 +228,7 @@ export function StateMachineBoard({
   };
 
   return (
-    <div className="absolute inset-x-0 bottom-0 top-12 flex flex-col bg-background" data-testid="state-machine">
+    <div className="absolute inset-0 flex flex-col bg-background" data-testid="state-machine">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 text-[11px]">
         {lanes.length > 1 ? (
           <fieldset aria-label="Stream" className="inline-flex h-7 items-center rounded-md bg-muted p-[3px]">

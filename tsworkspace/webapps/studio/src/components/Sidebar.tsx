@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { kindStyle } from '@/components/canvas/StickyNode';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { api } from '@/lib/api';
@@ -122,14 +123,14 @@ export function Sidebar({
           </div>
           <div className="space-y-1 rounded-md border border-input p-2">
             {options.map((ns) => (
-              <label key={ns} className="flex cursor-pointer items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-3.5 w-3.5 accent-foreground"
+              <label
+                key={ns}
+                className="flex min-h-6 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-10"
+              >
+                <Checkbox
                   checked={namespaces.length === 0 || namespaces.includes(ns)}
-                  onChange={() => {
-                    // From "all" (nothing checked = everything), unchecking
-                    // one means "everything except it".
+                  onCheckedChange={() => {
+                    // An empty filter shows all namespaces, so deselecting one keeps the others.
                     if (namespaces.length === 0) onNamespaces(options.filter((n) => n !== ns));
                     else toggle(ns);
                   }}

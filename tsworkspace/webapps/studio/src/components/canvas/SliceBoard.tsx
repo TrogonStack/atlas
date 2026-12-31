@@ -16,8 +16,10 @@ import { IssueList } from '@/components/IssueList';
 import { useIssues } from '@/components/IssuesProvider';
 import { Button } from '@/components/ui/button';
 import { BoardEmptyState } from '@/components/ui/empty-state';
+import { Select } from '@/components/ui/select';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { boardOutcomes, marksForEntity } from '@/lib/board-outcomes';
+import { activeSnapshot } from '@/lib/snapshot';
 import type { Severity } from '@/lib/issues';
 import {
   type Entity,
@@ -376,19 +378,21 @@ function SliceBoardCanvas({
             </div>
             <div className="truncate text-[12px] font-semibold leading-snug text-zinc-800">{slice.entity.title}</div>
           </button>
-          <button
-            type="button"
-            data-open-scenarios=""
-            aria-label={`Open scenarios (${slice.scenarios.length})`}
-            className="absolute right-2 top-1 rounded bg-white/70 px-1 text-[9px] normal-case hover:bg-white"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(slice.entity.key);
-              onOpenScenarios();
-            }}
-          >
-            {slice.scenarios.length === 1 ? '1 scenario' : `${slice.scenarios.length} scenarios`}
-          </button>
+          {(slice.scenarios.length > 0 || !activeSnapshot()) && (
+            <button
+              type="button"
+              data-open-scenarios=""
+              aria-label={`Open scenarios (${slice.scenarios.length})`}
+              className="absolute right-2 top-1 rounded bg-white/70 px-1 text-[9px] normal-case hover:bg-white"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(slice.entity.key);
+                onOpenScenarios();
+              }}
+            >
+              {slice.scenarios.length === 1 ? '1 scenario' : `${slice.scenarios.length} scenarios`}
+            </button>
+          )}
         </div>
       ) : null}
       <svg
@@ -735,21 +739,15 @@ function StoryPanel({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {storyboards.length > 1 ? (
-          <select
+          <Select
             aria-label="Storyboard"
             value={storyboard.key}
-            onChange={(e) => {
+            items={storyboards.map((s) => ({ value: s.key, label: s.title }))}
+            onValueChange={(value) => {
               playback.stop();
-              onStoryboard(e.target.value);
+              onStoryboard(value);
             }}
-            className="rounded-md border border-border bg-card px-1.5 py-1 text-[11px]"
-          >
-            {storyboards.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.title}
-              </option>
-            ))}
-          </select>
+          />
         ) : (
           <span className="text-[11px] font-semibold">{storyboard.title}</span>
         )}
@@ -986,14 +984,23 @@ export function SliceBoard({
   useEffect(() => {
     if (param && !sliceByParam(model, param)) void setParam(null);
   }, [model, param, setParam]);
-  const groups = useMemo(() => sliceGroups(model), [model]);
+  const groups = useMemo(
+    () =>
+      sliceGroups(model).map(({ storyboard, slices }) => ({
+        id: storyboard?.key ?? 'none',
+        label: storyboard?.title ?? 'In no storyboard',
+        items: slices.map((s) => ({ value: sliceParam(s), label: `${s.entity.title} · ${kindStyle(s.kind).label}` })),
+      })),
+    [model],
+  );
   const hood = useMemo(() => (slice ? sliceNeighborhood(model, slice) : undefined), [model, slice]);
   const selectedKeys = useMemo(
     () => new Set(selections.filter((s) => s.type === 'entity').map((s) => s.key)),
     [selections],
   );
 
-  const [tab, setTab] = useState<PanelTab>('fields');
+  const snapshot = activeSnapshot();
+  const [requestedTab, setTab] = useState<PanelTab>('fields');
   // The traced field survives a slice change, so story playback can follow
   // one field from slice to slice.
   const [traced, setTraced] = useState<string>();
@@ -1004,6 +1011,19 @@ export function SliceBoard({
   const activeScenario = slice && scenario?.slice === slice.entity.key ? scenario : undefined;
 
   const flow = useMemo(() => (hood && traced ? fieldFlow(model, hood, traced) : undefined), [model, hood, traced]);
+  const ownFindings = useMemo(
+    () => (hood ? validationEntities(model, hood).flatMap((e) => issues.for(e)) : []),
+    [model, hood, issues],
+  );
+  const panels = useMemo(() => {
+    const visible: PanelTab[] = [];
+    if (!snapshot || traced || (hood && boardFieldNames(hood).length)) visible.push('fields');
+    if (!snapshot || ownFindings.length) visible.push('validation');
+    if (!snapshot || (slice && storyboardsOf(model, slice).length)) visible.push('story');
+    if (!snapshot || slice?.scenarios.length) visible.push('scenarios');
+    return visible;
+  }, [snapshot, traced, hood, ownFindings, slice, model]);
+  const tab = panels.includes(requestedTab) ? requestedTab : panels[0];
   const highlight: Highlight = useMemo(() => {
     if (tab === 'scenarios' && slice && activeScenario) {
       const sc = slice.scenarios[activeScenario.index];
@@ -1068,36 +1088,25 @@ export function SliceBoard({
       </BoardEmptyState>
     );
   }
-  const ownFindings = validationEntities(model, hood).flatMap((e) => issues.for(e));
   const worst = worstSeverity(ownFindings);
   const selectFromPanel = (key: string) => onSelect(key);
 
   return (
-    <div className="flex h-full w-full flex-col pt-12">
-      <BoardTopRight>
-        <label className="flex items-center gap-1.5 rounded-md border border-border bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm">
-          <span className="text-muted-foreground">Slice</span>
-          <select
+    <div className="flex h-full w-full flex-col">
+      {(!snapshot || model.slices.length > 1) && (
+        <BoardTopRight>
+          <Select
             aria-label="Slice"
+            label={snapshot ? undefined : 'Slice'}
             value={sliceParam(slice)}
-            onChange={(e) => {
+            items={groups}
+            onValueChange={(value) => {
               setPicks((n) => n + 1);
-              setParam(e.target.value);
+              setParam(value);
             }}
-            className="max-w-[18rem] cursor-pointer bg-transparent outline-none"
-          >
-            {groups.map((g) => (
-              <optgroup key={g.storyboard?.key ?? 'none'} label={g.storyboard?.title ?? 'In no storyboard'}>
-                {g.slices.map((s) => (
-                  <option key={s.entity.key} value={sliceParam(s)}>
-                    {s.entity.title} · {kindStyle(s.kind).label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-      </BoardTopRight>
+          />
+        </BoardTopRight>
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={canvasRef}
@@ -1128,88 +1137,110 @@ export function SliceBoard({
             }}
           />
         </div>
-        <div className="pointer-events-none absolute bottom-3 right-3 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px]">
-          {flow && highlight?.kind === 'field' ? (
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-3 rounded-sm ring-2 ring-zinc-700 ring-offset-1" />
-                holds or passes {flow.name}
+        {flow && highlight?.kind === 'field' && (
+          <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-3 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px] wrap-anywhere">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-3 w-3 rounded-sm ring-2 ring-zinc-700 ring-offset-1" />
+              holds or passes {flow.name}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-flex h-3 w-3 items-center justify-center rounded-full bg-zinc-700 text-[8px] font-bold text-white">
+                ×
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-flex h-3 w-3 items-center justify-center rounded-full bg-zinc-700 text-[8px] font-bold text-white">
-                  ×
-                </span>
-                {flow.name} stops here
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-4 bg-zinc-400" />
-              links the slices declare · click a card to inspect it
-            </div>
-          )}
-        </div>
+              {flow.name} stops here
+            </span>
+          </div>
+        )}
       </div>
-      <section
-        aria-label="Slice details"
-        className="flex h-[34%] min-h-48 shrink-0 flex-col border-t border-border bg-card"
-      >
-        <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="flex min-h-0 flex-1 flex-col">
-          <TabsList variant="underline" className="px-3">
-            <TabsTab value="fields">Fields</TabsTab>
-            <TabsTab value="validation">
-              Validation
-              {worst ? (
-                <span className={cn('rounded-full px-1.5 text-[10px] font-semibold', PILL_STYLE[worst])}>
-                  {ownFindings.length}
-                </span>
-              ) : null}
-            </TabsTab>
-            <TabsTab value="story">Story</TabsTab>
-            <TabsTab value="scenarios">
-              Scenarios
-              {slice.scenarios.length > 0 ? (
-                <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold">{slice.scenarios.length}</span>
-              ) : null}
-            </TabsTab>
-          </TabsList>
-          <TabsPanel value="fields" className="min-h-0 flex-1 overflow-auto p-3">
-            <FieldsPanel
-              hood={hood}
-              model={model}
-              traced={traced}
-              flow={flow}
-              onTrace={setTraced}
-              onSelect={selectFromPanel}
-            />
-          </TabsPanel>
-          <TabsPanel value="validation" className="min-h-0 flex-1 overflow-auto p-3">
-            <ValidationPanel model={model} hood={hood} onSelect={selectFromPanel} />
-          </TabsPanel>
-          <TabsPanel value="story" className="min-h-0 flex-1 overflow-auto p-3">
-            <StoryPanel
-              model={model}
-              hood={hood}
-              storyboardKey={storyboardKey}
-              onStoryboard={setStoryboardKey}
-              position={storyPosition}
-              onStep={goToStory}
-              picks={picks}
-            />
-          </TabsPanel>
-          <TabsPanel value="scenarios" className="min-h-0 flex-1 overflow-auto p-3">
-            <ScenariosPanel
-              hood={hood}
-              scenario={activeScenario?.index}
-              step={activeScenario?.step ?? 0}
-              onScenario={(index) =>
-                setScenario(index === undefined ? undefined : { slice: slice.entity.key, index, step: 0 })
-              }
-              onStep={goToScenarioStep}
-            />
-          </TabsPanel>
-        </Tabs>
-      </section>
+      {panels.length > 0 && (
+        <section
+          aria-label="Slice details"
+          className="flex h-[34%] min-h-[clamp(6rem,45%,12rem)] shrink-0 flex-col border-t border-border bg-card"
+        >
+          <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="flex min-h-0 flex-1 flex-col">
+            {panels.length > 1 && (
+              <TabsList
+                variant="underline"
+                className="shrink-0 overflow-x-auto px-1 sm:px-3 max-sm:[&>[role=tab]]:px-2"
+              >
+                {panels.includes('fields') && <TabsTab value="fields">Fields</TabsTab>}
+                {panels.includes('validation') && (
+                  <TabsTab value="validation">
+                    Validation
+                    {worst ? (
+                      <span className={cn('rounded-full px-1.5 text-[10px] font-semibold', PILL_STYLE[worst])}>
+                        {ownFindings.length}
+                      </span>
+                    ) : null}
+                  </TabsTab>
+                )}
+                {panels.includes('story') && <TabsTab value="story">Story</TabsTab>}
+                {panels.includes('scenarios') && (
+                  <TabsTab value="scenarios">
+                    Scenarios
+                    {slice.scenarios.length > 0 ? (
+                      <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold">
+                        {slice.scenarios.length}
+                      </span>
+                    ) : null}
+                  </TabsTab>
+                )}
+              </TabsList>
+            )}
+            <TabsPanel
+              value="fields"
+              aria-label={panels.length === 1 ? 'Fields' : undefined}
+              className="min-h-0 flex-1 overflow-auto p-3"
+            >
+              <FieldsPanel
+                hood={hood}
+                model={model}
+                traced={traced}
+                flow={flow}
+                onTrace={setTraced}
+                onSelect={selectFromPanel}
+              />
+            </TabsPanel>
+            <TabsPanel
+              value="validation"
+              aria-label={panels.length === 1 ? 'Validation' : undefined}
+              className="min-h-0 flex-1 overflow-auto p-3"
+            >
+              <ValidationPanel model={model} hood={hood} onSelect={selectFromPanel} />
+            </TabsPanel>
+            <TabsPanel
+              value="story"
+              aria-label={panels.length === 1 ? 'Story' : undefined}
+              className="min-h-0 flex-1 overflow-auto p-3"
+            >
+              <StoryPanel
+                model={model}
+                hood={hood}
+                storyboardKey={storyboardKey}
+                onStoryboard={setStoryboardKey}
+                position={storyPosition}
+                onStep={goToStory}
+                picks={picks}
+              />
+            </TabsPanel>
+            <TabsPanel
+              value="scenarios"
+              aria-label={panels.length === 1 ? 'Scenarios' : undefined}
+              className="min-h-0 flex-1 overflow-auto p-3"
+            >
+              <ScenariosPanel
+                hood={hood}
+                scenario={activeScenario?.index}
+                step={activeScenario?.step ?? 0}
+                onScenario={(index) =>
+                  setScenario(index === undefined ? undefined : { slice: slice.entity.key, index, step: 0 })
+                }
+                onStep={goToScenarioStep}
+              />
+            </TabsPanel>
+          </Tabs>
+        </section>
+      )}
     </div>
   );
 }

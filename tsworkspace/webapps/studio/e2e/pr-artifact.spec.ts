@@ -81,6 +81,9 @@ test('review a proposed board and inspect removals in an offline sandbox', async
   const changes = frame.getByRole('navigation', { name: 'Changes' });
   const inspector = frame.getByRole('region', { name: 'Selection details' });
   const revision = frame.getByRole('group', { name: 'Revision' });
+  const details = frame.getByRole('button', { name: 'Review details' });
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(inspector).toHaveCount(0);
   await expect(revision.getByRole('button', { name: 'Proposed' })).toHaveAttribute('aria-pressed', 'true');
   await expect(canvas.getByText('changed', { exact: true })).toBeVisible();
   await expect(canvas.getByText('added', { exact: true })).toBeVisible();
@@ -99,5 +102,15 @@ test('review a proposed board and inspect removals in an offline sandbox', async
   await expect(inspector.getByRole('heading', { name: 'Payment received' })).toBeInViewport();
   await expect(canvas.getByText('Payment pending')).toHaveCount(0);
   await expect(canvas.getByText('Payment received', { exact: true })).toBeInViewport();
+  const selectedHeight = await canvas.evaluate((element) => element.clientHeight);
+  await inspector.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(inspector).toHaveCount(0);
+  await expect(changes).toBeInViewport();
+  expect(await canvas.evaluate((element) => element.clientHeight)).toBeGreaterThan(selectedHeight);
+  await details.click();
+  await expect(frame.getByRole('definition')).toHaveText([review.domain, review.model, review.base, review.head]);
+  await expect(frame.getByText(review.head, { exact: true })).toBeInViewport({ ratio: 1 });
+  await details.click();
+  await expect(frame.getByRole('definition')).toHaveCount(0);
   expect(problems).toEqual([]);
 });

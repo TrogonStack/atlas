@@ -1,18 +1,17 @@
 import type { Ref } from 'react';
-import { Camera, ChevronLeft, History, Network } from 'lucide-react';
+import { ChevronLeft, History, Network } from 'lucide-react';
+import { ArtifactHeader } from '@/components/ArtifactHeader';
 import { AsOfTag } from '@/components/AsOfTag';
 import { BranchBar } from '@/components/BranchBar';
 import { DownloadYamlButton } from '@/components/DownloadYamlButton';
 import { TopBarMenu } from '@/components/TopBarMenu';
 import { Button } from '@/components/ui/button';
-import type { ServerInfo } from '@/lib/api';
 import type { StudioFeatureFlag, StudioFeatureFlags } from '@/lib/feature-flags';
 import type { RealtimeStatus } from '@/lib/realtime';
 import type { SnapshotStamp } from '@/lib/snapshot';
 import { cn } from '@/lib/utils';
 
 export function TopBar({
-  info,
   realtime,
   error,
   onRefresh,
@@ -31,7 +30,6 @@ export function TopBar({
   onExitAsOf,
   historyTriggerRef,
 }: {
-  info?: ServerInfo;
   realtime: RealtimeStatus;
   error?: string;
   onRefresh: () => void;
@@ -57,20 +55,28 @@ export function TopBar({
   /** Receives the history button so closing the drawer can return focus to it. */
   historyTriggerRef?: Ref<HTMLButtonElement>;
 }) {
+  if (snapshot) return <SnapshotHeader title={scopedTitle || snapshot.slug} snapshot={snapshot} />;
   const connectionLabel = { live: 'Connected', connecting: 'Connecting', offline: 'Disconnected' }[realtime.state];
   const historyButton = onOpenHistory ? (
-    <Button ref={historyTriggerRef} variant="outline" size="sm" aria-label="Namespace history" onClick={onOpenHistory}>
+    <Button
+      ref={historyTriggerRef}
+      variant="outline"
+      size="sm"
+      className="shrink-0 max-sm:size-10 max-sm:p-0"
+      aria-label="Namespace history"
+      onClick={onOpenHistory}
+    >
       <History />
       <span className="hidden md:inline">History</span>
     </Button>
   ) : null;
   return (
-    <header className="flex h-12 items-center gap-3 border-b border-border bg-card px-4">
-      <div className="flex min-w-0 items-center gap-3">
-        {backHref && !snapshot ? (
+    <header className="relative flex shrink-0 flex-col gap-1 border-b border-border bg-card px-3 pb-2 sm:h-13 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:pb-0">
+      <div className="flex min-h-10 min-w-0 items-center gap-3">
+        {backHref ? (
           <a
             href={backHref}
-            className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="flex h-10 shrink-0 items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" />
             Overview
@@ -80,19 +86,16 @@ export function TopBar({
         {scopedTitle ? (
           <>
             <span className="hidden text-muted-foreground lg:inline">/</span>
-            <span className="min-w-0 truncate text-sm font-medium">{scopedTitle}</span>
+            <span className="min-w-0 truncate text-sm font-semibold" title={scopedTitle}>
+              {scopedTitle}
+            </span>
           </>
         ) : null}
       </div>
       {/* min-w-0, not shrink-0: a long branch name must ellipsize here rather than push the title out of the bar. */}
-      <div className="ml-auto flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-1.5 sm:ml-auto sm:gap-3">
         {error ? <span className="max-w-md truncate text-xs text-red-600">{error}</span> : null}
-        {snapshot ? (
-          <>
-            <SnapshotBadge snapshot={snapshot} serverVersion={info?.serverVersion} />
-            <DownloadYamlButton snapshot={snapshot} />
-          </>
-        ) : asOf ? (
+        {asOf ? (
           <>
             {historyButton}
             <AsOfTag changesetId={asOf} incomplete={asOfIncomplete} onExit={() => onExitAsOf?.()} />
@@ -145,28 +148,37 @@ export function TopBar({
   );
 }
 
-function SnapshotBadge({ snapshot, serverVersion }: { snapshot: SnapshotStamp; serverVersion?: string }) {
+function SnapshotHeader({ title, snapshot }: { title: string; snapshot: SnapshotStamp }) {
   const at = new Date(snapshot.capturedAt);
   const when = Number.isNaN(at.getTime())
     ? snapshot.capturedAt
-    : at.toLocaleString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      });
-  const parts = ['Snapshot', when, snapshot.branch ? `branch ${snapshot.branch}` : 'baseline'];
-  if (serverVersion) parts.push(`server ${serverVersion}`);
+    : at.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  const source = snapshot.branch || 'baseline';
   return (
-    <output
-      aria-label="Snapshot"
-      title="A saved copy of this board. It does not update."
-      className="flex items-center gap-1.5 text-xs text-muted-foreground"
+    <ArtifactHeader
+      title={title}
+      label="Snapshot"
+      summary={
+        <span className="hidden min-w-0 max-w-[50%] items-center gap-2 text-xs text-muted-foreground sm:flex">
+          <span className="truncate">{source}</span>
+          <span aria-hidden>·</span>
+          <time className="shrink-0" dateTime={snapshot.capturedAt}>
+            {when}
+          </time>
+        </span>
+      }
+      actions={snapshot.manifests && <DownloadYamlButton snapshot={snapshot} />}
     >
-      <Camera aria-hidden="true" className="h-4 w-4" />
-      {parts.join(' · ')}
-    </output>
+      <dt>Event Model</dt>
+      <dd>
+        {snapshot.namespace}/{snapshot.slug}
+      </dd>
+      <dt>Branch</dt>
+      <dd>{source}</dd>
+      <dt>Captured</dt>
+      <dd>
+        <time dateTime={snapshot.capturedAt}>{snapshot.capturedAt}</time>
+      </dd>
+    </ArtifactHeader>
   );
 }

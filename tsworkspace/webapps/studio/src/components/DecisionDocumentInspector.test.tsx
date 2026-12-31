@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '@/lib/api';
 import type { CatalogInspection } from '@/lib/decision-document';
 import { buildModel } from '@/lib/model';
+import { selectOption } from '@/test/selectOption';
 import { DecisionDocumentInspector, Query } from './DecisionDocumentInspector';
 
 const id = { namespace: 'catalog', slug: 'note', version: '7' };
@@ -53,6 +54,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.history.replaceState({}, '', '/');
 });
+
+function authoredDeclarations() {
+  const section = screen.getByRole('heading', { name: 'Loaded authored declarations' }).closest('section');
+  if (!section) throw new Error('Missing authored declarations');
+  return section;
+}
+
 describe('native catalog inspector', () => {
   it('labels page receipts without presenting their owners as the full scan', async () => {
     vi.mocked(api.listIncomingDocumentDeclarations).mockResolvedValue({
@@ -174,11 +182,10 @@ describe('native catalog inspector', () => {
   it('distinguishes whole, unpinned anchor and pinned anchor requests', async () => {
     const { unmount } = render(<DecisionDocumentInspector entity={entity()} />);
     await waitFor(() => expect(api.getDocumentDetail).toHaveBeenCalledTimes(1));
-    const select = screen.getByLabelText('Exact document selection') as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: select.options[1].value } });
+    await selectOption('Exact document selection', 'Unpinned anchor · anchor-b');
     const anchor = { document: { id }, ownerUid: 'document-incarnation', anchorId: { value: 'anchor-b' } };
     await waitFor(() => expect(api.getDocumentDetail).toHaveBeenLastCalledWith({ anchor }, expect.anything()));
-    fireEvent.change(select, { target: { value: select.options[2].value } });
+    await selectOption('Exact document selection', 'Pinned anchor · anchor-b');
     await waitFor(() =>
       expect(api.listIncomingDocumentDeclarations).toHaveBeenLastCalledWith(
         { anchor: { ...anchor, expectedDigest: digest } },
@@ -205,7 +212,7 @@ describe('native catalog inspector', () => {
     };
     const { container } = render(<DecisionDocumentInspector entity={note} />);
     await waitFor(() => expect(api.getDocumentDetail).toHaveBeenCalled());
-    expect(container.querySelector('svg,script,iframe')).toBeNull();
+    expect(authoredDeclarations().querySelector('svg,script,iframe')).toBeNull();
     expect([...container.querySelectorAll('pre')].some((node) => node.textContent?.includes('<svg'))).toBe(true);
   });
   it('reports errors explicitly and keeps link-only content inert', async () => {
@@ -341,7 +348,7 @@ describe('retained native content presentation', () => {
     );
     const pres = [...container.querySelectorAll('pre')].filter((node) => node.textContent === literal);
     expect(pres).toHaveLength(1);
-    expect(container.querySelector('script,svg,iframe,img,a')).toBeNull();
+    expect(authoredDeclarations().querySelector('script,svg,iframe,img,a')).toBeNull();
     const downloaded = await downloadedBytes();
     expect(downloaded.name).toBe('fixture.txt');
     expect([...downloaded.bytes]).toEqual([...bytes]);
@@ -398,7 +405,7 @@ describe('retained native content presentation', () => {
           asOf="retained-revision"
         />,
       );
-      expect(container.querySelector('svg,script,iframe,img,a,object,embed')).toBeNull();
+      expect(authoredDeclarations().querySelector('svg,script,iframe,img,a,object,embed')).toBeNull();
       expect([...container.querySelectorAll('pre')].some((node) => node.textContent === markup)).toBe(true);
       expect((await downloadedBytes()).blob?.type).toBe('application/octet-stream');
       unmount();

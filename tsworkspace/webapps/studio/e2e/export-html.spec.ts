@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { ORDER_MANIFESTS, ORDER_MODEL_ID, ORDER_PLACED_EVENT } from './fixtures/fake-grpc-server.mjs';
+import {
+  ORDER_EVENT_MODEL,
+  ORDER_MANIFESTS,
+  ORDER_MODEL_ID,
+  ORDER_PLACED_EVENT,
+} from './fixtures/fake-grpc-server.mjs';
 
 const { namespace, slug } = ORDER_MODEL_ID;
 const eventTitle = ORDER_PLACED_EVENT.event.title;
@@ -32,10 +37,52 @@ test('Export HTML saves a board that renders from disk with no network', async (
   });
   await offline.goto(`file://${file}`);
 
-  await expect(offline.getByRole('heading', { name: 'Atlas', level: 1 })).toBeVisible();
-  await expect(offline.getByText(eventTitle)).toBeVisible();
-  await expect(offline.getByRole('status', { name: 'Snapshot' })).toContainText('baseline');
-  await expect(offline.getByRole('button', { name: 'More actions' })).toHaveCount(0);
+  const heading = offline.getByRole('heading', { name: ORDER_EVENT_MODEL.eventModel.title, level: 1 });
+  const details = offline.getByRole('button', { name: 'Snapshot details' });
+  const findings = offline.getByRole('button', { name: 'Validation findings' });
+  await expect(heading).toBeVisible();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(offline.getByRole('navigation')).toHaveCount(0);
+  await expect(offline.getByRole('link')).toHaveCount(0);
+  await expect(offline.getByRole('button', { name: /More actions|History|Download YAML|Feature Preview/ })).toHaveCount(
+    0,
+  );
+  await expect(offline.getByRole('tablist')).toHaveCount(0);
+  await expect(offline.locator('.react-flow__minimap')).toHaveCount(0);
+  await expect(offline.locator('.react-flow__node-lane')).toHaveCount(1);
+  await offline.getByText(eventTitle, { exact: true }).click();
+  const inspector = offline.getByRole('complementary');
+  await expect(inspector.getByText(ORDER_PLACED_EVENT.event.doc)).toBeVisible();
+  await expect(inspector.getByRole('tab', { name: 'History' })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Copy context' })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Close inspector' }).click();
+  await findings.click();
+  await expect(inspector.locator('article')).toHaveCount(3);
+  await expect(inspector.getByRole('button', { name: 'Copy fix prompt' })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Open event shop/order.placed@1' }).first().click();
+  await expect(inspector.getByRole('tab', { name: /Validation/, selected: true })).toBeVisible();
+  await expect(inspector.getByText('Customer identifier needs a source.')).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Copy fix prompt' })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Close inspector' }).click();
+
+  await offline.setViewportSize({ width: 320, height: 568 });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(details).toBeInViewport({ ratio: 1 });
+  await expect(findings).toBeInViewport({ ratio: 1 });
+  await expect(offline.getByRole('combobox')).toHaveCount(0);
+  const card = offline.getByText(eventTitle, { exact: true });
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await card.click();
+  await expect(inspector).toHaveCSS('width', '320px');
+  await inspector.getByRole('button', { name: 'Close inspector' }).click();
+  await details.click();
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(offline.getByRole('definition')).toHaveText([
+    `${namespace}/${slug}`,
+    'baseline',
+    /^\d{4}-\d{2}-\d{2}T.*Z$/,
+  ]);
+  expect(await offline.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
   // The YAML in the file is what `trogon-atlas apply` reads, so the board maps back to manifests.
   const savingYaml = offline.waitForEvent('download');
@@ -55,7 +102,6 @@ test('Export HTML saves a board that renders from disk with no network', async (
   // The file carries the board's reads and nothing else: no realtime or credential responses.
   expect(Object.keys(data.responses).sort()).toEqual([
     `/api/event-model/${namespace}/${slug}`,
-    '/api/info',
     `/api/validate?namespace=${namespace}&slug=${slug}`,
   ]);
   await offline.close();

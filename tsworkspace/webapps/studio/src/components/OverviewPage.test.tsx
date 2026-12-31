@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/api', () => ({
@@ -29,10 +29,6 @@ vi.mock('@/components/canvas/DomainChartBoard', async () => {
 });
 vi.mock('@/components/canvas/ContextMapBoard', () => ({
   ContextMapBoard: () => <div data-testid="context-map-board" />,
-}));
-vi.mock('@/components/FeaturePreviewIllustration', () => ({ FeaturePreviewIllustration: () => null }));
-vi.mock('@xyflow/react', () => ({
-  ReactFlowProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 import { api } from '@/lib/api';
@@ -95,39 +91,6 @@ describe('OverviewPage', () => {
     cleanup();
   });
 
-  it('offers the account menu only to a browser session', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
-    const { rerender } = render(<OverviewPage />);
-    await screen.findByRole('button', { name: 'Feature Preview' });
-    expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
-    rerender(<OverviewPage onSignedOut={vi.fn()} />);
-    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
-  });
-
-  it('shows the glossary and exposes the vocabulary explorer only after opting in', async () => {
-    window.history.replaceState(null, '', '/?branch=review');
-    render(<OverviewPage />);
-    expect((await screen.findByRole('link', { name: 'Glossary' })).getAttribute('href')).toBe(
-      '/glossary?branch=review',
-    );
-    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Feature Preview' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Vocabulary explorer' }));
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable Vocabulary explorer' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close Feature Preview' }));
-    expect(screen.getByRole('link', { name: 'Vocabulary explorer' }).getAttribute('href')).toBe(
-      '/vocabularies?branch=review',
-    );
-  });
-
-  it('links to decision logs while preserving the branch context', async () => {
-    window.history.replaceState(null, '', '/?branch=review');
-    render(<OverviewPage />);
-    expect((await screen.findByRole('link', { name: 'Decision logs' })).getAttribute('href')).toBe(
-      '/decisions?branch=review',
-    );
-  });
-
   describe('search debounce', () => {
     beforeEach(() => {
       vi.useFakeTimers();
@@ -144,7 +107,37 @@ describe('OverviewPage', () => {
       expect(api.search).not.toHaveBeenCalled();
     });
 
-    it('fires a search after the 200 ms debounce window', async () => {
+    it('only reports no matches after the active search finishes', async () => {
+      vi.mocked(api.search).mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(() => resolve({ results: [] }), 100)),
+      );
+      render(<OverviewPage />);
+      const input = screen.getByPlaceholderText('Search models and entities');
+
+      fireEvent.change(input, { target: { value: 'order' } });
+      expect(screen.getByRole('status').textContent).toContain('Searching models and entities…');
+      expect(screen.queryByText(/No matches/)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(api.search).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/No matches/)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(screen.getByText('No matches for “order”')).toBeDefined();
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByText(/Search Results/)).toBeNull();
+
+      fireEvent.change(input, { target: { value: 'orders' } });
+      expect(screen.queryByText(/No matches/)).toBeNull();
+      expect(screen.getByText('Searching models and entities…')).toBeDefined();
+    });
+
+    it('searches the current branch after the 200 ms debounce window', async () => {
+      window.history.replaceState(null, '', '/?branch=review');
       render(<OverviewPage />);
       const input = screen.getByPlaceholderText('Search models and entities');
 
@@ -158,8 +151,42 @@ describe('OverviewPage', () => {
       expect(api.search).toHaveBeenCalledWith(
         'order',
         undefined,
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        expect.objectContaining({ signal: expect.any(AbortSignal), branch: 'review' }),
       );
+    });
+
+    it('links results to their model on the current branch and leaves unmapped results as text', async () => {
+      window.history.replaceState(null, '', '/?branch=review');
+      const placed = { namespace: 'shop', slug: 'order.placed', version: 1 };
+      (api.overview as ReturnType<typeof vi.fn>).mockResolvedValue({
+        entities: [
+          {
+            eventModel: {
+              id: { namespace: 'shop', slug: 'orders', version: 1 },
+              title: 'Orders',
+              members: [{ kind: 'ENTITY_KIND_EVENT', id: placed }],
+            },
+          },
+        ],
+      });
+      (api.search as ReturnType<typeof vi.fn>).mockResolvedValue({
+        results: [
+          { entity: { event: { id: placed, title: 'Order Placed' } } },
+          { entity: { event: { id: { ...placed, slug: 'order.expired' }, title: 'Order Expired' } } },
+        ],
+      });
+      render(<OverviewPage />);
+      fireEvent.change(screen.getByPlaceholderText('Search models and entities'), { target: { value: 'order' } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+
+      const link = screen.getByRole('link', { name: /Order Placed/ });
+      expect(link.getAttribute('href')).toBe('/em/shop/orders?focus=event%3Ashop%2Forder.placed&branch=review');
+      expect(within(link).getByText('shop/order.placed@v1')).toBeDefined();
+      expect(within(link).getByText('in Orders')).toBeDefined();
+      expect(screen.getByText('Order Expired')).toBeDefined();
+      expect(screen.queryByRole('link', { name: /Order Expired/ })).toBeNull();
     });
 
     it('resets the debounce timer when the input changes quickly', async () => {
@@ -231,10 +258,12 @@ describe('OverviewPage', () => {
         await vi.runAllTimersAsync();
       });
       expect(screen.getByRole('alert').textContent).toBe('search backend down');
+      expect(screen.queryByText(/No matches/)).toBeNull();
+      expect(screen.queryByText(/Searching/)).toBeNull();
 
       fireEvent.change(input, { target: { value: 'o' } });
       fireEvent.change(input, { target: { value: 'orders' } });
-      expect(screen.getByText(/Search Results/)).toBeDefined();
+      expect(screen.getByText('Searching models and entities…')).toBeDefined();
       expect(screen.queryByRole('alert')).toBeNull();
 
       await act(async () => {
@@ -258,49 +287,72 @@ describe('OverviewPage', () => {
 
     it('shows domain filter buttons when multiple domains are loaded', async () => {
       await renderWithDomains();
-      expect(screen.getByRole('button', { name: /trading/i })).toBeDefined();
-      expect(screen.getByRole('button', { name: /risk/i })).toBeDefined();
+      const domains = within(screen.getByRole('group', { name: 'Domains' }));
+      expect(domains.getByRole('button', { name: 'Trading', pressed: false })).toBeDefined();
+      expect(domains.getByRole('button', { name: 'Risk', pressed: false })).toBeDefined();
     });
 
     it('activates domain filter and shows a clear button', async () => {
       await renderWithDomains();
-      expect(screen.getByText(/showing all/i)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Trading' }));
+      expect(screen.getByRole('button', { name: 'Trading', pressed: true })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Risk', pressed: false })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeDefined();
+      expect(window.location.search).toBe('?domain=trading');
+    });
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /trading/i }));
+    it('clears a filter with no matching models from the empty state', async () => {
+      vi.mocked(api.overview).mockResolvedValue({
+        entities: [
+          ...TWO_DOMAINS_OVERVIEW.entities,
+          { eventModel: { id: { namespace: 'shop', slug: 'orders', version: 1 }, title: 'Orders' } },
+        ],
       });
-      expect(screen.queryByText(/showing all/i)).toBeNull();
-      expect(screen.getByRole('button', { name: /clear/i })).toBeDefined();
+      render(<OverviewPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Trading' }));
+      expect(screen.getByText('No event models in the selected domain')).toBeDefined();
+      expect(screen.queryByText('No event models yet')).toBeNull();
+      expect(screen.queryByText('trogon-atlas apply')).toBeNull();
+      expect(screen.queryByRole('heading', { name: /Event Models/ })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(screen.getByRole('region', { name: 'Event models' })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: /Event models \(/i })).toBeNull();
+      expect(screen.getByRole('link', { name: /Orders/ }).getAttribute('href')).toBe('/em/shop/orders');
+      expect(window.location.search).toBe('');
+    });
+
+    it('drops stale domain filters when the overview has no domains', async () => {
+      window.history.replaceState(null, '', '/?domain=removed&branch=review');
+      vi.mocked(api.overview).mockResolvedValue({
+        entities: [{ eventModel: { id: { namespace: 'shop', slug: 'orders', version: 1 }, title: 'Orders' } }],
+      });
+      render(<OverviewPage />);
+      expect(await screen.findByRole('link', { name: /Orders/ })).toBeDefined();
+      expect(window.location.search).toBe('?branch=review');
+      expect(screen.queryByText('No event models in the selected domain')).toBeNull();
     });
 
     it('toggles a domain off on second click', async () => {
       await renderWithDomains();
-
-      // First click: activates the filter; "clear" button should appear.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /trading/i }));
-      });
-      // Clear button exists while at least one domain is selected.
-      expect(screen.queryByRole('button', { name: /clear/i })).not.toBeNull();
-
-      // Second click: deactivates the filter; "showing all" should return.
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /trading/i }));
-      });
-      expect(screen.getByText(/showing all/i)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Trading' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Trading', pressed: true }));
+      expect(screen.getByRole('button', { name: 'Trading', pressed: false })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+      expect(window.location.search).toBe('');
     });
 
     it('clears all domain filters via the clear button', async () => {
       await renderWithDomains();
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /trading/i }));
-      });
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /clear/i }));
-      });
-
-      expect(screen.getByText(/showing all/i)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Trading' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Risk' }));
+      expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(2);
+      expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+      expect(window.location.search).toBe('');
     });
   });
 
@@ -315,15 +367,12 @@ describe('OverviewPage', () => {
     it('lands on the model list, with no board above it', async () => {
       await renderOverview();
       expect(screen.getByRole('tab', { name: 'Models', selected: true })).toBeDefined();
-      expect(screen.getByText(/Event Models/)).toBeDefined();
+      expect(screen.getByRole('heading', { level: 2, name: 'No event models yet' })).toBeDefined();
+      expect(screen.getByText('EventModel')).toBeDefined();
+      expect(screen.getByText('trogon-atlas apply')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: /Event Models/ })).toBeNull();
       expect(screen.queryByTestId('domain-chart-board')).toBeNull();
       expect(screen.queryByTestId('context-map-board')).toBeNull();
-    });
-
-    it('is where the namespace registry is reached from', async () => {
-      await renderOverview();
-      const link = screen.getByRole('link', { name: 'Namespaces' });
-      expect((link as HTMLAnchorElement).getAttribute('href')).toBe('/namespaces');
     });
 
     it('swaps the list for the chosen board instead of stacking them', async () => {
@@ -331,16 +380,17 @@ describe('OverviewPage', () => {
 
       fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
       expect(screen.getByTestId('domain-chart-board')).toBeDefined();
-      expect(screen.queryByText(/Event Models/)).toBeNull();
+      expect(screen.queryByText('No event models yet')).toBeNull();
       expect(window.location.search).toBe('?mode=chart');
 
       fireEvent.click(screen.getByRole('tab', { name: 'Contexts' }));
       expect(screen.getByTestId('context-map-board')).toBeDefined();
       expect(screen.queryByTestId('domain-chart-board')).toBeNull();
-      expect(screen.queryByText(/Event Models/)).toBeNull();
+      expect(screen.queryByText('No event models yet')).toBeNull();
 
       fireEvent.click(screen.getByRole('tab', { name: 'Models' }));
-      expect(screen.getByText(/Event Models/)).toBeDefined();
+      expect(screen.getByText('No event models yet')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: /Event Models/ })).toBeNull();
       expect(screen.queryByTestId('context-map-board')).toBeNull();
       expect(window.location.search).toBe('');
     });
@@ -362,7 +412,20 @@ describe('OverviewPage', () => {
       expect(screen.getByText('No event models yet')).toBeDefined();
     });
 
-    it('names the query when a search finds nothing', async () => {
+    it.each(['models', 'chart', 'contexts'])(
+      'shows a load failure without loading or empty content in %s',
+      async (mode) => {
+        window.history.replaceState(null, '', `/?mode=${mode}`);
+        vi.mocked(api.overview).mockRejectedValueOnce(new Error('cannot read overview'));
+        render(<OverviewPage />);
+        expect(screen.getByRole('status').textContent).toContain('Loading overview…');
+        expect((await screen.findByRole('alert')).textContent).toBe('cannot read overview');
+        expect(screen.queryByText(/Loading/)).toBeNull();
+        expect(screen.queryByText('No event models yet')).toBeNull();
+      },
+    );
+
+    it('names the query when a search finds nothing and returns focus on clear', async () => {
       vi.useFakeTimers();
       render(<OverviewPage />);
       fireEvent.change(screen.getByPlaceholderText('Search models and entities'), { target: { value: 'order' } });
@@ -371,6 +434,12 @@ describe('OverviewPage', () => {
       });
       expect(screen.getByText('No matches for “order”')).toBeDefined();
       expect(screen.getByText(/get back to the models view/)).toBeDefined();
+      expect(screen.queryByText('trogon-atlas apply')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+      expect(screen.getByText('No event models yet')).toBeDefined();
+      expect(screen.getByText('trogon-atlas apply')).toBeDefined();
+      expect(document.activeElement).toBe(screen.getByPlaceholderText('Search models and entities'));
     });
 
     it('shows search results in place of a board, and picking a view clears the search', async () => {
@@ -386,11 +455,11 @@ describe('OverviewPage', () => {
       await act(async () => {
         await vi.runAllTimersAsync();
       });
-      expect(screen.getByText(/Search Results/)).toBeDefined();
+      expect(screen.getByText('No matches for “order”')).toBeDefined();
       expect(screen.queryByTestId('domain-chart-board')).toBeNull();
 
       fireEvent.click(screen.getByRole('tab', { name: 'Contexts' }));
-      expect(screen.queryByText(/Search Results/)).toBeNull();
+      expect(screen.queryByText('No matches for “order”')).toBeNull();
       expect((input as HTMLInputElement).value).toBe('');
       expect(screen.getByTestId('context-map-board')).toBeDefined();
     });
@@ -417,12 +486,15 @@ describe('OverviewPage', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       });
       const sections = [...container.querySelectorAll('details')];
-      expect(sections.map((d) => d.querySelector('summary')?.firstChild?.textContent)).toEqual(['acme', 'default']);
-      expect([...sections[0].querySelectorAll('h3')].map((h) => h.firstChild?.textContent)).toEqual([
-        'acme-orders',
-        'acme-probe',
-      ]);
-      expect(sections[1].textContent).toContain('other-ns');
+      expect(sections).toHaveLength(2);
+      const acme = within(sections[0]);
+      expect(acme.getByText('acme')).toBeDefined();
+      expect(acme.getByText('2 namespaces · 2 models')).toBeDefined();
+      expect(acme.getByRole('heading', { name: 'acme-orders 1 model' })).toBeDefined();
+      expect(acme.getByRole('heading', { name: 'acme-probe 1 model' })).toBeDefined();
+      expect(acme.getByRole('link', { name: /checkout/ }).getAttribute('href')).toBe('/em/acme-orders/checkout');
+      expect(within(sections[1]).getByText('default')).toBeDefined();
+      expect(within(sections[1]).getByRole('heading', { name: 'other-ns 1 model' })).toBeDefined();
     });
 
     it('still lists every namespace when the registry cannot be read', async () => {
@@ -432,7 +504,7 @@ describe('OverviewPage', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       });
       expect(container.querySelectorAll('details')).toHaveLength(0);
-      expect([...container.querySelectorAll('h3')].map((h) => h.firstChild?.textContent)).toEqual([
+      expect([...container.querySelectorAll('h2')].map((h) => h.firstChild?.textContent)).toEqual([
         'acme-orders',
         'acme-probe',
         'other-ns',
@@ -461,7 +533,7 @@ describe('OverviewPage', () => {
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
     fireEvent.click(screen.getByTestId('domain-chart-board'));
-    expect(screen.getByText('The trading charter.')).toBeDefined();
+    expect(await screen.findByText('The trading charter.')).toBeDefined();
   });
 
   describe('domain chart findings', () => {
@@ -515,6 +587,20 @@ describe('OverviewPage', () => {
         { namespace: 'market' },
       ]);
       for (const [, opts] of calls) expect(opts).toEqual(expect.objectContaining({ branch: 'feature-x' }));
+    });
+
+    it('loads findings when opening Contexts directly and reuses them on the Domain chart', async () => {
+      window.history.replaceState(null, '', '/?mode=contexts');
+      vi.mocked(api.overview).mockResolvedValue(PROJECT_OVERVIEW);
+      vi.mocked(api.validateProject).mockResolvedValue(STRATEGIC_REPORT);
+      render(<OverviewPage />);
+      await screen.findByTestId('context-map-board');
+      expect(api.validateProject).toHaveBeenCalledTimes(3);
+      fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
+      expect(screen.getByTestId('domain-chart-board').getAttribute('data-findings')).toBe(
+        'DOMAIN_IN_CONTEXT_NAMESPACE',
+      );
+      expect(api.validateProject).toHaveBeenCalledTimes(3);
     });
 
     it('hands the server findings to the chart', async () => {
