@@ -5406,6 +5406,7 @@ dependencies = [
  "trogon-atlas-store",
  "trogon-atlas-testsupport",
  "trogon-atlas-types",
+ "trogon_nats",
  "unicode-normalization",
  "uuid",
  "wiremock",
@@ -5438,6 +5439,7 @@ dependencies = [
  "trogon-atlas-proto",
  "trogon-atlas-semconv",
  "trogon-atlas-testsupport",
+ "trogon_nats",
  "uuid",
 ]
 
@@ -5505,9 +5507,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "trogon-std"
+version = "0.1.0"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+
+[[package]]
 name = "trogon_claims"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=0f700e26f4321388d04ecbd48b4d2ed09b4a45b7#0f700e26f4321388d04ecbd48b4d2ed09b4a45b7"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
 dependencies = [
  "fluent-uri",
  "serde_json",
@@ -5519,12 +5526,30 @@ dependencies = [
 [[package]]
 name = "trogon_claims_syntax"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=0f700e26f4321388d04ecbd48b4d2ed09b4a45b7#0f700e26f4321388d04ecbd48b4d2ed09b4a45b7"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+
+[[package]]
+name = "trogon_nats"
+version = "0.1.0"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+dependencies = [
+ "async-nats",
+ "bytes",
+ "futures-core",
+ "futures-util",
+ "nkeys",
+ "rustls",
+ "secrecy",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "trogon-std",
+]
 
 [[package]]
 name = "trogon_oidc"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=0f700e26f4321388d04ecbd48b4d2ed09b4a45b7#0f700e26f4321388d04ecbd48b4d2ed09b4a45b7"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",

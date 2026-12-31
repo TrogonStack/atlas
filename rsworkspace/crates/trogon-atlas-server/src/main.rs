@@ -18,10 +18,11 @@ use trogon_atlas_server::{
     telemetry::TelemetryGuard,
 };
 use trogon_atlas_store::{
-    nats::{NatsCredentials, NatsStore, NatsStoreConfig},
+    nats::{NatsStore, NatsStoreConfig},
     refs::{entity_id, entity_kind},
     ConflictResolution, LegacyFieldsShape, MigrationMode, Store, StoreMetrics, StoreOpenMode,
 };
+use trogon_nats::{ClientCertificate, Location, NatsAuth, NatsIdentity, NatsTls};
 
 #[derive(Parser, Debug, Clone)]
 #[command(name = "trogon-atlas-server")]
@@ -59,10 +60,20 @@ struct Args {
     nats_tls_ca: Option<PathBuf>,
     /// PEM client certificate for NATS mutual TLS. Must be paired with
     /// `TROGON_ATLAS_NATS_TLS_KEY`.
-    #[arg(long, env = "TROGON_ATLAS_NATS_TLS_CERT", hide_env_values = true)]
+    #[arg(
+        long,
+        env = "TROGON_ATLAS_NATS_TLS_CERT",
+        hide_env_values = true,
+        requires = "nats_tls_key"
+    )]
     nats_tls_cert: Option<PathBuf>,
     /// PEM private key for the NATS client certificate.
-    #[arg(long, env = "TROGON_ATLAS_NATS_TLS_KEY", hide_env_values = true)]
+    #[arg(
+        long,
+        env = "TROGON_ATLAS_NATS_TLS_KEY",
+        hide_env_values = true,
+        requires = "nats_tls_cert"
+    )]
     nats_tls_key: Option<PathBuf>,
     /// KV bucket holding entities.
     #[arg(
@@ -531,9 +542,12 @@ async fn build_nats_store(
             config.operations_retention = Duration::from_secs(args.operations_retention_secs);
             config.role = args.role;
             config.open_mode = open_mode;
-            NatsStore::connect_with(config)
-                .await
-                .map_err(|e| anyhow::anyhow!("nats connect {}: {e}", args.nats_url))
+            NatsStore::connect_with(config).await.map_err(|e| {
+                anyhow::anyhow!(
+                    "nats connect {}: {e}",
+                    trogon_nats::redact_server_userinfo(&args.nats_url)
+                )
+            })
         }
         other => anyhow::bail!(
             "--store={other} is not supported; only `nats` is accepted. \
@@ -546,14 +560,28 @@ fn nats_connection_config(args: &Args, metrics: StoreMetrics) -> anyhow::Result<
     let mut config = NatsStoreConfig::new(&args.nats_url, metrics);
     if let Some(path) = &args.nats_creds {
         anyhow::ensure!(
-            config.credentials.is_none(),
+            matches!(&config.connection.auth, Ok(auth) if auth.is_none())
+                && config.connection.url_credentials_error.is_none(),
             "TROGON_ATLAS_NATS_CREDS and credentials in TROGON_ATLAS_NATS_URL are both set; keep one"
         );
-        config.credentials = Some(NatsCredentials::from_creds_file(path)?);
+        config.connection.auth = Ok(NatsAuth::from(NatsIdentity::Credentials(Location::Path(
+            path.clone(),
+        ))));
     }
-    config.tls_root_cert.clone_from(&args.nats_tls_ca);
-    config.tls_client_cert.clone_from(&args.nats_tls_cert);
-    config.tls_client_key.clone_from(&args.nats_tls_key);
+    let client_cert = args
+        .nats_tls_cert
+        .clone()
+        .zip(args.nats_tls_key.clone())
+        .map(|(cert, key)| ClientCertificate {
+            cert: Location::Path(cert),
+            key: Location::Path(key),
+        });
+    if args.nats_tls_ca.is_some() || client_cert.is_some() {
+        config.connection.tls = Ok(NatsTls::Enabled {
+            ca: args.nats_tls_ca.clone().map(Location::Path),
+            client_cert,
+        });
+    }
     Ok(config)
 }
 
@@ -2082,5 +2110,58 @@ mod secret_env_help_guard {
             offenders.is_empty(),
             "env-backed secrets must set `hide_env_values = true`: {offenders:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod nats_connection_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn connection(flags: &[&str]) -> anyhow::Result<trogon_nats::NatsConfig> {
+        let args = Args::try_parse_from(std::iter::once("atlas").chain(flags.iter().copied()))?;
+        Ok(nats_connection_config(&args, StoreMetrics::default())?.connection)
+    }
+
+    #[test]
+    fn a_tls_path_requires_tls_and_none_leaves_it_to_the_server() {
+        let plain = connection(&["--nats-url", "nats://nats:4222"]).unwrap();
+        assert_eq!(plain.tls, Ok(NatsTls::Disabled));
+
+        let ca = connection(&["--nats-tls-ca", "ca.pem"]).unwrap();
+        assert_eq!(
+            ca.tls,
+            Ok(NatsTls::Enabled {
+                ca: Some(Location::Path("ca.pem".into())),
+                client_cert: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_client_certificate_needs_its_key() {
+        assert!(connection(&["--nats-tls-cert", "c.pem"]).is_err());
+        assert!(connection(&["--nats-tls-key", "k.pem"]).is_err());
+        let both = connection(&["--nats-tls-cert", "c.pem", "--nats-tls-key", "k.pem"]).unwrap();
+        assert!(matches!(
+            both.tls,
+            Ok(NatsTls::Enabled {
+                client_cert: Some(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_creds_file_and_url_credentials_are_refused_together() {
+        let creds = connection(&["--nats-creds", "user.creds"]).unwrap();
+        assert_eq!(creds.auth_description(), "credentials file");
+        for url in [
+            "nats://a:b@nats:4222",
+            "nats://a:b@n1:4222,nats://c:d@n2:4222",
+        ] {
+            let error = connection(&["--nats-creds", "user.creds", "--nats-url", url]).unwrap_err();
+            assert!(error.to_string().contains("both set"), "{error}");
+        }
     }
 }

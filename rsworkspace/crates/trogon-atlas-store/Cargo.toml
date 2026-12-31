@@ -24,6 +24,7 @@ prost-types = { workspace = true }
 sha2 = { workspace = true }
 bytes = { workspace = true }
 async-nats = { workspace = true }
+trogon_nats = { workspace = true }
 futures = { workspace = true }
 time = { workspace = true, features = ["parsing"] }
 serde_json = { workspace = true }

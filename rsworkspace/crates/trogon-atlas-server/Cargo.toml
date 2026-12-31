@@ -80,6 +80,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 tantivy = "0.27"
 prost-reflect = { version = "0.16", features = ["text-format"] }
 trogon-atlas-semconv = { workspace = true }
+trogon_nats = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.33", features = ["grpc-tonic", "tls-ring", "tls-roots"] }

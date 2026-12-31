@@ -520,7 +520,7 @@ async fn reader_resolution_refuses_before_mutation_and_publication_keeps_intende
 
 async fn source_usage(configuration: &NatsStoreConfig) -> u64 {
     use futures::StreamExt;
-    let client = async_nats::connect(configuration.url.clone())
+    let client = async_nats::connect(&configuration.connection.servers)
         .await
         .unwrap();
     let kv = async_nats::jetstream::new(client)
@@ -989,7 +989,7 @@ async fn mixed_case(branch: Option<&str>, point: SourcePublicationPoint) {
     publication.plan.operations.clear();
     publication.plan.native_guards.clear();
     publication.values.clear();
-    let client = async_nats::connect(configuration.url.clone())
+    let client = async_nats::connect(&configuration.connection.servers)
         .await
         .unwrap();
     let js = async_nats::jetstream::new(client);
@@ -1223,7 +1223,7 @@ async fn registration_storage_usage(
         format!("t.{hash}."),
         format!("x.t.{hash}."),
     ];
-    let client = async_nats::connect(configuration.url.clone())
+    let client = async_nats::connect(&configuration.connection.servers)
         .await
         .unwrap();
     let kv = async_nats::jetstream::new(client)
@@ -1461,13 +1461,15 @@ async fn source_store_review_configuration() -> NatsStoreConfig {
 async fn source_store_review_nats_client(configuration: &NatsStoreConfig) -> async_nats::Client {
     let options = match std::env::var("ATLAS_SOURCE_STORE_REVIEW_TEST_NATS_PASSWORD") {
         Ok(password) => async_nats::ConnectOptions::new().user_and_password(
-            configuration
-                .credentials
+            match configuration
+                .connection
+                .auth
                 .as_ref()
-                .expect("external test credentials")
-                .user()
-                .expect("external test username")
-                .to_owned(),
+                .map(|auth| &auth.identity)
+            {
+                Ok(trogon_nats::NatsIdentity::UserPassword { user, .. }) => user.clone(),
+                _ => panic!("external test URL must carry a username and password"),
+            },
             password,
         ),
         Err(std::env::VarError::NotPresent) => async_nats::ConnectOptions::new(),
@@ -1476,7 +1478,7 @@ async fn source_store_review_nats_client(configuration: &NatsStoreConfig) -> asy
         }
     };
     options
-        .connect(&configuration.url)
+        .connect(&configuration.connection.servers)
         .await
         .expect("scoped NATS fixture connection")
 }

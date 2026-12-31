@@ -5,7 +5,8 @@ use std::io::Write as _;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use nkeys::KeyPair;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
-use trogon_atlas_store::{NatsCredentials, NatsStoreConfig, StoreError, StoreMetrics};
+use trogon_atlas_store::{NatsStoreConfig, StoreError, StoreMetrics};
+use trogon_nats::{Location, NatsAuth, NatsIdentity};
 
 const JWT: &str = "header.claims.signature";
 const NONCE: &str = "a-server-nonce";
@@ -21,6 +22,10 @@ fn creds(jwt: &str, seed: &str) -> String {
         "-----BEGIN NATS USER JWT-----\n{jwt}\n------END NATS USER JWT------\n\n\
          -----BEGIN USER NKEY SEED-----\n{seed}\n------END USER NKEY SEED------\n"
     )
+}
+
+fn creds_auth(path: &std::path::Path) -> NatsAuth {
+    NatsIdentity::Credentials(Location::Path(path.to_path_buf())).into()
 }
 
 #[tokio::test]
@@ -48,11 +53,12 @@ async fn a_creds_file_answers_the_server_nonce_with_its_jwt_and_signature() {
     });
 
     let mut config = NatsStoreConfig::new(format!("nats://{address}"), StoreMetrics::default());
-    config.credentials = Some(NatsCredentials::from_creds_file(file.path()).unwrap());
+    config.connection.auth = Ok(creds_auth(file.path()));
     let _client = config
         .connection_options()
+        .await
         .unwrap()
-        .connect(&config.url)
+        .connect(&config.connection.servers)
         .await
         .unwrap();
 
@@ -64,26 +70,16 @@ async fn a_creds_file_answers_the_server_nonce_with_its_jwt_and_signature() {
     user.verify(NONCE.as_bytes(), &signature).unwrap();
 }
 
-#[test]
-fn an_unusable_creds_file_is_refused_without_quoting_it() {
+#[tokio::test]
+async fn an_unusable_creds_file_is_refused_without_quoting_it() {
     let file = creds_file(&creds(JWT, "NOT-A-REAL-SEED"));
     let missing = file.path().with_extension("absent");
     for path in [file.path(), missing.as_path()] {
-        let error = NatsCredentials::from_creds_file(path).unwrap_err();
+        let mut config = NatsStoreConfig::new("nats://127.0.0.1:1", StoreMetrics::default());
+        config.connection.auth = Ok(creds_auth(path));
+        let error = config.connection_options().await.err().unwrap();
         assert!(matches!(error, StoreError::InvalidArgument(_)), "{error}");
         assert!(!error.to_string().contains("NOT-A-REAL-SEED"), "{error}");
         assert!(!error.to_string().contains(JWT), "{error}");
     }
-}
-
-#[test]
-fn creds_are_never_printed() {
-    let seed = KeyPair::new_user().seed().unwrap();
-    let file = creds_file(&creds(JWT, &seed));
-    let rendered = format!(
-        "{:?}",
-        NatsCredentials::from_creds_file(file.path()).unwrap()
-    );
-    assert!(!rendered.contains(&seed), "{rendered}");
-    assert!(!rendered.contains(JWT), "{rendered}");
 }
