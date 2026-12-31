@@ -609,12 +609,9 @@ impl NatsStore {
         let client = connect_options
             .connect(&config.connection.servers)
             .await
-            .map_err(|e| {
-                StoreError::Unavailable(format!(
-                    "nats connect {}: {e}",
-                    config.connection.servers.join(",")
-                ))
-            })?;
+            // The address stays out: a password that should have been
+            // percent-encoded is still part of it.
+            .map_err(|e| StoreError::Unavailable(format!("nats connect: {e}")))?;
         client
             .flush()
             .await
@@ -6569,6 +6566,20 @@ mod tests {
         );
         assert_eq!(config.connection.auth_description(), "user/password");
         assert!(!format!("{config:?}").contains("s3cr3t"));
+    }
+
+    #[tokio::test]
+    async fn a_password_left_unencoded_is_not_quoted_in_the_connect_error() {
+        for url in [
+            "nats://service:s3cr3t/x@127.0.0.1:1",
+            "nats://service:s3cr3t,x@127.0.0.1:1",
+        ] {
+            let error = NatsStore::connect(url, StoreMetrics::default())
+                .await
+                .err()
+                .expect("the server address is unusable");
+            assert!(!error.to_string().contains("s3cr3t"), "{error}");
+        }
     }
 
     #[tokio::test]

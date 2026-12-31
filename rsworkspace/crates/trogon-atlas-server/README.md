@@ -52,9 +52,9 @@ for the full list. The key ones:
 (`nats://service:secret@host:4222`) for a server with authentication enabled.
 They are lifted out of the URL into the connection options at connect time, so
 the URL that reaches logs and error messages no longer carries the secret.
-Percent-encode `/`, `?`, `#` and `%` in a password. A user without a password
-is sent as a token. Separate several servers with commas; any credentials they
-carry must be the same.
+Percent-encode `/`, `?`, `#`, `%` and `,` in a password. A user without a
+password is sent as a token. Separate several servers with commas; any
+credentials they carry must be the same.
 
 For a NATS server in operator mode, set `TROGON_ATLAS_NATS_CREDS` to the path
 of a `.creds` file instead. The file is read at startup, so restart the server
