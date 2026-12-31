@@ -774,7 +774,6 @@ export function ModelShell({
                       selections={selections}
                       onSelect={selectEntity}
                       onSelectEdge={selectEdge}
-                      multiple
                       focus={focusReq}
                     />
                   </ErrorBoundary>

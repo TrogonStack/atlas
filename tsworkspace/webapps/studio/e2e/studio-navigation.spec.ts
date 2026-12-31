@@ -141,9 +141,7 @@ test('empty Overview tabs center unframed instructions without controls or legen
   }
 });
 
-test('Overview boards inspect the selected context on the right and clear it when switching views', async ({
-  page,
-}) => {
+test('Overview boards toggle the right inspector and clear it when switching views', async ({ page }) => {
   const entities = [
     { boundedContext: { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' } },
     { boundedContext: { id: { namespace: 'delivery', slug: 'shipping', version: '1' }, title: 'Shipping' } },
@@ -152,7 +150,7 @@ test('Overview boards inspect the selected context on the right and clear it whe
   await page.setViewportSize({ width: 1440, height: 844 });
   await page.goto('/?mode=contexts');
   const board = page.locator('.react-flow');
-  const orders = board.getByText('Orders', { exact: true });
+  const orders = board.getByRole('button', { name: 'Orders', exact: true });
   const close = page.getByRole('button', { name: 'Close inspector' });
   const inspector = page.locator('aside').filter({ has: close });
   const heading = inspector.getByRole('heading', { level: 2 });
@@ -166,19 +164,25 @@ test('Overview boards inspect the selected context on the right and clear it whe
     expect(panel.x).toBe(canvas.x + canvas.width);
     expect(panel.x + panel.width).toBe(1440);
 
+    await orders.click();
+    await expect(close).toBeHidden();
+    await expect(orders).toHaveAttribute('aria-pressed', 'false');
+    await orders.press('Enter');
+    await expect(heading).toHaveText('Orders');
+    await expect(orders).toHaveAttribute('aria-pressed', 'true');
     await board.getByText('Shipping', { exact: true }).click();
     await expect(heading).toHaveText('Shipping');
     await page.keyboard.press('Escape');
     await expect(close).toBeHidden();
 
-    await orders.click();
+    await orders.press('Space');
     await expect(heading).toHaveText('Orders');
     await page.getByRole('tab', { name: nextView, exact: true }).click();
     await expect(close).toBeHidden();
   }
 });
 
-test('a context connection reveals the subscription and links to both endpoints', async ({ page }) => {
+test('a context connection toggles subscription details and links to both endpoints', async ({ page }) => {
   const entities = [
     { boundedContext: { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' } },
     { boundedContext: { id: { namespace: 'delivery', slug: 'shipping', version: '1' }, title: 'Shipping' } },
@@ -193,20 +197,29 @@ test('a context connection reveals the subscription and links to both endpoints'
   await page.route('/api/overview**', (route) => route.fulfill({ json: { entities } }));
   await page.goto('/?mode=contexts');
   const board = page.locator('.react-flow');
-  const connection = board.getByLabel('Orders publishes to Shipping');
+  const connection = board.getByRole('button', { name: 'Orders publishes to Shipping' });
   await connection.click();
   const panel = page.locator('aside').filter({ has: page.getByRole('button', { name: 'Close inspector' }) });
   await expect(panel.getByText('order.paid')).toBeVisible();
   await expect(panel.getByText('Ready for dispatch')).toBeVisible();
+  await connection.click();
+  await expect(panel).toBeHidden();
+  await expect(connection).toHaveAttribute('aria-pressed', 'false');
+  await connection.press('Space');
+  await expect(panel.getByText('order.paid')).toBeVisible();
   await panel.getByRole('button', { name: /Shipping/ }).click();
   await expect(panel.getByRole('heading', { name: 'Shipping' })).toBeVisible();
-  await expect(board.locator('.react-flow__node.selected')).toHaveAccessibleName('Shipping');
+  await expect(board.getByRole('button', { name: 'Shipping', pressed: true })).toBeVisible();
   await board.locator('.react-flow__pane').click({ position: { x: 10, y: 10 } });
   await expect(panel).toBeHidden();
-  const orders = board.getByLabel('Orders', { exact: true });
+  await connection.press('Enter');
+  await expect(panel.getByText('Ready for dispatch')).toBeVisible();
+  const orders = board.getByRole('button', { name: 'Orders', exact: true });
   await expect(orders).toBeVisible();
   await orders.press('Enter');
   await expect(panel.getByRole('heading', { name: 'Orders' })).toBeVisible();
+  await orders.press('Space');
+  await expect(panel).toBeHidden();
 });
 
 test('both boards keep an unmapped context and its inspector usable on a phone', async ({ page }) => {

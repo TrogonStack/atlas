@@ -66,8 +66,12 @@ export function OverviewBoard({
                 <Board
                   model={model}
                   selections={selection ? [selection] : []}
-                  onSelect={select}
-                  onSelectEdge={(edge) => setSelection({ type: 'edge', ...edge })}
+                  onSelect={(key) => select(key === entity?.key ? undefined : key)}
+                  onSelectEdge={(edge) =>
+                    setSelection(
+                      selection?.type === 'edge' && selection.id === edge.id ? undefined : { type: 'edge', ...edge },
+                    )
+                  }
                 />
               </IssuesProvider>
             </ErrorBoundary>

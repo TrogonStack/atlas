@@ -17,8 +17,6 @@ export interface MapSelectionProps {
   selections: Selection[];
   onSelect: (key: string | undefined, occId?: string, additive?: boolean) => void;
   onSelectEdge?: (edge: SelectedEdge, additive?: boolean) => void;
-  /** Model boards support additive clicks, so they need the pointer event's modifier keys. */
-  multiple?: boolean;
 }
 
 interface MapCanvasProps extends MapSelectionProps {
@@ -41,7 +39,6 @@ export function MapCanvas({
   selections,
   onSelect,
   onSelectEdge,
-  multiple,
   children,
 }: MapCanvasProps) {
   const displayNodes = useMemo(() => {
@@ -54,7 +51,14 @@ export function MapCanvas({
       const entity = entityOf(node);
       if (!entity) return { ...node, measured, focusable: false };
       const selected = keys.has(entity.key);
-      return { ...node, measured, selected, ariaLabel: entity.title };
+      return {
+        ...node,
+        measured,
+        selected,
+        ariaLabel: entity.title,
+        ariaRole: 'button' as const,
+        domAttributes: { 'data-map-key': entity.key, 'aria-pressed': selected },
+      };
     });
   }, [nodes, selections]);
   const displayEdges = useMemo(() => {
@@ -65,6 +69,8 @@ export function MapCanvas({
       return {
         ...edge,
         selected,
+        ariaRole: 'button' as const,
+        domAttributes: { 'data-map-edge': edge.id, 'aria-pressed': selected },
         ariaLabel: data && `${data.source.title} ${data.relation} ${data.target.title}`,
         style: selected ? { ...edge.style, strokeWidth: 3.5, stroke: 'var(--primary)' } : edge.style,
       };
@@ -88,34 +94,31 @@ export function MapCanvas({
         fitView
         minZoom={0.05}
         proOptions={{ hideAttribution: true }}
-        onNodesChange={(changes) => {
-          if (multiple) return;
-          const change = changes.getByType('select').find((c) => c.selected);
-          const node = change && nodes.find((n) => n.id === change.id);
-          if (node) onSelect(entityOf(node)?.key);
+        onNodeClick={(event, node) => {
+          const entity = entityOf(node);
+          if (entity) onSelect(entity.key, undefined, event.metaKey || event.ctrlKey || event.shiftKey);
         }}
-        onEdgesChange={(changes) => {
-          if (multiple) return;
-          const change = changes.getByType('select').find((c) => c.selected);
-          const edge = change && edges.find((e) => e.id === change.id);
-          if (edge?.data) onSelectEdge?.({ id: edge.id, data: edge.data });
+        onEdgeClick={(event, edge) => {
+          if (edge.data)
+            onSelectEdge?.({ id: edge.id, data: edge.data }, event.metaKey || event.ctrlKey || event.shiftKey);
         }}
-        onNodeClick={
-          multiple
-            ? (event, node) => {
-                const entity = entityOf(node);
-                if (entity) onSelect(entity.key, undefined, event.metaKey || event.ctrlKey || event.shiftKey);
-              }
-            : undefined
-        }
-        onEdgeClick={
-          multiple
-            ? (event, edge) => {
-                if (edge.data)
-                  onSelectEdge?.({ id: edge.id, data: edge.data }, event.metaKey || event.ctrlKey || event.shiftKey);
-              }
-            : undefined
-        }
+        onKeyDownCapture={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+          const key = target.getAttribute('data-map-key');
+          const edgeId = target.getAttribute('data-map-edge');
+          if (!key && !edgeId) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.repeat) return;
+          const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+          if (key) onSelect(key, undefined, additive);
+          else {
+            const edge = edges.find((e) => e.id === edgeId);
+            if (edge?.data) onSelectEdge?.({ id: edge.id, data: edge.data }, additive);
+          }
+        }}
         onPaneClick={() => onSelect(undefined)}
         nodesConnectable={false}
         nodesDraggable={false}
