@@ -72,7 +72,7 @@ serde_json = "1.0"
 
 thiserror = "2"
 anyhow = "1"
-trogon_nats = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "332f52e3f939e70d212cce3e7233aa59fa84bce5", default-features = false, features = [
+trogon_nats = { git = "https://github.com/TrogonStack/rusty-monorepo", rev = "de2cc6f7e5382448cd89c2e44daa7a84cc37af93", default-features = false, features = [
   "ring",
 ] }
 clap = { version = "4", features = ["derive", "env"] }

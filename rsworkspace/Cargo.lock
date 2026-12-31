@@ -190,11 +190,11 @@ dependencies = [
  "bytes",
  "futures-util",
  "memchr",
- "nkeys",
+ "nkeys 0.4.5",
  "nuid",
  "pin-project",
  "portable-atomic",
- "rand 0.10.1",
+ "rand 0.10.5",
  "regex",
  "ring",
  "rustls-native-certs",
@@ -1663,7 +1663,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee93edf3c501f0035bbeffeccfed0b79e14c311f12195ec0e661e114a0f60da4"
 dependencies = [
  "portable-atomic",
- "rand 0.10.1",
+ "rand 0.10.5",
  "web-time",
 ]
 
@@ -2745,6 +2745,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nkeys"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b9437cfa5ef0a7d584c4d9df980aae9297fed0f41e33fe32ed22a2942f8c50c"
+dependencies = [
+ "data-encoding",
+ "ed25519 3.0.0",
+ "ed25519-dalek 3.0.0",
+ "getrandom 0.2.17",
+ "log",
+ "rand 0.10.5",
+ "zeroize",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3262,7 +3277,7 @@ dependencies = [
  "chacha20",
  "core_detect",
  "num-traits",
- "rand 0.10.1",
+ "rand 0.10.5",
  "rand_xorshift",
  "regex-syntax",
  "rusty-fork",
@@ -3391,7 +3406,7 @@ dependencies = [
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
- "rand 0.10.1",
+ "rand 0.10.5",
  "rand_pcg",
  "ring",
  "rustc-hash",
@@ -3462,9 +3477,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.1"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2e8e8bcc7961af1fdac401278c6a831614941f6164ee3bf4ce61b7edb162207"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
@@ -3769,7 +3784,7 @@ dependencies = [
  "pastey",
  "percent-encoding",
  "pin-project-lite",
- "rand 0.10.1",
+ "rand 0.10.5",
  "reqwest 0.13.5",
  "rmcp-macros",
  "schemars 1.2.3",
@@ -4348,6 +4363,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 dependencies = [
+ "digest 0.11.3",
  "rand_core 0.10.1",
 ]
 
@@ -4707,7 +4723,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -4912,7 +4928,7 @@ dependencies = [
  "futures-sink",
  "http",
  "httparse",
- "rand 0.10.1",
+ "rand 0.10.5",
  "sha1_smol",
  "simdutf8",
  "tokio",
@@ -5421,7 +5437,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "futures",
- "nkeys",
+ "nkeys 0.4.5",
  "opentelemetry_sdk",
  "parking_lot 0.13.0",
  "proptest",
@@ -5509,12 +5525,12 @@ dependencies = [
 [[package]]
 name = "trogon-std"
 version = "0.1.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=de2cc6f7e5382448cd89c2e44daa7a84cc37af93#de2cc6f7e5382448cd89c2e44daa7a84cc37af93"
 
 [[package]]
 name = "trogon_claims"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=de2cc6f7e5382448cd89c2e44daa7a84cc37af93#de2cc6f7e5382448cd89c2e44daa7a84cc37af93"
 dependencies = [
  "fluent-uri",
  "serde_json",
@@ -5526,18 +5542,18 @@ dependencies = [
 [[package]]
 name = "trogon_claims_syntax"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=de2cc6f7e5382448cd89c2e44daa7a84cc37af93#de2cc6f7e5382448cd89c2e44daa7a84cc37af93"
 
 [[package]]
 name = "trogon_nats"
 version = "0.1.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=de2cc6f7e5382448cd89c2e44daa7a84cc37af93#de2cc6f7e5382448cd89c2e44daa7a84cc37af93"
 dependencies = [
  "async-nats",
  "bytes",
  "futures-core",
  "futures-util",
- "nkeys",
+ "nkeys 0.6.0",
  "rustls",
  "secrecy",
  "thiserror",
@@ -5549,10 +5565,11 @@ dependencies = [
 [[package]]
 name = "trogon_oidc"
 version = "0.0.0"
-source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=332f52e3f939e70d212cce3e7233aa59fa84bce5#332f52e3f939e70d212cce3e7233aa59fa84bce5"
+source = "git+https://github.com/TrogonStack/rusty-monorepo?rev=de2cc6f7e5382448cd89c2e44daa7a84cc37af93#de2cc6f7e5382448cd89c2e44daa7a84cc37af93"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
+ "http",
  "ipnet",
  "jsonwebtoken",
  "reqwest 0.13.5",

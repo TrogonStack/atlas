@@ -197,7 +197,7 @@ impl Fixture {
         let nats = trogon_atlas_testsupport::shared().await;
         let proxy = KvProxy::start(&nats.url).await;
         let mut config = nats.store_config();
-        config.connection.servers = vec![proxy.url.clone()];
+        config.connection.servers = vec![proxy.url.as_str().into()];
         let bucket = config.namespaces_bucket.clone();
         let store = Arc::new(NatsStore::connect_with(config).await.unwrap());
         let context = async_nats::jetstream::new(async_nats::connect(&nats.url).await.unwrap());
