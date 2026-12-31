@@ -3,6 +3,7 @@ import { CopyContextButton } from '@/components/CopyContextButton';
 import { GlossaryFailure, GlossaryRefreshInspection, GlossaryTermLink } from '@/components/GlossaryReviewParts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/input';
 import { getGlossaryUsage, inspectGlossarySources } from '@/lib/api';
 import {
   exactGlossaryId,
@@ -417,10 +418,11 @@ export function GlossaryTermPanel({
           Describe the intended correction, then copy the context for an agent. This does not change the model or record
           approval.
         </p>
-        <label className="flex flex-col gap-2 text-xs">
+        <label htmlFor="glossary-correction" className="flex flex-col gap-2 text-xs">
           Correction request
-          <textarea
-            className="min-h-24 rounded-md border border-input bg-background p-3 text-sm"
+          <Textarea
+            id="glossary-correction"
+            className="min-h-24"
             value={correction}
             onChange={(event) => setCorrection(event.target.value)}
           />

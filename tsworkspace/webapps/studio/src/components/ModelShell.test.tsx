@@ -100,12 +100,6 @@ function modelViews() {
   return within(screen.getByRole('tablist', { name: 'Model view' }));
 }
 
-async function settleBootstrap() {
-  await act(async () => {
-    await vi.mocked(api.info).mock.results[0]?.value;
-  });
-}
-
 // ModelShell reads/writes query state through nuqs, which needs an
 // adapter above it in the tree.
 const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: withNuqsTestingAdapter() });
@@ -168,10 +162,8 @@ describe('ModelShell', () => {
       // In scoped mode, api.model is never called.
       expect(api.model).not.toHaveBeenCalled();
     });
-    // But api.info still is, since it feeds the TopBar.
-    await waitFor(() => {
-      expect(api.info).toHaveBeenCalled();
-    });
+    expect(api.info).not.toHaveBeenCalled();
+    expect(api.namespaces).not.toHaveBeenCalled();
   });
 
   it('hides view tabs that have nothing to render', async () => {
@@ -205,7 +197,6 @@ describe('ModelShell', () => {
 
   it('shows the State machine tab only with its preview on and a stream that declares transitions', async () => {
     const { unmount } = render(<ModelShell model={buildStateMachinePreviewModel()} scopedTitle="Orders" />);
-    await settleBootstrap();
     expect(modelViews().queryByRole('tab', { name: 'State machine' })).toBeNull();
     const preview = await openFeaturePreview();
     fireEvent.click(preview.getByRole('tab', { name: 'State machine' }));
@@ -216,13 +207,11 @@ describe('ModelShell', () => {
     unmount();
 
     render(<ModelShell model={buildModel(storefrontEntities() as never)} scopedTitle="Storefront" />);
-    await settleBootstrap();
     expect(modelViews().queryByRole('tab', { name: 'State machine' })).toBeNull();
   });
 
   it('hides the experimental views by default even when the model has their content', async () => {
     render(<ModelShell model={buildModel(storefrontEntities() as never)} scopedTitle="Storefront" />);
-    await settleBootstrap();
     expect(screen.queryByRole('tab', { name: 'Lane mesh' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Stream towers' })).toBeNull();
   });
@@ -257,7 +246,6 @@ describe('ModelShell', () => {
 
     unmount();
     render(<ModelShell model={model} scopedTitle="Storefront" />);
-    await settleBootstrap();
     expect(modelViews().queryByRole('tab', { name: 'Lane mesh' })).toBeNull();
     expect(modelViews().getByRole('tab', { name: 'Stream towers' })).toBeDefined();
     preview = await openFeaturePreview();
@@ -271,7 +259,6 @@ describe('ModelShell', () => {
     rtlRender(<ModelShell model={buildModel(storefrontEntities() as never)} scopedTitle="Storefront" />, {
       wrapper: withNuqsTestingAdapter({ searchParams: `?view=${view}` }),
     });
-    await settleBootstrap();
     expect(screen.getByTestId('board')).toBeDefined();
     expect(screen.queryByTestId('three-view-lanes')).toBeNull();
     expect(screen.queryByTestId('three-view-towers')).toBeNull();
@@ -302,7 +289,6 @@ describe('ModelShell', () => {
       { event: { id: { namespace: 'shop', slug: 'order.placed', version: '1' }, title: 'Order placed' } },
     ] as never);
     render(<ModelShell model={model} scopedTitle="Shop" />);
-    await settleBootstrap();
     expect(screen.getByRole('tab', { name: 'Board' })).toBeDefined();
     expect(screen.queryByRole('tab', { name: 'Lane mesh' })).toBeNull();
   });
@@ -313,16 +299,35 @@ describe('ModelShell', () => {
       <ModelShell
         model={buildModel(storefrontEntities() as never)}
         scopedTitle="Storefront"
-        snapshot={{ capturedAt: '2026-10-13T00:00:00Z', branch: 'baseline', slug: 'storefront' }}
+        snapshot={{ namespace: 'shop', capturedAt: '2026-10-13T00:00:00Z', branch: 'baseline', slug: 'storefront' }}
       />,
     );
-    await settleBootstrap();
     expect(screen.getByRole('tab', { name: 'Board' })).toBeDefined();
     expect(screen.queryByRole('tab', { name: 'Lane mesh' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Stream towers' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Feature Preview' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Feature Preview' })).toBeNull();
+  });
+
+  it('shows only the captured board for a file with no other views, even with live URL parameters', () => {
+    rtlRender(
+      <ModelShell
+        model={buildModel([])}
+        scopedTitle="Order service"
+        snapshot={{ namespace: 'shop', slug: 'order', capturedAt: '2026-10-13T00:00:00Z' }}
+      />,
+      {
+        wrapper: withNuqsTestingAdapter({ searchParams: '?branch=live&view=sequence' }),
+      },
+    );
+    expect(screen.getByTestId('board')).toBeDefined();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(api.info).not.toHaveBeenCalled();
+    expect(api.branches).not.toHaveBeenCalled();
+    expect(api.branchDiff).not.toHaveBeenCalled();
+    expect(watchEntities).not.toHaveBeenCalled();
   });
 
   it('offers the Stream towers tab when a swimlane holds events, and opens it', async () => {
@@ -341,7 +346,6 @@ describe('ModelShell', () => {
       { event: { id: id('order.placed'), title: 'Order placed' } },
     ] as never);
     render(<ModelShell model={model} scopedTitle="Shop" />);
-    await settleBootstrap();
     expect(screen.getByRole('tab', { name: 'Board' })).toBeDefined();
     expect(screen.queryByRole('tab', { name: 'Stream towers' })).toBeNull();
   });
@@ -599,7 +603,7 @@ describe('ModelShell', () => {
     rtlRender(<ModelShell model={buildModel([])} scopedTitle="Shop" />, {
       wrapper: withNuqsTestingAdapter({ searchParams: '?branch=demo' }),
     });
-    expect(await screen.findByText(/no longer exists; showing baseline/)).toBeDefined();
+    expect(await screen.findByText(/no longer exists\. Showing baseline/)).toBeDefined();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Branch: baseline' })).toBeDefined();
     });

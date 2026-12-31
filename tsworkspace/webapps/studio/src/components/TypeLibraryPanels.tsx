@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { api, type CompileTypeLibraryResult, type ProtoSourceFile, type TypeLibraryDiagnostic } from '@/lib/api';
 import { readBranchFromUrl } from '@/lib/branch';
 import type { Entity, EntityId } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 
 function sourceFilesOf(entity: Entity): ProtoSourceFile[] {
   const files = entity.raw.files;
@@ -49,6 +52,7 @@ type CompileState =
  * server without writing anything; saving stays with agents and the CLI.
  */
 export function TypeLibrarySources({ entity }: { entity: Entity }) {
+  const readOnly = !!activeSnapshot();
   const original = useMemo(() => sourceFilesOf(entity), [entity]);
   const [files, setFiles] = useState(original);
   const [selected, setSelected] = useState(0);
@@ -62,6 +66,10 @@ export function TypeLibrarySources({ entity }: { entity: Entity }) {
 
   const current = files[selected];
   const edited = files.some((f, i) => f.content !== original[i]?.content);
+
+  function editSource(content: string) {
+    setFiles((prev) => prev.map((f, i) => (i === selected ? { ...f, content } : f)));
+  }
 
   async function runCompile() {
     setCompile({ status: 'compiling' });
@@ -81,39 +89,42 @@ export function TypeLibrarySources({ entity }: { entity: Entity }) {
     <section>
       <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Sources</h3>
       <div className="flex flex-col gap-2">
-        <select
-          aria-label="Source file"
-          className="rounded border border-border bg-card px-2 py-1 font-mono text-xs"
-          value={selected}
-          onChange={(e) => setSelected(Number(e.target.value))}
-        >
-          {files.map((f, i) => (
-            <option key={f.path} value={i}>
-              {f.path}
-            </option>
-          ))}
-        </select>
-        <textarea
+        {readOnly && files.length === 1 ? (
+          <p className="font-mono text-xs wrap-anywhere">{current.path}</p>
+        ) : (
+          <Select
+            aria-label="Source file"
+            variant="field"
+            className="font-mono sm:text-xs"
+            portalClassName="font-mono"
+            items={files.map((file, index) => ({ value: String(index), label: file.path }))}
+            value={String(selected)}
+            onValueChange={(value) => setSelected(Number(value))}
+          />
+        )}
+        <Textarea
           aria-label={`Source of ${current?.path ?? ''}`}
           spellCheck={false}
-          className="h-64 w-full resize-y rounded border border-border bg-muted/40 p-2 font-mono text-[11px] leading-snug"
+          readOnly={readOnly}
+          className="h-64 bg-muted/40 p-2 font-mono leading-snug sm:h-64 sm:text-xs"
           value={current?.content ?? ''}
-          onChange={(e) => {
-            const content = e.target.value;
-            setFiles((prev) => prev.map((f, i) => (i === selected ? { ...f, content } : f)));
-          }}
+          onChange={readOnly ? undefined : (event) => editSource(event.target.value)}
         />
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={runCompile} disabled={compile.status === 'compiling'}>
-            {compile.status === 'compiling' ? 'Compiling' : 'Compile'}
-          </Button>
-          {edited ? (
-            <span className="text-[11px] text-muted-foreground">
-              Edits stay in this panel; an agent or the CLI saves them.
-            </span>
-          ) : null}
-        </div>
-        <CompileOutcome state={compile} />
+        {!readOnly && (
+          <>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={runCompile} disabled={compile.status === 'compiling'}>
+                {compile.status === 'compiling' ? 'Compiling' : 'Compile'}
+              </Button>
+              {edited ? (
+                <span className="text-[11px] text-muted-foreground">
+                  Edits stay in this panel; an agent or the CLI saves them.
+                </span>
+              ) : null}
+            </div>
+            <CompileOutcome state={compile} />
+          </>
+        )}
       </div>
     </section>
   );

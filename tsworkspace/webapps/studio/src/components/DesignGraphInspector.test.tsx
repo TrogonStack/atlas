@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '@/lib/api';
 import { buildModel } from '@/lib/model';
+import { selectOption } from '@/test/selectOption';
 import { DesignGraphInspector } from './DesignGraphInspector';
 
 const id = { namespace: 'catalog', slug: 'checkout-flow', version: '7' };
@@ -39,6 +40,26 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
 });
 describe('design topology inspector', () => {
+  it('keeps repeated subjects distinct and queries the exact target of each choice', async () => {
+    const entity = graph();
+    const other = { entity: { ...subject.entity, id: { ...subject.entity.id, version: '8' } } };
+    entity.raw.subjects = [subject, subject, other].map((item, index) => ({
+      subject: item,
+      connectionId: { value: `subject-${index}` },
+    }));
+    render(<DesignGraphInspector entity={entity} />);
+    await selectOption('Exact catalog subject', 'Authored exact subject 2');
+    expect(screen.getByRole('combobox', { name: 'Exact catalog subject' }).textContent).toBe(
+      'Authored exact subject 2',
+    );
+    await selectOption('Exact catalog subject', 'Authored exact subject 3');
+    expect(api.listSubjectDesignGraphs).toHaveBeenLastCalledWith(other, expect.objectContaining({ branch: 'review' }));
+    await selectOption('Exact catalog subject', 'Authored exact subject 1');
+    expect(api.listSubjectDesignGraphs).toHaveBeenLastCalledWith(
+      subject,
+      expect.objectContaining({ branch: 'review' }),
+    );
+  });
   it('shows hydrated topology without treating absent declaration fields as empty catalog pages', async () => {
     const scope = { branch: 'review', revision: 'checked-revision' };
     const owner = { owner: { kind: 'ENTITY_KIND_DESIGN_GRAPH', id }, uid: 'graph-incarnation' };

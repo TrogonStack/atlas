@@ -73,7 +73,7 @@ describe('TopBarMenu', () => {
     fireEvent.click(previews.getByRole('tab', { name: 'Vocabulary explorer' }));
     const vocabulary = previews.getByRole('switch', { name: 'Enable Vocabulary explorer' });
     expect(vocabulary.getAttribute('aria-checked')).toBe('false');
-    expect(previews.getByText(/open Vocabulary explorer from Overview or Glossary/)).toBeDefined();
+    expect(previews.getByText(/add Vocabulary explorer to the Studio navigation/)).toBeDefined();
     fireEvent.click(vocabulary);
     expect(vocabulary.getAttribute('aria-checked')).toBe('true');
 

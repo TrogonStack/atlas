@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { apiMock, downloadMock } = vi.hoisted(() => ({
   apiMock: {
-    info: vi.fn(),
     eventModel: vi.fn(),
     validate: vi.fn(),
     manifests: vi.fn(),
@@ -13,7 +12,6 @@ const { apiMock, downloadMock } = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => ({
   api: apiMock,
   boardPaths: {
-    info: () => '/api/info',
     eventModel: (namespace: string, slug: string) => `/api/event-model/${namespace}/${slug}`,
     validate: ({ namespace, slug }: { namespace: string; slug: string }) => `/api/validate/${namespace}/${slug}`,
   },
@@ -38,7 +36,6 @@ async function loadExportBoardHtml() {
 describe('exportBoardHtml runtime failures', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiMock.info.mockResolvedValue({});
     apiMock.eventModel.mockResolvedValue({});
     apiMock.validate.mockResolvedValue({});
     apiMock.manifests.mockResolvedValue(undefined);

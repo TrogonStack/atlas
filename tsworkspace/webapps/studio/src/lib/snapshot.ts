@@ -27,7 +27,7 @@ export interface SnapshotManifests {
 }
 
 /** What a page shows about where a snapshot came from. */
-export type SnapshotStamp = Pick<StudioSnapshot, 'capturedAt' | 'branch' | 'slug' | 'manifests'>;
+export type SnapshotStamp = Pick<StudioSnapshot, 'capturedAt' | 'namespace' | 'branch' | 'slug' | 'manifests'>;
 
 let active: StudioSnapshot | undefined;
 

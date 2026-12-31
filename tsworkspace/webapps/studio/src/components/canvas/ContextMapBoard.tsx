@@ -8,10 +8,10 @@ import {
   Position,
   ReactFlow,
 } from '@xyflow/react';
-import { GitBranch, Map as MapIcon } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Selection } from '@/components/canvas/Board';
-import { BoardEmptyState } from '@/components/ui/empty-state';
+import { OverviewEmptyState, OverviewLegend } from '@/components/OverviewBoardParts';
 import { buildContextMap, CONTEXT_MAP_H, CONTEXT_MAP_W, type ContextMapNodeData } from '@/lib/contextmap';
 import type { Model } from '@/lib/model';
 import { cn } from '@/lib/utils';
@@ -68,6 +68,14 @@ export function ContextMapBoard({
     });
   }, [nodes, selections]);
 
+  if (nodes.length === 0) {
+    return (
+      <div className="flex h-full flex-col overflow-y-auto px-4 py-3 sm:p-6">
+        <OverviewEmptyState view="contexts" />
+      </div>
+    );
+  }
+
   return (
     <div className="relative h-full w-full">
       <ReactFlow
@@ -90,27 +98,12 @@ export function ContextMapBoard({
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {nodes.length === 0 ? (
-        <BoardEmptyState
-          icon={MapIcon}
-          title="No bounded contexts yet"
-          hint={
-            <>
-              Declare <span className="font-mono">BoundedContext</span> manifests and apply them with{' '}
-              <span className="font-mono">trogon-atlas apply</span>. Studio only reads the model.
-            </>
-          }
-        >
-          This map shows how contexts talk to each other: the events one of them publishes, and the views in another
-          that listen for them.
-        </BoardEmptyState>
-      ) : null}
-      <div className="absolute bottom-3 right-3 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px]">
+      <OverviewLegend>
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-0.5 w-4 bg-fuchsia-400" />
           published events into subscription views
         </div>
-      </div>
+      </OverviewLegend>
     </div>
   );
 }

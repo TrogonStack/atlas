@@ -5,6 +5,8 @@
 // bridge speaks for everyone and this never appears, and with it on the
 // server decides, so asking up front would be guessing.
 import { type FormEvent, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { setCredential } from '@/lib/credential';
 
 export function CredentialPrompt({ message, onDismiss }: { message?: string; onDismiss?: () => void }) {
@@ -38,24 +40,21 @@ export function CredentialPrompt({ message, onDismiss }: { message?: string; onD
             {message}
           </p>
         ) : null}
-        <label className="flex flex-col gap-1 text-sm text-foreground">
+        <label htmlFor="studio-api-key" className="flex flex-col gap-1 text-sm text-foreground">
           <span>API key</span>
-          <input
+          <Input
+            id="studio-api-key"
             type="password"
             autoComplete="off"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="rounded border border-input px-2 py-1 font-mono text-sm"
+            className="font-mono"
           />
         </label>
         <p className="text-xs text-muted-foreground">Kept for this tab only, and forgotten when you close it.</p>
-        <button
-          type="submit"
-          disabled={value.trim().length === 0}
-          className="self-end rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
-        >
+        <Button type="submit" disabled={value.trim().length === 0} className="self-end">
           Use this key
-        </button>
+        </Button>
       </form>
     </div>
   );

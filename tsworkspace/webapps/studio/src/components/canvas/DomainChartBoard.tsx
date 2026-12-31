@@ -8,11 +8,11 @@ import {
   Position,
   ReactFlow,
 } from '@xyflow/react';
-import { CircleAlert, Globe, Info, TriangleAlert, Waypoints } from 'lucide-react';
+import { CircleAlert, Globe, Info, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Selection } from '@/components/canvas/Board';
 import { useIssues } from '@/components/IssuesProvider';
-import { BoardEmptyState } from '@/components/ui/empty-state';
+import { OverviewEmptyState, OverviewLegend } from '@/components/OverviewBoardParts';
 import {
   type BandData,
   buildDomainChart,
@@ -194,7 +194,13 @@ export function DomainChartBoard({
     });
   }, [nodes, selections]);
 
-  const hasKnowledge = nodes.some((n) => n.type === 'subdomainCard' || n.type === 'domainHeader');
+  if (nodes.length === 0) {
+    return (
+      <div className="flex h-full flex-col overflow-y-auto px-4 py-3 sm:p-6">
+        <OverviewEmptyState view="chart" />
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full w-full">
@@ -218,23 +224,7 @@ export function DomainChartBoard({
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {!hasKnowledge ? (
-        <BoardEmptyState
-          icon={Waypoints}
-          title="No domains mapped yet"
-          hint={
-            <>
-              Declare <span className="font-mono">Domain</span> and <span className="font-mono">Subdomain</span>{' '}
-              manifests and apply them with <span className="font-mono">trogon-atlas apply</span>. Studio only reads the
-              model.
-            </>
-          }
-        >
-          This chart shows how the business problem is split up: the domain, its subdomains, and which bounded contexts
-          take care of each one.
-        </BoardEmptyState>
-      ) : null}
-      <div className="absolute bottom-3 right-3 flex flex-col gap-1 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px]">
+      <OverviewLegend>
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-0.5 w-4 bg-indigo-400" />
           realizes: the bounded context below implements the subdomain above
@@ -243,7 +233,7 @@ export function DomainChartBoard({
           <span className="inline-block h-2.5 w-4 rounded-sm border border-fuchsia-300 bg-fuchsia-50" />
           bounded context, repeated under every subdomain it realizes
         </div>
-      </div>
+      </OverviewLegend>
     </div>
   );
 }

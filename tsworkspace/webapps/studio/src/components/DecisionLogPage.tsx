@@ -11,20 +11,21 @@ import {
   CompletenessNotice,
   captionClass,
   FailureNotice,
-  LoadingNotice,
-  PageShell,
   ScopeFooter,
   SourceStateBadge,
   StatusBadge,
-  tableClass,
 } from '@/components/DecisionLogParts';
+import { StudioLink, StudioPage } from '@/components/StudioPage';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageEmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/loading-state';
+import { Select } from '@/components/ui/select';
+import { tableClass } from '@/components/ui/table';
 import { api, listDecisionRecords } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import {
   assigneeLabel,
-  DECISIONS_PATH,
   dateRangeError,
   listRecordsRequest,
   NO_FILTERS,
@@ -42,8 +43,14 @@ import {
 import { useDecisionLogRead } from '@/lib/useDecisionLogRead';
 import { cn } from '@/lib/utils';
 
-const controlClass =
-  'h-9 rounded-md border border-border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const statusItems = [
+  { value: '', label: 'Any status' },
+  ...Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label })),
+];
+const sourceStateItems = [
+  { value: '', label: 'Any source state' },
+  ...Object.entries(SOURCE_STATE_LABELS).map(([value, label]) => ({ value, label })),
+];
 
 function initialFilters(): RecordFilters {
   return typeof window === 'undefined' ? NO_FILTERS : readFilters(window.location.search);
@@ -72,6 +79,16 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
     return () => controller.abort();
   }, [namespace, branchParam]);
   const names = useMemo(() => namesOf(people), [people]);
+  const decisionMakerItems = useMemo(() => {
+    const items = [{ value: '', label: 'Any decision maker' }];
+    if (filters.decisionMaker && !names.has(filters.decisionMaker)) {
+      items.push({ value: filters.decisionMaker, label: filters.decisionMaker });
+    }
+    for (const { token, label, kind } of people) {
+      items.push({ value: token, label: `${label} (${kind})` });
+    }
+    return items;
+  }, [filters.decisionMaker, names, people]);
 
   const request = useMemo(
     () => listRecordsRequest(namespace, log, filters, tokens[page]),
@@ -91,21 +108,14 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
     window.history.replaceState(null, '', `${window.location.pathname}${writeFilters(window.location.search, merged)}`);
   };
   const filtered = Object.values(filters).some((value) => value !== '');
-  const dashboard = withBranchQuery(DECISIONS_PATH, branch);
 
   const records = state.phase === 'ready' && Array.isArray(state.data.records) ? state.data.records : [];
   const rows = records.map(projectRecordRow);
   const nextToken = state.phase === 'ready' ? state.data.nextPageToken : undefined;
 
   return (
-    <PageShell
-      crumbs={[
-        { label: 'Overview', href: withBranchQuery('/', branch) },
-        { label: 'Decision logs', href: dashboard },
-        { label: <span className="font-mono">{namespace}</span> },
-        { label: log },
-      ]}
-      icon={ScrollText}
+    <StudioPage
+      section="decisions"
       title={
         <>
           <span className="font-mono text-muted-foreground">{namespace}</span>
@@ -115,7 +125,6 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
           {log}
         </>
       }
-      subtitle="Records are listed in the server's order. Native status is the Decision's own; the source label is descriptive only."
       onRefresh={reload}
       footer={
         rangeError === undefined && state.phase === 'ready' ? <ScopeFooter scope={state.data.scope} /> : undefined
@@ -123,88 +132,78 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
     >
       <form
         aria-label="Filter records"
-        className="flex flex-wrap items-end gap-4 rounded-lg border border-border bg-card p-4 shadow-sm"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-background/60 p-4"
         onSubmit={(event) => event.preventDefault()}
       >
-        <label className="flex min-w-40 flex-col gap-1.5">
-          <span className={captionClass}>Native status</span>
-          <select
-            className={controlClass}
+        <div className="flex min-w-0 flex-1 basis-44 flex-col gap-1.5">
+          <label htmlFor="decision-status" className={captionClass}>
+            Native status
+          </label>
+          <Select
+            id="decision-status"
+            variant="field"
+            aria-label="Native status"
+            items={statusItems}
             value={filters.status}
-            onChange={(event) => change({ status: event.target.value })}
-          >
-            <option value="">Any status</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-w-40 flex-col gap-1.5">
-          <span className={captionClass}>Source state</span>
-          <select
-            className={controlClass}
-            value={filters.sourceState}
-            onChange={(event) => change({ sourceState: event.target.value })}
-          >
-            <option value="">Any source state</option>
-            {Object.entries(SOURCE_STATE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-w-48 flex-col gap-1.5">
-          <span className={captionClass}>Decision maker</span>
-          <select
-            className={controlClass}
-            value={filters.decisionMaker}
-            onChange={(event) => change({ decisionMaker: event.target.value })}
-          >
-            <option value="">Any decision maker</option>
-            {filters.decisionMaker !== '' && !people.some((option) => option.token === filters.decisionMaker) ? (
-              <option value={filters.decisionMaker}>{filters.decisionMaker}</option>
-            ) : null}
-            {people.map((option) => (
-              <option key={option.token} value={option.token}>
-                {option.label} ({option.kind === 'person' ? 'person' : 'team'})
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className={captionClass}>Decided from</span>
-              <input
-                type="date"
-                className={controlClass}
-                value={filters.from}
-                max={filters.to || undefined}
-                onChange={(event) => change({ from: event.target.value })}
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className={captionClass}>Decided to</span>
-              <input
-                type="date"
-                className={controlClass}
-                value={filters.to}
-                min={filters.from || undefined}
-                onChange={(event) => change({ to: event.target.value })}
-              />
-            </label>
-          </div>
-          {filters.from !== '' || filters.to !== '' ? (
-            <p className="text-xs text-muted-foreground">A record with no decided date never matches a date range.</p>
-          ) : null}
+            onValueChange={(status) => change({ status })}
+          />
         </div>
+        <div className="flex min-w-0 flex-1 basis-44 flex-col gap-1.5">
+          <label htmlFor="decision-source-state" className={captionClass}>
+            Source state
+          </label>
+          <Select
+            id="decision-source-state"
+            variant="field"
+            aria-label="Source state"
+            items={sourceStateItems}
+            value={filters.sourceState}
+            onValueChange={(sourceState) => change({ sourceState })}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5">
+          <label htmlFor="decision-maker" className={captionClass}>
+            Decision maker
+          </label>
+          <Select
+            id="decision-maker"
+            variant="field"
+            aria-label="Decision maker"
+            items={decisionMakerItems}
+            disabled={decisionMakerItems.length === 1}
+            value={filters.decisionMaker}
+            onValueChange={(decisionMaker) => change({ decisionMaker })}
+          />
+        </div>
+        <label htmlFor="decided-from" className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
+          <span className={captionClass}>Decided from</span>
+          <Input
+            id="decided-from"
+            type="date"
+            value={filters.from}
+            max={filters.to || undefined}
+            onChange={(event) => change({ from: event.target.value })}
+          />
+        </label>
+        <label htmlFor="decided-to" className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
+          <span className={captionClass}>Decided to</span>
+          <Input
+            id="decided-to"
+            type="date"
+            value={filters.to}
+            min={filters.from || undefined}
+            onChange={(event) => change({ to: event.target.value })}
+          />
+        </label>
         {filtered ? (
           <Button type="button" variant="outline" className="ml-auto" onClick={() => change(NO_FILTERS)}>
             Clear filters
           </Button>
+        ) : null}
+        {filters.from !== '' || filters.to !== '' ? (
+          <p className="basis-full text-xs text-muted-foreground">
+            A record with no decided date never matches a date range.
+          </p>
         ) : null}
       </form>
 
@@ -218,7 +217,9 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
         </div>
       ) : null}
 
-      {rangeError === undefined && state.phase === 'loading' ? <LoadingNotice>Loading records…</LoadingNotice> : null}
+      {rangeError === undefined && state.phase === 'loading' ? (
+        <PageLoading>Loading decision records…</PageLoading>
+      ) : null}
       {rangeError === undefined && state.phase === 'failed' ? (
         <FailureNotice failure={state.failure} onRetry={reload} />
       ) : null}
@@ -230,27 +231,25 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
             failures={state.data.failures}
             unusable={rows.filter((row) => row.recordId === undefined).length}
           />
-          <div className={tableClass.card}>
+          <div className={records.length ? tableClass.card : 'flex flex-1 flex-col'}>
             {records.length === 0 ? (
-              <div className="flex justify-center py-12">
-                {state.data.incomplete ? (
-                  <EmptyState icon={SearchX} title="No records were returned, but the check was incomplete">
-                    This is not a verified empty log. See the notice above for what could not be checked.
-                  </EmptyState>
-                ) : filtered ? (
-                  <EmptyState icon={SearchX} title="No record matches these filters in the checked scope">
-                    Clear the filters to see the whole log.
-                  </EmptyState>
-                ) : page > 0 ? (
-                  <EmptyState icon={ScrollText} title="This page has no records">
-                    Go back to the previous page.
-                  </EmptyState>
-                ) : (
-                  <EmptyState icon={ScrollText} title="No records visible in this log">
-                    The log has no record you can read in the checked scope.
-                  </EmptyState>
-                )}
-              </div>
+              state.data.incomplete || state.data.failures?.length ? (
+                <PageEmptyState icon={SearchX} title="No records were returned, but the check was incomplete">
+                  See the notice above for what could not be checked.
+                </PageEmptyState>
+              ) : page > 0 ? (
+                <PageEmptyState icon={ScrollText} title="This page has no records">
+                  Go back to the previous page.
+                </PageEmptyState>
+              ) : filtered ? (
+                <PageEmptyState icon={SearchX} title="No record matches these filters in the checked scope">
+                  Clear the filters to see the whole log.
+                </PageEmptyState>
+              ) : (
+                <PageEmptyState icon={ScrollText} title="No records visible in this log">
+                  Check the namespace and branch, or choose another log.
+                </PageEmptyState>
+              )
             ) : (
               <div className="overflow-x-auto">
                 <table className={tableClass.table}>
@@ -292,9 +291,9 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
                         <tr key={row.recordId ?? `row-${index}`} className={tableClass.row}>
                           <th scope="row" className={cn(tableClass.cell, 'text-left')}>
                             {target ? (
-                              <a href={target} className={cn(tableClass.chip, 'hover:bg-accent')}>
+                              <StudioLink href={target} className={cn(tableClass.chip, 'hover:bg-accent')}>
                                 {row.recordId}
-                              </a>
+                              </StudioLink>
                             ) : row.recordId === undefined ? (
                               <span className="font-normal text-muted-foreground">no record id</span>
                             ) : (
@@ -305,9 +304,9 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
                             {row.title === undefined ? (
                               <span className="font-normal text-muted-foreground">untitled</span>
                             ) : target ? (
-                              <a href={target} className="underline-offset-2 hover:underline">
+                              <StudioLink href={target} className="underline-offset-2 hover:underline">
                                 {row.title}
-                              </a>
+                              </StudioLink>
                             ) : (
                               row.title
                             )}
@@ -346,35 +345,37 @@ export function DecisionLogPage({ namespace, log }: { namespace: string; log: st
                 </table>
               </div>
             )}
-            <nav
-              aria-label="Pagination"
-              className="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-3"
-            >
-              <span aria-live="polite" className="text-sm text-muted-foreground">
-                Page {page + 1}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page === 0}
-                  onClick={() => setTokens((stack) => stack.slice(0, -1))}
-                >
-                  Previous page
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!nextToken}
-                  onClick={() => nextToken && setTokens((stack) => [...stack, nextToken])}
-                >
-                  Next page
-                </Button>
-              </div>
-            </nav>
+            {page > 0 || nextToken ? (
+              <nav
+                aria-label="Pagination"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-3"
+              >
+                <span aria-live="polite" className="text-sm text-muted-foreground">
+                  Page {page + 1}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page === 0}
+                    onClick={() => setTokens((stack) => stack.slice(0, -1))}
+                  >
+                    Previous page
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!nextToken}
+                    onClick={() => nextToken && setTokens((stack) => [...stack, nextToken])}
+                  >
+                    Next page
+                  </Button>
+                </div>
+              </nav>
+            ) : null}
           </div>
         </>
       ) : null}
-    </PageShell>
+    </StudioPage>
   );
 }

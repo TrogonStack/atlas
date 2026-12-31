@@ -175,33 +175,29 @@ test('authenticated native hosting and explicit human tuples preserve checked id
     });
     await expect(check).toBeDisabled();
     assertions.push('Persisted equal hosting siblings retain distinct IDs; docs remain inert; no tuple inferred');
-    const sliceKey = (kind: string, id: ExactId) => `${kind}:${id.namespace}/${id.slug}@${id.version}`;
-    const sliceChoices = (section: Locator) =>
-      section
-        .getByLabel('Exact slice owner')
-        .locator('option')
-        .evaluateAll((options) =>
-          options
-            .map((option) => (option as HTMLOptionElement).value)
-            .filter(Boolean)
-            .sort(),
-        );
+    const ending = (value: string) => new RegExp(': ' + value.replace(/[.*+?^${}|[\]\\()]/g, '\\$&') + '$');
+    const pick = async (section: Locator, label: string, choice: string | Selection) => {
+      await section.getByRole('combobox', { name: label, exact: true }).click();
+      const name = typeof choice === 'string' ? choice : ending(choice.id.value);
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    const sliceOption = ({ owner: { id }, ownerUid }: Selection) =>
+      page.getByRole('option', { name: ending(`${id.namespace}/${id.slug}@${id.version} (${ownerUid})`) });
+    const chooseSlice = async (section: Locator, choices: Selection[], selected: Selection) => {
+      await section.getByRole('combobox', { name: 'Exact slice owner' }).click();
+      // Only complete paths and the placeholder should be present.
+      await expect(page.getByRole('option')).toHaveCount(choices.length + 1);
+      await expect(page.getByRole('option', { name: 'Choose an exact slice' })).toBeVisible();
+      for (const choice of choices) await expect(sliceOption(choice)).toBeVisible();
+      await sliceOption(selected).click();
+    };
     const choose = async (section: Locator, hosting: Selection, display: Display) => {
-      await section.getByLabel('Exact hosting occurrence').selectOption(hosting.id.value);
-      await section.getByLabel('Human path type').selectOption('display');
-      const owner = display.ui.owner.id;
-      // Slices lacking a UI occurrence (incomplete raw path) must never be offered, whatever the loaded model holds.
-      expect(await sliceChoices(section)).toEqual(
-        [
-          sliceKey('uiSlice', fixture.display.ui.owner.id),
-          sliceKey('uiSlice', fixture.unavailable.display.ui.owner.id),
-        ].sort(),
-      );
-      expect(await sliceChoices(section)).not.toContain(sliceKey('uiSlice', fixture.incomplete.display));
-      await section.getByLabel('Exact slice owner').selectOption(sliceKey('uiSlice', owner));
-      await section.getByLabel('Persona occurrence').selectOption(display.persona.id.value);
-      await section.getByLabel('UI occurrence').selectOption(display.ui.id.value);
-      await section.getByLabel('ReadModel observation occurrence').selectOption(display.sourceReadModel.id.value);
+      await pick(section, 'Exact hosting occurrence', hosting);
+      await pick(section, 'Human path type', 'Human display');
+      await chooseSlice(section, [fixture.display.ui, fixture.unavailable.display.ui], display.ui);
+      await pick(section, 'Persona occurrence', display.persona);
+      await pick(section, 'UI occurrence', display.ui);
+      await pick(section, 'ReadModel observation occurrence', display.sourceReadModel);
     };
     await choose(portal, fixture.hosting[1], fixture.display);
     const observed = observeRpc(page, AtlasService.method.inspectHumanInteraction);
@@ -234,15 +230,13 @@ test('authenticated native hosting and explicit human tuples preserve checked id
     assertions.push(
       'Authenticated Reader checks only the explicitly selected display observation and retains exact checked row receipts',
     );
-    await portal.getByLabel('Human path type').selectOption('issuance');
+    await pick(portal, 'Human path type', 'Human issuance');
     await expect(portal.getByRole('heading', { name: 'Resolved checked path' })).toHaveCount(0);
     await expect(check).toBeDisabled();
-    const issuanceOwner = fixture.issuance.ui.owner.id;
-    expect(await sliceChoices(portal)).toEqual([sliceKey('commandSlice', issuanceOwner)]);
-    await portal.getByLabel('Exact slice owner').selectOption(sliceKey('commandSlice', issuanceOwner));
-    await portal.getByLabel('Persona occurrence').selectOption(fixture.issuance.persona.id.value);
-    await portal.getByLabel('UI occurrence').selectOption(fixture.issuance.ui.id.value);
-    await portal.getByLabel('Command occurrence').selectOption(fixture.issuance.command.id.value);
+    await chooseSlice(portal, [fixture.issuance.ui], fixture.issuance.ui);
+    await pick(portal, 'Persona occurrence', fixture.issuance.persona);
+    await pick(portal, 'UI occurrence', fixture.issuance.ui);
+    await pick(portal, 'Command occurrence', fixture.issuance.command);
     const issuanceObserved = observeRpc(page, AtlasService.method.inspectHumanInteraction);
     await check.click();
     const { input: issuanceInput, output: issuanceResult } = await issuanceObserved;

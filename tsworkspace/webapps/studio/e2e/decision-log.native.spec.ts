@@ -270,7 +270,11 @@ test('decision log browsing renders Markdown and the retained source in both mod
     await expect(page.getByRole('link', { name: 'Choice 0007' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Choice 0008' }).first()).toBeVisible();
 
-    await page.getByLabel('Native status').selectOption('DECISION_STATUS_ACCEPTED');
+    const status = page.getByRole('combobox', { name: 'Native status' });
+    await status.click();
+    await page.getByRole('option', { name: 'Accepted', exact: true }).click();
+    await expect(status).toHaveText('Accepted');
+    await expect(page).toHaveURL(/status=DECISION_STATUS_ACCEPTED/);
     await expect(page.getByRole('link', { name: 'Choice 0007' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Choice 0008' })).toHaveCount(0);
 

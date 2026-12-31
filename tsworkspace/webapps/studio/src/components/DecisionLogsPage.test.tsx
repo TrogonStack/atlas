@@ -64,21 +64,22 @@ describe('DecisionLogsPage', () => {
     expect(within(table).getByRole('rowheader', { name: 'adr' })).toBeDefined();
   });
 
-  it('forwards the branch in the request and in every link', async () => {
+  it('forwards the branch in the request and log links', async () => {
     window.history.replaceState(null, '', '/decisions?branch=review');
     logsMock.mockResolvedValue({ logs: [log('platform', 'adr', 1)] });
     render(<DecisionLogsPage />);
     expect((await screen.findByRole('link', { name: 'adr' })).getAttribute('href')).toBe(
       '/decisions/platform/adr?branch=review',
     );
-    expect(screen.getByRole('link', { name: /Overview/ }).getAttribute('href')).toBe('/?branch=review');
     expect(logsMock.mock.calls[0][1]).toMatchObject({ branch: 'review' });
   });
 
   it('says no logs are visible in the checked scope, and not that something failed', async () => {
     logsMock.mockResolvedValue({ logs: [], scope: { authorizedNamespaces: ['platform'], revision: 'r1' } });
     render(<DecisionLogsPage />);
+    expect(screen.getByRole('status').textContent).toContain('Loading decision logs…');
     expect(await screen.findByText('No decision logs visible in the checked scope')).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText(/Checked scope: platform/)).toBeDefined();
   });
@@ -108,6 +109,13 @@ describe('DecisionLogsPage', () => {
     logsMock.mockResolvedValue({ logs: [log('platform', 'adr', 1), { namespace: 'platform' }] });
     render(<DecisionLogsPage />);
     expect(await screen.findByText(/1 entry in the response could not be shown/)).toBeDefined();
+  });
+
+  it('distinguishes an unusable response from an empty scope', async () => {
+    logsMock.mockResolvedValue({ logs: [{ namespace: 'platform' }] });
+    render(<DecisionLogsPage />);
+    expect(await screen.findByRole('heading', { name: 'Decision logs could not be displayed' })).toBeDefined();
+    expect(screen.queryByText('No decision logs visible in the checked scope')).toBeNull();
   });
 
   it('shows the deprecated native status as a known badge', async () => {

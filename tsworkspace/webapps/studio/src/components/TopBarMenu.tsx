@@ -68,7 +68,9 @@ export function TopBarMenu({
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           ref={menuTrigger}
-          render={<Button variant="outline" size="icon" aria-label="More actions" title={title} />}
+          render={
+            <Button variant="outline" size="icon" className="max-sm:size-10" aria-label="More actions" title={title} />
+          }
         >
           <Icon className={cn(tone)} />
         </DropdownMenuTrigger>

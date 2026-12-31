@@ -77,6 +77,23 @@ function fixtureEntities(): Record<string, unknown>[] {
   ];
 }
 
+it('collapses only unoccupied generated lanes in an artifact and preserves entity lanes and card positions', () => {
+  const model = buildModel([
+    { persona: { id: id('shop', 'buyer'), title: 'Buyer' } },
+    { event: { id: id('shop', 'placed'), title: 'Placed' } },
+  ]);
+  const live = layoutBoard(model);
+  const artifact = layoutBoard(model, { omitEmptyLanes: true });
+  const lanes = artifact.nodes.filter((n) => n.type === 'lane');
+  expect(lanes.map((n) => n.data.label)).toEqual(['Buyer', 'Events']);
+  expect(lanes[0].position.y).toBe(0);
+  const event = artifact.nodes.find((n) => n.type === 'sticky');
+  expect(event?.position.x).toBe(live.nodes.find((n) => n.type === 'sticky')?.position.x);
+  expect(event?.position.y).toBeGreaterThan(lanes[1].position.y);
+  expect(event?.position.y).toBeLessThan(lanes[1].position.y + (lanes[1].height ?? 0));
+  expect(live.nodes.filter((n) => n.type === 'lane')).toHaveLength(4);
+});
+
 it('keeps distinct persisted connections to the same endpoint through reorder', () => {
   const wire = fixtureEntities();
   const slice = wire.find((entity) => entity.commandSlice)?.commandSlice as Record<string, unknown>;

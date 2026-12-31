@@ -3,21 +3,21 @@
 @import "./vocabulary-workspace.css";
 
 :root {
-  --background: oklch(0.985 0.002 247);
-  --foreground: oklch(0.21 0.02 257);
+  --background: oklch(0.98 0.003 264);
+  --foreground: oklch(0.235 0.016 266);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 257);
-  --primary: oklch(0.55 0.2 263);
-  --primary-foreground: oklch(0.98 0.005 247);
-  --secondary: oklch(0.96 0.01 247);
-  --secondary-foreground: oklch(0.3 0.03 257);
-  --muted: oklch(0.96 0.01 247);
-  --muted-foreground: oklch(0.55 0.02 257);
-  --accent: oklch(0.95 0.02 263);
-  --accent-foreground: oklch(0.3 0.03 257);
-  --border: oklch(0.91 0.01 247);
-  --input: oklch(0.91 0.01 247);
-  --ring: oklch(0.55 0.2 263);
+  --card-foreground: var(--foreground);
+  --primary: oklch(0.525 0.204 266);
+  --primary-foreground: white;
+  --secondary: oklch(0.955 0.005 265);
+  --secondary-foreground: oklch(0.345 0.018 266);
+  --muted: var(--secondary);
+  --muted-foreground: oklch(0.49 0.021 264);
+  --accent: oklch(0.954 0.021 266);
+  --accent-foreground: oklch(0.4 0.16 266);
+  --border: oklch(0.917 0.006 264);
+  --input: oklch(0.865 0.011 264);
+  --ring: var(--primary);
   --radius: 0.5rem;
 }
 
@@ -46,6 +46,75 @@ body {
   background: var(--background);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The document and the React fallback share the same Atlas layers during startup. */
+.studio-loading {
+  @apply flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center text-sm font-medium wrap-anywhere text-muted-foreground;
+}
+
+.studio-mark {
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  color: var(--primary);
+}
+
+.studio-mark::before,
+.studio-mark > span,
+.studio-mark::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 18%;
+  background: currentColor;
+  transform: scaleY(0.56) rotate(45deg);
+  box-shadow: 0 0 0 0.045em var(--card);
+}
+
+.studio-mark::before {
+  --offset: 0.21em;
+  translate: 0 var(--offset);
+}
+
+.studio-mark > span {
+  background: color-mix(in oklch, currentColor 76%, var(--card));
+}
+
+.studio-mark::after {
+  --offset: -0.21em;
+  translate: 0 var(--offset);
+  background: linear-gradient(135deg, color-mix(in oklch, currentColor 60%, var(--card)), currentColor);
+}
+
+.studio-loading > .studio-mark {
+  font-size: 2.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Fast responses replace the status before it flashes on screen. */
+  .studio-loading {
+    animation: studio-loading-in 120ms ease-out 150ms backwards;
+  }
+
+  .studio-loading > span::before,
+  .studio-loading > span::after {
+    animation: studio-layers 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes studio-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes studio-layers {
+  50% {
+    translate: 0 calc(var(--offset) * 1.4);
+  }
 }
 
 @layer base {
