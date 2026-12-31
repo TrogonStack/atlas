@@ -13,6 +13,7 @@ import {
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import { recordHref } from '@/lib/decision-log';
 import type { Annotation, Model } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 import { Badge } from '@/components/ui/badge';
 
 function MalformedBanner({ issues }: { issues: ProjectionIssue[] }) {
@@ -231,7 +232,10 @@ export function RecordAnnotationDetails({
   namespace?: string;
 }) {
   const view = projectRecordAnnotation(annotation.data, model);
-  const pageHref = namespace && view.log && view.recordId ? recordHref(namespace, view.log, view.recordId) : undefined;
+  const pageHref =
+    !activeSnapshot() && namespace && view.log && view.recordId
+      ? recordHref(namespace, view.log, view.recordId)
+      : undefined;
   return (
     <section
       className="rounded-md border border-border px-2 py-1.5 text-xs"

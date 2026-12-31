@@ -7,6 +7,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { ValidateProjectScope } from './api';
 import type { Issue, Severity } from './issues';
+import type { BoardEdgeData } from './layout';
 import {
   classificationOf,
   domainOf,
@@ -133,7 +134,6 @@ export interface SubdomainCardData extends Record<string, unknown> {
   entity: Entity;
   classification?: string;
   marker?: ChartMarker;
-  selected?: boolean;
 }
 
 export interface SharedSubdomain {
@@ -149,14 +149,12 @@ export interface ContextCardData extends Record<string, unknown> {
   /** Set only when the server reports REALIZES_MIXED_CLASSIFICATIONS for this context. */
   splitCandidate?: string;
   marker?: ChartMarker;
-  selected?: boolean;
 }
 
 export interface DomainHeaderData extends Record<string, unknown> {
   /** Absent for the column of subdomains whose domain is not in the model. */
   entity?: Entity;
   marker?: ChartMarker;
-  selected?: boolean;
 }
 
 export interface BandData extends Record<string, unknown> {
@@ -177,7 +175,10 @@ export function splitCandidateText(bands: string[]): string {
   return `split candidate: ${names}`;
 }
 
-export function buildDomainChart(model: Model, markers: ChartMarkers = NO_MARKERS): { nodes: Node[]; edges: Edge[] } {
+export function buildDomainChart(
+  model: Model,
+  markers: ChartMarkers = NO_MARKERS,
+): { nodes: Node[]; edges: Edge<BoardEdgeData>[] } {
   const subdomains = model.entities.filter((e) => e.kind === 'subdomain');
   const contexts = model.entities.filter((e) => e.kind === 'boundedContext');
   const domains = model.entities.filter((e) => e.kind === 'domain');
@@ -217,7 +218,7 @@ export function buildDomainChart(model: Model, markers: ChartMarkers = NO_MARKER
   };
 
   const nodes: Node[] = [];
-  const edges: Edge[] = [];
+  const edges: Edge<BoardEdgeData>[] = [];
 
   // Each domain is a box holding its own subdomains, so ownership reads
   // at a glance. Inside it, the subdomains sit in classification sections

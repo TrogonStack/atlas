@@ -72,12 +72,6 @@ describe('TopBar', () => {
     expect(screen.queryByRole('link', { name: /namespaces/i })).toBeNull();
   });
 
-  it('keeps schema version metadata out of the model header', () => {
-    const schemaVersion = 'trogonatlas.api.v1alpha1';
-    render(<TopBar realtime={{ state: 'offline' }} onRefresh={vi.fn()} info={{ schemaVersion }} />);
-    expect(screen.queryByText(schemaVersion)).toBeNull();
-  });
-
   it('displays the error message when error is provided', () => {
     render(<TopBar realtime={{ state: 'offline' }} onRefresh={vi.fn()} error="Something went wrong" />);
     expect(screen.getByText('Something went wrong')).toBeDefined();
@@ -107,7 +101,7 @@ describe('TopBar', () => {
   });
 
   describe('snapshot', () => {
-    const snapshot = { capturedAt: '2026-10-13T17:10:00.000Z', branch: 'alex/x', slug: 'checkout' };
+    const snapshot = { namespace: 'shop', capturedAt: '2026-10-13T17:10:00.000Z', branch: 'alex/x', slug: 'checkout' };
 
     it('replaces the live controls with when and where the snapshot was taken', () => {
       render(
@@ -116,13 +110,18 @@ describe('TopBar', () => {
           onRefresh={vi.fn()}
           onSelectBranch={vi.fn()}
           backHref="/"
-          info={{ serverVersion: '0.1.0' }}
+          scopedTitle="Checkout"
           snapshot={snapshot}
         />,
       );
-      const badge = screen.getByRole('status', { name: 'Snapshot' });
-      expect(badge.textContent).toContain('branch alex/x');
-      expect(badge.textContent).toContain('server 0.1.0');
+      expect(screen.getByRole('heading', { level: 1, name: 'Checkout' })).toBeDefined();
+      expect(screen.queryByRole('definition')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Snapshot details', expanded: false }));
+      expect(screen.getAllByRole('definition').map((el) => el.textContent)).toEqual([
+        'shop/checkout',
+        'alex/x',
+        snapshot.capturedAt,
+      ]);
       expect(screen.queryByRole('status', { name: 'Live updates' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
       expect(screen.queryByRole('link')).toBeNull();
@@ -130,17 +129,15 @@ describe('TopBar', () => {
 
     it('labels a snapshot without a branch as the baseline', () => {
       render(
-        <TopBar
-          realtime={{ state: 'offline' }}
-          onRefresh={vi.fn()}
-          snapshot={{ capturedAt: snapshot.capturedAt, slug: snapshot.slug }}
-        />,
+        <TopBar realtime={{ state: 'offline' }} onRefresh={vi.fn()} snapshot={{ ...snapshot, branch: undefined }} />,
       );
-      expect(screen.getByRole('status', { name: 'Snapshot' }).textContent).toContain('baseline');
+      fireEvent.click(screen.getByRole('button', { name: 'Snapshot details' }));
+      expect(screen.getAllByRole('definition')[1].textContent).toBe('baseline');
     });
 
     it('offers Download YAML only when the snapshot carries manifests', () => {
       const { rerender } = render(<TopBar realtime={{ state: 'offline' }} onRefresh={vi.fn()} snapshot={snapshot} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Snapshot details' }));
       expect(screen.queryByRole('button', { name: /download yaml/i })).toBeNull();
       rerender(
         <TopBar
@@ -161,6 +158,8 @@ describe('TopBar', () => {
           snapshot={{ ...snapshot, manifests: { model: 'kind: EventModel\n', external: 'kind: Event\n' } }}
         />,
       );
+      expect(screen.queryByRole('button', { name: /download yaml/i })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Snapshot details' }));
       expect(screen.getByRole('button', { name: /download yaml/i })).toBeDefined();
       expect(screen.getByRole('button', { name: /external yaml/i })).toBeDefined();
     });
@@ -172,7 +171,7 @@ describe('TopBar', () => {
         realtime={{ state: 'offline' }}
         onRefresh={vi.fn()}
         onExportHtml={vi.fn(() => Promise.resolve())}
-        snapshot={{ capturedAt: '2026-10-13T17:10:00.000Z', slug: 'checkout' }}
+        snapshot={{ namespace: 'shop', capturedAt: '2026-10-13T17:10:00.000Z', slug: 'checkout' }}
       />,
     );
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();

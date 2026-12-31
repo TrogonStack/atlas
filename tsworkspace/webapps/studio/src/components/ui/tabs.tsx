@@ -10,7 +10,8 @@ const TabsVariantContext = React.createContext<TabsVariant>('segmented');
 const tabsListVariants = cva('', {
   variants: {
     variant: {
-      segmented: 'inline-flex h-8 w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground',
+      segmented:
+        'relative isolate inline-flex h-8 w-fit items-center justify-center rounded-[10px] bg-muted p-[3px] text-muted-foreground',
       underline: 'flex gap-1 border-b border-border',
     },
   },
@@ -22,7 +23,7 @@ const tabsTabVariants = cva(
     variants: {
       variant: {
         segmented:
-          'h-full flex-1 justify-center rounded-md px-3 py-1 text-muted-foreground hover:text-foreground data-[active]:bg-background data-[active]:text-foreground data-[active]:shadow-sm',
+          'z-1 h-full flex-1 justify-center rounded-lg px-3 py-1 text-muted-foreground hover:text-foreground data-[active]:text-foreground data-[active]:[&_svg]:text-primary',
         underline:
           'border-b-2 border-transparent px-3 py-2 text-muted-foreground hover:bg-accent hover:text-foreground data-[active]:border-foreground data-[active]:text-foreground',
       },
@@ -35,13 +36,19 @@ export function Tabs({ className, ...props }: React.ComponentProps<typeof BaseTa
 }
 
 export function TabsList({
+  children,
   className,
   variant = 'segmented',
   ...props
 }: React.ComponentProps<typeof BaseTabs.List> & { variant?: TabsVariant }) {
   return (
     <TabsVariantContext value={variant}>
-      <BaseTabs.List className={cn(tabsListVariants({ variant }), className)} {...props} />
+      <BaseTabs.List className={cn(tabsListVariants({ variant }), className)} {...props}>
+        {children}
+        {variant === 'segmented' && (
+          <BaseTabs.Indicator className="pointer-events-none absolute top-(--active-tab-top) left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) rounded-[7px] bg-card shadow-xs ring-1 ring-foreground/5 motion-safe:transition-[translate,width] motion-safe:duration-150 motion-safe:ease-out" />
+        )}
+      </BaseTabs.List>
     </TabsVariantContext>
   );
 }

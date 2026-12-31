@@ -9,15 +9,19 @@ import {
   ReactFlow,
   useReactFlow,
 } from '@xyflow/react';
+import { Layers } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BoardEmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
 import type { BranchStatus } from '@/lib/branch';
+import { activeSnapshot } from '@/lib/snapshot';
 import { scenarioOverlayKeys } from '@/lib/board-outcomes';
 import type { BoardEdgeData, LaneData, StickyData } from '@/lib/layout';
 import type { Model, ScenarioView, SliceView } from '@/lib/model';
 import { latestSliceBySlug, slugKey } from '@/lib/model';
 import { layoutBoards } from '@/lib/multiboard';
 import { BoardTopRight } from './BoardTopRight';
+import { FitBoardOnResize } from './FitBoardOnResize';
 import { typedNode } from './nodeTypes';
 import {
   BandNode,
@@ -159,7 +163,11 @@ export function Board({
   reviewChanges?: ReadonlyMap<string, BranchStatus>;
   onOpenSliceScenarios?: (key: string) => void;
 }) {
-  const { nodes: layoutNodes, edges } = useMemo(() => layout(model), [layout, model]);
+  const artifact = Boolean(reviewChanges || activeSnapshot());
+  const { nodes: layoutNodes, edges } = useMemo(
+    () => layout(model, { omitEmptyLanes: artifact }),
+    [layout, model, artifact],
+  );
   const [overlay, setOverlay] = useState<string>('');
   const scenarioChoices = useMemo(() => scenarioOptions(model), [model]);
   const previousScenarioChoices = useRef(scenarioChoices);
@@ -206,7 +214,7 @@ export function Board({
   const { fitView } = useReactFlow();
   useFocusNode(focus, nodes, 'sticky');
   const viewportKey = `${typeof window === 'undefined' ? 'board' : window.location.pathname}:board`;
-  const { onMoveEnd, restored } = usePersistedViewport(viewportKey, !focus && !reviewChanges);
+  const { onMoveEnd, restored } = usePersistedViewport(viewportKey, !focus && !artifact);
 
   // Focus set for the selection: explicitly selected connections plus every
   // connection touching a selected sticky, and the stickies on either end.
@@ -297,7 +305,18 @@ export function Board({
   // engine: dragging is off so a sticky can only move programmatically.
   const [rfNodes, setRfNodes] = useState(displayNodes);
   useEffect(() => {
-    setRfNodes(displayNodes);
+    setRfNodes((previous) => {
+      if (previous === displayNodes) return previous;
+      // Clearing measurements on a badge or selection update makes React Flow
+      // observe the same nodes again during its resize notification.
+      const byId = new Map(previous.map((node) => [node.id, node]));
+      return displayNodes.map((node) => {
+        const old = byId.get(node.id);
+        if (!old?.measured || old.type !== node.type || old.width !== node.width || old.height !== node.height)
+          return node;
+        return { ...node, measured: old.measured };
+      });
+    });
   }, [displayNodes]);
   const onNodesChange = useCallback((changes: NodeChangeset<Node>) => {
     setRfNodes((nds) => changes.applyTo(nds));
@@ -341,9 +360,10 @@ export function Board({
     // including dimension shifts that don't swap the model reference.
   }, [fitView, focus, nodes, restored]);
 
+  if (artifact && nodes.length === 0) return <BoardEmptyState icon={Layers} title="No board elements in this model" />;
   return (
     <>
-      {!reviewChanges && (
+      {!reviewChanges && scenarioChoices.length > 1 && (
         <BoardTopRight>
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <Select
@@ -403,22 +423,25 @@ export function Board({
       >
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
         <Controls showInteractive={false} />
-        <MiniMap
-          className={reviewChanges ? 'max-md:hidden' : undefined}
-          pannable
-          zoomable
-          nodeColor={(n) => {
-            // Lanes give the minimap the board's shape; stickies are tiny at
-            // this scale, so their stroke (below) does the color work.
-            if (n.type === 'lane') return (n.data as LaneData).tint;
-            if (n.type === 'sticky') return MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8';
-            return 'transparent';
-          }}
-          nodeStrokeWidth={24}
-          nodeStrokeColor={(n) =>
-            n.type === 'sticky' ? (MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8') : 'transparent'
-          }
-        />
+        {artifact && <FitBoardOnResize watchHeight paused={selections.length > 0} />}
+        {!artifact && (
+          <MiniMap
+            className="max-md:hidden"
+            pannable
+            zoomable
+            nodeColor={(n) => {
+              // Lanes give the minimap the board's shape; stickies are tiny at
+              // this scale, so their stroke (below) does the color work.
+              if (n.type === 'lane') return (n.data as LaneData).tint;
+              if (n.type === 'sticky') return MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8';
+              return 'transparent';
+            }}
+            nodeStrokeWidth={24}
+            nodeStrokeColor={(n) =>
+              n.type === 'sticky' ? (MINIMAP_COLORS[(n.data as StickyData).entity.kind] ?? '#d4d4d8') : 'transparent'
+            }
+          />
+        )}
       </ReactFlow>
     </>
   );

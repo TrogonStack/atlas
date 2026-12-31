@@ -1,11 +1,14 @@
 // No react-router dependency; the pathname + history API are sufficient
 // for the navigation depth we have today.
+import { Compass } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CredentialPrompt } from '@/components/CredentialPrompt';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { buttonVariants } from '@/components/ui/button';
+import { StudioPage, StudioSectionLoading, StudioShell } from '@/components/StudioPage';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { PageEmptyState } from '@/components/ui/empty-state';
+import { ModelLoading } from '@/components/ui/loading-state';
 import { subscribeUnauthenticated } from '@/lib/api';
-import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import { loadedSignedOut, usesOidc } from '@/lib/credential';
 import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { type DecisionRoute, parseDecisionsPath } from '@/lib/decision-log';
@@ -31,12 +34,10 @@ const DecisionRecordPage = lazy(() =>
   import('@/components/DecisionRecordPage').then((m) => ({ default: m.DecisionRecordPage })),
 );
 
-interface Route {
-  kind: 'overview' | 'event-model' | 'namespaces' | 'glossary' | 'vocabularies' | 'decisions';
-  namespace?: string;
-  slug?: string;
-  decisions?: Exclude<DecisionRoute, { view: 'invalid' }>;
-}
+type Route =
+  | { kind: 'overview' | 'namespaces' | 'glossary' | 'vocabularies' }
+  | { kind: 'event-model'; namespace: string; slug: string }
+  | { kind: 'decisions'; decisions: Exclude<DecisionRoute, { view: 'invalid' }> };
 
 function parseLocation(): Route {
   const path = window.location.pathname;
@@ -87,31 +88,38 @@ function VocabularyRoute() {
   const [flags] = useStudioFeatureFlags();
   if (flags.vocabularyExplorer) return <VocabularyExplorerPage />;
   return (
-    <main className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
-      <h1 className="text-xl font-semibold">Vocabulary explorer is turned off</h1>
-      <p>Open Feature Preview on the Overview page to enable Vocabulary explorer in this browser.</p>
-      <a href={withBranchQuery('/', readBranchFromUrl())} className={buttonVariants({ variant: 'outline' })}>
-        Open Overview
-      </a>
-    </main>
+    <StudioPage section="vocabularies">
+      <PageEmptyState icon={Compass} title="Vocabulary explorer is turned off">
+        Open Feature Preview from {usesOidc() ? 'your Account menu' : 'the Atlas Studio menu'} to enable it in this
+        browser.
+      </PageEmptyState>
+    </StudioPage>
   );
 }
 
-function RouteLoading() {
-  return (
-    <output
-      aria-live="polite"
-      style={{
-        display: 'block',
-        padding: 32,
-        fontFamily: 'system-ui',
-        fontSize: 14,
-        color: '#52525b',
-      }}
-    >
-      Loading…
-    </output>
-  );
+function RouteContent({ route }: { route: Route }) {
+  switch (route.kind) {
+    case 'overview':
+      return <OverviewPage />;
+    case 'event-model':
+      return <EventModelPage namespace={route.namespace} slug={route.slug} />;
+    case 'namespaces':
+      return <NamespacesPage />;
+    case 'glossary':
+      return <GlossaryPage />;
+    case 'vocabularies':
+      return <VocabularyRoute />;
+    case 'decisions': {
+      const decision = route.decisions;
+      if (decision.view === 'record') {
+        return <DecisionRecordPage namespace={decision.namespace} log={decision.log} recordId={decision.recordId} />;
+      }
+      if (decision.view === 'log') {
+        return <DecisionLogPage namespace={decision.namespace} log={decision.log} />;
+      }
+      return <DecisionLogsPage />;
+    }
+  }
 }
 
 function isChunkLoadError(err: Error): boolean {
@@ -124,65 +132,17 @@ function isChunkLoadError(err: Error): boolean {
 }
 
 function ChunkLoadFallback({ error, reset }: { error: Error; reset: () => void }) {
+  const outdated = isChunkLoadError(error);
   return (
-    <div
-      role="alert"
-      style={{
-        padding: 32,
-        fontFamily: 'system-ui',
-        fontSize: 14,
-        color: '#52525b',
-      }}
-    >
-      {isChunkLoadError(error) ? (
-        <>
-          <p style={{ marginTop: 0 }}>A page chunk failed to load. This usually means the app was redeployed.</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{
-              marginTop: 12,
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: '1px solid #d1d5db',
-              background: 'white',
-              cursor: 'pointer',
-            }}
-          >
-            Reload
-          </button>
-        </>
-      ) : (
-        <>
-          <p style={{ marginTop: 0 }}>Something went wrong loading this page.</p>
-          <pre
-            style={{
-              background: '#fef2f2',
-              padding: 12,
-              borderRadius: 6,
-              overflow: 'auto',
-              fontSize: 12,
-            }}
-          >
-            {error.message}
-          </pre>
-          <button
-            type="button"
-            onClick={reset}
-            style={{
-              marginTop: 12,
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: '1px solid #d1d5db',
-              background: 'white',
-              cursor: 'pointer',
-            }}
-          >
-            Try again
-          </button>
-        </>
-      )}
-    </div>
+    <main className="flex grow items-center justify-center p-6">
+      <div role="alert" className="flex max-w-md min-w-0 flex-col items-center gap-3 text-center">
+        <h1 className="text-lg font-semibold">This page couldn’t load</h1>
+        <p className="text-sm wrap-anywhere text-muted-foreground">
+          {outdated ? 'Studio may have been updated. Reload to get the latest version.' : error.message}
+        </p>
+        <Button onClick={outdated ? () => window.location.reload() : reset}>{outdated ? 'Reload' : 'Try again'}</Button>
+      </div>
+    </main>
   );
 }
 
@@ -215,15 +175,25 @@ function SignInPage({ reason }: { reason: keyof typeof SIGN_IN_PROMPTS }) {
 }
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(parseLocation);
+  const [{ route, visit }, setLocation] = useState(() => ({ route: parseLocation(), visit: 0 }));
   const [signedOut, setSignedOut] = useState(false);
   const [authFailure, setAuthFailure] = useState<string | null>(null);
 
+  function readLocation() {
+    const next = parseLocation();
+    setLocation((current) => ({ route: next, visit: current.visit + 1 }));
+  }
+
   useEffect(() => {
-    const onPop = () => setRoute(parseLocation());
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('popstate', readLocation);
+    return () => window.removeEventListener('popstate', readLocation);
   }, []);
+
+  function navigate(href: string) {
+    if (href !== window.location.href) window.history.pushState(null, '', href);
+    readLocation();
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }
 
   useEffect(() => subscribeUnauthenticated((message) => setAuthFailure(message)), []);
 
@@ -232,39 +202,42 @@ export default function App() {
   if (oidc && signedOut) return <SignInPage reason="signedOut" />;
   if (oidc && authFailure !== null) return <SignInPage reason="expired" />;
 
-  return (
-    <ErrorBoundary fallback={(props) => <ChunkLoadFallback {...props} />}>
-      {authFailure !== null ? <CredentialPrompt message={authFailure} onDismiss={() => setAuthFailure(null)} /> : null}
-      <Suspense fallback={<RouteLoading />}>
-        {route.kind === 'vocabularies' ? (
-          <VocabularyRoute />
-        ) : route.kind === 'glossary' ? (
-          <GlossaryPage />
-        ) : route.kind === 'decisions' && route.decisions ? (
-          route.decisions.view === 'record' ? (
-            <DecisionRecordPage
-              key={`${route.decisions.namespace}/${route.decisions.log}/${route.decisions.recordId}`}
-              namespace={route.decisions.namespace}
-              log={route.decisions.log}
-              recordId={route.decisions.recordId}
-            />
-          ) : route.decisions.view === 'log' ? (
-            <DecisionLogPage
-              key={`${route.decisions.namespace}/${route.decisions.log}`}
-              namespace={route.decisions.namespace}
-              log={route.decisions.log}
-            />
+  // A Studio visit resets URL-derived page state. Board query changes stay inside the live model.
+  const content = (
+    <ErrorBoundary
+      key={route.kind === 'event-model' ? 'event-model' : visit}
+      fallback={(props) => <ChunkLoadFallback {...props} />}
+    >
+      <Suspense
+        fallback={
+          route.kind === 'event-model' ? (
+            <ModelLoading namespace={route.namespace} slug={route.slug} />
           ) : (
-            <DecisionLogsPage />
+            <StudioSectionLoading section={route.kind} />
           )
-        ) : route.kind === 'namespaces' ? (
-          <NamespacesPage />
-        ) : route.kind === 'event-model' && route.namespace && route.slug ? (
-          <EventModelPage namespace={route.namespace} slug={route.slug} />
-        ) : (
-          <OverviewPage onSignedOut={oidc ? () => setSignedOut(true) : undefined} />
-        )}
+        }
+      >
+        <RouteContent route={route} />
       </Suspense>
     </ErrorBoundary>
+  );
+  return (
+    <>
+      {authFailure !== null ? <CredentialPrompt message={authFailure} onDismiss={() => setAuthFailure(null)} /> : null}
+      {route.kind === 'event-model' ? (
+        content
+      ) : (
+        <ErrorBoundary fallback={ChunkLoadFallback}>
+          <StudioShell
+            section={route.kind}
+            detail={route.kind === 'decisions' && route.decisions.view !== 'dashboard'}
+            onNavigate={navigate}
+            onSignedOut={oidc ? () => setSignedOut(true) : undefined}
+          >
+            {content}
+          </StudioShell>
+        </ErrorBoundary>
+      )}
+    </>
   );
 }

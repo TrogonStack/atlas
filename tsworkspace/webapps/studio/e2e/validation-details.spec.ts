@@ -90,7 +90,7 @@ test('the canvas toolbar leaves the validation drawer header unobstructed on a n
   await page.getByRole('button', { name: 'Validation findings', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Validation findings', exact: true });
   const heading = panel.getByRole('heading', { name: 'Validation findings', exact: true });
-  const lastView = page.getByRole('tablist', { name: 'Model view' }).getByRole('tab').last();
+  const switcher = page.getByRole('combobox', { name: 'Model view' });
   for (const width of [480, 640, 720]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(heading).toBeVisible();
@@ -103,7 +103,8 @@ test('the canvas toolbar leaves the validation drawer header unobstructed on a n
         }),
       )
       .toBe(true);
-    const viewBounds = await lastView.boundingBox();
+    await expect(switcher).toBeInViewport({ ratio: 1 });
+    const viewBounds = await switcher.boundingBox();
     const triggerBounds = await page.getByRole('button', { name: 'Validation findings', exact: true }).boundingBox();
     if (!viewBounds || !triggerBounds) throw new Error('Toolbar controls have no visible bounds');
     const overlap =
@@ -112,8 +113,13 @@ test('the canvas toolbar leaves the validation drawer header unobstructed on a n
       viewBounds.y < triggerBounds.y + triggerBounds.height &&
       viewBounds.y + viewBounds.height > triggerBounds.y;
     expect(overlap).toBe(false);
+    await switcher.click();
+    const menu = page.getByRole('listbox', { name: 'Model view' });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const lastView = menu.getByRole('option').last();
+    const name = await lastView.innerText();
     await lastView.click();
-    await expect(lastView).toHaveAttribute('aria-selected', 'true');
+    await expect(switcher).toHaveText(name);
   }
   await panel.getByRole('button', { name: 'Close validation findings' }).click();
   await expect(panel).not.toBeVisible();

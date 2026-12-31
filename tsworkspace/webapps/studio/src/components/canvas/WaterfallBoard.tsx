@@ -509,7 +509,7 @@ export function WaterfallBoard({
     // The controls sit in the list's own bar, not in the shared top-right
     // row: a list has no canvas to float them over, and at narrow widths
     // the shared row has no room left beside the view switcher.
-    <div className="absolute inset-x-0 bottom-0 top-12 flex flex-col bg-background" data-testid="waterfall">
+    <div className="absolute inset-0 flex flex-col bg-background" data-testid="waterfall">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 text-[11px]">
         <fieldset aria-label="Group rows" className="inline-flex h-7 items-center rounded-md bg-muted p-[3px]">
           {(

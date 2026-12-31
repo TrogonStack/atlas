@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { inspectDataProduct, type DataProductInspection, type DataProductPortState } from '@/lib/api';
 import { readAsOfFromUrl, readBranchFromUrl } from '@/lib/branch';
 import type { Entity } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -38,8 +39,10 @@ function ExactContent({ value: content }: { value: unknown }) {
   return <pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(content, null, 2)}</pre>;
 }
 function Port({ port, state, input }: { port: Record<string, unknown>; state?: DataProductPortState; input: boolean }) {
+  const snapshot = activeSnapshot();
   const data = record(port.data);
   const lineage = record(port.derivedFrom);
+  const eventLabel = snapshot ? 'Event input' : 'Event input: local fact requires backend emission confirmation';
   return (
     <section className="flex flex-col gap-3 rounded border p-3">
       <h4 className="font-semibold">
@@ -48,18 +51,16 @@ function Port({ port, state, input }: { port: Record<string, unknown>; state?: D
       <dl className="flex flex-col gap-2">
         <Detail label="Port ID">{value(port.portId)}</Detail>
         {port.doc !== undefined && <Detail label="Documentation">{value(port.doc)}</Detail>}
-        <Detail label="Data state">
-          {state ? selectionLabel(state.data) : port.data ? 'Unchecked selection' : 'Undeclared'}
-        </Detail>
+        {!snapshot && (
+          <Detail label="Data state">
+            {state ? selectionLabel(state.data) : port.data ? 'Unchecked selection' : 'Undeclared'}
+          </Detail>
+        )}
         {port.data !== undefined && (
           <>
             <Detail label="Data association ID">{value(data.connectionId)}</Detail>
             <Detail
-              label={
-                input && data.event
-                  ? 'Event input: local fact requires backend emission confirmation'
-                  : 'ReadModel selection (integration messages use ReadModels)'
-              }
+              label={input && data.event ? eventLabel : 'ReadModel selection (integration messages use ReadModels)'}
             >
               <ExactContent value={data.event ?? data.readModel} />
             </Detail>
@@ -70,10 +71,12 @@ function Port({ port, state, input }: { port: Record<string, unknown>; state?: D
             <Detail label="Output contract">
               {port.contract ? (
                 <>
-                  <span>
-                    {selectionLabel(state?.contract)}; declaration is not compatibility proof. Opaque selectors remain
-                    unverified.
-                  </span>
+                  {!snapshot && (
+                    <span>
+                      {selectionLabel(state?.contract)}; declaration is not compatibility proof. Opaque selectors remain
+                      unverified.
+                    </span>
+                  )}
                   <ExactContent value={port.contract} />
                 </>
               ) : (
@@ -89,7 +92,7 @@ function Port({ port, state, input }: { port: Record<string, unknown>; state?: D
                 'Explicit empty declaration; real dependencies remain unproven'
               )}
             </Detail>
-            <Detail label="Backend lineage state">{selectionLabel(state?.lineage)}</Detail>
+            {!snapshot && <Detail label="Backend lineage state">{selectionLabel(state?.lineage)}</Detail>}
           </>
         )}
       </dl>
@@ -114,8 +117,8 @@ function Port({ port, state, input }: { port: Record<string, unknown>; state?: D
                         ? 'API operation RESPONSE'
                         : 'Unknown selection'}
                 </Detail>
-                <Detail label="Backend access state">{selectionLabel(checked?.state)}</Detail>
-                {access.operation !== undefined && (
+                {!snapshot && <Detail label="Backend access state">{selectionLabel(checked?.state)}</Detail>}
+                {!snapshot && access.operation !== undefined && (
                   <Detail label="Provider">
                     {operation.providerExposure === undefined
                       ? 'Undeclared (contract-level access)'
@@ -133,12 +136,13 @@ function Port({ port, state, input }: { port: Record<string, unknown>; state?: D
   );
 }
 export function DataProductInspector({ entity, asOf: historicalAsOf }: { entity: Entity; asOf?: string }) {
+  const snapshot = activeSnapshot();
   const asOf = historicalAsOf ?? readAsOfFromUrl();
   const branch = asOf ? undefined : readBranchFromUrl();
   const [result, setResult] = useState<{ key: string; inspection?: DataProductInspection; error?: string }>();
   const key = `${entity.key}:${JSON.stringify(entity.raw)}:${branch ?? ''}:${asOf ?? ''}`;
   useEffect(() => {
-    if (entity.kind !== 'dataProduct' || asOf) return;
+    if (entity.kind !== 'dataProduct' || asOf || snapshot) return;
     const controller = new AbortController();
     inspectDataProduct(entity.id, { branch, signal: controller.signal }).then(
       (inspection) => {
@@ -150,24 +154,30 @@ export function DataProductInspector({ entity, asOf: historicalAsOf }: { entity:
       },
     );
     return () => controller.abort();
-  }, [entity.kind, entity.id, key, branch, asOf]);
+  }, [entity.kind, entity.id, key, branch, asOf, snapshot]);
   if (entity.kind !== 'dataProduct') return null;
-  const current = result?.key === key ? result : undefined;
+  const current = !snapshot && result?.key === key ? result : undefined;
   const inspection = current?.inspection;
   const product = inspection?.product ?? entity.raw;
   return (
     <section className="flex flex-col gap-3">
       <h3 className="font-semibold">DataProduct inspection</h3>
       {current?.error && <p role="alert">Backend inspection unavailable: {current.error}</p>}
-      {!inspection && !current?.error && (
+      {!snapshot && !inspection && !current?.error && (
         <p>{asOf ? 'Historical inspection unavailable; retained declarations only.' : 'Checking backend context…'}</p>
       )}
       <dl className="flex flex-col gap-2">
         <Detail label="Purpose">{value(product.purpose)}</Detail>
-        <Detail label="Responsibility">See the separate backend responsibility inspection for exact subjects.</Detail>
-        <Detail label="Checked context">
-          {inspection?.scope ? <ExactContent value={{ ...inspection.scope, etag: inspection.etag }} /> : 'Unknown'}
-        </Detail>
+        {!snapshot && (
+          <>
+            <Detail label="Responsibility">
+              See the separate backend responsibility inspection for exact subjects.
+            </Detail>
+            <Detail label="Checked context">
+              {inspection?.scope ? <ExactContent value={{ ...inspection.scope, etag: inspection.etag }} /> : 'Unknown'}
+            </Detail>
+          </>
+        )}
       </dl>
       {inspection?.incomplete && <p>Incomplete backend evidence. Missing paths do not prove no relationship.</p>}
       {(['inputs', 'outputs'] as const).map((direction) =>
@@ -215,19 +225,23 @@ export function DataProductInspector({ entity, asOf: historicalAsOf }: { entity:
           {association.doc !== undefined && <Detail label="Documentation">{value(association.doc)}</Detail>}
         </dl>
       ))}
-      <p>{offeringLabel(inspection)}</p>
-      <h4 className="font-semibold">Backend confirmed local Event emissions</h4>
-      {inspection?.emissions?.length ? (
-        <ExactContent value={inspection.emissions} />
-      ) : (
-        <p>No checked witnesses returned; this is not proof of absence.</p>
-      )}
-      <h4 className="font-semibold">Backend verified producing model evidence</h4>
-      <p>Separate from declared lineage. Model paths are not runtime execution proof.</p>
-      {inspection?.producing?.length ? (
-        <ExactContent value={inspection.producing} />
-      ) : (
-        <p>Unknown: no checked producing path returned.</p>
+      {!snapshot && (
+        <>
+          <p>{offeringLabel(inspection)}</p>
+          <h4 className="font-semibold">Backend confirmed local Event emissions</h4>
+          {inspection?.emissions?.length ? (
+            <ExactContent value={inspection.emissions} />
+          ) : (
+            <p>No checked witnesses returned; this is not proof of absence.</p>
+          )}
+          <h4 className="font-semibold">Backend verified producing model evidence</h4>
+          <p>Separate from declared lineage. Model paths are not runtime execution proof.</p>
+          {inspection?.producing?.length ? (
+            <ExactContent value={inspection.producing} />
+          ) : (
+            <p>Unknown: no checked producing path returned.</p>
+          )}
+        </>
       )}
     </section>
   );

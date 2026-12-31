@@ -1,10 +1,11 @@
-// Pieces shared by the three decision log pages: the page shell, the failure and
+// Pieces shared by the three decision log pages: the failure and
 // completeness notices, and the presentation of enums and source states.
 //
 // The notices exist so a page cannot show an incomplete or failed read as an
 // empty log. Every page routes its read result through them.
-import { ChevronRight, CircleAlert, RefreshCw, TriangleAlert } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import { ChevronRight, CircleAlert, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { StudioLink } from '@/components/StudioPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { EnumPresentation, WireCheckedScope, WireQueryFailure } from '@/lib/decision-log';
@@ -54,20 +55,6 @@ export function FailureNotice({ failure, onRetry }: { failure: ReadFailure; onRe
             </Button>
           </div>
         ) : null}
-      </div>
-    </div>
-  );
-}
-
-export function LoadingNotice({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <output aria-live="polite" className="text-sm text-muted-foreground">
-        {children}
-      </output>
-      <div aria-hidden="true" className="flex flex-col gap-3">
-        <div className="h-20 animate-pulse rounded-lg bg-muted" />
-        <div className="h-40 animate-pulse rounded-lg bg-muted" />
       </div>
     </div>
   );
@@ -248,25 +235,15 @@ export function ConsequenceKindBadge({ kind }: { kind: EnumPresentation }) {
   return <ToneBadge presentation={kind} tones={CONSEQUENCE_TONE} />;
 }
 
-export const captionClass = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
+export const captionClass = 'text-[13px] font-medium text-foreground';
 
-export const tableClass = {
-  card: 'overflow-hidden rounded-lg border border-border bg-card shadow-sm',
-  table: 'w-full border-collapse text-sm',
-  head: 'bg-muted/40',
-  th: 'px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground',
-  row: 'border-b border-border/60 align-top last:border-b-0 hover:bg-accent/40',
-  cell: 'px-4 py-3 text-sm',
-  chip: 'inline-flex items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-xs font-medium',
-} as const;
-
-export interface Crumb {
+interface Crumb {
   label: ReactNode;
   /** Absent for the current page and for ancestors that have no page of their own. */
   href?: string;
 }
 
-function Breadcrumb({ crumbs }: { crumbs: Crumb[] }) {
+export function Breadcrumb({ crumbs }: { crumbs: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb">
       <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -275,12 +252,12 @@ function Breadcrumb({ crumbs }: { crumbs: Crumb[] }) {
           return (
             // Breadcrumbs are positional by definition.
             // oxlint-disable-next-line react/no-array-index-key
-            <li key={index} className="flex items-center gap-1">
+            <li key={index} className="flex min-w-0 items-center gap-1 wrap-anywhere">
               {index > 0 ? <ChevronRight className="size-3 shrink-0" aria-hidden="true" /> : null}
               {crumb.href && !current ? (
-                <a href={crumb.href} className="hover:text-foreground hover:underline">
+                <StudioLink href={crumb.href} className="hover:text-foreground hover:underline">
                   {crumb.label}
-                </a>
+                </StudioLink>
               ) : (
                 <span aria-current={current ? 'page' : undefined} className={cn(current && 'text-foreground')}>
                   {crumb.label}
@@ -291,61 +268,5 @@ function Breadcrumb({ crumbs }: { crumbs: Crumb[] }) {
         })}
       </ol>
     </nav>
-  );
-}
-
-export function PageShell({
-  crumbs,
-  icon: Icon,
-  title,
-  subtitle,
-  meta,
-  onRefresh,
-  wide = false,
-  footer,
-  children,
-}: {
-  crumbs: Crumb[];
-  icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
-  title: ReactNode;
-  subtitle?: ReactNode;
-  /** Shown under the title, for the facts a reader scans first. */
-  meta?: ReactNode;
-  onRefresh?: () => void;
-  wide?: boolean;
-  footer?: ReactNode;
-  children: ReactNode;
-}) {
-  const column = wide ? 'max-w-7xl' : 'max-w-6xl';
-  return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="border-b border-border bg-card px-6 py-4">
-        <div className={cn('mx-auto flex w-full flex-col gap-3', column)}>
-          <Breadcrumb crumbs={crumbs} />
-          <div className="flex flex-wrap items-start gap-4">
-            {Icon ? <Icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <h1 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 break-words text-xl font-semibold tracking-tight">
-                {title}
-              </h1>
-              {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
-              {meta}
-            </div>
-            {onRefresh ? (
-              <Button variant="outline" size="sm" onClick={onRefresh}>
-                <RefreshCw aria-hidden="true" />
-                Refresh
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </header>
-      <main className={cn('mx-auto flex w-full flex-1 flex-col gap-6 p-6', column)}>{children}</main>
-      {footer ? (
-        <footer className={cn('mx-auto w-full px-6 pb-6', column)}>
-          <div className="border-t border-border pt-4">{footer}</div>
-        </footer>
-      ) : null}
-    </div>
   );
 }

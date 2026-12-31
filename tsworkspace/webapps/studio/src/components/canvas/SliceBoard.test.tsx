@@ -5,6 +5,7 @@ import { IssuesProvider } from '@/components/IssuesProvider';
 import { buildIssueIndex, EMPTY_ISSUE_INDEX, type IssueIndex } from '@/lib/issues';
 import { buildModel, entityKey, type Model } from '@/lib/model';
 import { id, storefront } from '@/lib/sliceview.fixture';
+import { selectOption } from '@/test/selectOption';
 import { PLAY_STEP_MS, SliceBoard } from './SliceBoard';
 
 afterEach(() => {
@@ -48,25 +49,29 @@ function renderBoard({
 }
 
 const card = (name: string) => screen.getByRole('button', { name });
-const picker = () => screen.getByRole('combobox', { name: 'Slice' }) as HTMLSelectElement;
+const picker = () => screen.getByRole('combobox', { name: 'Slice' });
 
 describe('SliceBoard picking a slice', () => {
   it('opens the first slice in story order when nothing is selected', () => {
     renderBoard();
-    expect(picker().value).toBe('acme-storefront/add-item-to-cart-slice');
+    expect(picker().textContent).toContain('Add item to cart · Command Slice');
     expect(screen.getByRole('button', { name: 'Slice: Add item to cart' })).toBeDefined();
   });
 
   it('opens the slice of the entity selected when the view opens', () => {
     renderBoard({ selections: [{ type: 'entity', key: key('event', 'payment.captured') }] });
-    expect(picker().value).toBe('acme-storefront/capture-payment-slice');
+    expect(picker().textContent).toContain('Capture payment · Command Slice');
   });
 
   it('groups the picker by storyboard and keeps the pick in the URL', async () => {
     const { lastSlice } = renderBoard();
-    const groups = [...picker().querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['Checkout', 'Fulfillment']);
-    fireEvent.change(picker(), { target: { value: 'acme-storefront/place-order-slice' } });
+    fireEvent.click(picker());
+    const list = within(await screen.findByRole('listbox', { name: 'Slice' }));
+    const checkout = list.getByRole('group', { name: 'Checkout' });
+    expect(list.getAllByRole('group')).toEqual([checkout, list.getByRole('group', { name: 'Fulfillment' })]);
+    const option = within(checkout).getByRole('option', { name: 'Place order · Command Slice' });
+    fireEvent.pointerDown(option);
+    fireEvent.click(option);
     await waitFor(() => expect(lastSlice()).toBe('acme-storefront/place-order-slice'));
     expect(screen.getByRole('button', { name: 'Slice: Place order' })).toBeDefined();
     expect(card('Read Model: Pending payments')).toBeDefined();
@@ -85,7 +90,7 @@ describe('SliceBoard picking a slice', () => {
     const { lastSlice, onUrlUpdate } = renderBoard({ slice: 'gone' });
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
     expect(lastSlice()).toBeNull();
-    expect(picker().value).toBe('acme-storefront/add-item-to-cart-slice');
+    expect(picker().textContent).toContain('Add item to cart · Command Slice');
   });
 
   it('says why the board is empty when the model has no slices', () => {
@@ -117,10 +122,10 @@ describe('SliceBoard field flow', () => {
     expect(screen.queryAllByTestId('field-stop')).toHaveLength(0);
   });
 
-  it('keeps the traced field when the slice changes', () => {
+  it('keeps the traced field when the slice changes', async () => {
     renderBoard({ slice: 'place-order-slice' });
     fireEvent.click(screen.getByRole('button', { name: 'order_id' }));
-    fireEvent.change(picker(), { target: { value: 'acme-storefront/capture-payment-slice' } });
+    await selectOption('Slice', 'Capture payment · Command Slice');
     expect(card('Command: Capture payment').dataset.emphasis).toBe('lit');
     expect(card('Event: Payment captured').dataset.emphasis).toBe('lit');
   });
@@ -186,7 +191,7 @@ describe('SliceBoard story playback', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
     act(() => vi.advanceTimersByTime(PLAY_STEP_MS));
     expect(screen.getByText('5 of 5')).toBeDefined();
-    expect(picker().value).toBe('acme-storefront/order-status-placed-rms');
+    expect(picker().textContent).toContain('Order status: placed');
     act(() => vi.advanceTimersByTime(PLAY_STEP_MS));
     expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
     expect(screen.getByText('5 of 5')).toBeDefined();
@@ -294,9 +299,9 @@ describe('SliceBoard selection', () => {
     );
     // On the board already: the slice stays.
     rerender(shell({ key: key('readModel', 'order-status'), n: 1 }));
-    expect(picker().value).toBe('acme-storefront/place-order-slice');
+    expect(picker().textContent).toContain('Place order · Command Slice');
     rerender(shell({ key: key('event', 'payment.captured'), n: 2 }));
     await waitFor(() => expect(lastSlice()).toBe('acme-storefront/capture-payment-slice'));
-    expect(picker().value).toBe('acme-storefront/capture-payment-slice');
+    expect(picker().textContent).toContain('Capture payment · Command Slice');
   });
 });

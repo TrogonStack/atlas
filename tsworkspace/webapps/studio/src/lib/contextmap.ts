@@ -1,4 +1,5 @@
 import { type Edge, MarkerType, type Node } from '@xyflow/react';
+import type { BoardEdgeData } from './layout';
 import { contextSeams, type Entity, type Model, relationshipsOf, SEAM_EDGE_PREFIX } from './model';
 
 export const CONTEXT_MAP_W = 220;
@@ -8,15 +9,6 @@ export interface ContextMapNodeData extends Record<string, unknown> {
   entity: Entity;
   inbound: number;
   outbound: number;
-  selected?: boolean;
-}
-
-export interface ContextMapEdgeData extends Record<string, unknown> {
-  upstream: Entity;
-  downstream: Entity;
-  views: string[];
-  events: string[];
-  intent?: string;
 }
 
 interface SeamGroup {
@@ -26,7 +18,7 @@ interface SeamGroup {
   events: Set<string>;
 }
 
-export function buildContextMap(model: Model): { nodes: Node[]; edges: Edge[] } {
+export function buildContextMap(model: Model): { nodes: Node[]; edges: Edge<BoardEdgeData>[] } {
   const contexts = model.entities.filter((e) => e.kind === 'boundedContext');
   const byNamespace = new Map(contexts.map((ctx) => [ctx.id.namespace, ctx]));
   const groups = new Map<string, SeamGroup>();
@@ -106,7 +98,7 @@ export function buildContextMap(model: Model): { nodes: Node[]; edges: Edge[] } 
     });
   }
 
-  const edges: Edge[] = [];
+  const edges: Edge<BoardEdgeData>[] = [];
   for (const group of groups.values()) {
     const upstream = byNamespace.get(group.upstream);
     const downstream = byNamespace.get(group.downstream);
@@ -124,12 +116,17 @@ export function buildContextMap(model: Model): { nodes: Node[]; edges: Edge[] } 
       style: { stroke: '#d946ef', strokeWidth: 1.8 },
       label: `${group.views.size} view${group.views.size === 1 ? '' : 's'}`,
       data: {
-        upstream,
-        downstream,
-        views: [...group.views].sort(),
-        events: [...group.events].sort(),
-        intent: rel?.intent,
-      } satisfies ContextMapEdgeData,
+        source: upstream,
+        target: downstream,
+        relation: 'publishes to',
+        doc: rel?.doc ?? '',
+        metadata: [],
+        subscription: {
+          views: [...group.views].sort(),
+          events: [...group.events].sort(),
+          intent: rel?.intent,
+        },
+      },
     });
   }
 

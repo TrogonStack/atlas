@@ -1,7 +1,8 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/components/FeaturePreviewIllustration', () => ({ FeaturePreviewIllustration: () => null }));
 vi.mock('@/components/OverviewPage', () => ({
   OverviewPage: () => <div data-testid="overview-page">Overview</div>,
 }));
@@ -55,8 +56,13 @@ function renderApp() {
   );
 }
 
+function studioNavigation() {
+  return screen.getByRole('navigation', { name: 'Studio navigation' });
+}
+
 describe('App routing', () => {
   beforeEach(() => {
+    vi.stubGlobal('scrollTo', vi.fn());
     window.localStorage.clear();
     resetFeatureFlagsForTests();
     window.history.replaceState(null, '', '/');
@@ -65,7 +71,77 @@ describe('App routing', () => {
   afterEach(() => {
     cleanup();
     window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('keeps navigation mounted and preserves the branch when switching sections', async () => {
+    window.history.replaceState(null, '', '/?branch=review');
+    renderApp();
+    const nav = studioNavigation();
+    await screen.findByTestId('overview-page');
+    expect(within(nav).getByRole('link', { current: 'page' }).textContent).toBe('Overview');
+
+    for (const [name, path, destination] of [
+      ['Glossary', '/glossary', 'glossary-page'],
+      ['Decision logs', '/decisions', 'decision-logs-page'],
+      ['Namespaces', '/namespaces', 'namespaces-page'],
+      ['Overview', '/', 'overview-page'],
+    ]) {
+      const link = within(nav).getByRole('link', { name });
+      expect(link.getAttribute('href')).toBe(`${path}?branch=review`);
+      fireEvent.click(link);
+      expect(studioNavigation()).toBe(nav);
+      await screen.findByTestId(destination);
+      expect(studioNavigation()).toBe(nav);
+      expect(within(nav).getByRole('link', { current: 'page' })).toBe(link);
+      expect(window.location.pathname + window.location.search).toBe(`${path}?branch=review`);
+    }
+  });
+
+  it('offers the account menu for OIDC sessions and hides navigation on sign-out', async () => {
+    const mode = Object.assign(document.createElement('meta'), { name: 'atlas-auth-mode', content: 'oidc' });
+    document.head.append(mode);
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (path: string) =>
+          path === '/auth/logout' ? new Response(null, { status: 204 }) : Response.json({ name: 'Ada Viewer' }),
+        ),
+      );
+      window.history.replaceState(null, '', '/namespaces?branch=review');
+      renderApp();
+      expect(screen.queryByRole('button', { name: 'Studio menu' })).toBeNull();
+      expect(screen.queryByText('Feature Preview')).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Account: Ada Viewer' }));
+      expect(await screen.findByRole('menuitem', { name: 'Feature Preview' })).toBeDefined();
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+      expect(await screen.findByRole('heading', { name: 'Signed out of Studio' })).toBeDefined();
+      expect(screen.queryByRole('navigation', { name: 'Studio navigation' })).toBeNull();
+    } finally {
+      mode.remove();
+    }
+  });
+
+  it('adds the explorer to navigation when enabled through Feature Preview', async () => {
+    window.history.replaceState(null, '', '/glossary?branch=review');
+    renderApp();
+    await screen.findByTestId('glossary-page');
+    expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
+    expect(screen.queryByText('Feature Preview')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Studio menu' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Feature Preview' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Vocabulary explorer' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Vocabulary explorer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Feature Preview' }));
+
+    const nav = studioNavigation();
+    const explorer = within(nav).getByRole('link', { name: 'Vocabulary explorer' });
+    expect(explorer.getAttribute('href')).toBe('/vocabularies?branch=review');
+    fireEvent.click(explorer);
+    await screen.findByRole('heading', { name: 'Vocabulary explorer' });
+    expect(within(nav).getByRole('link', { current: 'page' })).toBe(explorer);
+    expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/?branch=review');
   });
 
   it('requests a fresh browser session instead of prompting for a key when OIDC expires', async () => {
@@ -106,11 +182,13 @@ describe('App routing', () => {
     }
   });
 
-  it('renders Overview on /', async () => {
+  it('renders Overview on / without the account menu in API key mode', async () => {
     renderApp();
-    await waitFor(() => {
-      expect(screen.getByTestId('overview-page')).toBeDefined();
-    });
+    await screen.findByTestId('overview-page');
+    expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
+    expect(within(studioNavigation()).getByRole('link', { name: 'Namespaces' }).getAttribute('href')).toBe(
+      '/namespaces',
+    );
   });
 
   it.each(['/vocabularies', '/vocabularies/?branch=review'])(
@@ -126,16 +204,22 @@ describe('App routing', () => {
   it('gates a vocabulary bookmark and responds to preference changes in another tab', async () => {
     window.history.replaceState(null, '', '/vocabularies?branch=review');
     renderApp();
-    expect(screen.getByRole('link', { name: 'Open Overview' }).getAttribute('href')).toBe('/?branch=review');
+    expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/?branch=review');
+    expect(screen.getByText('Vocabulary explorer is turned off')).toBeDefined();
     const key = 'trogon-atlas.studio.feature-flags';
     for (const enabled of [true, false]) {
       act(() => {
         window.localStorage.setItem(key, JSON.stringify({ vocabularyExplorer: enabled }));
         window.dispatchEvent(new StorageEvent('storage', { key }));
       });
-      await screen.findByRole('heading', {
-        name: enabled ? 'Vocabulary explorer' : 'Vocabulary explorer is turned off',
-      });
+      if (enabled) {
+        await waitFor(() => expect(screen.queryByText('Vocabulary explorer is turned off')).toBeNull());
+        expect(await screen.findByRole('heading', { name: 'Vocabulary explorer' })).toBeDefined();
+        expect(screen.getByRole('link', { name: 'Vocabulary explorer', current: 'page' })).toBeDefined();
+      } else {
+        expect(await screen.findByText('Vocabulary explorer is turned off')).toBeDefined();
+        expect(screen.queryByRole('link', { name: 'Vocabulary explorer' })).toBeNull();
+      }
     }
   });
 
@@ -163,6 +247,7 @@ describe('App routing', () => {
       expect(screen.getByTestId('em-page')).toBeDefined();
     });
     expect(screen.getByText('shop/checkout')).toBeDefined();
+    expect(screen.queryByRole('navigation', { name: 'Studio navigation' })).toBeNull();
   });
 
   it('decodes percent-encoded path segments', async () => {
@@ -250,6 +335,21 @@ describe('App routing', () => {
     renderApp();
     expect((await screen.findByTestId('decision-record-page')).textContent).toBe('platform|adr|ADR/7');
   });
+
+  it.each(['/decisions/platform/adr', '/decisions/platform/adr/0001'])(
+    'marks Decision logs as the current section on %s and links to the branch dashboard',
+    async (path) => {
+      window.history.replaceState(null, '', `${path}?branch=review`);
+      renderApp();
+      const nav = studioNavigation();
+      const dashboard = within(nav).getByRole('link', { name: 'Decision logs', current: 'location' });
+      expect(dashboard.getAttribute('href')).toBe('/decisions?branch=review');
+      expect(within(nav).queryByRole('link', { current: 'page' })).toBeNull();
+      fireEvent.click(dashboard);
+      await screen.findByTestId('decision-logs-page');
+      expect(within(nav).getByRole('link', { current: 'page' })).toBe(dashboard);
+    },
+  );
 
   // Each of these would otherwise reach the bridge with a token it rejects, or
   // throw from decodeURIComponent on first paint.

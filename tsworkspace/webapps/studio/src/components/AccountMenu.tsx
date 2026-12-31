@@ -1,5 +1,5 @@
 import { LogOut, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -30,7 +30,15 @@ function Avatar({ label, url }: { label?: string; url?: string | null }) {
   return label ? <span aria-hidden="true">{initials(label)}</span> : <UserRound aria-hidden="true" />;
 }
 
-export function AccountMenu({ onSignedOut }: { onSignedOut: () => void }) {
+export function AccountMenu({
+  onSignedOut,
+  ref,
+  children,
+}: {
+  onSignedOut: () => void;
+  ref?: Ref<HTMLButtonElement>;
+  children?: ReactNode;
+}) {
   const [profile, setProfile] = useState<Profile>();
   const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
 
@@ -88,6 +96,7 @@ export function AccountMenu({ onSignedOut }: { onSignedOut: () => void }) {
       )}
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={ref}
           render={
             <Button
               variant="outline"
@@ -110,7 +119,8 @@ export function AccountMenu({ onSignedOut }: { onSignedOut: () => void }) {
               <DropdownMenuSeparator className="my-1" />
             </>
           )}
-          <DropdownMenuItem disabled={state === 'pending'} onClick={signOut}>
+          {children}
+          <DropdownMenuItem className="max-lg:min-h-11" disabled={state === 'pending'} onClick={signOut}>
             <LogOut aria-hidden="true" />
             Sign out
           </DropdownMenuItem>

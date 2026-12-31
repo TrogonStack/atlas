@@ -26,10 +26,11 @@ import { MultiInspector } from '@/components/MultiInspector';
 import { Sidebar } from '@/components/Sidebar';
 import { TopBar } from '@/components/TopBar';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { ValidationInspector } from '@/components/ValidationInspector';
 import { ValidationSummary } from '@/components/ValidationSummary';
-import { api, type BranchDiffEntry, type ServerInfo } from '@/lib/api';
+import { api, type BranchDiffEntry } from '@/lib/api';
 import { branchStatusLookup, useBranchParam } from '@/lib/branch';
 import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { EMPTY_ISSUE_INDEX, type IssueIndex } from '@/lib/issues';
@@ -38,8 +39,9 @@ import { buildModel, entityKey, hasStreamEvents, type Model } from '@/lib/model'
 import { hasLifecycles } from '@/lib/statemachine';
 import { layoutBoards } from '@/lib/multiboard';
 import type { RealtimeStatus } from '@/lib/realtime';
-import { activeSnapshot, type SnapshotStamp } from '@/lib/snapshot';
+import type { SnapshotStamp } from '@/lib/snapshot';
 import { invalidateEntityHomes } from '@/lib/useEntityHomes';
+import { cn } from '@/lib/utils';
 import { isSafeNamespace } from '../../shared/safe-namespace.mjs';
 
 /** Stable identity for an edge across layout rebuilds (occurrence ids shift). */
@@ -131,10 +133,11 @@ export function ModelShell({
   onAsOfChange,
 }: ModelShellProps) {
   const [internalModel, setInternalModel] = useState<Model>(modelProp ?? EMPTY_MODEL);
-  const [info, setInfo] = useState<ServerInfo>();
   const [featureFlags, setFeatureFlag] = useStudioFeatureFlags();
   const scoped = Boolean(modelProp);
-  const [branch, setBranch] = useBranchParam();
+  const [urlBranch, setBranch] = useBranchParam();
+  // A file can have view and selection parameters, but its branch is immutable.
+  const branch = snapshot ? undefined : urlBranch;
   const [missingBranch, setMissingBranch] = useState<string>();
   const [branchDiffEntries, setBranchDiffEntries] = useState<BranchDiffEntry[]>([]);
   const branchLookup = useMemo(() => branchStatusLookup(branchDiffEntries), [branchDiffEntries]);
@@ -373,30 +376,20 @@ export function ModelShell({
   const focusParamConsumedRef = useRef(false);
 
   useEffect(() => {
+    if (scoped) return;
     const ctrl = new AbortController();
     setError(undefined);
     api
-      .info({ signal: ctrl.signal })
-      .then((result) => {
-        setInfo(result);
-        setError(undefined);
+      .namespaces({ signal: ctrl.signal, branch })
+      .then((r) => {
+        setAllNamespaces(r.namespaces ?? []);
+        setNamespaceLabels(r.labels ?? {});
       })
       .catch((e) => {
         if (e instanceof Error && e.name === 'AbortError') return;
+        console.warn('failed to load namespaces', e);
         setError(e instanceof Error ? e.message : String(e));
       });
-    if (!scoped)
-      api
-        .namespaces({ signal: ctrl.signal, branch })
-        .then((r) => {
-          setAllNamespaces(r.namespaces ?? []);
-          setNamespaceLabels(r.labels ?? {});
-        })
-        .catch((e) => {
-          if (e instanceof Error && e.name === 'AbortError') return;
-          console.warn('failed to load namespaces', e);
-          setError(e instanceof Error ? e.message : String(e));
-        });
     return () => ctrl.abort();
   }, [scoped, branch]);
 
@@ -556,13 +549,14 @@ export function ModelShell({
   // A view with nothing to draw is not offered: an EM without UI screens
   // (or slices for the slice view, plan, and waterfall, or knowledge entities
   // for the domain chart) would put an empty canvas behind a clickable tab.
-  // Board and sequence always show: they are the model itself.
+  // A saved board cannot gain slices later, so omit its empty sequence too.
   const hasSlices = model.entities.some(
     (e) =>
       e.kind === 'commandSlice' || e.kind === 'readModelSlice' || e.kind === 'automationSlice' || e.kind === 'uiSlice',
   );
   const availableViews = VIEWS.filter((v) => {
     if (v === 'ui') return model.entities.some((e) => e.kind === 'ui');
+    if (v === 'sequence' && snapshot) return model.slices.length > 0;
     if (v === 'slice') return model.slices.length > 0;
     if (v === 'plan' || v === 'waterfall') return hasSlices;
     if (v === 'domain')
@@ -570,13 +564,28 @@ export function ModelShell({
     // A saved board is one inlined runtime file without three.js, so it has no 3D views.
     if (v === 'lanes') return featureFlags.laneMesh && !snapshot && model.slices.length > 0;
     if (v === 'towers') return featureFlags.streamTowers && !snapshot && hasStreamEvents(model);
-    if (v === 'states') return featureFlags.stateMachine && hasLifecycles(model);
+    if (v === 'states') return !snapshot && featureFlags.stateMachine && hasLifecycles(model);
     return true;
   });
   // Deep links to a hidden view (?view=ui on a UI-less EM) render the
   // board instead; the param is left alone so it starts working again
   // the moment the model gains that content.
   const activeView = availableViews.includes(view) ? view : 'board';
+  function selectView(next: unknown) {
+    if (isView(next)) setView(next);
+  }
+
+  // Measure the canvas after inspectors take their share. Unmounting the
+  // picker also dismisses its portaled list when the tabs take over.
+  const [compact, setCompact] = useState(false);
+  const measureBoard = useCallback((board: HTMLElement | null) => {
+    if (!board || typeof ResizeObserver === 'undefined') return;
+    const update = () => setCompact(board.clientWidth < 896);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, []);
 
   const selectedEntities = selections
     .filter((s): s is Extract<Selection, { type: 'entity' }> => s.type === 'entity')
@@ -598,14 +607,13 @@ export function ModelShell({
   const soleEdge = resolvedCount === 1 && selectedEdges.length === 1 ? selectedEdges[0] : undefined;
   const [reviewOpen, setReviewOpen] = useState(false);
   // A saved snapshot has no server behind it, so there is no history to list.
-  const historyNamespace = activeSnapshot()
+  const historyNamespace = snapshot
     ? undefined
     : (historyNamespaceProp ?? (namespaces.length === 1 ? namespaces[0] : undefined));
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-dvh flex-col">
       <TopBar
-        info={info}
         realtime={realtime}
         error={error}
         onRefresh={() => (scoped ? onRefetch?.() : refresh(namespaces))}
@@ -643,15 +651,21 @@ export function ModelShell({
       />
       {missingBranch ? (
         <output className="flex items-center gap-2 border-b border-amber-300 bg-amber-100 px-4 py-1.5 text-xs text-amber-900">
-          <span className="min-w-0 truncate">
-            Branch <span className="font-mono">{missingBranch}</span> no longer exists; showing baseline.
+          <span className="min-w-0 wrap-anywhere">
+            Branch <span className="font-mono">{missingBranch}</span> no longer exists. Showing baseline.
           </span>
           <Button variant="ghost" size="sm" onClick={() => setMissingBranch(undefined)}>
             Dismiss
           </Button>
         </output>
       ) : null}
-      <div className="flex min-h-0 flex-1">
+      <div
+        className={cn(
+          'relative flex min-h-0 flex-1',
+          snapshot &&
+            'max-sm:[&>aside]:absolute max-sm:[&>aside]:inset-0 max-sm:[&>aside]:w-full max-sm:[&>aside]:max-w-none max-sm:[&>aside]:border-0',
+        )}
+      >
         {scoped ? null : (
           <Sidebar
             model={model}
@@ -666,8 +680,15 @@ export function ModelShell({
             onSelect={selectAndFocus}
           />
         )}
-        <main className="relative min-w-0 flex-1">
+        <main
+          ref={measureBoard}
+          className={cn(
+            'relative flex min-w-0 flex-1 flex-col',
+            snapshot && (validationOpen || resolvedCount > 0) && 'max-sm:invisible',
+          )}
+        >
           <BoardTopRightHost
+            inline={activeView === 'slice' || activeView === 'states' || activeView === 'waterfall'}
             corner={
               <ValidationSummary
                 issues={issues}
@@ -682,20 +703,24 @@ export function ModelShell({
               />
             }
             switcher={
-              <Tabs
-                value={activeView}
-                onValueChange={(next) => {
-                  if (isView(next)) setView(next);
-                }}
-              >
-                <TabsList aria-label="Model view" className="shadow-sm">
-                  {availableViews.map((v) => (
-                    <TabsTab key={v} value={v}>
-                      {VIEW_LABELS[v]}
-                    </TabsTab>
-                  ))}
-                </TabsList>
-              </Tabs>
+              availableViews.length < 2 ? null : compact ? (
+                <Select
+                  aria-label="Model view"
+                  value={activeView}
+                  items={availableViews.map((value) => ({ value, label: VIEW_LABELS[value] }))}
+                  onValueChange={selectView}
+                />
+              ) : (
+                <Tabs value={activeView} onValueChange={selectView}>
+                  <TabsList aria-label="Model view" className="shadow-sm">
+                    {availableViews.map((v) => (
+                      <TabsTab key={v} value={v}>
+                        {VIEW_LABELS[v]}
+                      </TabsTab>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              )
             }
           >
             <IssuesProvider issues={issues}>
@@ -744,7 +769,13 @@ export function ModelShell({
                   </ErrorBoundary>
                 ) : activeView === 'domain' ? (
                   <ErrorBoundary>
-                    <DomainChartBoard model={model} selections={selections} onSelect={selectEntity} focus={focusReq} />
+                    <DomainChartBoard
+                      model={model}
+                      selections={selections}
+                      onSelect={selectEntity}
+                      onSelectEdge={selectEdge}
+                      focus={focusReq}
+                    />
                   </ErrorBoundary>
                 ) : activeView === 'waterfall' ? (
                   <ErrorBoundary>

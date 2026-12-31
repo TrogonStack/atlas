@@ -18,11 +18,12 @@ swimlane below), rendered live from the gRPC store.
   [vocabulary guide](../../../docs/how-to/explore-standard-vocabularies.md).
 - **Live**: polls the change feed and refreshes the board when the model
   changes.
-- **Export HTML**: saves the open board as one HTML file that opens from
-  disk with no backend. The file is a snapshot: it shows when and where it
-  was taken and does not update. It holds only the board's read responses
-  and the runtime from `build:snapshot`. In dev, the server builds that
-  runtime when you export.
+- Choose **More actions** → **Export HTML** to save an interactive board
+  that opens from disk without a server. Select a card or connection to
+  inspect it. Open **Snapshot** for the model ID, branch, capture time and
+  any complete YAML manifests. The file includes the board, captured
+  validation findings and the runtime from `build:snapshot`. In development,
+  the server builds that runtime when you export.
 - Run `pnpm run build:review` to build the offline board viewer in
   `dist/review`. The Atlas CLI uses it to
   [share an Event Model on a GitHub pull request](../../../docs/how-to/publish-a-pr-assessment.md)
@@ -30,8 +31,9 @@ swimlane below), rendered live from the gRPC store.
 
 ## Feature Preview
 
-Open **Feature Preview** from **Overview** or from a model's **More actions**
-menu. Select a feature and turn its switch on. All previews start off. Each
+Open **Feature Preview** from **Account**, the **Atlas Studio** menu if you
+use an API key, or a model's **More actions** menu. Select a feature and
+turn its switch on. All previews start off. Each
 preference applies immediately and is saved in your browser for Studio at the
 same address.
 
@@ -46,7 +48,7 @@ right-drag to pan, or scroll to zoom.
 Lane mesh appears when the model has slices. Stream towers appears when a
 swimlane holds events. State machine appears when a swimlane declares
 transitions. Disabling the current view returns to the Board. Saved HTML
-snapshots do not include the 3D views.
+snapshots exclude experimental views.
 
 ## Architecture
 

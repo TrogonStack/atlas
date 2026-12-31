@@ -10,6 +10,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 
 import { ApiStatusError } from '@/lib/api';
+import { selectOption } from '@/test/selectOption';
 import { DecisionLogPage } from './DecisionLogPage';
 
 const record = (id: string, over: Record<string, unknown> = {}) => ({
@@ -94,12 +95,11 @@ describe('DecisionLogPage', () => {
     expect(screen.getByRole('rowheader', { name: '..' })).toBeDefined();
   });
 
-  it('links back to the dashboard and keeps the branch', async () => {
+  it('preserves the branch for the request and record links', async () => {
     window.history.replaceState(null, '', '/decisions/platform/adr?branch=review');
     recordsMock.mockResolvedValue({ records: [record('0001')] });
     render(<DecisionLogPage namespace="platform" log="adr" />);
     await screen.findByRole('table');
-    expect(screen.getByRole('link', { name: /Decision logs/ }).getAttribute('href')).toBe('/decisions?branch=review');
     expect(screen.getByRole('link', { name: '0001' }).getAttribute('href')).toBe(
       '/decisions/platform/adr/0001?branch=review',
     );
@@ -115,11 +115,11 @@ describe('DecisionLogPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(requestOf(recordsMock.mock.calls.length - 1).pageToken).toBe('p2'));
 
-    fireEvent.change(screen.getByLabelText('Native status'), { target: { value: 'DECISION_STATUS_SUPERSEDED' } });
+    await selectOption('Native status', 'Superseded');
     await waitFor(() => expect(requestOf(recordsMock.mock.calls.length - 1).status).toBe('DECISION_STATUS_SUPERSEDED'));
     // A token only fits the request that produced it.
     expect(requestOf(recordsMock.mock.calls.length - 1).pageToken).toBeUndefined();
-    fireEvent.change(screen.getByLabelText('Source state'), { target: { value: 'SOURCE_STATE_STALE' } });
+    await selectOption('Source state', 'Stale');
     fireEvent.change(screen.getByLabelText('Decided from'), { target: { value: '2026-01-01' } });
     fireEvent.change(screen.getByLabelText('Decided to'), { target: { value: '2026-12-31' } });
     await waitFor(() =>
@@ -149,7 +149,10 @@ describe('DecisionLogPage', () => {
     render(<DecisionLogPage namespace="platform" log="adr" />);
     await screen.findByText('No record matches these filters in the checked scope');
     expect(requestOf(0)).toMatchObject({ status: 'DECISION_STATUS_ACCEPTED', decidedFrom: { value: '2026-01-01' } });
+    const status = screen.getByRole('combobox', { name: 'Native status' });
+    expect(status.textContent).toBe('Accepted');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(status.textContent).toBe('Any status');
     await waitFor(() => expect(requestOf(recordsMock.mock.calls.length - 1).status).toBeUndefined());
     expect(window.location.search).toBe('');
   });
@@ -214,6 +217,20 @@ describe('DecisionLogPage', () => {
     recordsMock.mockResolvedValue({ records: [] });
     render(<DecisionLogPage namespace="platform" log="adr" />);
     expect(await screen.findByText('No records visible in this log')).toBeDefined();
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull();
+  });
+
+  it('keeps a way back from an empty later page of filtered records', async () => {
+    window.history.replaceState(null, '', '/decisions/platform/adr?status=DECISION_STATUS_ACCEPTED');
+    recordsMock
+      .mockResolvedValueOnce({ records: [record('0001')], nextPageToken: 'p2' })
+      .mockResolvedValueOnce({ records: [] })
+      .mockResolvedValueOnce({ records: [record('0001')] });
+    render(<DecisionLogPage namespace="platform" log="adr" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('This page has no records')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    expect(await screen.findByRole('link', { name: '0001' })).toBeDefined();
   });
 
   it('counts a record it cannot identify instead of hiding it', async () => {
@@ -250,6 +267,7 @@ describe('DecisionLogPage', () => {
     recordsMock.mockResolvedValue({ records: [record('0001')] });
     render(<DecisionLogPage namespace="platform" log="adr" />);
     const alert = await screen.findByRole('alert');
+    expect(screen.queryByText('Loading decision records…')).toBeNull();
     expect(within(alert).getByText('request timed out')).toBeDefined();
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('table')).toBeDefined();
@@ -262,8 +280,8 @@ describe('DecisionLogPage', () => {
       return new Promise(() => {});
     });
     render(<DecisionLogPage namespace="platform" log="adr" />);
-    expect(screen.getByText('Loading records…')).toBeDefined();
-    fireEvent.change(screen.getByLabelText('Native status'), { target: { value: 'DECISION_STATUS_ACCEPTED' } });
+    expect(screen.getByRole('status').textContent).toContain('Loading decision records…');
+    await selectOption('Native status', 'Accepted');
     await waitFor(() => expect(signals).toHaveLength(2));
     expect(signals[0].aborted).toBe(true);
     expect(signals[1].aborted).toBe(false);
@@ -312,10 +330,7 @@ describe('DecisionLogPage', () => {
       recordsMock.mockResolvedValue({ records: [record('0001')] });
       render(<DecisionLogPage namespace="platform" log="adr" />);
       await screen.findByRole('table');
-      const select = screen.getByLabelText('Decision maker') as HTMLSelectElement;
-      await waitFor(() => expect(within(select).getAllByRole('option').length).toBe(3));
-
-      fireEvent.change(select, { target: { value: 'person:platform/ada@3' } });
+      await selectOption('Decision maker', 'Ada Lovelace (person)');
       await waitFor(() =>
         expect(requestOf(recordsMock.mock.calls.length - 1).decisionMaker).toEqual({
           person: { id: { namespace: 'platform', slug: 'ada', version: '3' } },
@@ -323,12 +338,17 @@ describe('DecisionLogPage', () => {
       );
       expect(window.location.search).toBe('?maker=person%3Aplatform%2Fada%403');
 
-      fireEvent.change(select, { target: { value: 'team:platform/core@1' } });
+      await selectOption('Decision maker', 'Core Team (team)');
       await waitFor(() =>
         expect(requestOf(recordsMock.mock.calls.length - 1).decisionMaker).toEqual({
           team: { id: { namespace: 'platform', slug: 'core', version: '1' } },
         }),
       );
+      expect(window.location.search).toBe('?maker=team%3Aplatform%2Fcore%401');
+
+      await selectOption('Decision maker', 'Any decision maker');
+      await waitFor(() => expect(requestOf(recordsMock.mock.calls.length - 1).decisionMaker).toBeUndefined());
+      expect(window.location.search).toBe('');
     });
 
     it('starts from the URL, drops a malformed token, and still lists records when names fail to load', async () => {
@@ -340,7 +360,10 @@ describe('DecisionLogPage', () => {
       expect(requestOf(0).decisionMaker).toEqual({
         team: { id: { namespace: 'platform', slug: 'core', version: '1' } },
       });
-      expect((screen.getByLabelText('Decision maker') as HTMLSelectElement).value).toBe('team:platform/core@1');
+      const maker = screen.getByRole('combobox', { name: 'Decision maker' });
+      expect(maker.textContent).toBe('team:platform/core@1');
+      fireEvent.click(maker);
+      expect(await screen.findByRole('option', { name: 'team:platform/core@1', selected: true })).toBeDefined();
       cleanup();
 
       recordsMock.mockClear();
@@ -348,6 +371,7 @@ describe('DecisionLogPage', () => {
       render(<DecisionLogPage namespace="platform" log="adr" />);
       await screen.findByRole('table');
       expect(requestOf(0).decisionMaker).toBeUndefined();
+      expect(screen.getByRole('combobox', { name: 'Decision maker' })).toHaveProperty('disabled', true);
     });
   });
 });

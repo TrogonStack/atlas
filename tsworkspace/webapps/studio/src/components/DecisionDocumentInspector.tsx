@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Select } from '@/components/ui/select';
 import {
   getDecisionDetail,
   listDecisionAmendments,
@@ -14,6 +15,7 @@ import { downloadBytes } from '@/lib/download';
 import type { Entity } from '@/lib/model';
 import { projectRetainedContent } from '@/lib/retained-content';
 import { responsibilitySubjects } from '@/lib/responsibility';
+import { activeSnapshot } from '@/lib/snapshot';
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -199,24 +201,69 @@ function selections(entity: Entity): DocumentSelection[] {
     }
   return values;
 }
+export function InspectorSelect({
+  label,
+  ...props
+}: {
+  label: string;
+  items: { value: string; label: string }[];
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id}>{label}</label>
+      <Select id={id} variant="field" aria-label={label} {...props} />
+    </div>
+  );
+}
+
+function useExactChoice<T>(choices: { label: string; target: T }[]) {
+  const [selected, setSelected] = useState<string>();
+  const occurrences = new Map<string, number>();
+  const items = choices.map(({ label, target }) => {
+    const key = JSON.stringify(target);
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
+    return { value: `${occurrence}:${key}`, label, target };
+  });
+  const current = items.find((item) => item.value === selected) ?? items[0];
+  return {
+    target: current?.target,
+    field: { items, value: current?.value ?? '', onValueChange: setSelected },
+  };
+}
+
+export function useCatalogSubject(entity: Entity, authored: boolean) {
+  const subjects = authored
+    ? Array.isArray(entity.raw.subjects)
+      ? entity.raw.subjects.flatMap((value) => {
+          const subject = record(value).subject as CatalogSubject | undefined;
+          return subject ? [{ label: 'Authored exact subject', subject }] : [];
+        })
+      : []
+    : responsibilitySubjects(entity);
+  return useExactChoice(
+    subjects.map(({ label, subject }, index) => ({ label: `${label} ${index + 1}`, target: subject })),
+  );
+}
+
+function documentLabel(item: DocumentSelection) {
+  if ('document' in item) return 'Whole document';
+  const { anchorId, expectedDigest } = item.anchor;
+  return `${expectedDigest ? 'Pinned' : 'Unpinned'} anchor · ${anchorId.value}`;
+}
+
 export function DecisionDocumentInspector({ entity, asOf: historicalAsOf }: { entity: Entity; asOf?: string }) {
+  const snapshot = activeSnapshot();
   const asOf = historicalAsOf ?? readAsOfFromUrl();
   const branch = asOf ? undefined : readBranchFromUrl();
   const catalog = entity.kind === 'decision' || entity.kind === 'document';
-  const subjects = catalog
-    ? Array.isArray(entity.raw.subjects)
-      ? entity.raw.subjects.flatMap((value) =>
-          record(value).subject
-            ? [{ label: 'Authored exact subject', subject: record(value).subject as CatalogSubject }]
-            : [],
-        )
-      : []
-    : responsibilitySubjects(entity);
-  const [selected, setSelected] = useState<string>();
-  const [documentChoice, setDocumentChoice] = useState<string>();
-  const subject = subjects.find((item) => JSON.stringify(item.subject) === selected)?.subject ?? subjects[0]?.subject;
-  const documents = selections(entity);
-  const document = documents.find((item) => JSON.stringify(item) === documentChoice) ?? documents[0];
+  const { target: subject, field: subjectField } = useCatalogSubject(entity, catalog);
+  const { target: document, field: documentField } = useExactChoice(
+    selections(entity).map((target) => ({ label: documentLabel(target), target })),
+  );
   const contextKey = JSON.stringify({
     key: entity.key,
     raw: entity.raw,
@@ -229,37 +276,26 @@ export function DecisionDocumentInspector({ entity, asOf: historicalAsOf }: { en
   return (
     <section className="flex flex-col gap-3">
       <h3 className="font-semibold">Decision and Document inspection</h3>
-      <p>
-        Catalog decisions record assertions, not approval authority or implementation evidence. Document selections
-        preserve exact identity and byte pins.
-      </p>
+      {!snapshot && (
+        <p>
+          Catalog decisions record assertions, not approval authority or implementation evidence. Document selections
+          preserve exact identity and byte pins.
+        </p>
+      )}
       {catalog && <Authored entity={entity} />}
-      {subject && (
-        <label className="flex flex-col gap-1">
-          Exact catalog subject
-          <select value={JSON.stringify(subject)} onChange={(event) => setSelected(event.target.value)}>
-            {subjects.map((item, index) => (
-              <option key={JSON.stringify(item.subject)} value={JSON.stringify(item.subject)}>
-                {item.label} {index + 1}
-              </option>
-            ))}
-          </select>
+      {subject && (!snapshot || subjectField.items.length > 1) && (
+        <>
+          <InspectorSelect label="Exact catalog subject" {...subjectField} />
           <Exact value={subject} />
-        </label>
+        </>
       )}
-      {entity.kind === 'document' && (
-        <label className="flex flex-col gap-1">
-          Exact document selection
-          <select value={JSON.stringify(document)} onChange={(event) => setDocumentChoice(event.target.value)}>
-            {documents.map((item) => (
-              <option key={JSON.stringify(item)} value={JSON.stringify(item)}>
-                {JSON.stringify(item)}
-              </option>
-            ))}
-          </select>
-        </label>
+      {entity.kind === 'document' && (!snapshot || documentField.items.length > 1) && (
+        <>
+          <InspectorSelect label="Exact document selection" {...documentField} />
+          {'anchor' in document && <Exact value={document} />}
+        </>
       )}
-      {asOf ? (
+      {snapshot ? null : asOf ? (
         <p>
           Retained historical declarations only. Historical catalog hydration is unavailable; current resolution is not
           historical evidence.

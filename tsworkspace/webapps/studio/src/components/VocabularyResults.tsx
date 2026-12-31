@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Check, ChevronDown, Code2, LibraryBig, Search
 import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import type {
@@ -66,13 +67,11 @@ export function VocabularyDirectory({
             <TabsTab value="concepts">Concepts</TabsTab>
           </TabsList>
           <TabsPanel value="vocabularies">
-            <label className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-xs font-medium text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={sortByMatches}
-                onChange={(event) => changeSort(event.target.checked)}
-                className="accent-primary"
-              />
+            <label
+              htmlFor="sort-by-matches"
+              className="flex cursor-pointer items-center gap-2 border-b border-border px-4 py-2.5 text-xs font-medium text-muted-foreground"
+            >
+              <Checkbox id="sort-by-matches" checked={sortByMatches} onCheckedChange={changeSort} />
               Most matches first
             </label>
             <ul className="divide-y divide-border">
@@ -148,12 +147,11 @@ function TermList({
     <ul className="divide-y divide-border">
       {terms.map((term) => (
         <li key={term.id} className="flex items-start gap-3 px-4 py-4 has-checked:bg-accent/50 sm:px-5">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Select ${term.id}`}
             checked={selected.includes(term.id)}
-            onChange={() => toggle(term.id)}
-            className="mt-1 size-4 shrink-0 cursor-pointer accent-primary"
+            onCheckedChange={() => toggle(term.id)}
+            className="mt-1"
           />
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -399,13 +397,15 @@ export function VocabularyResults({
       </TabsList>
       <TabsPanel value="terms" className="flex flex-col gap-3">
         {showToggle && (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          <label
+            htmlFor="only-matches"
+            className="flex cursor-pointer items-center gap-2 text-sm has-disabled:cursor-not-allowed"
+          >
+            <Checkbox
+              id="only-matches"
               checked={onlyMatches}
               disabled={!groups.some((v) => v.matchedTerms > 0)}
-              onChange={(event) => changeOnlyMatches(event.target.checked)}
-              className="accent-primary"
+              onCheckedChange={changeOnlyMatches}
             />
             Show matching terms only
           </label>

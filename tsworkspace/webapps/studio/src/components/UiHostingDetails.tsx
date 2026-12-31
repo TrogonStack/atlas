@@ -9,8 +9,9 @@ import {
   type SliceOccurrence,
 } from '@/lib/human-interaction';
 import { hasUnambiguousOwnerIdentities, responsibilitySubjects } from '@/lib/responsibility';
+import { activeSnapshot } from '@/lib/snapshot';
 import { contractRecord as record } from '@/lib/specification';
-import { Exact } from './DecisionDocumentInspector';
+import { Exact, InspectorSelect } from './DecisionDocumentInspector';
 import { ExactReference } from './ArchitectureResourceDetails';
 import { hostingConnection, resolveUiHostingSubject, uiHostings, type UiHostingView } from '@/lib/ui-hosting';
 import type { Entity, Model } from '@/lib/model';
@@ -41,20 +42,27 @@ export function UiHostingDetails({
         const found = resolveUiHostingSubject(model, subject);
         return found ? [found] : [];
       });
-  if (!own && !hostings.length) return null;
+  const snapshot = activeSnapshot();
+  if ((!own || snapshot) && !hostings.length) return null;
   const asOf = historicalAsOf ?? readAsOfFromUrl();
   const branch = asOf ? undefined : readBranchFromUrl();
-  const context = JSON.stringify({
-    branch,
-    asOf,
-    key: entity.key,
-    uid: entity.uid,
-    rows: model.entities.map((row) => [row.key, row.uid, row.raw]),
-  });
+  const interactionKey =
+    own &&
+    hostings.length > 0 &&
+    !snapshot &&
+    JSON.stringify({
+      branch,
+      asOf,
+      key: entity.key,
+      uid: entity.uid,
+      rows: model.entities.map((row) => [row.key, row.uid, row.raw]),
+    });
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="font-semibold">UI hosting and human interaction</h3>
-      <p>Authored UI hosting assertions do not establish deployment, permissions or runtime execution.</p>
+      <h3 className="font-semibold">{snapshot ? 'UI hosting' : 'UI hosting and human interaction'}</h3>
+      {!snapshot && (
+        <p>Authored UI hosting assertions do not establish deployment, permissions or runtime execution.</p>
+      )}
       {!hostings.length && <p>No UI hosting assertions in this loaded owner.</p>}
       {hostings.map((item) => (
         <section
@@ -90,7 +98,7 @@ export function UiHostingDetails({
           {item.doc !== undefined && <p className="whitespace-pre-wrap">{item.doc}</p>}
         </section>
       ))}
-      {own && !!hostings.length && (
+      {interactionKey && (
         <>
           <p>
             Select an exact hosting and a complete slice tuple before checking an interaction. Loaded memberships do not
@@ -99,7 +107,7 @@ export function UiHostingDetails({
           {asOf ? (
             <p>Retained historical hosting only. Current interaction inspection is unavailable for historical views.</p>
           ) : (
-            <InteractionCheck key={context} hostings={hostings} model={model} branch={branch} />
+            <InteractionCheck key={interactionKey} hostings={hostings} model={model} branch={branch} />
           )}
         </>
       )}
@@ -107,30 +115,14 @@ export function UiHostingDetails({
   );
 }
 
-function OccurrenceChoice({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: SliceOccurrence[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Choose an exact occurrence</option>
-        {options.map((item) => (
-          <option key={item.connection.id.value} value={item.connection.id.value}>
-            {item.path}: {item.connection.id.value}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+function occurrenceItems(options: SliceOccurrence[]) {
+  return [
+    { value: '', label: 'Choose an exact occurrence' },
+    ...options.map(({ path, connection }) => ({
+      value: connection.id.value,
+      label: `${path}: ${connection.id.value}`,
+    })),
+  ];
 }
 
 function InteractionCheck({ hostings, model, branch }: { hostings: UiHostingView[]; model: Model; branch?: string }) {
@@ -191,7 +183,17 @@ function InteractionCheck({ hostings, model, branch }: { hostings: UiHostingView
       if (!controller.signal.aborted) setPending(false);
     }
   };
-  const choices = hostings.filter((item) => hostingConnection(item));
+  const choices = hostings.flatMap((item) => {
+    const connection = hostingConnection(item);
+    return connection ? [{ value: connection.id.value, label: `${item.path}: ${connection.id.value}` }] : [];
+  });
+  const chooseSlice = (value: string) => {
+    clear();
+    setSliceKey(value);
+    setPersonaId('');
+    setUiId('');
+    setEndpointId('');
+  };
   const state =
     result?.state === 'CATALOG_RESOLUTION_STATE_RESOLVED'
       ? 'Resolved checked path'
@@ -203,83 +205,63 @@ function InteractionCheck({ hostings, model, branch }: { hostings: UiHostingView
   return (
     <section className="flex flex-col gap-3">
       <p>Choices below are limited to loaded owners. Only the backend check resolves the selected interaction.</p>
-      <label className="flex flex-col gap-1">
-        Exact hosting occurrence
-        <select
-          value={hostingId}
-          onChange={(event) => {
-            clear();
-            setHostingId(event.target.value);
-          }}
-        >
-          <option value="">Choose an exact hosting</option>
-          {choices.map((item) => (
-            <option key={item.connectionId} value={item.connectionId}>
-              {item.path}: {item.connectionId}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        Human path type
-        <select
-          value={pathType}
-          onChange={(event) => {
-            clear();
-            setPathType(event.target.value as HumanPathType);
-            setSliceKey('');
-            setPersonaId('');
-            setUiId('');
-            setEndpointId('');
-          }}
-        >
-          <option value="issuance">Human issuance</option>
-          <option value="display">Human display</option>
-        </select>
-      </label>
-      <label className="flex flex-col gap-1">
-        Exact slice owner
-        <select
-          value={sliceKey}
-          onChange={(event) => {
-            clear();
-            setSliceKey(event.target.value);
-            setPersonaId('');
-            setUiId('');
-            setEndpointId('');
-          }}
-        >
-          <option value="">Choose an exact slice</option>
-          {slices.map((owner) => (
-            <option key={owner.key} value={owner.key}>
-              {owner.title}: {owner.id.namespace}/{owner.id.slug}@{owner.id.version} ({owner.uid})
-            </option>
-          ))}
-        </select>
-      </label>
-      <OccurrenceChoice
+      <InspectorSelect
+        label="Exact hosting occurrence"
+        items={[{ value: '', label: 'Choose an exact hosting' }, ...choices]}
+        value={hostingId}
+        onValueChange={(value) => {
+          clear();
+          setHostingId(value);
+        }}
+      />
+      <InspectorSelect
+        label="Human path type"
+        items={[
+          { value: 'issuance', label: 'Human issuance' },
+          { value: 'display', label: 'Human display' },
+        ]}
+        value={pathType}
+        onValueChange={(value) => {
+          if (value !== 'issuance' && value !== 'display') return;
+          setPathType(value);
+          chooseSlice('');
+        }}
+      />
+      <InspectorSelect
+        label="Exact slice owner"
+        items={[
+          { value: '', label: 'Choose an exact slice' },
+          ...slices.map((owner) => ({
+            value: owner.key,
+            label: `${owner.title}: ${owner.id.namespace}/${owner.id.slug}@${owner.id.version} (${owner.uid})`,
+          })),
+        ]}
+        value={sliceKey}
+        onValueChange={chooseSlice}
+      />
+      <InspectorSelect
         label="Persona occurrence"
-        options={personas}
+        items={occurrenceItems(personas)}
         value={personaId}
-        onChange={(value) => {
+        onValueChange={(value) => {
           clear();
           setPersonaId(value);
         }}
       />
-      <OccurrenceChoice
+      <InspectorSelect
         label="UI occurrence"
-        options={uis}
+        items={occurrenceItems(uis)}
         value={uiId}
-        onChange={(value) => {
+        onValueChange={(value) => {
           clear();
           setUiId(value);
         }}
       />
-      <OccurrenceChoice
+      <InspectorSelect
         label={pathType === 'issuance' ? 'Command occurrence' : 'ReadModel observation occurrence'}
-        options={endpoints}
+        items={occurrenceItems(endpoints)}
         value={endpointId}
-        onChange={(value) => {
+        onValueChange={(value) => {
           clear();
           setEndpointId(value);
         }}

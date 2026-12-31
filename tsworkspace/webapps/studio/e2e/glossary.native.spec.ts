@@ -261,7 +261,8 @@ test('authenticated glossary review preserves exact published, draft and stale-s
     );
     await exactLabel.fill('');
     await page.getByRole('textbox', { name: 'Audience', exact: true }).fill('customer');
-    await page.getByRole('combobox', { name: 'Compare with context' }).selectOption(fixture.namespace);
+    await page.getByRole('combobox', { name: 'Compare with context' }).click();
+    await page.getByRole('option', { name: fixture.namespace, exact: true }).click();
     await page.getByRole('textbox', { name: 'Comparison audience', exact: true }).fill('code');
     const comparisonObserved = observeRpc(page, AtlasService.method.compareGlossaries);
     await page.getByRole('button', { name: 'Compare contexts', exact: true }).click();

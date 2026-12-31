@@ -125,56 +125,127 @@ test.describe('Overview to board flow', () => {
     await expect(trigger).toBeFocused();
   });
 
+  test('phone model controls keep the branch menu onscreen and preserve the view on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/em/shop/order-service');
+    const branch = page.getByRole('button', { name: 'Branch: baseline' });
+    await expect(branch).toBeInViewport({ ratio: 1 });
+    const title = page.getByRole('banner').getByText('Order Service', { exact: true });
+    await expect(title).toBeVisible();
+    await expect(page.locator('.react-flow__minimap')).toBeHidden();
+    await expect(page.getByRole('combobox', { name: 'Scenario overlay' })).toHaveCount(0);
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await branch.click();
+    await expect(page.getByRole('button', { name: /^baseline/i })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(branch).toBeFocused();
+    await expect(branch).toHaveAttribute('aria-expanded', 'false');
+
+    const switcher = page.getByRole('combobox', { name: 'Model view' });
+    await switcher.press('Enter');
+    await page.getByRole('option', { name: 'Sequence' }).click();
+    await expect(page.getByText('Nothing to sequence yet')).toBeVisible();
+    await expect(switcher).toHaveText('Sequence');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await switcher.click();
+    await expect(page.getByRole('listbox', { name: 'Model view' })).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole('listbox', { name: 'Model view' })).toBeHidden();
+    await expect(switcher).toBeHidden();
+    await expect(page.getByRole('tab', { name: 'Sequence', selected: true })).toBeVisible();
+  });
+
+  test('a wrapped Slice toolbar keeps the board clear and preserves storyboard groups', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const id = (slug: string) => ({ namespace: 'shop', slug, version: '1' });
+    const entities = [
+      ...EVENT_MODEL_FIXTURE.entities,
+      ...['create', 'cancel'].map((slug) => ({ commandSlice: { id: id(slug), title: `${slug} customer order` } })),
+      { storyboard: { id: id('checkout'), title: 'Checkout', slices: [{ id: id('create') }] } },
+    ];
+    await page.route('/api/event-model/**', (route) => route.fulfill({ json: { entities } }));
+    await page.goto('/em/shop/order-service?view=slice');
+    const picker = page.getByRole('combobox', { name: 'Slice', exact: true });
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    const toolbar = await page.getByTestId('board-toolbar').boundingBox();
+    const canvas = await page.getByTestId('slice-canvas').boundingBox();
+    if (!toolbar || !canvas) throw new Error('Missing Slice view bounds');
+    expect(canvas.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+    await picker.click();
+    const menu = page.getByRole('listbox', { name: 'Slice' });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(menu.getByRole('group', { name: 'Checkout' })).toContainText('create customer order');
+    await menu.getByRole('group', { name: 'In no storyboard' }).getByRole('option').click();
+    await expect(picker).toContainText('cancel customer order');
+    await expect.poll(() => new URL(page.url()).searchParams.get('slice')).toBe('shop/cancel');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+
   test('the overview shows one view at a time, landing on the model list', async ({ page }) => {
     await page.goto('/');
-    const modelsHeading = page.getByRole('heading', { name: /Event Models/ });
+    const model = page.getByRole('link', { name: /order service/i });
     const board = page.locator('.react-flow');
 
-    await expect(modelsHeading).toBeVisible();
+    await expect(model).toBeVisible();
+    await expect(page.getByText(/^event models\s*\(/i)).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Models', selected: true })).toBeVisible();
     await expect(board).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'Domain chart' }).click();
     await expect(page).toHaveURL(/\?mode=chart$/);
-    await expect(page.getByText('No domains mapped yet')).toBeVisible();
-    await expect(modelsHeading).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'No domains mapped yet', level: 2 })).toBeVisible();
+    await expect(board).toHaveCount(0);
+    await expect(model).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'Contexts' }).click();
     await expect(page).toHaveURL(/\?mode=contexts$/);
-    await expect(page.getByText('No bounded contexts yet')).toBeVisible();
-    await expect(modelsHeading).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'No bounded contexts yet', level: 2 })).toBeVisible();
+    await expect(board).toHaveCount(0);
+    await expect(model).toHaveCount(0);
 
     await page.getByRole('tab', { name: 'Models' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(modelsHeading).toBeVisible();
+    await expect(model).toBeVisible();
     await expect(board).toHaveCount(0);
   });
 
-  test('the overview boards take real height, so their empty states stay inside them', async ({ page }) => {
+  test('populated Overview boards fill the space beside the sidebar and below search', async ({ page }) => {
+    const viewport = { width: 2000, height: 1184 };
+    await page.setViewportSize(viewport);
+    const boundedContext = { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' };
+    await page.route('/api/overview', (route) =>
+      route.fulfill({ json: { entities: [...OVERVIEW_FIXTURE.entities, { boundedContext }] } }),
+    );
     await page.goto('/?mode=chart');
     const search = page.getByRole('textbox', { name: 'Search models and entities' });
-    const chartCard = page.getByText('No domains mapped yet');
-    const chartLegend = page.getByText(/^realizes: /);
-    await expect(chartCard).toBeVisible();
+    const main = page.getByRole('main');
+    const board = main.locator('.react-flow');
+    const node = board.getByText('Orders', { exact: true });
+    for (const [tab, legendText] of [
+      ['Domain chart', /^realizes: /],
+      ['Contexts', /^published events into subscription views$/],
+    ] as const) {
+      await page.getByRole('tab', { name: tab, exact: true }).click();
+      await expect(node).toBeVisible();
+      await expect(node).toBeInViewport({ ratio: 1 });
+      await expect(board).toBeInViewport({ ratio: 1 });
+      await expect(board.locator('.react-flow__controls')).toBeInViewport({ ratio: 1 });
+      const legend = main.getByText(legendText);
+      await expect(legend).toBeInViewport({ ratio: 1 });
 
-    const searchBox = await search.boundingBox();
-    const cardBox = await chartCard.boundingBox();
-    const legendBox = await chartLegend.boundingBox();
-    if (!searchBox || !cardBox || !legendBox)
-      throw new Error('Search box, empty state, or legend has no visible bounds');
-    expect(cardBox.y).toBeGreaterThan(searchBox.y + searchBox.height);
-    expect(legendBox.y).toBeGreaterThan(cardBox.y + cardBox.height);
-
-    await page.getByRole('tab', { name: 'Contexts' }).click();
-    const contextsCard = page.getByText('No bounded contexts yet');
-    const contextsLegend = page.getByText('published events into subscription views');
-    await expect(contextsCard).toBeVisible();
-
-    const contextsCardBox = await contextsCard.boundingBox();
-    const contextsLegendBox = await contextsLegend.boundingBox();
-    if (!contextsCardBox || !contextsLegendBox)
-      throw new Error('Context map empty state or legend has no visible bounds');
-    expect(contextsCardBox.y).toBeGreaterThan(searchBox.y + searchBox.height);
-    expect(contextsLegendBox.y).toBeGreaterThan(contextsCardBox.y + contextsCardBox.height);
+      const sidebar = await page.getByRole('banner').boundingBox();
+      const field = await search.boundingBox();
+      const canvas = await board.boundingBox();
+      const label = await node.boundingBox();
+      const key = await legend.boundingBox();
+      if (!sidebar || !field || !canvas || !label || !key) throw new Error(`Missing layout bounds for ${tab}`);
+      expect(canvas).toEqual(await main.boundingBox());
+      expect(canvas.x).toBe(sidebar.x + sidebar.width);
+      expect(canvas.x + canvas.width).toBe(viewport.width);
+      expect(canvas.y).toBeGreaterThan(field.y + field.height);
+      expect(canvas.y + canvas.height).toBe(viewport.height);
+      expect(canvas.height).toBeGreaterThan(viewport.height / 2);
+      expect(key.y).toBeGreaterThan(label.y + label.height);
+    }
   });
 });

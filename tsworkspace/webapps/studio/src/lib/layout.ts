@@ -155,6 +155,7 @@ export interface BoardEdgeData extends Record<string, unknown> {
   doc: string;
   metadata: unknown[];
   connectionId?: ConnectionId;
+  subscription?: { views: string[]; events: string[]; intent?: string };
   source: Entity;
   target: Entity;
   slice?: Entity;
@@ -778,11 +779,13 @@ interface VisualLayout {
   boardW: number;
 }
 
-function buildVisualLayout(lanes: Lane[], occs: OccurrenceMap, slices: Slice[]): VisualLayout {
+function buildVisualLayout(lanes: Lane[], occs: OccurrenceMap, slices: Slice[], omitEmptyLanes: boolean): VisualLayout {
   // Lane heights derive from the deepest stack in that lane. stackDepth keys
   // are `${lane}:${col}:${stack}` so we read the third segment to find the
   // deepest vertical occupant in each lane.
-  const laneDepth = lanes.map(() => 1);
+  // A persona or stream is inspectable even without cards. Generated rows
+  // such as Automation need no space in a saved board until they hold a card.
+  const laneDepth: number[] = lanes.map((lane) => (omitEmptyLanes && !lane.entity ? 0 : 1));
   for (const sk of occs.stackDepth.keys()) {
     const parts = sk.split(':');
     const lane = Number(parts[0]);
@@ -793,9 +796,9 @@ function buildVisualLayout(lanes: Lane[], occs: OccurrenceMap, slices: Slice[]):
   let y = 0;
   lanes.forEach((_, i) => {
     laneY[i] = y;
-    y += laneHeight(laneDepth[i]) + LANE_GAP;
+    if (laneDepth[i]) y += laneHeight(laneDepth[i]) + LANE_GAP;
   });
-  const boardH = y - LANE_GAP;
+  const boardH = Math.max(0, y - LANE_GAP);
 
   // Columns are time keys (synthesized occurrences live at fractional cols);
   // each distinct key gets its own full-width slot so nothing overlaps.
@@ -844,17 +847,19 @@ function snapX(start: number, end: number, totalCols: number): { xStart: number;
 }
 
 function buildLaneNodes(lanes: Lane[], laneY: number[], laneDepth: number[], boardW: number): Node[] {
-  return lanes.map((lane, i) => ({
-    id: `lane:${lane.id}`,
-    type: 'lane',
-    position: { x: -LANE_LABEL_W, y: laneY[i] },
-    data: { label: lane.label, glyph: lane.glyph, tint: lane.tint, entity: lane.entity } satisfies LaneData,
-    width: boardW,
-    height: laneHeight(laneDepth[i]),
-    selectable: false,
-    draggable: false,
-    zIndex: -10,
-  }));
+  return lanes
+    .map((lane, i) => ({
+      id: `lane:${lane.id}`,
+      type: 'lane',
+      position: { x: -LANE_LABEL_W, y: laneY[i] },
+      data: { label: lane.label, glyph: lane.glyph, tint: lane.tint, entity: lane.entity } satisfies LaneData,
+      width: boardW,
+      height: laneHeight(laneDepth[i]),
+      selectable: false,
+      draggable: false,
+      zIndex: -10,
+    }))
+    .filter((_, i) => laneDepth[i] > 0);
 }
 
 function buildSliceAndBandHeaders(
@@ -884,7 +889,7 @@ function buildSliceAndBandHeaders(
       height: HEADER_H,
       draggable: false,
     });
-    if (col % 2 === 1) {
+    if (col % 2 === 1 && boardH > 0) {
       out.push({
         id: `band:${col}`,
         type: 'band',
@@ -1204,7 +1209,10 @@ function buildEdges(occs: OccurrenceMap, _model: Model, slices: Slice[], rmLinks
 // =============================================================================
 // Orchestrator.
 // =============================================================================
-export function layoutBoard(model: Model, options?: { repeatCommands: boolean }): { nodes: Node[]; edges: Edge[] } {
+export function layoutBoard(
+  model: Model,
+  options?: { repeatCommands?: boolean; omitEmptyLanes?: boolean },
+): { nodes: Node[]; edges: Edge[] } {
   const bySlug = buildLatestBySlug(model);
   const { lanes, laneFor } = buildLaneMap(model, bySlug);
   const slices = orderedSlices(model);
@@ -1217,7 +1225,7 @@ export function layoutBoard(model: Model, options?: { repeatCommands: boolean })
   placeUnwiredEntities(occs, bySlug, slices, laneFor);
 
   const { links: rmLinks, sliceGaps } = resolveRmLinks(occs, slices, bySlug);
-  const visual = buildVisualLayout(lanes, occs, slices);
+  const visual = buildVisualLayout(lanes, occs, slices, options?.omitEmptyLanes ?? false);
 
   const staleRefsBySlice = new Map<string, number>();
   for (const slice of slices) {

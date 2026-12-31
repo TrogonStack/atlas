@@ -19,40 +19,44 @@
 //     and to nobody else, so a client with a scoped key sees it as simply not
 //     existing. That is invisible from every other screen.
 import { FolderTree, SearchX } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StudioPage } from '@/components/StudioPage';
+import { tableClass } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
+import { PageEmptyState } from '@/components/ui/empty-state';
+import { SearchInput } from '@/components/ui/input';
+import { LoadingStatus, PageLoading } from '@/components/ui/loading-state';
 import { api, type NamespaceRegistryRow } from '@/lib/api';
 import { ownerLabel } from '@/lib/namespace-owner';
+import { cn } from '@/lib/utils';
 
 export function NamespacesPage() {
   const [rows, setRows] = useState<NamespaceRegistryRow[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const res = await api.namespaceRegistry({ signal });
-      if (signal?.aborted) return;
-      setRows(res.namespaces ?? []);
-      setError(null);
-    } catch (e) {
-      if (signal?.aborted || (e as Error)?.name === 'AbortError') return;
-      setError((e as Error).message);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
+  const filterInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
-    void load(ctrl.signal);
+    setLoading(true);
+    setError(null);
+    api.namespaceRegistry({ signal: ctrl.signal }).then(
+      (res) => {
+        if (ctrl.signal.aborted) return;
+        setRows(res.namespaces ?? []);
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        setError(e instanceof Error ? e.message : String(e));
+        setLoading(false);
+      },
+    );
     return () => ctrl.abort();
-  }, [load]);
+  }, [attempt]);
 
   const visible = useMemo(() => {
     if (rows == null) return [];
@@ -67,29 +71,28 @@ export function NamespacesPage() {
   const unregistered = useMemo(() => (rows ?? []).filter((r) => !r.registered), [rows]);
 
   return (
-    <div className="flex min-h-screen flex-col gap-6 bg-background p-6">
-      <header className="flex flex-col gap-1">
-        <div className="flex items-center gap-3">
-          <a href="/" className="text-xs text-muted-foreground hover:text-foreground">
-            &lsaquo; Overview
-          </a>
-          <h1 className="text-sm font-semibold tracking-tight">Namespaces</h1>
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>
-            Refresh
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          A namespace belongs to exactly one owner, and a key sees only what its owner owns.
-        </p>
-      </header>
-
+    <StudioPage
+      section="namespaces"
+      actions={
+        rows && rows.length > 0 ? (
+          <SearchInput
+            ref={filterInput}
+            placeholder="Filter by name, owner, or ID"
+            aria-label="filter namespaces"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        ) : null
+      }
+      onRefresh={() => setAttempt((current) => current + 1)}
+      footer={
+        rows && rows.length > 0 ? <p>A scoped key shows only the namespaces that belong to its owner.</p> : undefined
+      }
+    >
       {error ? (
-        <output
-          aria-live="polite"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
           {error}
-        </output>
+        </p>
       ) : null}
 
       {unregistered.length > 0 ? (
@@ -105,7 +108,7 @@ export function NamespacesPage() {
           </p>
           <ul className="flex flex-wrap gap-2 text-xs text-amber-900">
             {unregistered.map((r) => (
-              <li key={r.name} className="font-mono">
+              <li key={r.name} className="wrap-anywhere font-mono">
                 {r.name}
               </li>
             ))}
@@ -113,70 +116,84 @@ export function NamespacesPage() {
         </section>
       ) : null}
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold">Registry</h2>
-          <Input
-            className="ml-auto w-64"
-            placeholder="Filter by name, owner, or id"
-            aria-label="filter namespaces"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
-
-        {rows == null ? (
-          loading ? (
-            <output aria-live="polite" className="text-xs text-muted-foreground">
-              Loading…
-            </output>
-          ) : null
-        ) : visible.length === 0 ? (
-          <div className="flex justify-center py-10">
-            {rows.length === 0 ? (
-              <EmptyState icon={FolderTree} title="No namespaces yet">
-                Namespaces appear here once the store holds entities or the registry has rows.
-              </EmptyState>
-            ) : (
-              <EmptyState icon={SearchX} title="No namespace matches that filter">
-                The filter checks name, owner, and id. Clear it to see all {rows.length} namespaces.
-              </EmptyState>
-            )}
-          </div>
+      {loading ? (
+        visible.length > 0 ? (
+          <LoadingStatus>Refreshing namespaces…</LoadingStatus>
         ) : (
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="py-2 font-medium">Name</th>
-                <th className="py-2 font-medium">Owner</th>
-                <th className="py-2 font-medium">Id</th>
-                <th className="py-2 text-right font-medium">Entities</th>
+          <PageLoading>Loading namespaces…</PageLoading>
+        )
+      ) : null}
+      {!loading && !error && rows && visible.length === 0 ? (
+        rows.length === 0 ? (
+          <PageEmptyState icon={FolderTree} title="No namespaces yet">
+            Ask an agent to register a namespace or add entities to the store.
+          </PageEmptyState>
+        ) : (
+          <PageEmptyState
+            icon={SearchX}
+            title="No namespace matches that filter"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setFilter('');
+                  filterInput.current?.focus();
+                }}
+              >
+                Clear filter
+              </Button>
+            }
+          >
+            The filter checks name, owner, and ID.{' '}
+            {rows.length === 1 ? 'Clear it to see the namespace.' : `Clear it to see all ${rows.length} namespaces.`}
+          </PageEmptyState>
+        )
+      ) : null}
+      {visible.length > 0 ? (
+        <div className={cn(tableClass.card, 'overflow-x-auto')}>
+          <table className={tableClass.table}>
+            <caption className="sr-only">Namespace registry</caption>
+            <thead className={tableClass.head}>
+              <tr className="border-b border-border">
+                <th scope="col" className={tableClass.th}>
+                  Name
+                </th>
+                <th scope="col" className={tableClass.th}>
+                  Owner
+                </th>
+                <th scope="col" className={tableClass.th}>
+                  ID
+                </th>
+                <th scope="col" className={cn(tableClass.th, 'text-right')}>
+                  Entities
+                </th>
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
-                <tr key={row.id || `unregistered:${row.name}`} className="border-b border-border/60">
-                  <td className="py-2">
-                    <span className="font-medium">{row.name}</span>
+                <tr key={row.id || `unregistered:${row.name}`} className={tableClass.row}>
+                  <th scope="row" className={cn(tableClass.cell, 'text-left font-medium')}>
+                    {row.name}
                     {row.registered ? null : (
                       <Badge variant="outline" className="ml-2 border-amber-300 text-amber-700">
                         unregistered
                       </Badge>
                     )}
+                  </th>
+                  <td className={cn(tableClass.cell, 'text-muted-foreground')}>
+                    {row.registered ? ownerLabel(row) : 'no owner'}
                   </td>
-                  <td className="py-2 text-muted-foreground">{row.registered ? ownerLabel(row) : 'no owner'}</td>
-                  <td className="py-2 font-mono text-[11px] text-muted-foreground">{row.id || 'not minted'}</td>
-                  <td className="py-2 text-right tabular-nums text-muted-foreground">{row.entityCount}</td>
+                  <td className={cn(tableClass.cell, 'font-mono text-xs text-muted-foreground')}>
+                    {row.id || 'not minted'}
+                  </td>
+                  <td className={cn(tableClass.cell, 'text-right tabular-nums')}>{row.entityCount}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Registering, claiming, and moving namespaces are agent operations. A move re-parents one registry row and
-          rewrites no entities, and the server admits it from an unrestricted agent key only.
-        </p>
-      </section>
-    </div>
+        </div>
+      ) : null}
+    </StudioPage>
   );
 }

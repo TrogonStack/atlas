@@ -5,6 +5,7 @@ import { kindStyle } from '@/components/canvas/StickyNode';
 import { Button } from '@/components/ui/button';
 import type { Issue, IssueIndex, Severity } from '@/lib/issues';
 import type { Model } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 import { cn } from '@/lib/utils';
 
 const SEVERITY_COLOR: Record<Severity, string> = {
@@ -32,6 +33,8 @@ export function ValidationInspector({
   canSelect?: (subject: NonNullable<Issue['subject']>) => boolean;
 }) {
   const [severity, setSeverity] = useState<(typeof FILTERS)[number]>('all');
+  const snapshot = activeSnapshot();
+  const filters = snapshot ? FILTERS.filter((value) => value === 'all' || issues.counts[value] > 0) : FILTERS;
   const findings = severity === 'all' ? issues.all : issues.all.filter((issue) => issue.severity === severity);
 
   return (
@@ -43,15 +46,17 @@ export function ValidationInspector({
       <div className="flex items-start justify-between gap-2 border-b border-border p-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-base font-semibold leading-tight">Validation findings</h2>
-          {!issues.error ? <p className="text-xs text-muted-foreground">{issues.all.length} findings</p> : null}
+          {!issues.error && !snapshot ? (
+            <p className="text-xs text-muted-foreground">{issues.all.length} findings</p>
+          ) : null}
         </div>
         <Button variant="ghost" size="icon" aria-label="Close validation findings" onClick={onClose}>
           <X />
         </Button>
       </div>
-      {!issues.error && issues.all.length > 0 ? (
+      {!issues.error && issues.all.length > 0 && filters.length > 2 ? (
         <fieldset className="flex flex-wrap gap-1 border-b border-border p-4" aria-label="Filter findings by severity">
-          {FILTERS.map((value) => (
+          {filters.map((value) => (
             <button
               key={value}
               type="button"

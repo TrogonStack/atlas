@@ -37,6 +37,7 @@ export function BranchBar({
   const [branches, setBranches] = useState<BranchInfo[]>();
   const [error, setError] = useState<string>();
   const containerRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -58,24 +59,36 @@ export function BranchBar({
 
   useEffect(() => {
     if (!open) return;
+    const container = containerRef.current;
     const onDocClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
+      if (!container?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
     };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    container?.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      container?.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative flex min-w-0 items-center gap-2">
+    <div ref={containerRef} className="flex min-w-0 items-center gap-1.5 max-sm:flex-1 sm:relative sm:gap-2">
       {/* The name yields to the bar: it shrinks and ellipsizes with the available width, and caps so it cannot hog a wide bar either. */}
       <Button
+        ref={trigger}
         variant="outline"
         size="sm"
         aria-label={branch ? `Branch: ${branch}, read-only preview` : 'Branch: baseline'}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'min-w-0',
+          'min-w-0 max-sm:h-10 max-sm:flex-1 max-sm:justify-between max-sm:gap-1 max-sm:px-2',
           branch && 'border-amber-400 bg-amber-100 text-amber-900 hover:bg-amber-200 hover:text-amber-900',
         )}
       >
@@ -89,12 +102,12 @@ export function BranchBar({
         <ChevronDown className="opacity-60" />
       </Button>
       {branch && onOpenReview ? (
-        <Button variant="outline" size="sm" onClick={onOpenReview}>
+        <Button variant="outline" size="sm" className="shrink-0 max-sm:h-10 max-sm:px-2" onClick={onOpenReview}>
           Review
         </Button>
       ) : null}
       {open ? (
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 rounded-md border border-border bg-card p-1 shadow-md">
+        <div className="absolute inset-x-3 top-full z-20 mt-1 max-h-[min(22rem,calc(100dvh-7rem))] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-1 shadow-lg max-sm:[&_button]:min-h-10 sm:right-0 sm:left-auto sm:w-72">
           <button
             type="button"
             onClick={() => {
@@ -133,8 +146,12 @@ export function BranchBar({
                 <span className="truncate font-mono">{b.name}</span>
                 {branch === b.name ? <CurrentBadge /> : null}
               </span>
-              {b.doc ? <span className="truncate text-[10px] font-normal text-muted-foreground">{b.doc}</span> : null}
-              <span className="text-[9px] text-muted-foreground">{b.deltaCount} change(s)</span>
+              {b.doc ? (
+                <span className="max-w-full truncate text-xs font-normal text-muted-foreground">{b.doc}</span>
+              ) : null}
+              <span className="text-[11px] text-muted-foreground">
+                {b.deltaCount} {b.deltaCount === 1 ? 'change' : 'changes'}
+              </span>
             </button>
           ))}
         </div>
