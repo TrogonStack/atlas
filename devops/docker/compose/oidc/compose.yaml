@@ -81,6 +81,7 @@ services:
       TROGON_ATLAS_GRPC: http://127.0.0.1:50069
       # The upstream hop stays inside this isolated test namespace.
       TROGON_ATLAS_STUDIO_GRPC_EXTERNALLY_SECURED: "true"
+      TROGON_ATLAS_STUDIO_API_TOKENS: "true"
       TROGON_ATLAS_STUDIO_OIDC_ISSUER: https://127.0.0.1:38444/realms/atlas
       TROGON_ATLAS_STUDIO_OIDC_CLIENT_ID: atlas-studio
       TROGON_ATLAS_STUDIO_OIDC_REDIRECT_URI: >-

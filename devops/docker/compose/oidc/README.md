@@ -33,6 +33,9 @@ TEST_DURATION_SECONDS=3660 mise exec -- python3 -u devops/docker/compose/oidc/ru
 - Anonymous Studio reads return HTTP 401. Chrome signs in through
   Keycloak with S256 PKCE and returns to the requested URL. The browser
   receives a Secure, HttpOnly, SameSite=Lax session cookie.
+- One Studio accepts an API token with no browser session. Beside Alice's
+  session, Bob's token works, and an unmapped token or an unusable
+  Authorization header returns HTTP 401 without falling back to her session.
 - Two tabs read the protected overview while one change stream stays open.
   Keycloak access tokens expire after 20 seconds and refresh tokens rotate
   with reuse disabled. The proxy records only grant categories and HTTP

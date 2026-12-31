@@ -84,6 +84,15 @@ spec:
             {{- else if not (regexMatch "^https://[^/?#[:space:]]" $grpcUrl) }}
             {{- fail "auth.oidc requires an HTTPS config.grpcUrl or config.grpcExternallySecured=true when an external transport protects the gRPC connection" }}
             {{- end }}
+            {{- if hasKey . "apiTokens" }}
+            {{- if not (kindIs "bool" .apiTokens) }}
+            {{- fail "auth.oidc.apiTokens must be a boolean" }}
+            {{- end }}
+            {{- if .apiTokens }}
+            - name: TROGON_ATLAS_STUDIO_API_TOKENS
+              value: "true"
+            {{- end }}
+            {{- end }}
             {{- if hasKey . "maxSessionSeconds" }}
             {{- $maxSessionSeconds := include "trogon-atlas-studio.number" .maxSessionSeconds }}
             {{- if not (regexMatch "^[1-9][0-9]*$" $maxSessionSeconds) }}

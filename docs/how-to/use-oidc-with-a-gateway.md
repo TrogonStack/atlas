@@ -190,6 +190,39 @@ back in, so reloading after **Sign out** undoes it. Set
 `TROGON_ATLAS_STUDIO_OIDC_AUTO_LOGIN=false`, or `auth.oidc.autoLogin: false`
 in Helm, to show a **Sign in** page and wait instead.
 
+## Accept API tokens beside browser sign-in
+
+By default, a Studio that owns browser sign-in refuses every request with an
+`Authorization` header. To serve people and API clients from one Studio, set
+`TROGON_ATLAS_STUDIO_API_TOKENS=true`, or `auth.oidc.apiTokens: true` in the
+Studio chart.
+
+Each request to a protected `/api` route then uses exactly one credential:
+
+- With an `Authorization` header, only that header counts. Studio forwards the
+  token to Atlas Server, which verifies it and resolves its principal. It can be
+  an API key or an access token that Atlas Server accepts.
+- An unusable header or a rejected token returns HTTP 401. Routes under
+  `/api/rpc` return gRPC status `UNAUTHENTICATED` (16) with HTTP 200 instead, so
+  check `grpc-status` there. Studio never falls back to the browser session sent
+  with the request.
+- Without the header, the browser session works as before.
+
+`/api/info` is public. It ignores the `Authorization` header, so do not use it to
+check a token.
+
+Pages and the routes under `/auth/` belong to browser sign-in and do not accept
+API tokens. Keep the ingress from adding an `Authorization` header, including
+HTTP Basic, because every browser request would then be refused.
+
+To check both methods, sign in with the browser, then call the same Studio with
+a token:
+
+```sh
+curl -H "Authorization: Bearer $TROGON_ATLAS_AUTH_TOKEN" \
+  https://studio.example.org/api/overview
+```
+
 ## Verify attribution
 
 1. Sign in as different people and check that each sees the expected

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/api', () => ({
@@ -595,10 +595,12 @@ describe('OverviewPage', () => {
       vi.mocked(api.validateProject).mockResolvedValue(STRATEGIC_REPORT);
       render(<OverviewPage />);
       await screen.findByTestId('context-map-board');
-      expect(api.validateProject).toHaveBeenCalledTimes(3);
+      await waitFor(() => expect(api.validateProject).toHaveBeenCalledTimes(3));
       fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
-      expect(screen.getByTestId('domain-chart-board').getAttribute('data-findings')).toBe(
-        'DOMAIN_IN_CONTEXT_NAMESPACE',
+      await waitFor(() =>
+        expect(screen.getByTestId('domain-chart-board').getAttribute('data-findings')).toBe(
+          'DOMAIN_IN_CONTEXT_NAMESPACE',
+        ),
       );
       expect(api.validateProject).toHaveBeenCalledTimes(3);
     });
