@@ -197,14 +197,19 @@ By default, a Studio that owns browser sign-in refuses every request with an
 `TROGON_ATLAS_STUDIO_API_TOKENS=true`, or `auth.oidc.apiTokens: true` in the
 Studio chart.
 
-Each request to `/api` then uses exactly one credential:
+Each request to a protected `/api` route then uses exactly one credential:
 
 - With an `Authorization` header, only that header counts. Studio forwards the
   token to Atlas Server, which verifies it and resolves its principal. It can be
   an API key or an access token that Atlas Server accepts.
-- An unusable header or a rejected token returns HTTP 401. Studio never falls
-  back to the browser session sent with the request.
+- An unusable header or a rejected token returns HTTP 401. Routes under
+  `/api/rpc` return gRPC status `UNAUTHENTICATED` (16) with HTTP 200 instead, so
+  check `grpc-status` there. Studio never falls back to the browser session sent
+  with the request.
 - Without the header, the browser session works as before.
+
+`/api/info` is public. It ignores the `Authorization` header, so do not use it to
+check a token.
 
 Pages and the routes under `/auth/` belong to browser sign-in and do not accept
 API tokens. Keep the ingress from adding an `Authorization` header, including

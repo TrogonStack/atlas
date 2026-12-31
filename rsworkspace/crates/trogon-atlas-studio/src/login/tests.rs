@@ -591,7 +591,7 @@ async fn studio_protects_boards_and_api_with_the_same_browser_session() {
 #[tokio::test]
 async fn without_auto_login_signing_in_waits_for_the_person() {
     let login = login_with(None, false);
-    let (routes, _stop) = studio_routes(&login, true);
+    let (routes, _stop) = studio_routes(&login, true, false);
     let get = |path: &str, headers: HeaderMap| {
         let mut request = Request::get(path).body(Body::empty()).unwrap();
         *request.headers_mut() = headers;
