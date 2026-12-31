@@ -92,6 +92,7 @@ describe('DecisionRecordPage', () => {
     recordMock.mockResolvedValue(response());
     render(<DecisionRecordPage namespace="platform" log="Team ADRs" recordId="ADR/7 é" />);
     await screen.findByRole('heading', { name: /Structured Decision/ });
+    expect(screen.queryByText('Loading decision record…')).toBeNull();
     expect(recordMock.mock.calls[0][0]).toEqual({
       namespace: 'platform',
       log: { value: 'Team ADRs' },
@@ -367,7 +368,7 @@ describe('DecisionRecordPage', () => {
       return new Promise(() => {});
     });
     const view = renderRecord();
-    expect(screen.getByText('Loading record…')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toContain('Loading decision record…');
     view.unmount();
     await waitFor(() => expect(signal?.aborted).toBe(true));
   });

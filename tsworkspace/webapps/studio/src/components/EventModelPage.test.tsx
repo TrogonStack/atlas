@@ -45,6 +45,7 @@ describe('EventModelPage', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -78,13 +79,38 @@ describe('EventModelPage', () => {
       <EventModelPage
         namespace="shop"
         slug="missing"
-        snapshot={{ capturedAt: '2026-10-13T00:00:00Z', branch: 'baseline', slug: 'checkout' }}
+        snapshot={{ namespace: 'shop', capturedAt: '2026-10-13T00:00:00Z', branch: 'baseline', slug: 'checkout' }}
       />,
     );
     await waitFor(() => {
       expect(screen.getByText('not in snapshot')).toBeDefined();
     });
     expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('keeps the captured branch and validation when a saved file has a live changeset in its URL', async () => {
+    window.history.replaceState({}, '', '/saved.html?asOf=0192f000-0000-7000-8000-000000000003');
+    vi.mocked(api.eventModel).mockResolvedValue({ entities: [] });
+    render(
+      <EventModelPage
+        namespace="shop"
+        slug="buy-flow"
+        snapshot={{ namespace: 'shop', slug: 'buy-flow', branch: 'alex/review', capturedAt: '2026-10-13T00:00:00Z' }}
+      />,
+    );
+    await screen.findByTestId('model-shell');
+    expect(api.eventModel).toHaveBeenCalledWith('shop', 'buy-flow', {
+      signal: expect.anything(),
+      branch: 'alex/review',
+    });
+    expect(api.validate).toHaveBeenCalledWith(
+      { namespace: 'shop', slug: 'buy-flow' },
+      expect.objectContaining({ branch: 'alex/review' }),
+    );
+    expect(capturedShell.asOf).toBeUndefined();
+    expect(capturedShell.onExportHtml).toBeUndefined();
+    expect(capturedShell.onRefetch).toBeUndefined();
+    expect(capturedShell.backHref).toBeUndefined();
   });
 
   it('does not update state after unmount (aborts in-flight fetch)', async () => {

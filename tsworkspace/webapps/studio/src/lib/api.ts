@@ -391,7 +391,6 @@ export interface BoardManifests {
 
 /** The paths a board page reads. A snapshot records its responses under these keys. */
 export const boardPaths = {
-  info: () => '/api/info',
   eventModel: (namespace: string, slug: string) =>
     `/api/event-model/${encodeURIComponent(namespace)}/${encodeURIComponent(slug)}`,
   validate: (id: { namespace: string; slug: string; version?: string }) =>
@@ -399,7 +398,7 @@ export const boardPaths = {
 };
 
 export const api = {
-  info: (opts?: Omit<FetchOptions, 'branch'>) => getJson<ServerInfo>(boardPaths.info(), opts),
+  info: (opts?: Omit<FetchOptions, 'branch'>) => getJson<ServerInfo>('/api/info', opts),
   namespaces: (opts?: FetchOptions) =>
     call(async ({ atlasClient }, options) => {
       const { namespaces } = await atlasClient.listNamespaces({}, options);

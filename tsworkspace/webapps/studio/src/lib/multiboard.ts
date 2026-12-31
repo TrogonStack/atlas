@@ -216,8 +216,8 @@ function composeGroups(
   return { nodes, edges };
 }
 
-export function layoutBoards(model: Model): { nodes: Node[]; edges: Edge[] } {
-  return composeGroups(model, layoutBoard);
+export function layoutBoards(model: Model, options?: { omitEmptyLanes?: boolean }): { nodes: Node[]; edges: Edge[] } {
+  return composeGroups(model, (part) => layoutBoard(part, options));
 }
 
 export function buildSequences(model: Model): { nodes: Node[]; edges: Edge[] } {

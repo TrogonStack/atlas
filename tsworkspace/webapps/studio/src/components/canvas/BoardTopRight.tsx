@@ -14,16 +14,20 @@
 
 import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { cn } from '@/lib/utils';
 
 const TopRightHost = createContext<HTMLElement | null>(null);
 
 export function BoardTopRightHost({
   corner,
   switcher,
+  inline = false,
   children,
 }: {
   corner: React.ReactNode;
   switcher?: React.ReactNode;
+  /** Reserve the full wrapped toolbar height for views with fixed content at the top. */
+  inline?: boolean;
   children: React.ReactNode;
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -32,9 +36,12 @@ export function BoardTopRightHost({
       {/* The row itself lets pointer events through, so the canvas stays draggable between the two ends. */}
       <div
         data-testid="board-toolbar"
-        className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-2"
+        className={cn(
+          'pointer-events-none z-10 flex flex-wrap items-start justify-between gap-2',
+          inline ? 'shrink-0 bg-background p-2' : 'absolute inset-x-2 top-2',
+        )}
       >
-        <div className="pointer-events-auto max-w-full shrink-0 overflow-x-auto">{switcher}</div>
+        {switcher && <div className="pointer-events-auto max-w-full shrink-0 overflow-x-auto">{switcher}</div>}
         {/* Wraps under itself, right-aligned, once the controls outgrow the space left by the switcher. */}
         <div
           ref={setHost}
@@ -42,10 +49,10 @@ export function BoardTopRightHost({
           className="pointer-events-none flex min-w-0 flex-auto flex-wrap items-start justify-end gap-2 [&>*]:pointer-events-auto [&>*]:max-w-full [&>*]:overflow-x-auto"
         >
           {/* Portaled controls append after this node, so the summary is ordered back to the corner. */}
-          <div className="order-last">{corner}</div>
+          <div className="order-last empty:hidden">{corner}</div>
         </div>
       </div>
-      {children}
+      <div className="relative min-h-0 flex-1">{children}</div>
     </TopRightHost.Provider>
   );
 }

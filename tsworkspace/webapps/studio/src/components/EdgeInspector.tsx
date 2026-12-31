@@ -7,6 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { edgeContext } from '@/lib/context';
 import type { BoardEdgeData } from '@/lib/layout';
 import type { Entity } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 
 function EndpointButton({ entity, onSelect }: { entity: Entity; onSelect: (key: string) => void }) {
   const style = kindStyle(entity.kind);
@@ -35,22 +36,31 @@ export function EdgeInspector({
 }) {
   // React Flow `edge.data` is loosely typed at the canvas boundary; treat
   // missing relation/metadata as empty rather than crashing the drawer.
+  const snapshot = activeSnapshot();
   const relation = edge.relation || 'connection';
   const metadata = edge.metadata ?? [];
   return (
     <aside className="flex h-full w-[30rem] max-w-[calc(100vw-3rem)] shrink-0 flex-col border-l border-border bg-card">
       <div className="flex items-start gap-2 p-4">
-        <div>
+        <div className="min-w-0 wrap-anywhere">
           <Badge variant="secondary">Connection</Badge>
           <h2 className="mt-2 text-base font-semibold capitalize leading-tight">{relation}</h2>
         </div>
-        <Button variant="ghost" size="icon" className="ml-auto" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close inspector"
+          className="ml-auto shrink-0 max-sm:size-10"
+          onClick={onClose}
+        >
           <X />
         </Button>
       </div>
-      <div className="px-4 pb-3">
-        <CopyContextButton getText={() => edgeContext(edge)} />
-      </div>
+      {!snapshot && (
+        <div className="px-4 pb-3">
+          <CopyContextButton getText={() => edgeContext(edge)} />
+        </div>
+      )}
       <Separator />
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
         <section className="space-y-1">
@@ -61,6 +71,30 @@ export function EdgeInspector({
           </div>
           <EndpointButton entity={edge.target} onSelect={onSelect} />
         </section>
+        {edge.subscription && (
+          <dl className="grid gap-2 wrap-anywhere">
+            {edge.subscription.intent && (
+              <div>
+                <dt className="text-xs font-semibold text-muted-foreground">Relationship</dt>
+                <dd>{edge.subscription.intent}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">Published events</dt>
+              {edge.subscription.events.map((event) => (
+                <dd key={event} className="font-mono text-xs">
+                  {event}
+                </dd>
+              ))}
+            </div>
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">Subscription views</dt>
+              {edge.subscription.views.map((view) => (
+                <dd key={view}>{view}</dd>
+              ))}
+            </div>
+          </dl>
+        )}
         {edge.doc ? (
           <section>
             <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Doc</h3>
@@ -83,7 +117,7 @@ export function EdgeInspector({
             </div>
           </section>
         ) : null}
-        {!edge.doc && metadata.length === 0 ? (
+        {!snapshot && !edge.subscription && !edge.doc && metadata.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             No design data is attached to this connection yet. The model supports a doc and typed annotations on every
             edge.

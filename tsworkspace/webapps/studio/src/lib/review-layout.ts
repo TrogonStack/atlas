@@ -30,7 +30,7 @@ export function layoutReview(model: Model): ReturnType<typeof layoutBoard> {
     }
   }
 
-  const layout = layoutBoard(assembleModel(entities), { repeatCommands: true });
+  const layout = layoutBoard(assembleModel(entities), { repeatCommands: true, omitEmptyLanes: true });
   for (const node of layout.nodes) {
     node.data.offlineReview = true;
     restore(node.data, 'entity', originals);

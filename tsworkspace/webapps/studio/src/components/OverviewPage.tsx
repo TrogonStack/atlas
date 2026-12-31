@@ -1,28 +1,26 @@
 // Overview, the studio's landing surface (Decision: the studio is navigated,
 // not filtered). One view at a time:
 //   - Models: the EventModel index, grouped by namespace owner and then by
-//     namespace, each card linking to /em/... This is the landing view,
+//     namespace, each model linking to /em/... This is the landing view,
 //     because picking a model is what most visits are for.
 //   - Domain chart: the problem-space knowledge graph (lightweight).
 //   - Contexts: the context map.
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
-import { ReactFlowProvider } from '@xyflow/react';
-import { BookOpen, Boxes, Compass, Eye, Library, ScrollText, Search, SearchX } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { AccountMenu } from '@/components/AccountMenu';
-import type { Selection } from '@/components/canvas/Board';
-import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
-import { DomainChartBoard } from '@/components/canvas/DomainChartBoard';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { IssuesProvider } from '@/components/IssuesProvider';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { ChevronRight, SearchX, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { kindStyle } from '@/components/canvas/StickyNode';
+import { OverviewBoard } from '@/components/OverviewBoard';
+import { OverviewEmptyState, overviewViews } from '@/components/OverviewBoardParts';
+import { StudioPage } from '@/components/StudioPage';
+import { Button } from '@/components/ui/button';
+import { PageEmptyState } from '@/components/ui/empty-state';
+import { SearchInput } from '@/components/ui/input';
+import { PageLoading } from '@/components/ui/loading-state';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { api, type NamespaceRegistryRow } from '@/lib/api';
 import { readBranchFromUrl, withBranchQuery } from '@/lib/branch';
 import { validationScopes } from '@/lib/domainchart';
-import { useStudioFeatureFlags } from '@/lib/feature-flags';
 import { buildProjectIssueIndex, EMPTY_ISSUE_INDEX, type IssueIndex } from '@/lib/issues';
 import {
   asId,
@@ -39,9 +37,6 @@ import { cn } from '@/lib/utils';
 
 const STORAGE_KEY = 'overview:filter:domains';
 const MODE_STORAGE_KEY = 'overview:mode';
-const FeaturePreviewDialog = lazy(() =>
-  import('@/components/FeaturePreviewDialog').then((m) => ({ default: m.FeaturePreviewDialog })),
-);
 
 // Overview-level visualizations of the same data. Each is the whole overview
 // re-shaped, not a filter. Distinct from the per-model `?view=` on the
@@ -49,12 +44,6 @@ const FeaturePreviewDialog = lazy(() =>
 const OVERVIEW_MODES = ['models', 'chart', 'contexts'] as const;
 type OverviewMode = (typeof OVERVIEW_MODES)[number];
 const DEFAULT_MODE: OverviewMode = 'models';
-
-const OVERVIEW_MODE_LABELS: Record<OverviewMode, string> = {
-  models: 'Models',
-  chart: 'Domain chart',
-  contexts: 'Contexts',
-};
 
 const KIND_SHORT: Record<Entity['kind'], string> = {
   event: 'event',
@@ -142,19 +131,13 @@ function persistMode(mode: OverviewMode) {
   }
 }
 
-export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
-  const [featureFlags, setFeatureFlag] = useStudioFeatureFlags();
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const previewTrigger = useRef<HTMLButtonElement>(null);
+export function OverviewPage() {
+  const searchInput = useRef<HTMLInputElement>(null);
   const [chart, setChart] = useState<Model>();
   const [eventModels, setEventModels] = useState<Entity[]>([]);
   const [registry, setRegistry] = useState<NamespaceRegistryRow[]>();
   const [overviewError, setOverviewError] = useState<string>();
-  const [searchError, setSearchError] = useState<string>();
   const [searchQuery, setSearchQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<Entity[]>([]);
-  const [chartFocusKey, setChartFocusKey] = useState<string>();
   const [chartIssues, setChartIssues] = useState<IssueIndex>(EMPTY_ISSUE_INDEX);
   const [selectedDomains, setSelectedDomains] = useState<string[]>(() => {
     const fromUrl = readUrlDomains();
@@ -209,7 +192,7 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
 
   // The chart renders without findings until validation answers, and stays
   // without them when it fails: a marker is only ever the server's word.
-  const chartOpen = mode === 'chart';
+  const chartOpen = mode !== 'models';
   useEffect(() => {
     if (!chart || !chartOpen) return;
     const scopes = validationScopes(chart);
@@ -239,37 +222,6 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
       .catch(() => {});
     return () => ctrl.abort();
   }, []);
-
-  useEffect(() => {
-    const q = searchQuery.trim();
-    setSearchError(undefined);
-    if (q.length < 2) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      api
-        .search(q, undefined, { signal: ctrl.signal })
-        .then((res) => {
-          if (ctrl.signal.aborted) return;
-          const entities = (res.results ?? []).flatMap((hit) => (hit.entity ? [hit.entity] : []));
-          setSearchResults(buildModel(entities).entities);
-          setSearching(false);
-        })
-        .catch((e) => {
-          if (ctrl.signal.aborted) return;
-          setSearchError(e instanceof Error ? e.message : String(e));
-          setSearching(false);
-        });
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [searchQuery]);
 
   // Map EventModel namespace → owning Domain slug. EventModel lives in a
   // BoundedContext namespace; the BC realizes subdomain(s); each subdomain
@@ -349,7 +301,7 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
   // stale filter cannot survive across sessions or be smuggled in via
   // localStorage edits.
   useEffect(() => {
-    if (!chart || availableDomains.length === 0) return;
+    if (!chart) return;
     const allowed = new Set(availableDomains.map((d) => d.slug));
     setSelectedDomains((prev) => {
       const next = prev.filter((s) => allowed.has(s));
@@ -365,6 +317,11 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
       persistDomains(next);
       return next;
     });
+  };
+
+  const clearDomains = () => {
+    setSelectedDomains([]);
+    persistDomains([]);
   };
 
   const visibleEventModels = useMemo(() => {
@@ -420,343 +377,332 @@ export function OverviewPage({ onSignedOut }: { onSignedOut?: () => void }) {
       ),
     [visibleEventModels, registry],
   );
-  const chartFocusEntity = chartFocusKey && visibleChart ? visibleChart.byKey.get(chartFocusKey) : undefined;
-  const searchOpen = searchQuery.trim().length >= 2;
+  const query = searchQuery.trim();
+  const searchOpen = query.length >= 2;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <header className="border-b border-border bg-card px-6 py-4">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-lg font-semibold">Overview</h1>
-          <p className="text-xs text-muted-foreground">
-            The map of everything. Pick an event model to walk a flow; click a domain or context to read its charter.
-          </p>
-          <div className="ml-auto flex max-w-full flex-wrap items-center gap-3">
-            <Tabs
-              value={mode}
-              onValueChange={(next) => {
-                if (isOverviewMode(next)) selectMode(next);
-              }}
-            >
-              <TabsList aria-label="Overview view">
-                {OVERVIEW_MODES.map((m) => (
-                  <TabsTab key={m} value={m}>
-                    {OVERVIEW_MODE_LABELS[m]}
+    <StudioPage
+      section="overview"
+      canvas={!!chart && !searchOpen && mode !== 'models'}
+      actions={
+        <>
+          <Tabs
+            className="w-full sm:w-auto"
+            value={mode}
+            onValueChange={(next) => {
+              if (isOverviewMode(next)) selectMode(next);
+            }}
+          >
+            <TabsList aria-label="Overview view" className="h-11 w-full sm:h-9 sm:w-fit">
+              {OVERVIEW_MODES.map((view) => {
+                const { label, icon: Icon } = overviewViews[view];
+                return (
+                  <TabsTab key={view} value={view} className="flex-auto px-1.5 text-[13px] sm:flex-none sm:px-2.5">
+                    <Icon aria-hidden className="hidden min-[400px]:block" />
+                    {label}
                   </TabsTab>
-                ))}
-              </TabsList>
-            </Tabs>
-            <a
-              href={withBranchQuery('/glossary', branch)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <BookOpen aria-hidden="true" />
-              Glossary
-            </a>
-            {featureFlags.vocabularyExplorer && (
-              <a
-                href={withBranchQuery('/vocabularies', branch)}
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              >
-                <Compass aria-hidden="true" />
-                Vocabulary explorer
-              </a>
-            )}
-            <a
-              href={withBranchQuery('/decisions', branch)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <ScrollText aria-hidden="true" />
-              Decision logs
-            </a>
-            <a href="/namespaces" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              <Library aria-hidden="true" />
-              Namespaces
-            </a>
-            <Button
-              ref={previewTrigger}
-              variant="outline"
-              size="sm"
-              aria-haspopup="dialog"
-              onClick={() => setPreviewOpen(true)}
-            >
-              <Eye aria-hidden="true" /> Feature Preview
-            </Button>
-            {previewOpen && (
-              <Suspense fallback={null}>
-                <FeaturePreviewDialog
-                  open={previewOpen}
-                  onOpenChange={setPreviewOpen}
-                  featureFlags={featureFlags}
-                  onFeatureFlagChange={setFeatureFlag}
-                  finalFocus={previewTrigger}
-                />
-              </Suspense>
-            )}
-            {onSignedOut && <AccountMenu onSignedOut={onSignedOut} />}
-          </div>
-        </div>
-        <div className="mt-3 flex max-w-xl items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <input
+                );
+              })}
+            </TabsList>
+          </Tabs>
+          <SearchInput
+            ref={searchInput}
+            className="h-11 sm:h-9"
             aria-label="Search models and entities"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search models and entities"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
-          {searching ? <span className="text-[10px] text-muted-foreground">Searching</span> : null}
-        </div>
-        {availableDomains.length > 1 ? (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Domains
-            </span>
+        </>
+      }
+      filters={
+        !searchOpen && (availableDomains.length > 1 || selectedDomains.length > 0) ? (
+          <fieldset aria-label="Domains" className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Domains</span>
             {availableDomains.map((d) => {
               const active = selectedDomains.includes(d.slug);
               return (
                 <button
                   key={d.slug}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => toggleDomain(d.slug)}
                   className={cn(
-                    'rounded-full border px-2.5 py-1 font-medium transition-colors',
+                    'inline-flex min-h-9 max-w-full items-center gap-2 rounded-md border px-3 py-1 text-[13px] font-medium wrap-anywhere transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8',
                     active
-                      ? 'border-indigo-500 bg-indigo-500 text-white'
-                      : 'border-border bg-card text-foreground hover:border-indigo-300 hover:bg-indigo-50/60',
+                      ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10'
+                      : 'border-border bg-card text-foreground hover:bg-accent',
                   )}
                 >
                   {d.title}
-                  {d.classification ? (
-                    <span
-                      className={cn(
-                        'ml-1.5 text-[9px] font-bold uppercase',
-                        active ? 'text-indigo-100' : 'text-muted-foreground',
-                      )}
-                    >
+                  {d.classification && (
+                    <span className={cn('text-xs font-normal', !active && 'text-muted-foreground')}>
                       {d.classification}
                     </span>
-                  ) : null}
+                  )}
                 </button>
               );
             })}
-            {selectedDomains.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDomains([]);
-                  persistDomains([]);
-                }}
-                className="ml-1 text-[10px] text-muted-foreground underline-offset-2 hover:underline"
-              >
-                clear
-              </button>
-            ) : (
-              <span className="ml-1 text-[10px] text-muted-foreground">showing all</span>
+            {selectedDomains.length > 0 && (
+              <Button variant="ghost" size="sm" className="h-9 text-muted-foreground sm:h-8" onClick={clearDomains}>
+                <X aria-hidden />
+                Clear
+              </Button>
             )}
-          </div>
-        ) : null}
-      </header>
+          </fieldset>
+        ) : null
+      }
+    >
       {overviewError ? (
-        <div role="alert" aria-live="assertive" className="border-b border-border px-6 py-2 text-xs text-red-600">
+        <div role="alert" className="text-xs text-red-600">
           {overviewError}
         </div>
       ) : null}
       {searchOpen ? (
-        <section className="flex flex-1 flex-col gap-3 overflow-y-auto p-6">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Search Results ({searchResults.length})
-          </h2>
-          {searchError ? (
-            <div role="alert" aria-live="assertive" className="text-xs text-red-600">
-              {searchError}
-            </div>
-          ) : null}
-          {searchResults.length > 0 ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {searchResults.map((entity) => {
-                const homes = homesFor(entity);
-                const href =
-                  homes[0] && KIND_SHORT[entity.kind]
-                    ? withBranchQuery(
-                        `/em/${encodeURIComponent(homes[0].id.namespace)}/${encodeURIComponent(homes[0].id.slug)}?focus=${encodeURIComponent(
-                          `${KIND_SHORT[entity.kind]}:${entity.id.namespace}/${entity.id.slug}`,
-                        )}`,
-                        branch,
-                      )
-                    : undefined;
-                const body = (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <span className="truncate font-semibold">{entity.title}</span>
-                      <span className="ml-auto shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-zinc-600">
-                        {entity.kind}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                      {entity.id.namespace}/{entity.id.slug}@v{entity.id.version}
-                    </div>
-                    <div className="mt-1 truncate text-[10px] text-muted-foreground">
-                      {homes.length > 0 ? `in ${homes.map((home) => home.title).join(', ')}` : entity.doc}
-                    </div>
-                  </>
-                );
-                return href ? (
-                  <a
-                    key={entity.key}
-                    href={href}
-                    className="block rounded-lg border border-border bg-card px-3 py-2 text-sm hover:border-indigo-300 hover:bg-indigo-50/40"
-                  >
-                    {body}
-                  </a>
-                ) : (
-                  <div key={entity.key} className="rounded-lg border border-border bg-card px-3 py-2 text-sm">
-                    {body}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center">
-              <EmptyState icon={SearchX} title={`No matches for “${searchQuery.trim()}”`}>
-                Search looks at entity titles and ids across every model. Try another name, or clear the search to get
-                back to the {OVERVIEW_MODE_LABELS[mode].toLowerCase()} view.
-              </EmptyState>
-            </div>
-          )}
-        </section>
-      ) : mode === 'chart' ? (
-        <>
-          <section className="min-h-0 flex-1">
-            {visibleChart ? (
-              <ReactFlowProvider>
-                <ErrorBoundary>
-                  <IssuesProvider issues={chartIssues}>
-                    <DomainChartBoard
-                      model={visibleChart}
-                      selections={(chartFocusKey ? [{ type: 'entity', key: chartFocusKey }] : []) as Selection[]}
-                      onSelect={(key) => setChartFocusKey(key)}
-                    />
-                  </IssuesProvider>
-                </ErrorBoundary>
-              </ReactFlowProvider>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                Loading the map…
-              </div>
-            )}
-          </section>
-          {chartFocusEntity ? (
-            <div className="border-t border-border bg-card px-6 py-3">
-              <div className="text-sm font-semibold">{chartFocusEntity.title}</div>
-              {chartFocusEntity.doc ? (
-                <p className="mt-1 text-xs text-muted-foreground">{chartFocusEntity.doc}</p>
-              ) : (
-                <p className="mt-1 text-xs text-muted-foreground">No charter documented yet.</p>
-              )}
-            </div>
-          ) : null}
-        </>
-      ) : mode === 'contexts' ? (
-        <section className="min-h-0 flex-1">
-          {chart ? (
-            <ReactFlowProvider>
-              <ErrorBoundary>
-                <ContextMapBoard model={chart} selections={[] as Selection[]} onSelect={() => {}} />
-              </ErrorBoundary>
-            </ReactFlowProvider>
-          ) : (
-            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              Loading the context map…
-            </div>
-          )}
-        </section>
+        <OverviewSearchResults
+          key={query}
+          query={query}
+          branch={branch}
+          mode={mode}
+          homesFor={homesFor}
+          onClear={() => {
+            setSearchQuery('');
+            searchInput.current?.focus();
+          }}
+        />
+      ) : !chart || !visibleChart ? (
+        overviewError ? null : (
+          <PageLoading>Loading overview…</PageLoading>
+        )
+      ) : mode !== 'models' ? (
+        <OverviewBoard
+          key={`${mode}:${selectedDomains.join(',')}`}
+          view={mode}
+          model={mode === 'chart' ? visibleChart : chart}
+          issues={chartIssues}
+        />
+      ) : eventModels.length === 0 ? (
+        <OverviewEmptyState view="models" />
+      ) : visibleEventModels.length === 0 ? (
+        <PageEmptyState
+          icon={SearchX}
+          title={`No event models in the selected domain${selectedDomains.length === 1 ? '' : 's'}`}
+          action={
+            <Button variant="outline" size="sm" onClick={clearDomains}>
+              Clear filters
+            </Button>
+          }
+        >
+          Choose another domain or clear the filters to see all event models.
+        </PageEmptyState>
       ) : (
-        <section className="flex flex-1 flex-col gap-3 overflow-y-auto p-6">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Event Models ({visibleEventModels.length}
-            {selectedDomains.length > 0 ? ` of ${eventModels.length}` : ''})
-          </h2>
-          <div className="flex flex-col gap-6">
-            {ownerGroups.map((group) => {
-              const count = group.namespaces.reduce((n, g) => n + g.items.length, 0);
-              const namespaces = group.namespaces.map(({ namespace: ns, items: list }) => {
-                return (
-                  <div key={ns}>
-                    <h3 className="mb-2 font-mono text-[11px] font-semibold uppercase text-muted-foreground">
-                      {ns}
-                      <span className="ml-2 text-muted-foreground">·</span>
-                      <span className="ml-2 font-sans normal-case">
-                        {list.length} model{list.length === 1 ? '' : 's'}
-                      </span>
-                    </h3>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {list.map((em) => {
-                        const members = Array.isArray(em.raw.members) ? em.raw.members.length : 0;
-                        return (
-                          <a
-                            key={em.key}
-                            href={withBranchQuery(
-                              `/em/${encodeURIComponent(em.id.namespace)}/${encodeURIComponent(em.id.slug)}`,
-                              branch,
-                            )}
-                            className={cn(
-                              'block rounded-lg border border-border bg-card px-3 py-2 text-sm hover:border-indigo-300 hover:bg-indigo-50/40',
-                            )}
-                          >
-                            <div className="truncate font-semibold">{em.title}</div>
-                            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                              {em.id.namespace}/{em.id.slug}@v{em.id.version}
-                            </div>
-                            <div className="mt-1 text-[10px] text-muted-foreground">
-                              {members} member{members === 1 ? '' : 's'}
-                              {em.doc ? ` · ${em.doc.slice(0, 80)}${em.doc.length > 80 ? '…' : ''}` : ''}
-                            </div>
-                          </a>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              });
-              if (registry === undefined)
-                return (
-                  <div key="all" className="flex flex-col gap-6">
-                    {namespaces}
-                  </div>
-                );
+        <section aria-label="Event models" className="flex min-w-0 flex-col gap-6">
+          {ownerGroups.map((group) => {
+            const count = group.namespaces.reduce((n, g) => n + g.items.length, 0);
+            const namespaces = group.namespaces.map(({ namespace: ns, items: list }) => (
+              <div key={ns} className="flex min-w-0 flex-col gap-2">
+                <h2 className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="font-mono text-sm font-medium wrap-anywhere">{ns}</span>{' '}
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {list.length} model{list.length === 1 ? '' : 's'}
+                  </span>
+                </h2>
+                <ul className={entryListClass}>
+                  {list.map((em) => (
+                    <OverviewEntry
+                      key={em.key}
+                      entity={em}
+                      href={withBranchQuery(
+                        `/em/${encodeURIComponent(em.id.namespace)}/${encodeURIComponent(em.id.slug)}`,
+                        branch,
+                      )}
+                      members={Array.isArray(em.raw.members) ? em.raw.members.length : 0}
+                      detail={em.doc}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ));
+            if (registry === undefined)
               return (
-                <details key={group.owner === null ? 'no-owner' : `owner:${group.owner}`} open>
-                  <summary className="mb-3 cursor-pointer text-xs font-semibold text-foreground">
-                    {group.owner ?? 'no owner'}
-                    <span className="ml-2 font-normal text-muted-foreground">
+                <div key="all" className="flex flex-col gap-6">
+                  {namespaces}
+                </div>
+              );
+            return (
+              <details key={group.owner === null ? 'no-owner' : `owner:${group.owner}`} open className="group/owner">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md text-base font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground group-open/owner:rotate-90"
+                    aria-hidden
+                  />
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="wrap-anywhere">{group.owner ?? 'no owner'}</span>{' '}
+                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
                       {`${group.namespaces.length} namespace${group.namespaces.length === 1 ? '' : 's'} · ${count} model${count === 1 ? '' : 's'}`}
                     </span>
-                  </summary>
-                  <div className="flex flex-col gap-6 pl-3">{namespaces}</div>
-                </details>
-              );
-            })}
-          </div>
-          {chart && ownerGroups.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center">
-              {eventModels.length === 0 ? (
-                <EmptyState icon={Boxes} title="No event models yet">
-                  Event models show up here grouped by owner and namespace as soon as the store has one. Each card opens
-                  its board.
-                </EmptyState>
-              ) : (
-                <EmptyState
-                  icon={Boxes}
-                  title={`No event models in the selected domain${selectedDomains.length === 1 ? '' : 's'}`}
-                >
-                  Pick another domain above, or clear the filter to see all {eventModels.length} models.
-                </EmptyState>
-              )}
-            </div>
-          ) : null}
+                  </span>
+                </summary>
+                <div className="flex flex-col gap-5 pt-2 sm:pl-6">{namespaces}</div>
+              </details>
+            );
+          })}
         </section>
       )}
-    </div>
+    </StudioPage>
+  );
+}
+
+const entryListClass = 'divide-y divide-border rounded-lg border border-border bg-card';
+
+function OverviewEntry({
+  entity,
+  href,
+  members,
+  detail,
+}: {
+  entity: Entity;
+  href?: string;
+  members?: number;
+  detail: string;
+}) {
+  const { icon: Icon, label } = kindStyle(entity.kind);
+  const { namespace, slug, version } = entity.id;
+  const row = 'flex min-w-0 items-center gap-3 px-3 py-3 text-sm sm:px-4';
+  const content = (
+    <>
+      <span aria-hidden className={cn('shrink-0', href ? 'text-primary' : 'text-muted-foreground')}>
+        <Icon className="size-4.5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-x-6 gap-y-1 wrap-anywhere md:flex-row md:items-center">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-medium group-hover/entry:text-primary group-focus-visible/entry:text-primary">
+              {entity.title}
+            </span>{' '}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {members === undefined ? label : `${members} member${members === 1 ? '' : 's'}`}
+            </span>
+          </div>
+          <span className="font-mono text-xs text-muted-foreground">
+            {namespace}/{slug}@v{version}
+          </span>
+        </div>
+        {detail && <span className="line-clamp-2 text-muted-foreground md:w-1/2">{detail}</span>}
+      </div>
+      {href && (
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover/entry:text-primary" />
+      )}
+    </>
+  );
+
+  return (
+    <li>
+      {href ? (
+        <a
+          href={href}
+          className={cn(
+            row,
+            'group/entry rounded-md transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+          )}
+        >
+          {content}
+        </a>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
+    </li>
+  );
+}
+
+function OverviewSearchResults({
+  query,
+  branch,
+  mode,
+  homesFor,
+  onClear,
+}: {
+  query: string;
+  branch?: string;
+  mode: OverviewMode;
+  homesFor: (entity: Entity) => Entity[];
+  onClear: () => void;
+}) {
+  const [response, setResponse] = useState<{ results: Entity[] } | { error: string }>();
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      api
+        .search(query, undefined, { signal: ctrl.signal, branch })
+        .then((res) => {
+          if (ctrl.signal.aborted) return;
+          const entities = (res.results ?? []).flatMap((hit) => (hit.entity ? [hit.entity] : []));
+          setResponse({ results: buildModel(entities).entities });
+        })
+        .catch((e) => {
+          if (ctrl.signal.aborted) return;
+          setResponse({ error: e instanceof Error ? e.message : String(e) });
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [query, branch]);
+
+  if (!response) return <PageLoading>Searching models and entities…</PageLoading>;
+  if ('error' in response)
+    return (
+      <div role="alert" className="text-xs text-red-600">
+        {response.error}
+      </div>
+    );
+  if (response.results.length === 0) {
+    return (
+      <PageEmptyState
+        icon={SearchX}
+        title={`No matches for “${query}”`}
+        action={
+          <Button variant="outline" size="sm" onClick={onClear}>
+            Clear search
+          </Button>
+        }
+      >
+        Try another title or ID, or clear the search to get back to the {overviewViews[mode].label.toLowerCase()} view.
+      </PageEmptyState>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-base font-semibold">Search Results ({response.results.length})</h2>
+      <ul className={entryListClass}>
+        {response.results.map((entity) => {
+          const homes = homesFor(entity);
+          const href =
+            homes[0] && KIND_SHORT[entity.kind]
+              ? withBranchQuery(
+                  `/em/${encodeURIComponent(homes[0].id.namespace)}/${encodeURIComponent(homes[0].id.slug)}?focus=${encodeURIComponent(
+                    `${KIND_SHORT[entity.kind]}:${entity.id.namespace}/${entity.id.slug}`,
+                  )}`,
+                  branch,
+                )
+              : undefined;
+          return (
+            <OverviewEntry
+              key={entity.key}
+              entity={entity}
+              href={href}
+              detail={
+                entity.kind !== 'eventModel' && homes.length > 0
+                  ? `in ${homes.map((home) => home.title).join(', ')}`
+                  : entity.doc
+              }
+            />
+          );
+        })}
+      </ul>
+    </section>
   );
 }

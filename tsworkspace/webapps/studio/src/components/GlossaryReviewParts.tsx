@@ -12,9 +12,7 @@ import type { EntityId } from '@/lib/model';
 import { useGlossaryRead } from '@/lib/useGlossaryRead';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
-export const GLOSSARY_SELECT_CLASS =
-  'h-9 rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+import { Select } from '@/components/ui/select';
 
 export function GlossaryFailure({ message, retry }: { message: string; retry: () => void }) {
   return (
@@ -114,17 +112,16 @@ export function GlossaryRefreshInspection({
 
 export function GlossaryComparisonPanel({
   selection,
-  namespaces,
-  labels,
+  contexts,
   branch,
 }: {
   selection: GlossarySelection;
-  namespaces: string[];
-  labels: Record<string, string>;
+  contexts: readonly { value: string; label: string }[];
   branch?: string;
 }) {
   const [other, setOther] = useState('');
   const [audience, setAudience] = useState('');
+  const contextId = useId();
   const audienceId = useId();
   const [submitted, setSubmitted] = useState<{ namespace: string; audience: string }>();
   const right = useMemo<GlossarySelection>(
@@ -141,27 +138,23 @@ export function GlossaryComparisonPanel({
   );
   const comparison = useGlossaryRead(submitted ? JSON.stringify([selection, right, branch]) : null, load);
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-      <h2 className="text-sm font-semibold">Compare contexts</h2>
+    <section className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex min-w-48 flex-1 flex-col gap-2 text-xs">
-          Compare with context
-          <select
-            className={GLOSSARY_SELECT_CLASS}
+        <div className="flex min-w-48 flex-1 flex-col gap-2 text-xs">
+          <label htmlFor={contextId}>Compare with context</label>
+          <Select
+            variant="field"
+            id={contextId}
+            aria-label="Compare with context"
+            items={[{ value: '', label: 'Choose a context' }, ...contexts]}
+            disabled={contexts.length === 0 && !other}
             value={other}
-            onChange={(event) => {
-              setOther(event.target.value);
+            onValueChange={(value) => {
+              setOther(value);
               setSubmitted(undefined);
             }}
-          >
-            <option value="">Choose a context</option>
-            {namespaces.map((namespace) => (
-              <option key={namespace} value={namespace}>
-                {labels[namespace] ?? namespace}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <label htmlFor={audienceId} className="flex min-w-48 flex-1 flex-col gap-2 text-xs">
           Comparison audience
           <Input
@@ -176,7 +169,7 @@ export function GlossaryComparisonPanel({
         </label>
         <Button
           variant="outline"
-          size="sm"
+          className="text-[13px]"
           disabled={!other}
           onClick={() => setSubmitted({ namespace: other, audience: audience.trim() })}
         >

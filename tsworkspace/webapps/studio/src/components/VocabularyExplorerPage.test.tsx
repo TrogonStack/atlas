@@ -4,6 +4,7 @@ import { exploreVocabularies } from '@/lib/api';
 import { clearCredential, setCredential } from '@/lib/credential';
 import { download } from '@/lib/download';
 import type { OntologyReport, OntologyTerm, OntologyVocabulary } from '@/lib/ontology-explorer';
+import { selectOption } from '@/test/selectOption';
 import { VocabularyExplorerPage } from './VocabularyExplorerPage';
 
 vi.mock('@/lib/api', () => ({ exploreVocabularies: vi.fn() }));
@@ -156,22 +157,32 @@ describe('VocabularyExplorerPage', () => {
     expect(document.activeElement).toBe(input);
     expect(screen.getByRole('alert').textContent).toMatch(/domain|term/i);
     expect(request).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Vocabulary' }), { target: { value: 'dcat' } });
+    await selectOption('Vocabulary', dcat.name);
     await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(search);
     expect(document.activeElement).toBe(heading);
     expect(request).toHaveBeenCalledTimes(2);
+    await selectOption('Concept', 'Dataset');
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ vocabulary: 'dcat', concept: 'Dataset' }),
+      expect.objectContaining({ branch: 'review' }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Vocabulary' }).textContent).toBe('All vocabularies');
+    expect(screen.getByRole('combobox', { name: 'Concept' }).textContent).toBe('All concepts');
   });
 
   it('submits new text immediately and reuses an in-flight search', async () => {
     const pending = deferredReport();
     request.mockImplementation(async (query) => (query.description ? pending.promise : directory));
     render(<VocabularyExplorerPage />);
+    expect(screen.getByRole('status').textContent).toContain('Loading vocabularies…');
     const heading = await screen.findByRole('heading', { name: 'Discovery report' });
+    expect(screen.queryByText('Loading vocabularies…')).toBeNull();
     submit('datasets');
+    expect(screen.getByText('Finding terms…')).toBeDefined();
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'datasets' }), expect.anything());
     expect(document.activeElement).toBe(heading);
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -179,6 +190,7 @@ describe('VocabularyExplorerPage', () => {
     const input = screen.getByRole('textbox', { name: 'Find vocabulary terms' });
     input.focus();
     await act(async () => pending.resolve(found));
+    expect(screen.queryByText('Finding terms…')).toBeNull();
     expect(document.activeElement).toBe(input);
   });
 
@@ -196,7 +208,6 @@ describe('VocabularyExplorerPage', () => {
 
   it('browses by vocabulary or concept and returns to the directory', async () => {
     render(<VocabularyExplorerPage />);
-    expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('/?branch=review');
     fireEvent.click(await screen.findByRole('button', { name: /Data Catalog Vocabulary/ }));
     expect(await screen.findByRole('link', { name: 'Data Catalog Vocabulary specification' })).toBeDefined();
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ vocabulary: 'dcat' }), expect.anything());
@@ -234,7 +245,7 @@ describe('VocabularyExplorerPage', () => {
     fireEvent.change(input, { target: { value: 'My edited firing description.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reset sample text' }));
     expect(input.value).toBe(kilnSample.description);
-    fireEvent.change(screen.getByLabelText('Sample domain'), { target: { value: '' } });
+    await selectOption('Sample domain', 'Custom domain');
     expect(input.value).toBe('');
     expect(document.activeElement).toBe(input);
   });
@@ -249,9 +260,7 @@ describe('VocabularyExplorerPage', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select schema:Dataset' }));
     submit('dcat:Dataset');
     fireEvent.click(await screen.findByRole('tab', { name: 'Terms (1)' }));
-    expect(((await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' })) as HTMLInputElement).checked).toBe(
-      true,
-    );
+    expect(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset', checked: true })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
     await waitFor(() =>
       expect(download).toHaveBeenCalledWith('vocabulary-selection.json', exported.basketJson, 'application/json'),
@@ -327,7 +336,7 @@ describe('VocabularyExplorerPage', () => {
   it('restores the edited sample, filters, view and selection when Studio reopens on the same branch', async () => {
     const page = render(<VocabularyExplorerPage />);
     await screen.findByRole('tab', { name: 'Vocabularies' });
-    fireEvent.change(screen.getByLabelText('Sample domain'), { target: { value: 'kiln-firings' } });
+    await selectOption('Sample domain', kilnSample.label);
     const input = screen.getByRole('textbox', { name: 'Find vocabulary terms' }) as HTMLTextAreaElement;
     expect(input.value).toBe(kilnSample.description);
     fireEvent.change(input, { target: { value: 'Edited domain with datasets.' } });
@@ -337,7 +346,7 @@ describe('VocabularyExplorerPage', () => {
       expect.objectContaining({ sample: 'kiln-firings', description: 'Edited domain with datasets.' }),
       expect.anything(),
     );
-    fireEvent.change(screen.getByLabelText('Vocabulary', { selector: 'select' }), { target: { value: 'dcat' } });
+    await selectOption('Vocabulary', dcat.name);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Idea report (1)' }));
     page.unmount();
@@ -345,10 +354,10 @@ describe('VocabularyExplorerPage', () => {
     const restored = render(<VocabularyExplorerPage />);
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Edited domain with datasets.');
     expect(await screen.findByRole('heading', { name: 'Selected terms (1)' })).toBeDefined();
-    expect((screen.getByLabelText('Vocabulary', { selector: 'select' }) as HTMLSelectElement).value).toBe('dcat');
+    expect(screen.getByRole('combobox', { name: 'Vocabulary' }).textContent).toBe(dcat.name);
     expect((await screen.findByRole('tab', { name: 'Idea report (1)' })).getAttribute('aria-selected')).toBe('true');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
-    expect((screen.getByLabelText('Sample domain') as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('combobox', { name: 'Sample domain' }).textContent).toBe('Custom domain');
     restored.unmount();
     window.history.replaceState(null, '', '/vocabularies?branch=another');
     render(<VocabularyExplorerPage />);
@@ -366,7 +375,7 @@ describe('VocabularyExplorerPage', () => {
     render(<VocabularyExplorerPage />);
     await screen.findByRole('heading', { name: 'Selected terms (1)' });
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('My workshop draft.');
-    expect((screen.getByLabelText('Sample domain') as HTMLSelectElement).value).toBe('');
+    expect(screen.getByRole('combobox', { name: 'Sample domain' }).textContent).toBe('Custom domain');
     expect(request.mock.calls.some(([query]) => query.sample === 'retired-example')).toBe(false);
     expect(request).toHaveBeenLastCalledWith(
       expect.objectContaining({ description: 'My workshop draft.', sample: '' }),
@@ -566,9 +575,8 @@ describe('VocabularyExplorerPage', () => {
     );
     render(<VocabularyExplorerPage />);
     await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' });
-    const filter = screen.getByRole('checkbox', { name: 'Show matching terms only' }) as HTMLInputElement;
-    expect(filter.disabled).toBe(true);
-    expect(filter.checked).toBe(false);
+    const filter = screen.getByRole('checkbox', { name: 'Show matching terms only', checked: false });
+    expect(filter.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('previews and copies the server selection output and clears the basket', async () => {
@@ -577,7 +585,7 @@ describe('VocabularyExplorerPage', () => {
     try {
       render(<VocabularyExplorerPage />);
       await screen.findByRole('tab', { name: 'Vocabularies' });
-      fireEvent.change(screen.getByLabelText('Sample domain'), { target: { value: 'kiln-firings' } });
+      await selectOption('Sample domain', kilnSample.label);
       fireEvent.click(await screen.findByRole('checkbox', { name: 'Select dcat:Dataset' }));
       fireEvent.click(screen.getByRole('button', { name: 'Preview exports' }));
       expect(await screen.findByText(exported.basketJson)).toBeDefined();
@@ -589,7 +597,7 @@ describe('VocabularyExplorerPage', () => {
       await waitFor(() => expect(writeText).toHaveBeenCalledWith(exported.basketJson));
       fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
       expect(screen.getByText('Selected terms (0)')).toBeDefined();
-      expect((screen.getByRole('checkbox', { name: 'Select dcat:Dataset' }) as HTMLInputElement).checked).toBe(false);
+      expect(screen.getByRole('checkbox', { name: 'Select dcat:Dataset', checked: false })).toBeDefined();
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard');
     }

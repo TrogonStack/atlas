@@ -11,14 +11,14 @@ import { useMemo } from 'react';
 import {
   CompletenessNotice,
   FailureNotice,
-  LoadingNotice,
-  PageShell,
   ScopeFooter,
   StatusBadge,
   statusDotClass,
-  tableClass,
 } from '@/components/DecisionLogParts';
-import { EmptyState } from '@/components/ui/empty-state';
+import { StudioLink, StudioPage } from '@/components/StudioPage';
+import { tableClass } from '@/components/ui/table';
+import { PageEmptyState } from '@/components/ui/empty-state';
+import { PageLoading } from '@/components/ui/loading-state';
 import { listDecisionLogs } from '@/lib/api';
 import { withBranchQuery } from '@/lib/branch';
 import { logHref, projectLogs, summarizeLogs, unusableLogCount } from '@/lib/decision-log';
@@ -27,12 +27,12 @@ import { cn } from '@/lib/utils';
 
 function StatTile({ label, value, dotClass }: { label: string; value: string | number; dotClass?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+    <div className="flex items-center gap-2">
       <dt className="flex items-center gap-2 text-xs text-muted-foreground">
         {dotClass ? <span aria-hidden="true" className={cn('size-2 rounded-full', dotClass)} /> : null}
         {label}
       </dt>
-      <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
+      <dd className="text-sm font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -41,42 +41,37 @@ export function DecisionLogsPage() {
   const [state, reload, branch] = useDecisionLogRead((opts) => listDecisionLogs({}, opts), 'logs');
   const groups = useMemo(() => (state.phase === 'ready' ? projectLogs(state.data) : []), [state]);
   const totals = useMemo(() => summarizeLogs(groups), [groups]);
+  const unusable = state.phase === 'ready' ? unusableLogCount(state.data) : 0;
 
   return (
-    <PageShell
-      crumbs={[{ label: 'Overview', href: withBranchQuery('/', branch) }, { label: 'Decision logs' }]}
-      icon={ScrollText}
-      title="Decision logs"
-      subtitle="A log is the set of decisions that name the same log in one namespace. This view is read only."
+    <StudioPage
+      section="decisions"
       onRefresh={reload}
       footer={state.phase === 'ready' ? <ScopeFooter scope={state.data.scope} /> : undefined}
     >
-      {state.phase === 'loading' ? <LoadingNotice>Loading decision logs…</LoadingNotice> : null}
+      {state.phase === 'loading' ? <PageLoading>Loading decision logs…</PageLoading> : null}
       {state.phase === 'failed' ? <FailureNotice failure={state.failure} onRetry={reload} /> : null}
 
       {state.phase === 'ready' ? (
         <>
-          <CompletenessNotice
-            incomplete={state.data.incomplete}
-            failures={state.data.failures}
-            unusable={unusableLogCount(state.data)}
-          />
+          <CompletenessNotice incomplete={state.data.incomplete} failures={state.data.failures} unusable={unusable} />
           {groups.length === 0 ? (
-            <div className="flex justify-center rounded-lg border border-border bg-card py-12 shadow-sm">
-              {state.data.incomplete ? (
-                <EmptyState icon={ScrollText} title="No logs were returned, but the check was incomplete">
-                  This is not a verified empty result. See the notice above for what could not be checked.
-                </EmptyState>
-              ) : (
-                <EmptyState icon={ScrollText} title="No decision logs visible in the checked scope">
-                  Logs appear here once a decision in a namespace you can read carries a record profile. Decisions in
-                  namespaces you cannot read are never counted.
-                </EmptyState>
-              )}
-            </div>
+            unusable > 0 ? (
+              <PageEmptyState icon={ScrollText} title="Decision logs could not be displayed">
+                The returned logs are missing a name or namespace.
+              </PageEmptyState>
+            ) : state.data.incomplete || state.data.failures?.length ? (
+              <PageEmptyState icon={ScrollText} title="No logs were returned, but the check was incomplete">
+                See the notice above for what could not be checked.
+              </PageEmptyState>
+            ) : (
+              <PageEmptyState icon={ScrollText} title="No decision logs visible in the checked scope">
+                Ask an agent to add a decision record to a log in this scope.
+              </PageEmptyState>
+            )
           ) : (
             <>
-              <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">
+              <dl className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border pb-4">
                 <StatTile label="Logs" value={totals.logs} />
                 <StatTile label="Records" value={totals.records ?? 'unknown'} />
                 {totals.statuses.map((item) => (
@@ -94,7 +89,10 @@ export function DecisionLogsPage() {
                 const heading = `ns-${group.namespace}`;
                 return (
                   <section key={group.namespace} aria-labelledby={heading} className="flex flex-col gap-3">
-                    <h2 id={heading} className="flex items-baseline gap-2 text-sm font-semibold">
+                    <h2
+                      id={heading}
+                      className="flex flex-wrap items-baseline gap-2 text-sm font-semibold wrap-anywhere"
+                    >
                       <span className="font-mono text-base">{group.namespace}</span>
                       <span className="text-xs font-normal text-muted-foreground">
                         {group.logs.length === 1 ? '1 log' : `${group.logs.length} logs`}
@@ -126,12 +124,12 @@ export function DecisionLogsPage() {
                                 <tr key={entry.log} className={tableClass.row}>
                                   <th scope="row" className={cn(tableClass.cell, 'text-left font-medium')}>
                                     {href ? (
-                                      <a
+                                      <StudioLink
                                         href={withBranchQuery(href, branch)}
                                         className="underline-offset-2 hover:underline"
                                       >
                                         {entry.log}
-                                      </a>
+                                      </StudioLink>
                                     ) : (
                                       <span title="This name cannot be addressed by a link">{entry.log}</span>
                                     )}
@@ -193,6 +191,6 @@ export function DecisionLogsPage() {
           )}
         </>
       ) : null}
-    </PageShell>
+    </StudioPage>
   );
 }

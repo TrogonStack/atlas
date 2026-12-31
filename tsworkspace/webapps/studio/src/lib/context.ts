@@ -210,6 +210,11 @@ export function edgeContext(edge: BoardEdgeData): string {
     ...endpoint('Source', edge.source),
     ...endpoint('Target', edge.target),
   ];
+  if (edge.subscription) {
+    const { intent, events, views } = edge.subscription;
+    if (intent) lines.push('', '## Relationship', intent);
+    lines.push('', '## Published events', ...events, '', '## Subscription views', ...views);
+  }
   if (edge.doc) lines.push('', '## Connection doc', edge.doc);
   if (edge.metadata.length > 0)
     lines.push('', '## Connection metadata', '```json', JSON.stringify(edge.metadata, null, 2), '```');

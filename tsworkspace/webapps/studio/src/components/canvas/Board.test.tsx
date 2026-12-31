@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { type Node, NodeChangeset, type OnNodesChange } from '@xyflow/react';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { type ReactNode, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
       return <div data-testid="react-flow">{props.children}</div>;
     },
     ReactFlowProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+    useViewportStore: () => 600,
     useReactFlow: () => ({
       fitView: mockFitView,
       setCenter: vi.fn(),
@@ -206,6 +208,30 @@ describe('Board', () => {
     // Controlled React Flow still needs onNodesChange for its own changes
     // (measured dimensions, selection).
     expect(typeof flowProps.current?.onNodesChange).toBe('function');
+  });
+
+  it('retains measured bounds across branch updates until the layout changes size', () => {
+    const board = (width: number) => (
+      <Board
+        model={emptyModel}
+        layout={() => ({
+          nodes: [{ id: 'lane', type: 'lane', data: {}, position: { x: 0, y: 0 }, width, height: 100 }],
+          edges: [],
+        })}
+        selections={[]}
+        onSelect={vi.fn()}
+        onSelectEdge={vi.fn()}
+      />
+    );
+    const { rerender } = render(board(400));
+    const change = flowProps.current?.onNodesChange as OnNodesChange;
+    const lane = () => (flowProps.current?.nodes as Node[] | undefined)?.[0];
+    const dimensions = { width: 400, height: 100 };
+    act(() => change(new NodeChangeset([{ id: 'lane', type: 'dimensions', dimensions }])));
+    rerender(board(400));
+    expect(lane()?.measured).toEqual(dimensions);
+    rerender(board(600));
+    expect(lane()?.measured).toBeUndefined();
   });
 });
 
@@ -609,16 +635,18 @@ describe('PlanBoard', () => {
 });
 
 describe('DomainChartBoard', () => {
-  it('renders without crashing with an empty model', () => {
-    render(<DomainChartBoard model={emptyModel} selections={[]} onSelect={vi.fn()} />);
-    expect(screen.getAllByTestId('react-flow').length).toBeGreaterThan(0);
+  it('offers setup guidance without mounting a blank canvas', () => {
+    const { container } = render(<DomainChartBoard model={emptyModel} selections={[]} onSelect={vi.fn()} />);
+    expect(within(container).getByRole('heading', { name: 'No domains mapped yet' })).toBeDefined();
+    expect(within(container).queryByTestId('react-flow')).toBeNull();
   });
 });
 
 describe('ContextMapBoard', () => {
-  it('renders without crashing with an empty model', () => {
-    render(<ContextMapBoard model={emptyModel} selections={[]} onSelect={vi.fn()} />);
-    expect(screen.getAllByTestId('react-flow').length).toBeGreaterThan(0);
+  it('offers setup guidance without mounting a blank canvas', () => {
+    const { container } = render(<ContextMapBoard model={emptyModel} selections={[]} onSelect={vi.fn()} />);
+    expect(within(container).getByRole('heading', { name: 'No bounded contexts yet' })).toBeDefined();
+    expect(within(container).queryByTestId('react-flow')).toBeNull();
   });
 });
 
@@ -675,6 +703,32 @@ describe('Offline Event Model review', () => {
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   const details = () => within(screen.getByRole('region', { name: 'Selection details' }));
 
+  it('leaves the full canvas available until inspection when there are no changes', () => {
+    const revision = [{ eventModel: { id: wireId('orders'), title: 'Orders' } }, ...review.after];
+    render(<ReviewBoard review={{ ...review, before: revision, after: revision, changes: [] }} />);
+    expect(screen.getByText('No changes in this Event Model.')).toBeDefined();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    fireEvent.click(screen.getByTitle('Inspect Event Model members'));
+    expect(details().getByRole('heading', { level: 2 })).toBeDefined();
+    click('Clear selection');
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('keeps exact review identifiers available without opening the inspector', () => {
+    render(<ReviewBoard review={review} />);
+    expect(screen.getByRole('button', { name: 'Review details', expanded: false })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Selection details' })).toBeNull();
+    click('Review details');
+    expect(screen.getAllByRole('definition').map((item) => item.textContent)).toEqual([
+      review.domain,
+      review.model,
+      review.base,
+      review.head,
+    ]);
+    click('Review details');
+    expect(screen.queryByRole('definition')).toBeNull();
+  });
+
   it('marks exact versions, preserves repeated storyboard steps and links each step to its pinned member', () => {
     viewportState.hasSavedViewport = true;
     render(<ReviewBoard review={review} />);
@@ -717,7 +771,7 @@ describe('Offline Event Model review', () => {
     expect(details().getByText('command:demo/cancel@1')).toBeDefined();
     expect(stickyByKey('command:demo/cancel@1')?.data.branchStatus).toBe('deleted');
     click('Proposed');
-    expect(details().queryByText('Cancel order')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selection details' })).toBeNull();
   });
 
   it('can inspect connections and their exact endpoints in the read-only board', () => {
@@ -729,7 +783,7 @@ describe('Offline Event Model review', () => {
     click('Order placed v1');
     expect(details().getByText('event:demo/placed@1')).toBeDefined();
     click('Clear selection');
-    expect(details().queryByText('event:demo/placed@1')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Selection details' })).toBeNull();
   });
 
   it('starts on the baseline when the entire board was removed and explains the absent revision', () => {

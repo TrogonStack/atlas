@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { buildModel, entityKey } from '@/lib/model';
+import { buildModel } from '@/lib/model';
+import { selectOption } from '@/test/selectOption';
 import { UiHostingDetails } from './UiHostingDetails';
 
 const inspect = vi.hoisted(() => vi.fn());
@@ -64,15 +65,24 @@ const displayRequest = {
     sourceReadModel: selected('ENTITY_KIND_UI_SLICE', 'display', 'slice-uid', 'observation-b'),
   },
 };
-function chooseDisplay() {
-  fireEvent.change(screen.getByLabelText('Exact hosting occurrence'), { target: { value: 'hosting-b' } });
-  fireEvent.change(screen.getByLabelText('Human path type'), { target: { value: 'display' } });
-  fireEvent.change(screen.getByLabelText('Exact slice owner'), {
-    target: { value: entityKey('uiSlice', id('display')) },
-  });
-  fireEvent.change(screen.getByLabelText('Persona occurrence'), { target: { value: 'persona-a' } });
-  fireEvent.change(screen.getByLabelText('UI occurrence'), { target: { value: 'ui-a' } });
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), { target: { value: 'observation-b' } });
+const displaySlice = `Show summary: shop/display@${version} (slice-uid)`;
+const hostingA = 'uiHostings[0]: hosting-a';
+const hostingB = 'uiHostings[1]: hosting-b';
+const observationA = 'sourceReadModels[0]: observation-a';
+const observationB = 'sourceReadModels[1]: observation-b';
+
+async function chooseDisplay() {
+  await selectOption('Exact hosting occurrence', hostingB);
+  await selectOption('Human path type', 'Human display');
+  await selectOption('Exact slice owner', displaySlice);
+  await selectOption('Persona occurrence', 'persona: persona-a');
+  await selectOption('UI occurrence', 'ui: ui-a');
+  await selectOption('ReadModel observation occurrence', observationB);
+}
+async function expectExcluded(label: string, present: string, excluded: RegExp) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }));
+  await screen.findByRole('option', { name: present });
+  expect(screen.queryByRole('option', { name: excluded })).toBeNull();
 }
 const response = (request: unknown) => ({
   request,
@@ -118,7 +128,7 @@ it('requires explicit full tuple choices and checks only the selected equal-targ
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
   expect((screen.getByRole('button', { name: 'Check selected interaction' }) as HTMLButtonElement).disabled).toBe(true);
   expect(inspect).not.toHaveBeenCalled();
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(screen.getByRole('button', { name: 'Check selected interaction' }));
   await screen.findByText('Per-owner checked read set');
   expect(inspect).toHaveBeenCalledTimes(1);
@@ -140,7 +150,7 @@ it('aborts and clears old receipts and pending responses when checked model cont
       }),
   );
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(screen.getByRole('button', { name: 'Check selected interaction' }));
   const signal = inspect.mock.calls[0][1].signal as AbortSignal;
   const newer = fixture();
@@ -153,13 +163,13 @@ it('aborts and clears old receipts and pending responses when checked model cont
   expect((screen.getByRole('button', { name: 'Check selected interaction' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-it('does not offer ambiguous owners or incomplete role tuples as a checked path', () => {
+it('does not offer ambiguous owners or incomplete role tuples as a checked path', async () => {
   const model = fixture();
   model.entities[2].raw.sourceReadModels = [edge('persona-a', 'readModel', 'summary')];
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText('Human path type'), { target: { value: 'display' } });
-  expect(screen.queryByRole('option', { name: /Show summary/ })).toBeNull();
-  expect((screen.getByRole('button', { name: 'Check selected interaction' }) as HTMLButtonElement).disabled).toBe(true);
+  await selectOption('Human path type', 'Human display');
+  expect(checkButton().disabled).toBe(true);
+  await expectExcluded('Exact slice owner', 'Choose an exact slice', /Show summary/);
   expect(inspect).not.toHaveBeenCalled();
 });
 
@@ -173,19 +183,21 @@ it('keeps unavailable receipts generic and does not replace them with loaded end
     edges: [],
   }));
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(screen.getByRole('button', { name: 'Check selected interaction' }));
   expect(await screen.findByText('Unavailable endpoint')).toBeTruthy();
   expect(screen.queryByText(/checked-target-uid/)).toBeNull();
 });
 
-it('cannot submit a checked tuple when the selected slice has an incomplete raw owner identity', () => {
+it('cannot submit a checked tuple when the selected slice has an incomplete raw owner identity', async () => {
   const model = fixture();
   model.entities[2].raw.id = { namespace: 'shop', slug: 'display' };
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
-  expect((screen.getByRole('button', { name: 'Check selected interaction' }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Check selected interaction' }));
+  await selectOption('Exact hosting occurrence', hostingB);
+  await selectOption('Human path type', 'Human display');
+  expect(checkButton().disabled).toBe(true);
+  fireEvent.click(checkButton());
+  await expectExcluded('Exact slice owner', 'Choose an exact slice', /Show summary/);
   expect(inspect).not.toHaveBeenCalled();
 });
 
@@ -200,7 +212,7 @@ it('aborts old checks after same-reference model content changes without reusing
   );
   const entity = model.entities[0];
   const rendered = render(<UiHostingDetails entity={entity} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(screen.getByRole('button', { name: 'Check selected interaction' }));
   expect(inspect).toHaveBeenCalledTimes(1);
   const signal = inspect.mock.calls[0][1].signal as AbortSignal;
@@ -232,7 +244,6 @@ function deferredBackend() {
   );
   return calls;
 }
-const observationA = { target: { value: 'observation-a' } };
 const displayRequestFor = (observation: string) => ({
   ...displayRequest,
   display: {
@@ -243,24 +254,24 @@ const displayRequestFor = (observation: string) => ({
 async function checkedReceipt(model = fixture()) {
   inspect.mockImplementation(async (request) => response(request));
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await screen.findByText('Per-owner checked read set');
   return { model, rendered };
 }
 
 const selectionChanges: [string, string, string][] = [
-  ['hosting occurrence', 'Exact hosting occurrence', 'hosting-a'],
-  ['human path type', 'Human path type', 'issuance'],
-  ['slice owner', 'Exact slice owner', ''],
-  ['persona occurrence', 'Persona occurrence', ''],
-  ['UI occurrence', 'UI occurrence', ''],
-  ['endpoint occurrence', 'ReadModel observation occurrence', 'observation-a'],
+  ['hosting occurrence', 'Exact hosting occurrence', hostingA],
+  ['human path type', 'Human path type', 'Human issuance'],
+  ['slice owner', 'Exact slice owner', 'Choose an exact slice'],
+  ['persona occurrence', 'Persona occurrence', 'Choose an exact occurrence'],
+  ['UI occurrence', 'UI occurrence', 'Choose an exact occurrence'],
+  ['endpoint occurrence', 'ReadModel observation occurrence', observationA],
 ];
 for (const [name, label, value] of selectionChanges) {
   it(`drops a checked receipt and its tuple as soon as the ${name} selection changes`, async () => {
     await checkedReceipt();
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    await selectOption(label, value);
     expect(receiptShown()).toBe(false);
     expect(screen.queryByText(/checked-owner-etag/)).toBeNull();
     expect(screen.queryByText(/checked-target-uid/)).toBeNull();
@@ -269,10 +280,24 @@ for (const [name, label, value] of selectionChanges) {
   });
 }
 
+it('retains hosting but clears the slice and all dependent choices when returning to a path', async () => {
+  await checkedReceipt();
+  await selectOption('Human path type', 'Human issuance');
+  await selectOption('Human path type', 'Human display');
+  expect(screen.getByRole('combobox', { name: 'Exact hosting occurrence' }).textContent).toBe(hostingB);
+  expect(screen.getByRole('combobox', { name: 'Exact slice owner' }).textContent).toBe('Choose an exact slice');
+  await selectOption('Exact slice owner', displaySlice);
+  for (const name of ['Persona occurrence', 'UI occurrence', 'ReadModel observation occurrence']) {
+    expect(screen.getByRole('combobox', { name }).textContent).toBe('Choose an exact occurrence');
+  }
+  expect(checkButton().disabled).toBe(true);
+  expect(receiptShown()).toBe(false);
+});
+
 it('does not reuse a receipt when the old selection is chosen again without a new check', async () => {
   await checkedReceipt();
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), { target: { value: 'observation-b' } });
+  await selectOption('ReadModel observation occurrence', observationA);
+  await selectOption('ReadModel observation occurrence', observationB);
   expect(receiptShown()).toBe(false);
   expect(inspect).toHaveBeenCalledTimes(1);
 });
@@ -281,10 +306,10 @@ it('ignores a slow response for selection A that arrives after selection B was c
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   expect(calls).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   expect(calls[0].signal.aborted).toBe(true);
   fireEvent.click(checkButton());
   expect(calls).toHaveLength(2);
@@ -311,9 +336,9 @@ it('ignores a slow response for selection A that arrives while selection B is st
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   fireEvent.click(checkButton());
   await act(async () => calls[0].resolve(response(calls[0].request)));
   expect(receiptShown()).toBe(false);
@@ -329,9 +354,9 @@ it('ignores a late response for A when selection moved on and nothing new was ch
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
-  fireEvent.change(screen.getByLabelText('Exact hosting occurrence'), { target: { value: 'hosting-a' } });
+  await selectOption('Exact hosting occurrence', hostingA);
   expect(screen.queryByText(/Checking selected backend context/)).toBeNull();
   await act(async () => calls[0].resolve(response(calls[0].request)));
   expect(receiptShown()).toBe(false);
@@ -342,9 +367,9 @@ it('ignores a late failure for A after B has been checked and answered', async (
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   fireEvent.click(checkButton());
   await act(async () => calls[1].resolve(response(calls[1].request)));
   await act(async () => calls[0].reject(new Error('late failure for A')));
@@ -357,9 +382,9 @@ it('does not show an abort rejection from the superseded request as an error', a
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   await act(async () => calls[0].reject(new DOMException('aborted', 'AbortError')));
   expect(screen.queryByRole('alert')).toBeNull();
   expect(receiptShown()).toBe(false);
@@ -370,9 +395,9 @@ it('resolves A and B in order without letting the first answer mask the pending 
   const model = fixture();
   const calls = deferredBackend();
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   fireEvent.click(checkButton());
   await act(async () => calls[0].resolve(response(calls[0].request)));
   await act(async () => calls[0].resolve(response(calls[0].request)));
@@ -384,7 +409,7 @@ it('keeps a pending request from showing a receipt after the component unmounts'
   const model = fixture();
   const calls = deferredBackend();
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   rendered.unmount();
   expect(calls[0].signal.aborted).toBe(true);
@@ -400,7 +425,7 @@ it('shows only the new failure after a receipt, never the superseded receipt bes
     return response(request);
   });
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await screen.findByText('Per-owner checked read set');
   fail = true;
@@ -416,10 +441,10 @@ it('clears an error when the selection changes and never revives the receipt tha
   const model = fixture();
   inspect.mockRejectedValue(new Error('backend unavailable'));
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await screen.findByRole('alert');
-  fireEvent.change(screen.getByLabelText('ReadModel observation occurrence'), observationA);
+  await selectOption('ReadModel observation occurrence', observationA);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(receiptShown()).toBe(false);
   expect(screen.queryByText('Resolved checked path')).toBeNull();
@@ -429,7 +454,7 @@ it('stringifies a non-Error failure and keeps resolution unknown', async () => {
   const model = fixture();
   inspect.mockRejectedValue('gateway refused');
   render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Interaction inspection unavailable: gateway refused. Resolution remains unknown.',
@@ -441,7 +466,7 @@ it('clears an error and its selection when the loaded model changes', async () =
   const model = fixture();
   inspect.mockRejectedValue(new Error('backend unavailable'));
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await screen.findByRole('alert');
   const newer = fixture();
@@ -455,7 +480,7 @@ it('aborts and drops a receipt when only the selected slice owner revision (uid)
   const model = fixture();
   const calls = deferredBackend();
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await act(async () => calls[0].resolve(response(calls[0].request)));
   expect(receiptShown()).toBe(true);
@@ -464,14 +489,14 @@ it('aborts and drops a receipt when only the selected slice owner revision (uid)
   rendered.rerender(<UiHostingDetails entity={recreated.entities[0]} model={recreated} onSelect={vi.fn()} />);
   expect(receiptShown()).toBe(false);
   expect(checkButton().disabled).toBe(true);
-  expect(screen.getByLabelText<HTMLSelectElement>('Exact slice owner').value).toBe('');
+  expect(screen.getByRole('combobox', { name: 'Exact slice owner' }).textContent).toBe('Choose an exact slice');
 });
 
 it('aborts a pending check when the containing Component is recreated with equal content', async () => {
   const model = fixture();
   const calls = deferredBackend();
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   const recreated = fixture();
   recreated.entities[0].uid = 'component-uid-recreated';
@@ -479,7 +504,9 @@ it('aborts a pending check when the containing Component is recreated with equal
   expect(calls[0].signal.aborted).toBe(true);
   await act(async () => calls[0].resolve(response(calls[0].request)));
   expect(receiptShown()).toBe(false);
-  expect(screen.getByLabelText<HTMLSelectElement>('Exact hosting occurrence').value).toBe('');
+  expect(screen.getByRole('combobox', { name: 'Exact hosting occurrence' }).textContent).toBe(
+    'Choose an exact hosting',
+  );
 });
 
 it('drops a receipt when the selected occurrence is removed from the loaded slice', async () => {
@@ -489,8 +516,10 @@ it('drops a receipt when the selected occurrence is removed from the loaded slic
   rendered.rerender(<UiHostingDetails entity={edited.entities[0]} model={edited} onSelect={vi.fn()} />);
   expect(model).not.toBe(edited);
   expect(receiptShown()).toBe(false);
-  expect(screen.queryByRole('option', { name: /observation-b/ })).toBeNull();
   expect(checkButton().disabled).toBe(true);
+  await selectOption('Human path type', 'Human display');
+  await selectOption('Exact slice owner', displaySlice);
+  await expectExcluded('ReadModel observation occurrence', observationA, /observation-b/);
 });
 
 it('drops a receipt when the hosting set of the containing Component changes', async () => {
@@ -499,8 +528,8 @@ it('drops a receipt when the hosting set of the containing Component changes', a
   (edited.entities[0].raw.uiHostings as unknown[]).pop();
   rendered.rerender(<UiHostingDetails entity={edited.entities[0]} model={edited} onSelect={vi.fn()} />);
   expect(receiptShown()).toBe(false);
-  expect(screen.queryByRole('option', { name: /hosting-b/ })).toBeNull();
   expect(checkButton().disabled).toBe(true);
+  await expectExcluded('Exact hosting occurrence', hostingA, /hosting-b/);
 });
 
 it('keeps a receipt across an unrelated rerender of the same loaded model', async () => {
@@ -515,7 +544,7 @@ it('aborts, drops the receipt and the selection when the branch switches', async
   const model = fixture();
   const calls = deferredBackend();
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   expect(inspect.mock.calls[0][1]).toMatchObject({ branch: 'review' });
   window.history.replaceState({}, '', '/?branch=other');
@@ -524,7 +553,7 @@ it('aborts, drops the receipt and the selection when the branch switches', async
   await act(async () => calls[0].resolve(response(calls[0].request)));
   expect(receiptShown()).toBe(false);
   expect(checkButton().disabled).toBe(true);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   expect(inspect.mock.calls[1][1]).toMatchObject({ branch: 'other' });
 });
@@ -535,7 +564,7 @@ it('drops a checked receipt when the branch switches back to the default view', 
   window.history.replaceState({}, '', '/');
   rendered.rerender(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
   expect(receiptShown()).toBe(false);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   await screen.findByText('Per-owner checked read set');
   expect(inspect.mock.calls[1][1].branch).toBeUndefined();
@@ -545,7 +574,7 @@ it('removes the check, aborts it and drops the receipt when a historical view is
   const model = fixture();
   const calls = deferredBackend();
   const rendered = render(<UiHostingDetails entity={model.entities[0]} model={model} onSelect={vi.fn()} />);
-  chooseDisplay();
+  await chooseDisplay();
   fireEvent.click(checkButton());
   rendered.rerender(
     <UiHostingDetails

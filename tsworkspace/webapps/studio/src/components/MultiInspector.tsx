@@ -8,6 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { edgeContext, entityContext } from '@/lib/context';
 import { EMPTY_ISSUE_INDEX, type IssueIndex } from '@/lib/issues';
 import type { Entity, Model } from '@/lib/model';
+import { activeSnapshot } from '@/lib/snapshot';
 
 export function MultiInspector({
   model,
@@ -27,6 +28,7 @@ export function MultiInspector({
   onSelect: (key: string) => void;
   onSelectEdge: (edge: SelectedEdge) => void;
 }) {
+  const snapshot = activeSnapshot();
   const total = entities.length + edges.length;
   const bundle = () =>
     [
@@ -40,19 +42,29 @@ export function MultiInspector({
   return (
     <aside className="flex h-full w-[30rem] max-w-[calc(100vw-3rem)] shrink-0 flex-col border-l border-border bg-card">
       <div className="flex items-start gap-2 p-4">
-        <div>
+        <div className="min-w-0 wrap-anywhere">
           <Badge variant="secondary">{total} selected</Badge>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            ⌘-click (or Shift-click) stickies and connections to add or remove them. Copy context bundles everything.
-          </p>
+          {!snapshot && (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              ⌘-click (or Shift-click) stickies and connections to add or remove them. Copy context bundles everything.
+            </p>
+          )}
         </div>
-        <Button variant="ghost" size="icon" className="ml-auto" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close inspector"
+          className="ml-auto shrink-0 max-sm:size-10"
+          onClick={onClose}
+        >
           <X />
         </Button>
       </div>
-      <div className="px-4 pb-3">
-        <CopyContextButton getText={bundle} />
-      </div>
+      {!snapshot && (
+        <div className="px-4 pb-3">
+          <CopyContextButton getText={bundle} />
+        </div>
+      )}
       <Separator />
       <div className="flex-1 space-y-1 overflow-y-auto p-4 text-sm">
         {entities.map((e) => (

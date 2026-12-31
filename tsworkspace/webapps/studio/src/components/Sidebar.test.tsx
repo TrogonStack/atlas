@@ -124,12 +124,19 @@ describe('Sidebar namespace picker', () => {
       namespaceLabels: { ns_0199aa: 'orders', ns_0199bb: 'payments' },
     });
 
-    getByRole('checkbox', { name: 'orders' });
-    fireEvent.click(getByRole('checkbox', { name: 'orders' }));
+    fireEvent.click(getByRole('checkbox', { name: 'orders', checked: true }));
 
     // Deselecting from "all" means "everything except this one", and what
     // travels back is the id of the one left over, never its label.
     expect(onNamespaces).toHaveBeenCalledWith(['ns_0199bb']);
+  });
+
+  it('restores an excluded namespace when its label is clicked', () => {
+    const { getByRole, getByText, onNamespaces } = renderSidebar({ namespaces: ['shop'] });
+    expect(getByRole('checkbox', { name: 'shop', checked: true })).toBeTruthy();
+    expect(getByRole('checkbox', { name: 'payments', checked: false })).toBeTruthy();
+    fireEvent.click(getByText('payments'));
+    expect(onNamespaces).toHaveBeenCalledExactlyOnceWith(['shop', 'payments']);
   });
 
   it('falls back to the id when no label was supplied', () => {

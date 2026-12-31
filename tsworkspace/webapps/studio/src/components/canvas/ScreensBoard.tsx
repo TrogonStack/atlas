@@ -16,6 +16,7 @@ import { GlyphIcon } from '@/components/canvas/GlyphIcon';
 import { ContextHeaderNode, StoryboardHeaderNode } from '@/components/canvas/StickyNode';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import type { BoardEdgeData } from '@/lib/layout';
+import { activeSnapshot } from '@/lib/snapshot';
 import type { Model } from '@/lib/model';
 import { buildScreensGroups, buildSitemapGroups } from '@/lib/multiboard';
 import { FRAME_H, FRAME_W, type ScreenFrameData, SYS_H, type SystemStepData } from '@/lib/screens';
@@ -316,14 +317,16 @@ export function ScreensBoard({
           </TabsList>
         </Tabs>
       </BoardTopRight>
-      <div className="absolute bottom-3 right-3 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px]">
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 bg-zinc-400" />
-          {mode === 'sitemap'
-            ? 'the app surface: every UI, edges labeled by the command that navigates'
-            : "the user's journey: each UI moment, what it presents, what it offers"}
+      {!activeSnapshot() && (
+        <div className="absolute bottom-3 right-3 rounded-md border border-border bg-card/95 px-2.5 py-2 text-[10px]">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 bg-zinc-400" />
+            {mode === 'sitemap'
+              ? 'the app surface: every UI, edges labeled by the command that navigates'
+              : "the user's journey: each UI moment, what it presents, what it offers"}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

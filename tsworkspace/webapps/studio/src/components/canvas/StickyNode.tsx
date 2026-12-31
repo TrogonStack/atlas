@@ -25,6 +25,7 @@ import { GlyphIcon } from '@/components/canvas/GlyphIcon';
 import { IssueBadge } from '@/components/IssueBadge';
 import { useIssues } from '@/components/IssuesProvider';
 import type { ForkMark } from '@/lib/board-outcomes';
+import { activeSnapshot } from '@/lib/snapshot';
 import { type GapHeaderData, type LaneData, NODE_H, NODE_W, type SliceHeaderData, type StickyData } from '@/lib/layout';
 import { type EntityKind, orphanOf, upstreamContextsOf } from '@/lib/model';
 import { cn } from '@/lib/utils';
@@ -391,7 +392,7 @@ export function SliceHeaderNode({ data, selected }: NodeProps & { data: SliceHea
         <span className="ml-auto flex items-center gap-1">
           {data.offlineReview ? (
             <BranchBadge status={data.branchStatus} />
-          ) : (
+          ) : scenarioCount > 0 || !activeSnapshot() ? (
             <button
               type="button"
               data-open-scenarios=""
@@ -401,7 +402,7 @@ export function SliceHeaderNode({ data, selected }: NodeProps & { data: SliceHea
             >
               {scenarioCount} gwt
             </button>
-          )}
+          ) : null}
           {status ? (
             <span
               className={cn(

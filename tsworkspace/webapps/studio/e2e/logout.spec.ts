@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('OIDC sign out sends the Studio origin under the shipped no-referrer policy', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   // Vite serves the development shell. Reproduce the meta tag and policy Axum adds for OIDC.
   await page.route('/', async (route) => {
     const response = await route.fetch();
@@ -10,6 +10,27 @@ test('OIDC sign out sends the Studio origin under the shipped no-referrer policy
   await page.route('/auth/session', (route) =>
     route.fulfill({ json: { name: 'Ada Viewer', username: 'ada', email: null, avatar_url: null } }),
   );
+});
+
+test('signed-in users open Feature Preview from Account and return to it with Escape', async ({ page }) => {
+  await page.goto('/');
+  const account = page.getByRole('button', { name: 'Account: Ada Viewer' });
+  await expect(account).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Studio menu' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Feature Preview', exact: true })).toHaveCount(0);
+  await account.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Feature Preview' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Feature Preview' });
+  await expect(dialog.getByRole('button', { name: 'Close Feature Preview' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(menu).toBeHidden();
+  await expect(account).toBeFocused();
+});
+
+test('OIDC sign out sends the Studio origin under the shipped no-referrer policy', async ({ page }) => {
   await page.route('/auth/logout', async (route) => {
     const request = route.request();
     const origin = await request.headerValue('origin');

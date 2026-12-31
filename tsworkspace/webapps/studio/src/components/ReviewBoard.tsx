@@ -1,11 +1,12 @@
 import { ReactFlowProvider } from '@xyflow/react';
-import { ArrowRight, ChevronRight, Layers, X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { BranchStatus } from '@/lib/branch';
 import { asId, buildModel, type Entity, entityKey, type Model, wireKind } from '@/lib/model';
 import { layoutReview } from '@/lib/review-layout';
 import { sliceMembers } from '@/lib/sliceview';
 import { cn } from '@/lib/utils';
+import { ArtifactHeader } from './ArtifactHeader';
 import { Board, type Selection } from './canvas/Board';
 import { kindStyle } from './canvas/StickyNode';
 
@@ -42,7 +43,7 @@ export function ReviewBoard({ review }: { review: ReviewSnapshot }) {
   const other = revisions[revision === 'Proposed' ? 'Baseline' : 'Proposed'];
   const selected = selection?.type === 'entity' ? model.byKey.get(selection.key) : undefined;
   const eventModel = model.byKey.get(`eventModel:${review.model}`);
-  const title = eventModel?.title || review.model;
+  const title = eventModel?.title || other.byKey.get(`eventModel:${review.model}`)?.title || review.model;
 
   function inspect(key: string) {
     if (!model.byKey.has(key)) setRevision(revision === 'Proposed' ? 'Baseline' : 'Proposed');
@@ -61,53 +62,43 @@ export function ReviewBoard({ review }: { review: ReviewSnapshot }) {
   }
 
   return (
-    <main aria-label="Event Model review" className="flex h-dvh min-h-[28rem] flex-col text-sm">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-card px-4 py-3 md:flex">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Layers aria-hidden className="hidden size-5 shrink-0 text-primary sm:block" />
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold" title={title}>
-              {eventModel ? (
-                <button
-                  type="button"
-                  className="max-w-full truncate align-top hover:text-primary hover:underline"
-                  title="Inspect Event Model members"
-                  onClick={() => inspect(eventModel.key)}
-                >
-                  {title}
-                </button>
-              ) : (
-                title
-              )}
-            </h1>
-            <div
-              className="truncate text-xs text-zinc-600"
-              title={`Domain ${review.domain} · Event Model ${review.model}`}
-            >
-              {review.domain} · {review.model}
-            </div>
-          </div>
-        </div>
-        <div className="order-last col-span-2 flex items-center gap-2 text-xs text-zinc-600 md:order-none md:mr-2">
-          Git base <code title={review.base}>{review.base.slice(0, 8)}</code>
-          <ArrowRight aria-label="to" className="size-3.5" />
-          head <code title={review.head}>{review.head.slice(0, 8)}</code>
-        </div>
-        <fieldset aria-label="Revision" className="flex rounded-lg bg-muted p-1">
-          {(['Baseline', 'Proposed'] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={revision === name}
-              onClick={() => switchTo(name)}
-              className="rounded-md px-3 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 aria-pressed:bg-card aria-pressed:text-zinc-950 aria-pressed:shadow-sm"
-            >
-              {name}
-            </button>
-          ))}
-        </fieldset>
-      </header>
-      <div className="grid min-h-0 flex-1 grid-rows-[55%_45%] md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-1">
+    <main aria-label="Event Model review" className="flex h-dvh flex-col text-sm">
+      <ArtifactHeader
+        title={title}
+        label="Review"
+        onInspect={eventModel ? () => inspect(eventModel.key) : undefined}
+        summary={
+          <fieldset aria-label="Revision" className="flex rounded-lg bg-muted p-0.5">
+            {(['Baseline', 'Proposed'] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={revision === name}
+                onClick={() => switchTo(name)}
+                className="h-9 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:h-8 sm:px-3"
+              >
+                {name}
+              </button>
+            ))}
+          </fieldset>
+        }
+      >
+        <dt>Domain</dt>
+        <dd>{review.domain}</dd>
+        <dt>Event Model</dt>
+        <dd>{review.model}</dd>
+        <dt>Git base</dt>
+        <dd>{review.base}</dd>
+        <dt>Git head</dt>
+        <dd>{review.head}</dd>
+      </ArtifactHeader>
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 md:grid-rows-1',
+          (changes.size > 0 || selection) && 'md:grid-cols-[minmax(0,1fr)_19rem]',
+          selection ? 'grid-rows-[55%_45%]' : 'grid-rows-[minmax(0,1fr)_auto]',
+        )}
+      >
         <section aria-label="Event Model board" className="relative min-h-0 min-w-0">
           {model.entities.length ? (
             <ReactFlowProvider>
@@ -126,55 +117,63 @@ export function ReviewBoard({ review }: { review: ReviewSnapshot }) {
               This Event Model is absent from the domain in this revision.
             </p>
           )}
+          {!changes.size && (
+            <p className="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-muted-foreground">
+              No changes in this Event Model.
+            </p>
+          )}
         </section>
-        <aside className="flex min-h-0 flex-col border-t border-border bg-card md:border-t-0 md:border-l">
-          <nav
-            aria-label="Changes"
-            className={cn(
-              'max-h-[75%] shrink-0 overflow-y-auto max-md:flex max-md:max-h-20 max-md:overflow-x-auto',
-              selection && 'md:max-h-[40%]',
+        {(changes.size > 0 || selection) && (
+          <aside className="flex min-h-0 min-w-0 flex-col border-t border-border bg-card md:border-t-0 md:border-l">
+            {changes.size > 0 && (
+              <nav
+                aria-label="Changes"
+                className={cn(
+                  'min-h-0 overflow-y-auto max-md:flex max-md:shrink-0 max-md:overflow-x-auto',
+                  selection ? 'md:max-h-[40%] md:shrink-0' : 'md:flex-1',
+                )}
+              >
+                <h2 className="sticky top-0 border-b border-border bg-card px-4 py-3 font-semibold max-md:sr-only">
+                  Changes <span className="font-mono text-xs text-zinc-500">{changes.size}</span>
+                </h2>
+                {review.changes.map(({ key, status }) => {
+                  const entity = revisions.Proposed.byKey.get(key) ?? revisions.Baseline.byKey.get(key);
+                  if (!entity) return null;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => inspect(key)}
+                      aria-label={`${STATUS[status].label} · ${entity.title}`}
+                      aria-current={selected?.key === key}
+                      className="flex w-full items-start gap-2 border-b border-border px-4 py-2.5 text-left hover:bg-muted aria-[current=true]:bg-accent max-md:w-60 max-md:shrink-0 max-md:border-r"
+                    >
+                      <ChangeBadge status={status} />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium wrap-anywhere max-md:truncate">
+                          {entity.title}
+                        </span>
+                        <span className="block text-xs text-zinc-600">
+                          {kindStyle(entity.kind).label} · v{entity.id.version}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
             )}
-          >
-            <h2 className="sticky top-0 border-b border-border bg-card px-4 py-3 font-semibold max-md:sr-only">
-              Changes <span className="font-mono text-xs text-zinc-500">{changes.size}</span>
-            </h2>
-            {review.changes.map(({ key, status }) => {
-              const entity = revisions.Proposed.byKey.get(key) ?? revisions.Baseline.byKey.get(key);
-              if (!entity) return null;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => inspect(key)}
-                  aria-label={`${STATUS[status].label} · ${entity.title}`}
-                  aria-current={selected?.key === key}
-                  className="flex w-full items-start gap-2 border-b border-border px-4 py-2.5 text-left hover:bg-muted aria-[current=true]:bg-accent max-md:w-60 max-md:shrink-0 max-md:border-r"
-                >
-                  <ChangeBadge status={status} />
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium wrap-anywhere max-md:truncate">{entity.title}</span>
-                    <span className="block text-xs text-zinc-600">
-                      {kindStyle(entity.kind).label} · v{entity.id.version}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {!changes.size && <p className="p-4 text-zinc-600">No changes in this Event Model.</p>}
-          </nav>
-          <section
-            aria-label="Selection details"
-            key={selected?.key ?? (selection?.type === 'edge' ? selection.id : 'none')}
-            className="min-h-0 flex-1 overflow-y-auto border-t border-border p-4"
-            aria-live="polite"
-          >
-            {selection ? (
-              <>
+            {selection && (
+              <section
+                aria-label="Selection details"
+                key={selection.type === 'edge' ? selection.id : selection.key}
+                className="min-h-0 flex-1 overflow-y-auto border-t border-border p-4"
+                aria-live="polite"
+              >
                 <button
                   type="button"
                   aria-label="Clear selection"
                   onClick={() => setSelection(undefined)}
-                  className="float-right ml-1 rounded p-1 text-zinc-600 hover:bg-muted"
+                  className="float-right -mt-2 -mr-2 ml-1 grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-muted sm:size-8"
                 >
                   <X className="size-4" />
                 </button>
@@ -197,17 +196,10 @@ export function ReviewBoard({ review }: { review: ReviewSnapshot }) {
                     {selection.data.slice && <EntityLink entity={selection.data.slice} inspect={inspect} />}
                   </>
                 )}
-              </>
-            ) : (
-              <p className="text-xs leading-relaxed text-zinc-600">
-                Select a change, card or connection to inspect it. Drag to pan and scroll to zoom.
-              </p>
+              </section>
             )}
-          </section>
-          <p className="border-t border-border px-4 py-2 text-[11px] text-zinc-600">
-            Snapshot · Check the Git revisions against the pull request.
-          </p>
-        </aside>
+          </aside>
+        )}
       </div>
     </main>
   );
@@ -301,9 +293,6 @@ function EntityDetails({
           </ol>
         </>
       )}
-      <p className="mt-4 text-xs leading-relaxed text-zinc-500">
-        This review shows model structure and field names. Other edits can also mark an element as changed.
-      </p>
     </>
   );
 }

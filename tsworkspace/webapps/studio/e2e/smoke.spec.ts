@@ -66,6 +66,8 @@ test.describe('Real-stack smoke', () => {
   });
 
   test('(d) the branch picker lists and switches branches', async ({ page }) => {
+    const errors: string[] = [];
+    failOnConsoleErrors(page, errors);
     await page.goto(EM_PATH);
 
     // No branch active yet: the switcher names the baseline.
@@ -84,6 +86,8 @@ test.describe('Real-stack smoke', () => {
     await page.getByRole('button', { name: `Branch: ${FIXTURE_BRANCH.name}` }).click();
     await page.getByRole('button', { name: 'baseline' }).click();
     await expect(page).not.toHaveURL(/branch=/);
+    await expect(page.getByRole('button', { name: 'Branch: baseline' })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 
   test('(e) the conflict drawer opens from the Review button with diff entries', async ({ page }) => {
