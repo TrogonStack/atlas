@@ -155,6 +155,7 @@ export interface BoardEdgeData extends Record<string, unknown> {
   doc: string;
   metadata: unknown[];
   connectionId?: ConnectionId;
+  subscription?: { views: string[]; events: string[]; intent?: string };
   source: Entity;
   target: Entity;
   slice?: Entity;

@@ -533,7 +533,7 @@ describe('OverviewPage', () => {
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
     fireEvent.click(screen.getByTestId('domain-chart-board'));
-    expect(screen.getByText('The trading charter.')).toBeDefined();
+    expect(await screen.findByText('The trading charter.')).toBeDefined();
   });
 
   describe('domain chart findings', () => {
@@ -587,6 +587,20 @@ describe('OverviewPage', () => {
         { namespace: 'market' },
       ]);
       for (const [, opts] of calls) expect(opts).toEqual(expect.objectContaining({ branch: 'feature-x' }));
+    });
+
+    it('loads findings when opening Contexts directly and reuses them on the Domain chart', async () => {
+      window.history.replaceState(null, '', '/?mode=contexts');
+      vi.mocked(api.overview).mockResolvedValue(PROJECT_OVERVIEW);
+      vi.mocked(api.validateProject).mockResolvedValue(STRATEGIC_REPORT);
+      render(<OverviewPage />);
+      await screen.findByTestId('context-map-board');
+      expect(api.validateProject).toHaveBeenCalledTimes(3);
+      fireEvent.click(screen.getByRole('tab', { name: 'Domain chart' }));
+      expect(screen.getByTestId('domain-chart-board').getAttribute('data-findings')).toBe(
+        'DOMAIN_IN_CONTEXT_NAMESPACE',
+      );
+      expect(api.validateProject).toHaveBeenCalledTimes(3);
     });
 
     it('hands the server findings to the chart', async () => {

@@ -1,17 +1,7 @@
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  Handle,
-  type NodeProps,
-  type NodeTypes,
-  Position,
-  ReactFlow,
-} from '@xyflow/react';
+import { Handle, type NodeProps, type NodeTypes, Position } from '@xyflow/react';
 import { GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
-import type { Selection } from '@/components/canvas/Board';
-import { OverviewEmptyState, OverviewLegend } from '@/components/OverviewBoardParts';
+import { MapCanvas, type MapSelectionProps } from '@/components/canvas/MapCanvas';
 import { buildContextMap, CONTEXT_MAP_H, CONTEXT_MAP_W, type ContextMapNodeData } from '@/lib/contextmap';
 import type { Model } from '@/lib/model';
 import { cn } from '@/lib/utils';
@@ -19,13 +9,13 @@ import { typedNode } from './nodeTypes';
 
 const handleClass = '!h-1.5 !w-1.5 !border-0 !bg-fuchsia-400/80';
 
-function ContextMapNode({ data }: NodeProps & { data: ContextMapNodeData }) {
+function ContextMapNode({ data, selected }: NodeProps & { data: ContextMapNodeData }) {
   return (
     <div
       style={{ width: CONTEXT_MAP_W, height: CONTEXT_MAP_H }}
       className={cn(
         'cursor-pointer overflow-hidden rounded-lg border-2 border-fuchsia-300 bg-fuchsia-50 px-3 py-2 shadow-[3px_4px_0_rgba(0,0,0,0.06)]',
-        data.selected && 'ring-2 ring-ring',
+        selected && 'ring-2 ring-ring',
       )}
     >
       <Handle id="in" type="target" position={Position.Left} className={handleClass} />
@@ -47,63 +37,14 @@ const nodeTypes: NodeTypes = {
   contextMapNode: typedNode(ContextMapNode),
 };
 
-export function ContextMapBoard({
-  model,
-  selections,
-  onSelect,
-}: {
-  model: Model;
-  selections: Selection[];
-  onSelect: (key: string | undefined, occId?: string, additive?: boolean) => void;
-}) {
+export function ContextMapBoard({ model, ...selection }: MapSelectionProps & { model: Model }) {
   const { nodes, edges } = useMemo(() => buildContextMap(model), [model]);
-  const displayNodes = useMemo(() => {
-    const keys = new Set(
-      selections.filter((s): s is Extract<Selection, { type: 'entity' }> => s.type === 'entity').map((s) => s.key),
-    );
-    return nodes.map((n) => {
-      const entity = (n.data as { entity?: { key: string } }).entity;
-      if (!entity) return n;
-      return { ...n, data: { ...n.data, selected: keys.has(entity.key) } };
-    });
-  }, [nodes, selections]);
-
-  if (nodes.length === 0) {
-    return (
-      <div className="flex h-full flex-col overflow-y-auto px-4 py-3 sm:p-6">
-        <OverviewEmptyState view="contexts" />
-      </div>
-    );
-  }
-
   return (
-    <div className="relative h-full w-full">
-      <ReactFlow
-        nodes={displayNodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        fitView
-        minZoom={0.05}
-        proOptions={{ hideAttribution: true }}
-        onNodeClick={(e, node) => {
-          const entity = (node.data as { entity?: { key: string } }).entity;
-          if (!entity) return;
-          onSelect(entity.key, undefined, e.metaKey || e.ctrlKey || e.shiftKey);
-        }}
-        onPaneClick={() => onSelect(undefined)}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elevateNodesOnSelect={false}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-      <OverviewLegend>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 bg-fuchsia-400" />
-          published events into subscription views
-        </div>
-      </OverviewLegend>
-    </div>
+    <MapCanvas view="contexts" nodes={nodes} edges={edges} nodeTypes={nodeTypes} {...selection}>
+      <div className="flex items-center gap-1.5">
+        <span className="inline-block h-0.5 w-4 bg-fuchsia-400" />
+        published events into subscription views
+      </div>
+    </MapCanvas>
   );
 }

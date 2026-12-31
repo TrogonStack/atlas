@@ -71,6 +71,30 @@ export function EdgeInspector({
           </div>
           <EndpointButton entity={edge.target} onSelect={onSelect} />
         </section>
+        {edge.subscription && (
+          <dl className="grid gap-2 wrap-anywhere">
+            {edge.subscription.intent && (
+              <div>
+                <dt className="text-xs font-semibold text-muted-foreground">Relationship</dt>
+                <dd>{edge.subscription.intent}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">Published events</dt>
+              {edge.subscription.events.map((event) => (
+                <dd key={event} className="font-mono text-xs">
+                  {event}
+                </dd>
+              ))}
+            </div>
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">Subscription views</dt>
+              {edge.subscription.views.map((view) => (
+                <dd key={view}>{view}</dd>
+              ))}
+            </div>
+          </dl>
+        )}
         {edge.doc ? (
           <section>
             <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Doc</h3>
@@ -93,7 +117,7 @@ export function EdgeInspector({
             </div>
           </section>
         ) : null}
-        {!snapshot && !edge.doc && metadata.length === 0 ? (
+        {!snapshot && !edge.subscription && !edge.doc && metadata.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             No design data is attached to this connection yet. The model supports a doc and typed annotations on every
             edge.

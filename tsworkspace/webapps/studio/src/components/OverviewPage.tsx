@@ -7,16 +7,10 @@
 //   - Contexts: the context map.
 // Renders without loading the whole store: only EventModel entities and
 // the problem-space namespaces (Decision #29).
-import { ReactFlowProvider } from '@xyflow/react';
 import { ChevronRight, SearchX, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Selection } from '@/components/canvas/Board';
-import { ContextMapBoard } from '@/components/canvas/ContextMapBoard';
-import { DomainChartBoard } from '@/components/canvas/DomainChartBoard';
 import { kindStyle } from '@/components/canvas/StickyNode';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { IssuesProvider } from '@/components/IssuesProvider';
-import { FitBoardOnResize } from '@/components/canvas/FitBoardOnResize';
+import { OverviewBoard } from '@/components/OverviewBoard';
 import { OverviewEmptyState, overviewViews } from '@/components/OverviewBoardParts';
 import { StudioPage } from '@/components/StudioPage';
 import { Button } from '@/components/ui/button';
@@ -144,7 +138,6 @@ export function OverviewPage() {
   const [registry, setRegistry] = useState<NamespaceRegistryRow[]>();
   const [overviewError, setOverviewError] = useState<string>();
   const [searchQuery, setSearchQuery] = useState('');
-  const [chartFocusKey, setChartFocusKey] = useState<string>();
   const [chartIssues, setChartIssues] = useState<IssueIndex>(EMPTY_ISSUE_INDEX);
   const [selectedDomains, setSelectedDomains] = useState<string[]>(() => {
     const fromUrl = readUrlDomains();
@@ -199,7 +192,7 @@ export function OverviewPage() {
 
   // The chart renders without findings until validation answers, and stays
   // without them when it fails: a marker is only ever the server's word.
-  const chartOpen = mode === 'chart';
+  const chartOpen = mode !== 'models';
   useEffect(() => {
     if (!chart || !chartOpen) return;
     const scopes = validationScopes(chart);
@@ -384,7 +377,6 @@ export function OverviewPage() {
       ),
     [visibleEventModels, registry],
   );
-  const chartFocusEntity = chartFocusKey && visibleChart ? visibleChart.byKey.get(chartFocusKey) : undefined;
   const query = searchQuery.trim();
   const searchOpen = query.length >= 2;
 
@@ -482,42 +474,13 @@ export function OverviewPage() {
         overviewError ? null : (
           <PageLoading>Loading overview…</PageLoading>
         )
-      ) : mode === 'chart' ? (
-        <>
-          <section className="min-h-0 flex-1">
-            <ReactFlowProvider>
-              <ErrorBoundary>
-                <FitBoardOnResize />
-                <IssuesProvider issues={chartIssues}>
-                  <DomainChartBoard
-                    model={visibleChart}
-                    selections={(chartFocusKey ? [{ type: 'entity', key: chartFocusKey }] : []) as Selection[]}
-                    onSelect={(key) => setChartFocusKey(key)}
-                  />
-                </IssuesProvider>
-              </ErrorBoundary>
-            </ReactFlowProvider>
-          </section>
-          {chartFocusEntity ? (
-            <div className="border-t border-border bg-card px-6 py-3">
-              <div className="text-sm font-semibold">{chartFocusEntity.title}</div>
-              {chartFocusEntity.doc ? (
-                <p className="mt-1 text-xs text-muted-foreground">{chartFocusEntity.doc}</p>
-              ) : (
-                <p className="mt-1 text-xs text-muted-foreground">No charter documented yet.</p>
-              )}
-            </div>
-          ) : null}
-        </>
-      ) : mode === 'contexts' ? (
-        <section className="min-h-0 flex-1">
-          <ReactFlowProvider>
-            <ErrorBoundary>
-              <FitBoardOnResize />
-              <ContextMapBoard model={chart} selections={[] as Selection[]} onSelect={() => {}} />
-            </ErrorBoundary>
-          </ReactFlowProvider>
-        </section>
+      ) : mode !== 'models' ? (
+        <OverviewBoard
+          key={`${mode}:${selectedDomains.join(',')}`}
+          view={mode}
+          model={mode === 'chart' ? visibleChart : chart}
+          issues={chartIssues}
+        />
       ) : eventModels.length === 0 ? (
         <OverviewEmptyState view="models" />
       ) : visibleEventModels.length === 0 ? (

@@ -227,14 +227,16 @@ export default function App() {
       {route.kind === 'event-model' ? (
         content
       ) : (
-        <StudioShell
-          section={route.kind}
-          detail={route.kind === 'decisions' && route.decisions.view !== 'dashboard'}
-          onNavigate={navigate}
-          onSignedOut={oidc ? () => setSignedOut(true) : undefined}
-        >
-          {content}
-        </StudioShell>
+        <ErrorBoundary fallback={ChunkLoadFallback}>
+          <StudioShell
+            section={route.kind}
+            detail={route.kind === 'decisions' && route.decisions.view !== 'dashboard'}
+            onNavigate={navigate}
+            onSignedOut={oidc ? () => setSignedOut(true) : undefined}
+          >
+            {content}
+          </StudioShell>
+        </ErrorBoundary>
       )}
     </>
   );

@@ -52,13 +52,12 @@ describe('buildContextMap', () => {
       target: 'ctx:billing',
       label: '1 view',
     });
-    expect((edges[0].data as { views?: string[]; events?: string[]; intent?: string }).views).toEqual([
-      'Orders to bill',
-    ]);
-    expect((edges[0].data as { views?: string[]; events?: string[]; intent?: string }).events).toEqual([
-      'order.placed',
-    ]);
-    expect((edges[0].data as { intent?: string }).intent).toBe('customer supplier');
+    expect(edges[0].data).toMatchObject({
+      source: { title: 'Orders' },
+      target: { title: 'Billing' },
+      doc: 'billing follows placed orders',
+      subscription: { views: ['Orders to bill'], events: ['order.placed'], intent: 'customer supplier' },
+    });
   });
 
   it('still renders contexts when no seam exists yet', () => {
@@ -115,6 +114,6 @@ describe('buildContextMap', () => {
     const { edges } = buildContextMap(model);
     const seam = edges.find((e) => e.source === 'ctx:orders' && e.target === 'ctx:billing');
     expect(seam).toBeDefined();
-    expect((seam?.data as { intent?: string } | undefined)?.intent).toBe('customer supplier');
+    expect(seam?.data?.subscription?.intent).toBe('customer supplier');
   });
 });

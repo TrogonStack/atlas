@@ -769,7 +769,14 @@ export function ModelShell({
                   </ErrorBoundary>
                 ) : activeView === 'domain' ? (
                   <ErrorBoundary>
-                    <DomainChartBoard model={model} selections={selections} onSelect={selectEntity} focus={focusReq} />
+                    <DomainChartBoard
+                      model={model}
+                      selections={selections}
+                      onSelect={selectEntity}
+                      onSelectEdge={selectEdge}
+                      multiple
+                      focus={focusReq}
+                    />
                   </ErrorBoundary>
                 ) : activeView === 'waterfall' ? (
                   <ErrorBoundary>

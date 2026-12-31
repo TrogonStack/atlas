@@ -1,18 +1,8 @@
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  Handle,
-  type NodeProps,
-  type NodeTypes,
-  Position,
-  ReactFlow,
-} from '@xyflow/react';
+import { Handle, type NodeProps, type NodeTypes, Position } from '@xyflow/react';
 import { CircleAlert, Globe, Info, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
-import type { Selection } from '@/components/canvas/Board';
+import { MapCanvas, type MapSelectionProps } from '@/components/canvas/MapCanvas';
 import { useIssues } from '@/components/IssuesProvider';
-import { OverviewEmptyState, OverviewLegend } from '@/components/OverviewBoardParts';
 import {
   type BandData,
   buildDomainChart,
@@ -79,7 +69,7 @@ function ClassificationBandNode({ data }: NodeProps & { data: BandData }) {
 
 // The domain is a box around its own subdomains; the header fills the
 // strip the layout reserves above the first classification section.
-function DomainBoxNode({ data }: NodeProps & { data: DomainHeaderData }) {
+function DomainBoxNode({ data, selected }: NodeProps & { data: DomainHeaderData }) {
   if (!data.entity) {
     return (
       <div className="h-full w-full rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50/60 px-4 pt-3">
@@ -92,7 +82,7 @@ function DomainBoxNode({ data }: NodeProps & { data: DomainHeaderData }) {
     <div
       className={cn(
         'h-full w-full cursor-pointer rounded-2xl border-2 border-indigo-300 bg-indigo-50/60 px-4 pt-3',
-        data.selected && 'ring-2 ring-ring',
+        selected && 'ring-2 ring-ring',
       )}
     >
       <div className="flex items-center gap-2">
@@ -109,13 +99,13 @@ function DomainBoxNode({ data }: NodeProps & { data: DomainHeaderData }) {
   );
 }
 
-function SubdomainCardNode({ data }: NodeProps & { data: SubdomainCardData }) {
+function SubdomainCardNode({ data, selected }: NodeProps & { data: SubdomainCardData }) {
   return (
     <div
       style={{ width: CARD_W, height: CARD_H }}
       className={cn(
         'cursor-pointer overflow-hidden rounded-lg border-2 border-indigo-200 bg-white px-3 py-2 shadow-[3px_4px_0_rgba(0,0,0,0.06)]',
-        data.selected && 'ring-2 ring-ring',
+        selected && 'ring-2 ring-ring',
       )}
     >
       <Handle id="b" type="target" position={Position.Bottom} className={handleClass} />
@@ -128,14 +118,14 @@ function SubdomainCardNode({ data }: NodeProps & { data: SubdomainCardData }) {
   );
 }
 
-function ContextCardNode({ data }: NodeProps & { data: ContextCardData }) {
+function ContextCardNode({ data, selected }: NodeProps & { data: ContextCardData }) {
   const others = data.alsoRealizes.map((o) => o.title).join(', ');
   return (
     <div
       style={{ width: CTX_W, height: CTX_H }}
       className={cn(
         'flex cursor-pointer flex-col gap-0.5 overflow-hidden rounded-lg border-2 border-fuchsia-300 bg-fuchsia-50 px-3 py-1.5',
-        data.selected && 'ring-2 ring-ring',
+        selected && 'ring-2 ring-ring',
       )}
     >
       <Handle id="t" type="source" position={Position.Top} className={handleClass} />
@@ -169,71 +159,24 @@ const nodeTypes: NodeTypes = {
 
 export function DomainChartBoard({
   model,
-  selections,
-  onSelect,
   focus,
-}: {
-  model: Model;
-  selections: Selection[];
-  onSelect: (key: string | undefined, occId?: string, additive?: boolean) => void;
-  focus?: FocusRequest;
-}) {
+  ...selection
+}: MapSelectionProps & { model: Model; focus?: FocusRequest }) {
   const issues = useIssues();
   const markers = useMemo(() => chartMarkers(issues.all), [issues]);
   const { nodes, edges } = useMemo(() => buildDomainChart(model, markers), [model, markers]);
   useFocusNode(focus, nodes, 'subdomainCard');
 
-  const displayNodes = useMemo(() => {
-    const keys = new Set(
-      selections.filter((s): s is Extract<Selection, { type: 'entity' }> => s.type === 'entity').map((s) => s.key),
-    );
-    return nodes.map((n) => {
-      const entity = (n.data as { entity?: { key: string } }).entity;
-      if (!entity) return n;
-      return { ...n, data: { ...n.data, selected: keys.has(entity.key) } };
-    });
-  }, [nodes, selections]);
-
-  if (nodes.length === 0) {
-    return (
-      <div className="flex h-full flex-col overflow-y-auto px-4 py-3 sm:p-6">
-        <OverviewEmptyState view="chart" />
-      </div>
-    );
-  }
-
   return (
-    <div className="relative h-full w-full">
-      <ReactFlow
-        nodes={displayNodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        fitView
-        minZoom={0.05}
-        proOptions={{ hideAttribution: true }}
-        onNodeClick={(e, node) => {
-          const entity = (node.data as { entity?: { key: string } }).entity;
-          if (!entity) return;
-          onSelect(entity.key, undefined, e.metaKey || e.ctrlKey || e.shiftKey);
-        }}
-        onPaneClick={() => onSelect(undefined)}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elevateNodesOnSelect={false}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#d4d4d8" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-      <OverviewLegend>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-4 bg-indigo-400" />
-          realizes: the bounded context below implements the subdomain above
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-sm border border-fuchsia-300 bg-fuchsia-50" />
-          bounded context, repeated under every subdomain it realizes
-        </div>
-      </OverviewLegend>
-    </div>
+    <MapCanvas view="chart" nodes={nodes} edges={edges} nodeTypes={nodeTypes} {...selection}>
+      <div className="flex items-center gap-1.5">
+        <span className="inline-block h-0.5 w-4 bg-indigo-400" />
+        realizes: the bounded context below implements the subdomain above
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="inline-block h-2.5 w-4 rounded-sm border border-fuchsia-300 bg-fuchsia-50" />
+        bounded context, repeated under every subdomain it realizes
+      </div>
+    </MapCanvas>
   );
 }

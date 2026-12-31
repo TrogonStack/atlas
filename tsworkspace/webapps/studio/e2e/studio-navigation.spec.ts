@@ -141,7 +141,75 @@ test('empty Overview tabs center unframed instructions without controls or legen
   }
 });
 
-test('both boards keep an unmapped context in view when resizing to a phone', async ({ page }) => {
+test('Overview boards inspect the selected context on the right and clear it when switching views', async ({
+  page,
+}) => {
+  const entities = [
+    { boundedContext: { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' } },
+    { boundedContext: { id: { namespace: 'delivery', slug: 'shipping', version: '1' }, title: 'Shipping' } },
+  ];
+  await page.route('/api/overview**', (route) => route.fulfill({ json: { entities } }));
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto('/?mode=contexts');
+  const board = page.locator('.react-flow');
+  const orders = board.getByText('Orders', { exact: true });
+  const close = page.getByRole('button', { name: 'Close inspector' });
+  const inspector = page.locator('aside').filter({ has: close });
+  const heading = inspector.getByRole('heading', { level: 2 });
+
+  for (const nextView of ['Domain chart', 'Contexts']) {
+    await orders.click();
+    await expect(heading).toHaveText('Orders');
+    const canvas = await board.boundingBox();
+    const panel = await inspector.boundingBox();
+    if (!canvas || !panel) throw new Error('Missing canvas or inspector bounds');
+    expect(panel.x).toBe(canvas.x + canvas.width);
+    expect(panel.x + panel.width).toBe(1440);
+
+    await board.getByText('Shipping', { exact: true }).click();
+    await expect(heading).toHaveText('Shipping');
+    await page.keyboard.press('Escape');
+    await expect(close).toBeHidden();
+
+    await orders.click();
+    await expect(heading).toHaveText('Orders');
+    await page.getByRole('tab', { name: nextView, exact: true }).click();
+    await expect(close).toBeHidden();
+  }
+});
+
+test('a context connection reveals the subscription and links to both endpoints', async ({ page }) => {
+  const entities = [
+    { boundedContext: { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' } },
+    { boundedContext: { id: { namespace: 'delivery', slug: 'shipping', version: '1' }, title: 'Shipping' } },
+    {
+      readModel: {
+        id: { namespace: 'delivery', slug: 'dispatch', version: '1' },
+        title: 'Ready for dispatch',
+        sourceEvents: [{ id: { namespace: 'shop', slug: 'order.paid', version: '1' } }],
+      },
+    },
+  ];
+  await page.route('/api/overview**', (route) => route.fulfill({ json: { entities } }));
+  await page.goto('/?mode=contexts');
+  const board = page.locator('.react-flow');
+  const connection = board.getByLabel('Orders publishes to Shipping');
+  await connection.click();
+  const panel = page.locator('aside').filter({ has: page.getByRole('button', { name: 'Close inspector' }) });
+  await expect(panel.getByText('order.paid')).toBeVisible();
+  await expect(panel.getByText('Ready for dispatch')).toBeVisible();
+  await panel.getByRole('button', { name: /Shipping/ }).click();
+  await expect(panel.getByRole('heading', { name: 'Shipping' })).toBeVisible();
+  await expect(board.locator('.react-flow__node.selected')).toHaveAccessibleName('Shipping');
+  await board.locator('.react-flow__pane').click({ position: { x: 10, y: 10 } });
+  await expect(panel).toBeHidden();
+  const orders = board.getByLabel('Orders', { exact: true });
+  await expect(orders).toBeVisible();
+  await orders.press('Enter');
+  await expect(panel.getByRole('heading', { name: 'Orders' })).toBeVisible();
+});
+
+test('both boards keep an unmapped context and its inspector usable on a phone', async ({ page }) => {
   const boundedContext = { id: { namespace: 'shop', slug: 'orders', version: '1' }, title: 'Orders' };
   await page.route('/api/overview**', (route) => route.fulfill({ json: { entities: [{ boundedContext }] } }));
   await page.goto('/?mode=chart');
@@ -164,6 +232,15 @@ test('both boards keep an unmapped context in view when resizing to a phone', as
     const legend = await key.boundingBox();
     if (!controls || !legend) throw new Error(`Missing controls or legend for ${tab}`);
     expect(legend.x).toBeGreaterThan(controls.x + controls.width);
+
+    await context.click();
+    const close = page.getByRole('button', { name: 'Close inspector' });
+    await expect(page.getByRole('heading', { level: 2, name: 'Orders', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await close.click();
+    await expect(close).toBeHidden();
+    await expect(context).toBeInViewport({ ratio: 0.999 });
   }
 });
 
@@ -201,6 +278,14 @@ test('Glossary context menus fit a narrow page and return keyboard focus to the 
   await expect(compare).toBeFocused();
   await expect(context).toHaveText('shop');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('offers a reload if the Feature Preview dialog cannot load after an update', async ({ page }) => {
+  await page.route('**/src/components/FeaturePreviewDialog.tsx*', (route) => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Studio menu' }).click();
+  await page.getByRole('menuitem', { name: 'Feature Preview' }).click();
+  await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
 });
 
 async function openStudioPreview(page: Page) {
