@@ -610,8 +610,15 @@ impl NatsStore {
             .connect(&config.connection.servers)
             .await
             // The address stays out: a password that should have been
-            // percent-encoded is still part of it.
-            .map_err(|e| StoreError::Unavailable(format!("nats connect: {e}")))?;
+            // percent-encoded is still part of it, and the source of a parse
+            // error can quote a piece of it.
+            .map_err(|e| {
+                let reason = match e.kind() {
+                    kind @ async_nats::ConnectErrorKind::ServerParse => kind.to_string(),
+                    _ => e.to_string(),
+                };
+                StoreError::Unavailable(format!("nats connect: {reason}"))
+            })?;
         client
             .flush()
             .await
@@ -6573,6 +6580,7 @@ mod tests {
         for url in [
             "nats://service:s3cr3t/x@127.0.0.1:1",
             "nats://service:s3cr3t,x@127.0.0.1:1",
+            "nats://service:4222,s3cr3t://x@127.0.0.1:1",
         ] {
             let error = NatsStore::connect(url, StoreMetrics::default())
                 .await
