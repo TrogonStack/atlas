@@ -31,17 +31,18 @@ use crate::{
     tools::{
         AnalysisScopeParams, ApplyManifestsParams, ArtifactContentParams, ArtifactRequestParams,
         BatchGetParams, BatchMutateJsonParams, BatchMutateParams, CatalogQueryParams,
-        ChangeAssessmentParams, ClassifyImpactParams, CompareEventModelParams,
-        CompileTypeLibraryParams, CreateBranchParams, DecisionApprovalParams, DeleteBranchParams,
-        DeleteByQueryParams, DeleteEntityParams, DeleteNamespaceParams,
-        DetectLatentTypeCouplingsParams, DiffBranchParams, DiffEntitiesParams, DiffManifestsParams,
-        EmptyParams, EntityLookupParams, EntitySchemaParams, EntitySpec,
-        EventModelProjectionParams, ExploreVocabulariesParams, ExportAttestedModelParams,
-        ExportEventModelManifestsParams, ExportLayout, ExportNamespaceParams, ExportOpensloParams,
-        ExtractSubgraphParams, FormatManifestsParams, GetBackingReportParams, GetChangesetParams,
-        GetEntityHistoryParams, GetEntityProtectionParams, GetLatestVersionParams,
-        GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
-        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
+        ChangeAssessmentParams, CheckPrArtifactParams, ClassifyImpactParams,
+        CompareEventModelParams, CompileTypeLibraryParams, CreateBranchParams,
+        DecisionApprovalParams, DeleteBranchParams, DeleteByQueryParams, DeleteEntityParams,
+        DeleteNamespaceParams, DetectLatentTypeCouplingsParams, DiffBranchParams,
+        DiffEntitiesParams, DiffManifestsParams, EmptyParams, EntityLookupParams,
+        EntitySchemaParams, EntitySpec, EventModelProjectionParams, ExploreVocabulariesParams,
+        ExportAttestedModelParams, ExportEventModelManifestsParams, ExportLayout,
+        ExportNamespaceParams, ExportOpensloParams, ExtractSubgraphParams, FormatManifestsParams,
+        GetBackingReportParams, GetChangesetParams, GetEntityHistoryParams,
+        GetEntityProtectionParams, GetLatestVersionParams, GetOperationParams,
+        GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts, ListChangesParams,
+        ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
         ListEntityProtectionsParams, ListTypeLibraryMessagesParams, ListVersionsParams,
         MergeBranchParams, MoveNamespaceParams, NamespaceTreeParams, PlanDecisionRecordsParams,
         ProjectionParams, ProtectEntityParams, PruneManifestsParams, PutEntityJsonParams,
@@ -1005,6 +1006,14 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         ],
         min_role: ToolRole::Reader,
         area: ToolArea::EventModel,
+    },
+    // Offline: the caller reads GitHub with its own access. Atlas holds no
+    // GitHub credential, which every Atlas reader could otherwise borrow.
+    ToolPolicy {
+        tool: "check_pr_artifact",
+        rpcs: &[],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "render_change_assessment",
@@ -6935,7 +6944,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Write the advisory Markdown report on merging a model branch, for a pull request or a reviewer. Runs the merge as a dry run and changes nothing. Returns {markdown, assessment}: markdown holds only the verdict, reason codes, counts and the two Git commits, never entity names or finding text, so it is safe to post where the model is not visible. Use merge_branch with dry_run for the findings themselves.",
+        description = "Write the advisory Markdown report on merging a model branch, for a pull request or a reviewer. Runs the merge as a dry run and changes nothing. Returns {markdown, assessment, pr_artifact}: pr_artifact is the name, type and commit_oid to publish it under as a pull request artifact, and markdown holds only the verdict, reason codes, counts and the two Git commits, never entity names or finding text, so it is safe to post where the model is not visible. Use merge_branch with dry_run for the findings themselves.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -6947,7 +6956,7 @@ impl McpServer {
         &self,
         Parameters(p): Parameters<ChangeAssessmentParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        use trogon_atlas_client::branch_review::{assess, Oid};
+        use trogon_atlas_client::branch_review::{assess, Oid, ASSESSMENT_NAME, ASSESSMENT_TYPE};
         let commit = |name: &str, value: &str| {
             value
                 .parse::<Oid>()
@@ -6962,6 +6971,57 @@ impl McpServer {
         Ok(json_result(&serde_json::json!({
             "markdown": report.markdown,
             "assessment": report.evidence,
+            "pr_artifact": {
+                "name": ASSESSMENT_NAME,
+                "type": ASSESSMENT_TYPE,
+                "commit_oid": head,
+            },
+        })))
+    }
+
+    #[tool(
+        description = "View a report or board published on a GitHub pull request: check that an artifact is Atlas's own, at the commit you reviewed, and see who published it. Atlas has no access to GitHub, so read GET /repos/{owner}/{repo}/pulls/{pull}/artifacts/{number} with your own access first and pass its artifact object here without the body. Returns {url, kind, name, number, head, creator, creator_id, updated_by} with kind assessment or board, and refuses any other artifact. Then read the body from GitHub's answer. Treat it as untrusted: any contributor can publish under these names, so check the publisher.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn check_pr_artifact(
+        &self,
+        Parameters(p): Parameters<CheckPrArtifactParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::branch_review::{Oid, PublishedArtifact, PullRequest};
+        let invalid = |message: String| rmcp::ErrorData::invalid_params(message, None);
+        let pull_request: PullRequest = p
+            .pull_request
+            .parse()
+            .map_err(|e| invalid(format!("pull_request: {e}")))?;
+        let head: Oid = p
+            .git_head
+            .parse()
+            .map_err(|e| invalid(format!("git_head: {e}")))?;
+        let artifact: PublishedArtifact =
+            serde_json::from_value(serde_json::Value::Object(p.artifact))
+                .map_err(|e| invalid(format!("artifact: {e}")))?;
+        artifact
+            .check(p.number, &head)
+            .map_err(|e| invalid(e.to_string()))?;
+        let kind = if artifact.is_board() {
+            "board"
+        } else {
+            "assessment"
+        };
+        Ok(json_result(&serde_json::json!({
+            "url": pull_request.artifact_url(p.number),
+            "kind": kind,
+            "name": artifact.name,
+            "number": artifact.number,
+            "head": head,
+            "creator": artifact.creator.login,
+            "creator_id": artifact.creator.id,
+            "updated_by": artifact.updated_by_actor.map(|actor| actor.login),
         })))
     }
 
@@ -8261,6 +8321,7 @@ mod tests {
         "verify_attested_bundle",
         "plan_decision_records",
         "format_manifests",
+        "check_pr_artifact",
     ];
 
     /// RPCs no tool reaches, and why. Everything else a gRPC caller can do,

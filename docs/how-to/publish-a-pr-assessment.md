@@ -192,6 +192,13 @@ the artifact after a change to the PR or model.
   the pull request.
 - `compare_event_model` returns the data behind the interactive board: one
   Event Model on baseline and on the branch, and what differs.
+- `check_pr_artifact` is `pr-artifact view` for an agent: it checks that an
+  artifact is an Atlas report or board for the commit you reviewed, and names
+  its publisher.
 
-Publishing and viewing stay in the CLI. They call GitHub with your own `gh`
-login, which the Atlas server does not have.
+Atlas holds no GitHub credential, because every reader of Atlas could then read
+GitHub through it. The agent reads the artifact with its own GitHub access and
+passes the metadata to `check_pr_artifact`. Publishing is an upload, so it stays
+outside MCP: use `pr-artifact publish`, or send the Markdown with your own
+GitHub client under the `pr_artifact` name, type and commit that
+`render_change_assessment` returns.

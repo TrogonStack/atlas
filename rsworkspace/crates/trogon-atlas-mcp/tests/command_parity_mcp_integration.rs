@@ -304,6 +304,10 @@ async fn a_branch_can_be_reviewed_before_it_merges() {
         "the report names nothing from the model: {markdown}"
     );
     assert!(report["assessment"]["verdict"].is_string(), "{report}");
+    assert_eq!(
+        report["pr_artifact"],
+        json!({"name": "atlas-change-assessment", "type": "generic", "commit_oid": head})
+    );
     let error = refused(
         &client,
         "render_change_assessment",
@@ -315,5 +319,52 @@ async fn a_branch_can_be_reviewed_before_it_merges() {
     let untouched = ok(&client, "describe_entity", order_placed(&json!({}))).await;
     assert_eq!(untouched["title"], "Order placed", "a review lands nothing");
 
+    service.cancel().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_published_report_is_told_apart_from_any_other_artifact() {
+    let endpoint = start_server().await;
+    let (client, service) = session(&endpoint, None).await;
+    let head = "b".repeat(40);
+    let args = |artifact: Value| {
+        json!({
+            "pull_request": "https://github.com/example/project/pull/17",
+            "git_head": head,
+            "number": 3,
+            "artifact": artifact,
+        })
+    };
+    let report = json!({
+        "id": 1, "number": 3, "name": "atlas-change-assessment", "type": "generic",
+        "commit_oid": head, "creator": {"id": 13, "login": "reviewer[bot]"},
+        "updated_by_actor": null, "created_at": "2027-01-01T00:00:00Z",
+    });
+    let viewed = ok(&client, "check_pr_artifact", args(report.clone())).await;
+    assert_eq!(viewed["kind"], "assessment");
+    assert_eq!(viewed["creator"], "reviewer[bot]");
+    assert_eq!(
+        viewed["url"],
+        "https://github.com/example/project/pull/17/artifacts/3"
+    );
+    let mut board = report.clone();
+    board["name"] = json!("atlas-event-model-shop-0123456789abcdef");
+    board["type"] = json!("embedded_html");
+    assert_eq!(
+        ok(&client, "check_pr_artifact", args(board)).await["kind"],
+        "board"
+    );
+
+    for (field, value) in [
+        ("name", json!("unrelated")),
+        ("number", json!(4)),
+        ("type", json!("embedded_html")),
+        ("commit_oid", json!("c".repeat(40))),
+        ("creator", Value::Null),
+    ] {
+        let mut other = report.clone();
+        other[field] = value;
+        refused(&client, "check_pr_artifact", args(other)).await;
+    }
     service.cancel().await.unwrap();
 }

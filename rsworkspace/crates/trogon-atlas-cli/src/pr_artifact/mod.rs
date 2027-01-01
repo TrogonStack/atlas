@@ -14,7 +14,7 @@ use trogon_atlas_client::{
 };
 use trogon_atlas_core::ContentHash;
 
-use self::github::{Document, PullRequest, Revision};
+use self::github::{Document, GitHubPullRequest, Revision};
 
 mod board;
 mod github;
@@ -38,7 +38,7 @@ pub(super) enum PublishRecovery {
 pub(super) struct Target {
     /// Full GitHub.com pull request URL.
     #[arg(long)]
-    pr: PullRequest,
+    pr: GitHubPullRequest,
     /// Full reviewed Git commit ID, not the synthetic merge commit.
     #[arg(long)]
     head: Oid,

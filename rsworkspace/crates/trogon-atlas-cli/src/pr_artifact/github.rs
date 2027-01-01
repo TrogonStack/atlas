@@ -8,12 +8,13 @@ use tokio::{
     process::Command,
     time::timeout,
 };
-use trogon_atlas_client::failure::invalid_input;
+use trogon_atlas_client::{
+    branch_review::{PublishedArtifact, PullRequest, ASSESSMENT_NAME, ASSESSMENT_TYPE, BOARD_TYPE},
+    failure::invalid_input,
+};
 
 use super::{Oid, PublishRecovery, StalePreview};
 
-const NAME: &str = "atlas-change-assessment";
-pub(super) const BOARD_PREFIX: &str = "atlas-event-model-";
 const MAX_RESPONSE: u64 = 4 * 1024 * 1024;
 
 pub(super) enum Document {
@@ -28,15 +29,15 @@ pub(super) enum Document {
 impl Document {
     pub(super) fn name(&self) -> &str {
         match self {
-            Self::Assessment(_) => NAME,
+            Self::Assessment(_) => ASSESSMENT_NAME,
             Self::Board { name, .. } => name,
         }
     }
 
     fn kind(&self) -> &'static str {
         match self {
-            Self::Assessment(_) => "generic",
-            Self::Board { .. } => "embedded_html",
+            Self::Assessment(_) => ASSESSMENT_TYPE,
+            Self::Board { .. } => BOARD_TYPE,
         }
     }
 
@@ -45,43 +46,6 @@ impl Document {
             Self::Assessment(markdown) => markdown,
             Self::Board { html, .. } => html,
         }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct PullRequest {
-    repo: String,
-    number: NonZeroU64,
-}
-
-impl FromStr for PullRequest {
-    type Err = &'static str;
-
-    fn from_str(input: &str) -> Result<Self, Self::Err> {
-        const INVALID: &str = "expected https://github.com/<owner>/<repo>/pull/<number>";
-        let mut parts = input
-            .strip_prefix("https://github.com/")
-            .ok_or(INVALID)?
-            .split('/');
-        let owner = parts.next().ok_or(INVALID)?;
-        let repo = parts.next().ok_or(INVALID)?;
-        let safe = |s: &str| {
-            !matches!(s, "" | "." | "..")
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-        };
-        if !safe(owner) || !safe(repo) || parts.next() != Some("pull") {
-            return Err(INVALID);
-        }
-        let raw = parts.next().ok_or(INVALID)?;
-        let number: NonZeroU64 = raw.parse().map_err(|_| INVALID)?;
-        if parts.next().is_some() || raw != number.to_string() {
-            return Err(INVALID);
-        }
-        Ok(Self {
-            repo: format!("{owner}/{repo}"),
-            number,
-        })
     }
 }
 
@@ -123,8 +87,8 @@ impl Revision {
 
     fn check(&self, target: &PullRequest, expected: &Oid) -> Result<()> {
         ensure!(
-            self.number == target.number
-                && self.base.repo.full_name.eq_ignore_ascii_case(&target.repo),
+            self.number == target.number()
+                && self.base.repo.full_name.eq_ignore_ascii_case(target.repo()),
             "GitHub returned a different repository or pull request"
         );
         if self.state != "open" || self.head.sha != expected.as_str() {
@@ -147,28 +111,21 @@ impl Revision {
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
-struct Actor {
-    id: NonZeroU64,
-    login: String,
-}
-
-impl Actor {
-    fn valid_login(&self) -> bool {
-        !self.login.is_empty() && self.login.bytes().all(|c| c.is_ascii_graphic())
-    }
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
 struct Artifact {
-    id: NonZeroU64,
-    number: NonZeroU64,
-    name: String,
-    #[serde(rename = "type")]
-    kind: String,
+    #[serde(flatten)]
+    published: PublishedArtifact,
     body: String,
-    commit_oid: Option<String>,
-    creator: Actor,
-    updated_by_actor: Option<Actor>,
+}
+
+impl Artifact {
+    fn check(&self, number: NonZeroU64, head: &Oid) -> Result<()> {
+        self.published.check(number, head)?;
+        ensure!(
+            !self.body.trim().is_empty(),
+            "GitHub returned an empty Atlas artifact"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -176,55 +133,22 @@ struct Readback {
     artifact: Artifact,
 }
 
-impl Artifact {
-    fn is_board(&self) -> bool {
-        self.kind == "embedded_html"
-            && self
-                .name
-                .strip_prefix(BOARD_PREFIX)
-                .and_then(|name| name.rsplit_once('-'))
-                .is_some_and(|(slug, suffix)| {
-                    slug.len() <= 28
-                        && trogon_atlas_core::is_safe_id_component(slug)
-                        && suffix.len() == 16
-                        && suffix
-                            .bytes()
-                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                })
-    }
+/// A pull request reached through the caller's own `gh` login.
+#[derive(Clone, Debug)]
+pub(super) struct GitHubPullRequest(PullRequest);
 
-    fn check(&self, number: NonZeroU64, head: &Oid) -> Result<()> {
-        ensure!(
-            self.number == number
-                && ((self.name == NAME && self.kind == "generic") || self.is_board())
-                && self.commit_oid.as_deref() == Some(head.as_str())
-                && self.creator.valid_login()
-                && self
-                    .updated_by_actor
-                    .as_ref()
-                    .is_none_or(Actor::valid_login)
-                && !self.body.trim().is_empty(),
-            "GitHub did not return the expected Atlas artifact at this commit"
-        );
-        Ok(())
+impl FromStr for GitHubPullRequest {
+    type Err = <PullRequest as FromStr>::Err;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        input.parse().map(Self)
     }
 }
 
-impl PullRequest {
-    fn path(&self) -> String {
-        format!("repos/{}/pulls/{}", self.repo, self.number)
-    }
-
-    fn url(&self, number: NonZeroU64) -> String {
-        format!(
-            "https://github.com/{}/pull/{}/artifacts/{number}",
-            self.repo, self.number
-        )
-    }
-
+impl GitHubPullRequest {
     pub(super) async fn revision(&self, head: &Oid) -> Result<Revision> {
-        let revision: Revision = api(&self.path(), None).await?;
-        revision.check(self, head)?;
+        let revision: Revision = api(&self.0.path(), None).await?;
+        revision.check(&self.0, head)?;
         Ok(revision)
     }
 
@@ -235,12 +159,13 @@ impl PullRequest {
     }
 
     pub(super) async fn view(&self, head: &Oid, number: NonZeroU64, text: bool) -> Result<Value> {
-        let artifact = Self::read(&self.path(), head, number).await?;
-        let url = self.url(number);
-        let is_board = artifact.is_board();
+        let artifact = Self::read(&self.0.path(), head, number).await?;
+        let url = self.0.artifact_url(number);
+        let Artifact { published, body } = artifact;
+        let is_board = published.is_board();
         if text {
-            println!("{url}\nCreated by {}", artifact.creator.login);
-            if let Some(actor) = &artifact.updated_by_actor {
+            println!("{url}\nCreated by {}", published.creator.login);
+            if let Some(actor) = &published.updated_by_actor {
                 println!("Updated by {}", actor.login);
             }
             if is_board {
@@ -248,7 +173,7 @@ impl PullRequest {
             } else {
                 println!("---");
                 // A same-named report may belong to any contributor. Never emit terminal controls.
-                for line in artifact.body.lines() {
+                for line in body.lines() {
                     println!(
                         "{}",
                         line.chars()
@@ -258,10 +183,10 @@ impl PullRequest {
                 }
             }
         }
-        let mut result = json!({"url":url, "number":number, "head":head, "name":artifact.name,
-                  "creator":artifact.creator.login, "creator_id":artifact.creator.id,
-                  "updated_by":artifact.updated_by_actor.map(|actor| actor.login)});
-        result[if is_board { "html" } else { "markdown" }] = Value::String(artifact.body);
+        let mut result = json!({"url":url, "number":number, "head":head, "name":published.name,
+                  "creator":published.creator.login, "creator_id":published.creator.id,
+                  "updated_by":published.updated_by_actor.map(|actor| actor.login)});
+        result[if is_board { "html" } else { "markdown" }] = Value::String(body);
         Ok(result)
     }
 
@@ -295,7 +220,7 @@ impl PullRequest {
         let saved: Artifact = api(&format!("{path}/artifacts/{name}"), Some(&payload))
             .await
             .with_context(|| format!("Publication outcome unknown. {recovery}"))?;
-        let number = saved.number;
+        let number = saved.published.number;
         *publication = Some(PublishRecovery::Unverified {
             repository_id: repo,
             pull_request_number: revision.number,
@@ -304,8 +229,8 @@ impl PullRequest {
         let verify = async {
             saved.check(number, head)?;
             ensure!(
-                saved.name == name
-                    && saved.kind == document.kind()
+                saved.published.name == name
+                    && saved.published.kind == document.kind()
                     && saved.body == document.body(),
                 "GitHub returned a different artifact"
             );
@@ -326,9 +251,9 @@ impl PullRequest {
             )
         })?;
         Ok(
-            json!({"url":self.url(number), "number":number, "head":head, "base":revision.base(),
+            json!({"url":self.0.artifact_url(number), "number":number, "head":head, "base":revision.base(),
                   "repository_id":repo, "pull_request_number":revision.number,
-                  "creator":saved.creator.login, "creator_id":saved.creator.id, "verified":true}),
+                  "creator":saved.published.creator.login, "creator_id":saved.published.creator.id, "verified":true}),
         )
     }
 }
@@ -421,7 +346,7 @@ mod tests {
     fn read_requires_the_exact_artifact_type_publisher_metadata_and_commit() -> Result<()> {
         let head: Oid = "a".repeat(40).parse().map_err(anyhow::Error::msg)?;
         let good = json!({
-            "id": 1, "number": 3, "name": NAME, "body": "report", "type": "generic",
+            "id": 1, "number": 3, "name": ASSESSMENT_NAME, "body": "report", "type": "generic",
             "commit_oid": head, "creator": {"id": 13, "login": "reviewer[bot]"},
         });
         let check = |value| -> Result<()> {

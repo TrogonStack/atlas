@@ -4234,6 +4234,7 @@ mod artifact_command_tests {
             "pr-artifact preview",
             &["render_change_assessment", "compare_event_model"],
         ),
+        ("pr-artifact view", &["check_pr_artifact"]),
     ];
 
     /// Commands no tool replaces, and why.
@@ -4243,10 +4244,6 @@ mod artifact_command_tests {
         (
             "pr-artifact publish",
             "uploads to GitHub with the caller's own gh login",
-        ),
-        (
-            "pr-artifact view",
-            "reads GitHub, not Atlas, with the caller's own gh login",
         ),
     ];
 

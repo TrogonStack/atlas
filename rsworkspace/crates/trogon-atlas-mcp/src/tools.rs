@@ -1296,6 +1296,23 @@ pub struct ChangeAssessmentParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct CheckPrArtifactParams {
+    #[schemars(
+        description = "Full pull request URL, https://github.com/<owner>/<repo>/pull/<number>."
+    )]
+    pub pull_request: String,
+    #[schemars(description = "Full lowercase id of the commit the artifact must be for.")]
+    pub git_head: String,
+    #[schemars(description = "The artifact's number on the pull request.")]
+    pub number: std::num::NonZeroU64,
+    #[schemars(
+        description = "The `artifact` object GitHub returned: id, number, name, type, commit_oid, creator and updated_by_actor. Other keys are ignored, so leave out body."
+    )]
+    pub artifact: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WalkScenariosParams {
     #[schemars(
         description = "One or more `Specification` case documents (separated by `---`, apiVersion eventmodel.atlas.trogonstack.com/v1alpha1, kind Specification). Each spec has `given` (initial `events` with payloads and external `readModels` rows), ordered `steps` (`command`, optional `via` automation or UI slice, `answer` with the external values the command receives, and `expect` with `emit` event refs or a `reject` reason code plus `readModels` rows), and `then.readModels` rows expected at the end. Refs are `slug`, `namespace/slug` or `namespace/slug@version`."

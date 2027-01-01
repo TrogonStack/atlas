@@ -15,9 +15,14 @@ use crate::{
     failure::{Failure, FailureCategory},
 };
 
+mod artifact;
 mod board;
 mod report;
 
+pub use artifact::{
+    Actor, PublishedArtifact, PullRequest, ASSESSMENT_NAME, ASSESSMENT_TYPE, BOARD_PREFIX,
+    BOARD_TYPE,
+};
 pub use board::load as load_board;
 
 /// The most one read of a branch returns. DiffBranch carries every entity
