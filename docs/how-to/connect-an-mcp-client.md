@@ -95,6 +95,11 @@ rules, and fetches the one for its task before it starts. The
 profile, and the [MCP tool reference](../reference/mcp-tools.md#task-prompts)
 lists the prompts each profile offers.
 
+To work on a branch, the session passes its name as `branch` to each tool it
+calls, and can create the branch first when its key may write. To keep a whole session on one
+branch, add the header `"x-trogon-atlas-branch": "<name>"` to its entry
+instead. Calls that name another branch are then refused.
+
 Keep separate entries, each with its own key and profile, rather than one
 entry with the widest profile, so each task runs with only the tools it
 needs.

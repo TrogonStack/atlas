@@ -10,8 +10,8 @@ and verify one. For a walkthrough, see
 | `verify_attested_bundle` | nothing; it reads only its input | reader |
 
 Both tools are read-only. `export_attested_model` sees only the namespaces
-the caller may read, and honors the `x-trogon-atlas-branch` header the same
-way the RPC does.
+the caller may read, and exports a branch's view when the call names a
+`branch`.
 
 ## `export_attested_model`
 

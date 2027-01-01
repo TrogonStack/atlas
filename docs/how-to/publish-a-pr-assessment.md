@@ -184,3 +184,21 @@ trogon-atlas --format json pr-artifact view \
 
 Both formats capture a point in time. Run a new preview before relying on
 the artifact after a change to the PR or model.
+
+## Through MCP
+
+- `render_change_assessment` returns the same Markdown for a model branch and
+  the two Git commits you name. It has no preview ID, because it does not read
+  the pull request.
+- `compare_event_model` returns the data behind the interactive board: one
+  Event Model on baseline and on the branch, and what differs.
+- `check_pr_artifact` is `pr-artifact view` for an agent: it checks that an
+  artifact is an Atlas report or board for the commit you reviewed, and names
+  its publisher.
+
+Atlas holds no GitHub credential, because every reader of Atlas could then read
+GitHub through it. The agent reads the artifact with its own GitHub access and
+passes the metadata to `check_pr_artifact`. Publishing is an upload, so it stays
+outside MCP: use `pr-artifact publish`, or send the Markdown with your own
+GitHub client under the `pr_artifact` name, type and commit that
+`render_change_assessment` returns.

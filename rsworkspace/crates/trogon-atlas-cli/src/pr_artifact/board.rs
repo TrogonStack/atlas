@@ -10,11 +10,11 @@ use anyhow::{ensure, Context as _, Result};
 use clap::Args;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use trogon_atlas_client::{failure::invalid_input, view};
+use trogon_atlas_client::{branch_review::BOARD_PREFIX, failure::invalid_input, view};
 use trogon_atlas_core::ContentHash;
 use trogon_atlas_proto as pb;
 
-use super::github::{Document, BOARD_PREFIX};
+use super::github::Document;
 
 // Leave room for GitHub's response envelope, including the latest version.
 const MAX_BOARD_BYTES: usize = 1800 * 1024;

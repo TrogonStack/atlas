@@ -17,8 +17,8 @@ The RPC needs the Reader role.
 | `namespaces` | Namespace ids whose entities count as subjects. Empty means every namespace the caller can see. Each one must be visible to the caller, otherwise the call fails with `NOT_FOUND`. |
 | `include_unbacked_findings` | When true, the response carries one `ENTITY_UNBACKED` finding per unbacked subject. Off by default. |
 
-The branch comes from the `x-trogon-atlas-branch` header, the same as for
-every other read. A branch the caller may not read fails with `NOT_FOUND`.
+The branch comes from the `x-trogon-atlas-branch` header (CLI `--branch`, MCP
+`branch`), the same as for every other read. A branch the caller may not read fails with `NOT_FOUND`.
 
 ## Subjects
 

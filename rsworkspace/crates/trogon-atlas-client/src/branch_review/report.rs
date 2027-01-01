@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
 use anyhow::{ensure, Context as _, Result};
-use trogon_atlas_client::branch::{MergeCounts, SeverityCounts};
 use trogon_atlas_core::ContentHash;
 use trogon_atlas_proto::{
     change_assessment::{Reason, Verdict},
@@ -9,6 +8,8 @@ use trogon_atlas_proto::{
     merge_branch_response::Status,
     AssessmentBinding, ConsequenceDelta, MergeBranchResponse,
 };
+
+use crate::branch::{MergeCounts, SeverityCounts};
 
 // Only caller-validated Git OIDs, enum labels and aggregate counts cross into Markdown.
 pub(super) fn render(

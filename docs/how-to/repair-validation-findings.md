@@ -19,10 +19,10 @@ Point the MCP host at the server's `/mcp` endpoint, for example
 `http://127.0.0.1:50069/mcp` on the development stack, and have it send your
 key as `Authorization: Bearer <token>`.
 
-The endpoint scopes each request's tool calls through the
-`x-trogon-atlas-branch` header. For baseline, omit the header. For a named
-branch, have the MCP host send that name on every request. Do not change
-branches halfway through a repair.
+For a repair on a branch, pass its name as `branch` to every tool call, or
+have the MCP host send it in the `x-trogon-atlas-branch` header, which also
+refuses a call that names another branch. For baseline, omit both. Do not
+change branches halfway through a repair.
 
 Fetch the EventModel with `get_entity_json`, then run `validate_event_model`.
 Both use explicit `namespace`, `slug`, and numeric `version` arguments;

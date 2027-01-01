@@ -581,6 +581,30 @@ pub fn namespace_tree(namespace: &str, entities: &[pb::Entity]) -> Result<Namesp
     })
 }
 
+/// The tree of one namespace, or of every namespace that holds entities.
+pub async fn namespace_trees(
+    client: &mut Client,
+    namespace: Option<&str>,
+) -> Result<Vec<NamespaceTree>> {
+    // Without a namespace, skip empty ones: the export fetch refuses a
+    // namespace with no entities, and an empty tree says nothing.
+    let namespaces = match namespace {
+        Some(namespace) => vec![namespace.to_string()],
+        None => fetch_namespaces(client)
+            .await?
+            .into_iter()
+            .filter(|n| n.entity_count > 0)
+            .map(|n| n.id)
+            .collect(),
+    };
+    let mut trees = Vec::with_capacity(namespaces.len());
+    for namespace in &namespaces {
+        let entities = export::fetch_namespace_entities(client, namespace).await?;
+        trees.push(namespace_tree(namespace, &entities)?);
+    }
+    Ok(trees)
+}
+
 pub fn render_tree(tree: &NamespaceTree) -> String {
     let ns = tree.namespace.as_str();
     let mut top: Vec<(String, &[TreeNode])> = tree

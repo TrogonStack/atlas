@@ -345,6 +345,12 @@ impl Failure {
             return Self::new(FailureCategory::StaleState, stale.to_string())
                 .with_details(FailureDetails::from_json(stale.to_json()));
         }
+        if let Some(stale) = err
+            .chain()
+            .find_map(|c| c.downcast_ref::<crate::branch_review::StalePreview>())
+        {
+            return Self::new(FailureCategory::StaleState, stale.to_string());
+        }
         if let Some(rejected) = err.chain().find_map(|c| c.downcast_ref::<ApplyRejected>()) {
             return Self::from_apply_rejected(rejected);
         }

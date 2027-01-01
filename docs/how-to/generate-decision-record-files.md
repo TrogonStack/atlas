@@ -112,3 +112,18 @@ git push origin adr-0007-r2
 
 The `Revisions` section of a record links its older revisions through those
 tags. `git log -- docs/adrs/0007` shows what changed between them.
+
+## Through MCP
+
+`render_decision_records` takes the text of the layout file and returns the
+same files, with a path, size and SHA-256 digest for each. Atlas cannot see the
+repository, so the agent writes the files and compares them:
+
+1. Call it with `include_content` set to `false`, and compare each digest with
+   the file in the repository. Stop here when none differ: an empty
+   `record_ids` returns the whole log.
+2. Call it again with `record_ids` set to the records that differ, and write
+   their files.
+3. Report files in those folders that the result does not list, and leave them
+   in place: someone may have added them by hand. Delete them only when you
+   were asked to prune, and never a name that starts with a dot.

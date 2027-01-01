@@ -4,17 +4,31 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::{fs, path::PathBuf, process::Command, sync::Arc};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::{atomic::AtomicI64, Arc},
+    time::Duration,
+};
 
+use rmcp::{
+    model::CallToolRequestParams,
+    transport::{
+        streamable_http_client::StreamableHttpClientTransportConfig, StreamableHttpClientTransport,
+    },
+    ServiceExt as _,
+};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use trogon_atlas_proto::atlas_service_server::AtlasServiceServer;
 use trogon_atlas_server::{
     approval::ApprovalPolicy,
     auth::{BearerAuth, TokenRegistry},
-    mcp::data_plane,
+    mcp::{data_plane, mcp_router},
     metrics::ServerMetrics,
     service::AtlasServiceImpl,
+    telemetry::{InflightLayer, RpcMetricsLayer},
 };
 
 use crate::adr_render_cli_integration::{event, exact, notes, record, text, LAYOUT};
@@ -59,9 +73,23 @@ impl Trial {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}", listener.local_addr().unwrap());
         let secured = data_plane(AtlasServiceServer::new(service), BearerAuth::new(registry));
+        let (drain, _) = tokio::sync::watch::channel(0i64);
+        let mcp = mcp_router(
+            secured.clone(),
+            RpcMetricsLayer::new(ServerMetrics::default()),
+            InflightLayer::new(Arc::new(AtomicI64::new(0)), Arc::new(drain)),
+            Some(Duration::from_secs(30)),
+            36 * 1024 * 1024,
+            "127.0.0.1".parse().unwrap(),
+            None,
+        )
+        .unwrap();
+        let mut routes = tonic::service::Routes::new(secured);
+        *routes.axum_router_mut() = routes.axum_router_mut().clone().merge(mcp);
         tokio::spawn(async move {
             tonic::transport::Server::builder()
-                .add_service(secured)
+                .accept_http1(true)
+                .add_routes(routes)
                 .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener))
                 .await
                 .unwrap();
@@ -121,6 +149,28 @@ impl Trial {
         let (code, outcome) = self.run(token, args);
         assert_eq!(code, 0, "{args:?}: {outcome}");
         outcome["data"].clone()
+    }
+
+    /// The same server through MCP, as the principal `token` names.
+    async fn tool(&self, token: &str, name: &'static str, args: Value) -> Result<Value, String> {
+        let client = ()
+            .serve(StreamableHttpClientTransport::from_config(
+                StreamableHttpClientTransportConfig::with_uri(format!("{}/mcp", self.endpoint))
+                    .auth_header(token),
+            ))
+            .await
+            .unwrap();
+        let arguments = args.as_object().unwrap().clone();
+        let result = client
+            .call_tool(CallToolRequestParams::new(name).with_arguments(arguments))
+            .await
+            .map_err(|e| e.to_string())?;
+        client.cancel().await.unwrap();
+        let text = result.content[0].as_text().unwrap().text.clone();
+        if result.is_error.unwrap_or(false) {
+            return Err(text);
+        }
+        Ok(serde_json::from_str(&text).unwrap())
     }
 
     /// What an agent writes on its own branch.
@@ -245,6 +295,63 @@ async fn merging_a_pull_request_lands_what_its_files_show() {
         assert_eq!(code, 0, "running it again is safe: {report}");
         assert_eq!(report["landings"], json!([]));
     }
+}
+
+/// The same pull request with tools in place of `adr render` and `adr land`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tools_render_request_and_land_what_the_commands_would() {
+    let trial = Trial::with_one_revision().await;
+    trial.draft(DRAFT, &second_revision(&json!({})));
+    let requested = trial.request(DRAFT);
+
+    let log = json!({"layout_yaml": LAYOUT, "branch": DRAFT});
+    let rendered = trial
+        .tool(AGENT, "render_decision_records", log.clone())
+        .await
+        .unwrap();
+    let files = rendered["records"][0]["files"].as_array().unwrap();
+    for file in files {
+        let written = fs::read(trial.path(file["path"].as_str().unwrap())).unwrap();
+        assert_eq!(file["bytes"], written.len(), "{file}");
+        if file["encoding"] == "utf8" {
+            assert_eq!(file["content"].as_str().unwrap().as_bytes(), written);
+        }
+    }
+    let mut digests = log.clone();
+    digests["include_content"] = false.into();
+    digests["record_ids"] = json!(["0007"]);
+    let checked = trial
+        .tool(AGENT, "render_decision_records", digests.clone())
+        .await
+        .unwrap();
+    let checked = &checked["records"][0]["files"];
+    assert_eq!(checked[0]["sha256"], files[0]["sha256"]);
+    assert!(checked[0].get("content").is_none(), "{checked}");
+    digests["record_ids"] = json!(["9999"]);
+    let unknown = trial.tool(AGENT, "render_decision_records", digests).await;
+    assert!(unknown.unwrap_err().contains("9999"));
+
+    let prepared = trial
+        .tool(AGENT, "prepare_decision_approval", log)
+        .await
+        .unwrap();
+    assert_eq!(prepared["digest"], requested["digest"]);
+    assert_eq!(prepared["records"], requested["records"]);
+    let file = &prepared["files"][0];
+    assert_eq!(
+        file["content"].as_str().unwrap(),
+        fs::read_to_string(trial.path(file["path"].as_str().unwrap())).unwrap()
+    );
+
+    let land = json!({"name": DRAFT, "approval_digest": prepared["digest"]});
+    let agent = trial.tool(AGENT, "merge_branch", land.clone()).await;
+    assert!(
+        agent.unwrap_err().contains("approve"),
+        "agents cannot approve"
+    );
+    assert_eq!(trial.check(), 1, "nothing landed");
+    trial.tool(APPROVER, "merge_branch", land).await.unwrap();
+    assert_eq!(trial.check(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

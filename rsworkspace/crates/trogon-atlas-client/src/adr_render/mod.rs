@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 pub use catalog::{fetch, Catalog};
 pub use files::{destination, sync, FileOutcome, Mode, Outcome, Report};
-pub use landing::{land, request_approval, LandReport, Landing, Refusal, Requested};
+pub use landing::{approval_of, land, request_approval, LandReport, Landing, Refusal, Requested};
 pub use layout::{Layout, LAYOUT_VERSION};
 pub use path::RecordPath;
 pub use record::RenderedRecord;

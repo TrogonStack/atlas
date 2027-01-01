@@ -52,7 +52,12 @@ impl ApprovalRequest {
         Self::new(&file.branch, &file.digest)
     }
 
-    fn render(&self) -> String {
+    /// Where the request of the record in `folder` goes.
+    pub(super) fn file_in(folder: &str) -> String {
+        format!("{folder}/{FILE}")
+    }
+
+    pub(super) fn render(&self) -> String {
         format!(
             "{HEADER}branch: {}\ndigest: {}\n",
             markdown::scalar(&self.branch),

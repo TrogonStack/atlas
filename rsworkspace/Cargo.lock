@@ -5248,6 +5248,7 @@ dependencies = [
  "tower",
  "trogon-atlas-client",
  "trogon-atlas-core",
+ "trogon-atlas-mcp",
  "trogon-atlas-proto",
  "trogon-atlas-server",
  "trogon-atlas-store",

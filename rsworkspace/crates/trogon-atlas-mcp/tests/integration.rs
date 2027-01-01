@@ -11,6 +11,7 @@ mod agent_metadata_mcp_integration;
 mod attested_export_mcp_integration;
 mod business_data_mcp;
 mod channel_messages_mcp;
+mod command_parity_mcp_integration;
 mod decision_document_mcp_integration;
 mod decision_log_mcp_integration;
 mod delete_report_mcp_integration;

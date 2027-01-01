@@ -3,7 +3,8 @@
 Model Context Protocol (MCP) tools over Streamable HTTP that expose each
 `AtlasService` gRPC RPC as an MCP tool that an AI agent can call
 directly. A crate test fails when an RPC has no tool; the only exception is
-`UploadArtifactContent`, because the model would have to write the file out. This crate is a library: `trogon-atlas-server` serves it at `/mcp`
+`UploadArtifactContent`, because the model would have to write the file out.
+A test in `trogon-atlas-cli` does the same for CLI commands. This crate is a library: `trogon-atlas-server` serves it at `/mcp`
 on the same listener as gRPC and runs every tool call through the same
 authentication and authorization as a gRPC caller.
 
@@ -48,8 +49,11 @@ Send `x-trogon-atlas-profile: <profile>` to narrow a session to one task's
 tools, or fix every session to one with the server's `--mcp-profile`. See
 [MCP tool profiles](../../../docs/reference/mcp-tool-profiles.md).
 
-Send `x-trogon-atlas-branch: <name>` on a request to scope its tool calls
-to that branch. Omit it for baseline.
+Pass `branch` to a tool to act on that branch instead of baseline. Every tool
+that reads or writes the model accepts it, so an agent can create a branch and
+work on it in one session. To keep a session on one branch, send
+`x-trogon-atlas-branch: <name>` on its requests; a call that names another
+branch is then refused.
 
 For validation repairs, use the
 [repair playbook](../../../docs/how-to/repair-validation-findings.md), which
