@@ -67,8 +67,8 @@ model-wide SLICE_STALE_REF noise until you are ready.
    per-referrer control), fall back to the manual path: `get_incoming_references`
    to enumerate referrers, then `batch_mutate` to rewrite each one individually.
 
-   To review the rewrite before anyone sees it, run steps 6 to 9 under a branch
-   header (`trogon-atlas --branch`, or `x-trogon-atlas-branch` from any surface).
+   To review the rewrite before anyone sees it, run steps 6 to 9 on a branch
+   (`trogon-atlas --branch`, or the `branch` argument of each MCP tool).
    `retarget_references` honors it, so the new version and every rewritten
    referrer land as one change set you can diff and merge atomically. See
    [branching](../explanation/branching.md).

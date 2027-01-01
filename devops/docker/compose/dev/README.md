@@ -134,8 +134,8 @@ Streamable HTTP (sometimes labelled "HTTP") transport.
 When the server requires authentication, have the client send its own key
 as `Authorization: Bearer <token>`; every tool call goes through the same
 authentication and authorization as a gRPC call made with that token, so
-each client acts as its own principal. Send `x-trogon-atlas-branch: <name>`
-to scope a request to a branch.
+each client acts as its own principal. Pass `branch` to a tool to act on a
+branch.
 
 It exposes every gRPC method as an MCP tool. Read tools return the protobuf
 response as `binpb_base64` in a JSON text block. Some tools accept `json: true`

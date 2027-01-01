@@ -1282,13 +1282,7 @@ async fn main() -> ExitCode {
             code
         }
         Err(err) => {
-            let mut failure = match err.downcast_ref::<pr_artifact::StalePreview>() {
-                Some(stale) => Failure::new(
-                    trogon_atlas_client::failure::FailureCategory::StaleState,
-                    stale.to_string(),
-                ),
-                None => Failure::classify(&err),
-            };
+            let mut failure = Failure::classify(&err);
             let code = exit_code_for_category(failure.category);
             if format == Format::Json {
                 if let Some(recovery) = publication {
@@ -3408,22 +3402,7 @@ async fn run(
             }
             let mut client =
                 connect_client(&endpoint, auth_token.as_deref(), rpc_timeout_secs, branch).await?;
-            // Without a namespace, skip empty ones: the export fetch refuses
-            // a namespace with no entities, and an empty tree says nothing.
-            let namespaces = match namespace {
-                Some(namespace) => vec![namespace],
-                None => view::fetch_namespaces(&mut client)
-                    .await?
-                    .into_iter()
-                    .filter(|n| n.entity_count > 0)
-                    .map(|n| n.id)
-                    .collect(),
-            };
-            let mut trees = Vec::new();
-            for namespace in &namespaces {
-                let entities = export::fetch_namespace_entities(&mut client, namespace).await?;
-                trees.push(view::namespace_tree(namespace, &entities)?);
-            }
+            let trees = view::namespace_trees(&mut client, namespace.as_deref()).await?;
             if text {
                 let rendered: Vec<String> = trees.iter().map(view::render_tree).collect();
                 print!("{}", rendered.join("\n"));
@@ -4197,5 +4176,128 @@ mod artifact_command_tests {
             "capture",
         ])
         .is_err());
+    }
+
+    /// Commands whose tools have other names. Every other command has a tool
+    /// by its own name.
+    const TOOLS_FOR_COMMAND: &[(&str, &[&str])] = &[
+        ("glossary list", &["list_glossary_entries"]),
+        ("glossary pointers", &["list_glossary_pointers"]),
+        ("glossary get", &["get_glossary_term"]),
+        ("glossary definition", &["get_glossary_definition"]),
+        ("glossary sources", &["inspect_glossary_sources"]),
+        ("glossary review", &["review_glossary_term"]),
+        ("glossary compare", &["compare_glossaries"]),
+        ("glossary check", &["check_glossary_usage"]),
+        ("glossary check-code", &["check_glossary_code_usage"]),
+        ("glossary refresh", &["inspect_glossary_refresh"]),
+        ("glossary bind", &["prepare_term_property_binding"]),
+        ("artifacts info", &["get_artifact_storage_info"]),
+        ("artifacts get", &["get_artifact"]),
+        (
+            "artifacts download",
+            &["get_artifact_content", "get_artifact_download"],
+        ),
+        ("apply", &["apply_manifests", "prune_manifests"]),
+        ("diff", &["diff_manifests"]),
+        ("export", &["export_namespace"]),
+        ("get", &["get_entity_manifest"]),
+        ("describe", &["describe_entity"]),
+        ("tree", &["get_namespace_tree"]),
+        ("namespaces", &["list_namespaces"]),
+        ("backing-report", &["get_backing_report"]),
+        ("validate", &["validate_event_model"]),
+        ("export-attested", &["export_attested_model"]),
+        ("verify", &["verify_attested_bundle"]),
+        ("branch create", &["create_branch"]),
+        ("branch list", &["list_branches"]),
+        ("branch delete", &["delete_branch"]),
+        ("branch diff", &["diff_branch"]),
+        ("branch merge", &["merge_branch"]),
+        ("branch update", &["update_branch"]),
+        ("branch resolve", &["resolve_branch_entry"]),
+        ("openslo export", &["export_openslo"]),
+        ("adr plan", &["plan_decision_records"]),
+        (
+            "adr render",
+            &["render_decision_records", "prepare_decision_approval"],
+        ),
+        ("adr land", &["render_decision_records", "merge_branch"]),
+        ("schema", &["list_entity_kinds", "get_entity_schema"]),
+        ("operation get", &["get_operation"]),
+        ("protection protect", &["protect_entity"]),
+        ("protection unprotect", &["unprotect_entity"]),
+        ("protection get", &["get_entity_protection"]),
+        ("protection list", &["list_entity_protections"]),
+        ("fmt", &["format_manifests"]),
+        (
+            "pr-artifact preview",
+            &["render_change_assessment", "compare_event_model"],
+        ),
+    ];
+
+    /// Commands no tool replaces, and why.
+    const COMMANDS_WITHOUT_A_TOOL: &[(&str, &str)] = &[
+        ("artifacts upload", "sends a local file"),
+        ("upload-source-snapshot", "sends local files"),
+        (
+            "pr-artifact publish",
+            "uploads to GitHub with the caller's own gh login",
+        ),
+        (
+            "pr-artifact view",
+            "reads GitHub, not Atlas, with the caller's own gh login",
+        ),
+    ];
+
+    fn leaf_commands(command: &clap::Command, path: &str, out: &mut Vec<String>) {
+        for sub in command
+            .get_subcommands()
+            .filter(|sub| sub.get_name() != "help")
+        {
+            let path = format!("{path} {}", sub.get_name()).trim_start().to_owned();
+            if sub.has_subcommands() {
+                leaf_commands(sub, &path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn every_command_has_a_tool() {
+        use clap::CommandFactory as _;
+
+        let tools: Vec<String> = trogon_atlas_mcp::server::McpServer::registered_tools()
+            .iter()
+            .map(|tool| tool.name.to_string())
+            .collect();
+        let mut commands = Vec::new();
+        leaf_commands(&super::Args::command(), "", &mut commands);
+        assert!(commands.len() > 50, "{commands:?}");
+        for command in &commands {
+            let excused = COMMANDS_WITHOUT_A_TOOL.iter().any(|(c, _)| c == command);
+            let own_name = command.replace(['-', ' '], "_");
+            let named = TOOLS_FOR_COMMAND
+                .iter()
+                .find(|(c, _)| c == command)
+                .map_or_else(|| vec![own_name.as_str()], |(_, tools)| tools.to_vec());
+            assert!(
+                excused || named.iter().all(|name| tools.iter().any(|t| t == name)),
+                "`{command}` has no tool {named:?}; add one, or excuse the command with a reason"
+            );
+        }
+        for (command, _) in TOOLS_FOR_COMMAND {
+            assert!(
+                commands.iter().any(|c| c == command),
+                "no command `{command}`"
+            );
+        }
+        for (command, _) in COMMANDS_WITHOUT_A_TOOL {
+            assert!(
+                commands.iter().any(|c| c == command),
+                "no command `{command}`"
+            );
+        }
     }
 }

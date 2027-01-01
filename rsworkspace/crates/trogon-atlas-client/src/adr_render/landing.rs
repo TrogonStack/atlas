@@ -113,6 +113,20 @@ pub struct Requested {
 }
 
 impl Requested {
+    /// The file to put next to each changed record, by its path in the
+    /// repository.
+    pub fn files(&self, layout: &Layout) -> BTreeMap<String, String> {
+        self.records
+            .iter()
+            .map(|id| {
+                (
+                    ApprovalRequest::file_in(&layout.folder(id)),
+                    self.request.render(),
+                )
+            })
+            .collect()
+    }
+
     fn folders(&self, repository: &Path, layout: &Layout) -> Result<Vec<PathBuf>> {
         let directory = destination(repository, layout)?;
         Ok(self.records.iter().map(|id| directory.join(id)).collect())
@@ -205,12 +219,9 @@ fn records_of(
     Ok(found)
 }
 
-/// What approving a draft takes, before anything is written. `records` is the
-/// draft as it was rendered.
-pub async fn request_approval(
+/// What approving a draft takes. `records` is the draft as it was rendered.
+pub async fn approval_of(
     client: &mut Client,
-    repository: &Path,
-    layout: &Layout,
     branch: &str,
     records: &[RenderedRecord],
 ) -> Result<Requested> {
@@ -219,10 +230,21 @@ pub async fn request_approval(
     };
     let (approval, _) = preview(client, branch).await?.map_err(refused)?;
     let changed = records_of(records, &approval).map_err(refused)?;
-    let requested = Requested {
+    Ok(Requested {
         request: ApprovalRequest::new(branch, &approval.digest)?,
         records: changed.into_iter().collect(),
-    };
+    })
+}
+
+/// [`approval_of`], refused when the repository has no room for the files.
+pub async fn request_approval(
+    client: &mut Client,
+    repository: &Path,
+    layout: &Layout,
+    branch: &str,
+    records: &[RenderedRecord],
+) -> Result<Requested> {
+    let requested = approval_of(client, branch, records).await?;
     for folder in requested.folders(repository, layout)? {
         ApprovalRequest::path(&folder)?;
     }

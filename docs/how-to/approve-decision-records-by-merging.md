@@ -180,3 +180,20 @@ on `main` are ahead of Atlas.
 
 Running the job again is always safe. It lands only what has not landed yet, and
 a later merge lands an earlier one that failed for a passing reason.
+
+## Through MCP
+
+An agent can do each step with tools:
+
+1. Write the files from `render_decision_records` with `branch` set to the
+   draft.
+2. Call `prepare_decision_approval` with the same branch, and write the file it
+   returns into the folder of every record it names.
+3. After the pull request merges, check that the files still match
+   `render_decision_records` for that branch.
+4. Call `merge_branch` with `approval_digest` set to the digest in
+   `.approval.yaml`. Atlas refuses it when the branch changed since.
+
+The last step needs a credential that may approve, and Atlas never gives that
+grant to an agent principal. Let `trogon-atlas adr land` run it after the merge,
+or have a person's own session do it.

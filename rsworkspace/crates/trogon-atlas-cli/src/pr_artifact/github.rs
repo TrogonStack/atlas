@@ -10,7 +10,7 @@ use tokio::{
 };
 use trogon_atlas_client::failure::invalid_input;
 
-use super::{PublishRecovery, StalePreview};
+use super::{Oid, PublishRecovery, StalePreview};
 
 const NAME: &str = "atlas-change-assessment";
 pub(super) const BOARD_PREFIX: &str = "atlas-event-model-";
@@ -44,26 +44,6 @@ impl Document {
         match self {
             Self::Assessment(markdown) => markdown,
             Self::Board { html, .. } => html,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(super) struct Oid(pub(super) String);
-
-impl FromStr for Oid {
-    type Err = &'static str;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if matches!(value.len(), 40 | 64)
-            && value
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            && !value.bytes().all(|b| b == b'0')
-        {
-            Ok(Self(value.to_owned()))
-        } else {
-            Err("expected a full lowercase Git commit ID")
         }
     }
 }
@@ -147,7 +127,7 @@ impl Revision {
                 && self.base.repo.full_name.eq_ignore_ascii_case(&target.repo),
             "GitHub returned a different repository or pull request"
         );
-        if self.state != "open" || self.head.sha != expected.0 {
+        if self.state != "open" || self.head.sha != expected.as_str() {
             return Err(StalePreview.into());
         }
         if self.head.repo != self.base.repo {
@@ -157,7 +137,7 @@ impl Revision {
         }
         ensure!(
             self.base.sha.parse::<Oid>().is_ok()
-                && self.base.sha.len() == expected.0.len()
+                && self.base.sha.len() == expected.as_str().len()
                 && !self.base.name.is_empty()
                 && !self.head.name.is_empty(),
             "GitHub returned an invalid pull request revision"
@@ -217,7 +197,7 @@ impl Artifact {
         ensure!(
             self.number == number
                 && ((self.name == NAME && self.kind == "generic") || self.is_board())
-                && self.commit_oid.as_deref() == Some(head.0.as_str())
+                && self.commit_oid.as_deref() == Some(head.as_str())
                 && self.creator.valid_login()
                 && self
                     .updated_by_actor
@@ -439,7 +419,7 @@ mod tests {
 
     #[test]
     fn read_requires_the_exact_artifact_type_publisher_metadata_and_commit() -> Result<()> {
-        let head = Oid("a".repeat(40));
+        let head: Oid = "a".repeat(40).parse().map_err(anyhow::Error::msg)?;
         let good = json!({
             "id": 1, "number": 3, "name": NAME, "body": "report", "type": "generic",
             "commit_oid": head, "creator": {"id": 13, "login": "reviewer[bot]"},

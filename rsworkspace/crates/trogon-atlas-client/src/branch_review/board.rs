@@ -2,13 +2,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{ensure, Context as _, Result};
 use serde_json::{json, Value};
-use trogon_atlas_client::{client::Client, failure::invalid_input, manifest::entity_json_value};
 use trogon_atlas_core::{entity_id, entity_kind, is_safe_id_component, schema};
 use trogon_atlas_proto::{self as pb, branch_diff_entry::Status, entity::Kind, EntityKind};
 
 use super::ModelPins;
+use crate::{client::Client, failure::invalid_input, manifest::entity_json_value};
 
-pub(super) async fn load(
+pub async fn load(
     baseline: &mut Client,
     candidate: &mut Client,
     domain: &pb::Id,

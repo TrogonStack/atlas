@@ -37,6 +37,20 @@ pub fn canonicalize(text: &str, source: &str) -> Result<String> {
     Ok(out)
 }
 
+const COMMENT_WOULD_BE_LOST: &str = "contains a YAML comment; canonical formatting has no slot \
+                                     to keep it, so it would be silently dropped.";
+
+/// [`canonicalize`], refused when it would lose a comment, unless the caller
+/// accepts that.
+pub fn format_text(text: &str, source: &str, drop_comments: bool) -> Result<String> {
+    if let Some(line) = find_comment(text).filter(|_| !drop_comments) {
+        crate::invalid_input!(
+            "{source}:{line}: {COMMENT_WOULD_BE_LOST} Set drop_comments to format anyway."
+        );
+    }
+    canonicalize(text, source)
+}
+
 pub fn format_paths(paths: &[PathBuf], force: bool) -> Result<Vec<FileOutcome>> {
     let files = manifest::collect_yaml_files(paths)?;
     let mut outcomes = Vec::with_capacity(files.len());
@@ -46,8 +60,7 @@ pub fn format_paths(paths: &[PathBuf], force: bool) -> Result<Vec<FileOutcome>> 
         if !force {
             if let Some(line) = find_comment(&original) {
                 crate::invalid_input!(
-                    "{}:{line}: contains a YAML comment; canonical formatting has no slot to \
-                     keep it, so it would be silently dropped. Rerun with --force to format \
+                    "{}:{line}: {COMMENT_WOULD_BE_LOST} Rerun with --force to format \
                      anyway, or keep the file hand-formatted.",
                     path.display()
                 );

@@ -348,7 +348,7 @@ pub struct ExtractSubgraphParams {
         description = "Id for the new EventModel. Omit to let the server derive one from the root."
     )]
     #[serde(default)]
-    pub new_event_model: Option<NewEventModel>,
+    pub new_event_model: Option<PinnedId>,
     #[schemars(
         description = "Also pull in the entities other namespaces own that the closure references, with their own ids. Defaults to false, which leaves those references pointing outside the new model."
     )]
@@ -1124,6 +1124,11 @@ pub struct ExportNamespaceParams {
         description = "Namespace to export every entity from, rendered back as manifest YAML."
     )]
     pub namespace: String,
+    #[schemars(
+        description = "kinds: one file per entity kind (default). slices: one self-contained file per slice, plus unsliced.yaml for what no slice reaches; an entity several slices use is repeated in each."
+    )]
+    #[serde(default)]
+    pub layout: ExportLayout,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -1134,15 +1139,6 @@ pub struct ExportEventModelManifestsParams {
     #[schemars(
         description = "EventModel version (>0). Call list_entities for the stored versions."
     )]
-    pub version: u64,
-}
-
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct NewEventModel {
-    pub namespace: String,
-    pub slug: String,
-    #[schemars(description = "Version number (>0), e.g. 1")]
     pub version: u64,
 }
 
@@ -1196,6 +1192,106 @@ pub struct ListTypeLibraryMessagesParams {
     #[schemars(description = "Also return the encoded FileDescriptorSet. Defaults to false.")]
     #[serde(default)]
     pub include_descriptor_set: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportLayout {
+    #[default]
+    Kinds,
+    Slices,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EntityLookupParams {
+    #[schemars(description = "Entity kind in snake_case, e.g. event or command_slice.")]
+    pub kind: String,
+    pub namespace: String,
+    pub slug: String,
+    #[schemars(description = "Version number (>0). Omit for the latest.")]
+    #[serde(default)]
+    pub version: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NamespaceTreeParams {
+    #[schemars(description = "Namespace id, as list_namespaces reports it. Omit for all.")]
+    #[serde(default)]
+    pub namespace: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FormatManifestsParams {
+    #[schemars(description = "One or more manifest documents separated by `---`.")]
+    pub manifests_yaml: String,
+    #[schemars(description = "Format even though comments are lost. Defaults to false.")]
+    #[serde(default)]
+    pub drop_comments: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RenderDecisionRecordsParams {
+    #[schemars(
+        description = "The layout file kept in the repository: version, log, namespace, directory, and optional revision_url, states, tag_fields and complete."
+    )]
+    pub layout_yaml: String,
+    #[schemars(description = "Only these records. Omit for the whole log.")]
+    #[serde(default)]
+    pub record_ids: Vec<String>,
+    #[schemars(
+        description = "Set to false to receive sizes and digests without the text. Defaults to true."
+    )]
+    #[serde(default = "default_true")]
+    pub include_content: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionApprovalParams {
+    #[schemars(description = "The branch whose records a merged pull request would approve.")]
+    pub branch: String,
+    #[schemars(description = "The layout file kept in the repository.")]
+    pub layout_yaml: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PinnedId {
+    pub namespace: String,
+    pub slug: String,
+    #[schemars(description = "Version number (>0), e.g. 1")]
+    pub version: u64,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompareEventModelParams {
+    #[schemars(description = "The branch to compare with baseline.")]
+    pub branch: String,
+    #[schemars(description = "The Domain the model belongs to.")]
+    pub domain: PinnedId,
+    pub event_model: PinnedId,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeAssessmentParams {
+    #[schemars(description = "The model branch to assess.")]
+    pub branch: String,
+    #[schemars(
+        description = "Full lowercase commit id the code change starts from, printed in the report."
+    )]
+    pub git_base: String,
+    #[schemars(description = "Full lowercase commit id of the reviewed code change.")]
+    pub git_head: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]

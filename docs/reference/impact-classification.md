@@ -20,7 +20,7 @@ the RPC. The
 | MCP | `classify_impact` with `current` and `candidate` as `{kind, namespace, slug, version}` and optional `max_depth`. Returns proto3 JSON. |
 
 All of them honor the branch selected by `x-trogon-atlas-branch` (CLI
-`--branch`), for both entity reads and the dependent traversal.
+`--branch`, MCP `branch`), for both entity reads and the dependent traversal.
 
 ## Request
 

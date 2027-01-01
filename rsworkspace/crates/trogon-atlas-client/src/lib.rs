@@ -15,6 +15,7 @@ pub mod artifacts;
 pub mod attested;
 pub mod backing;
 pub mod branch;
+pub mod branch_review;
 pub mod channel_messages;
 pub mod client;
 pub mod compat;

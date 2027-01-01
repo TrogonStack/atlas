@@ -31,19 +31,21 @@ use crate::{
     tools::{
         AnalysisScopeParams, ApplyManifestsParams, ArtifactContentParams, ArtifactRequestParams,
         BatchGetParams, BatchMutateJsonParams, BatchMutateParams, CatalogQueryParams,
-        ClassifyImpactParams, CompileTypeLibraryParams, CreateBranchParams, DeleteBranchParams,
+        ChangeAssessmentParams, ClassifyImpactParams, CompareEventModelParams,
+        CompileTypeLibraryParams, CreateBranchParams, DecisionApprovalParams, DeleteBranchParams,
         DeleteByQueryParams, DeleteEntityParams, DeleteNamespaceParams,
         DetectLatentTypeCouplingsParams, DiffBranchParams, DiffEntitiesParams, DiffManifestsParams,
-        EmptyParams, EntitySchemaParams, EntitySpec, EventModelProjectionParams,
-        ExploreVocabulariesParams, ExportAttestedModelParams, ExportEventModelManifestsParams,
-        ExportNamespaceParams, ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams,
-        GetChangesetParams, GetEntityHistoryParams, GetEntityProtectionParams,
-        GetLatestVersionParams, GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams,
-        ImpactParams, JsonOpts, ListChangesParams, ListChangesetsParams,
-        ListEntitiesByDomainParams, ListEntitiesParams, ListEntityProtectionsParams,
-        ListTypeLibraryMessagesParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
-        PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
-        PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
+        EmptyParams, EntityLookupParams, EntitySchemaParams, EntitySpec,
+        EventModelProjectionParams, ExploreVocabulariesParams, ExportAttestedModelParams,
+        ExportEventModelManifestsParams, ExportLayout, ExportNamespaceParams, ExportOpensloParams,
+        ExtractSubgraphParams, FormatManifestsParams, GetBackingReportParams, GetChangesetParams,
+        GetEntityHistoryParams, GetEntityProtectionParams, GetLatestVersionParams,
+        GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
+        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
+        ListEntityProtectionsParams, ListTypeLibraryMessagesParams, ListVersionsParams,
+        MergeBranchParams, MoveNamespaceParams, NamespaceTreeParams, PlanDecisionRecordsParams,
+        ProjectionParams, ProtectEntityParams, PruneManifestsParams, PutEntityJsonParams,
+        PutEntityParams, ReferencesParams, RegisterNamespaceParams, RenderDecisionRecordsParams,
         ResolveBranchEntryParams, ResolveTypeParams, ResponsibilityQueryParams,
         RetargetReferencesParams, RevertChangesetParams, SearchParams, SliceProjectionParams,
         SourceRequestParams, SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
@@ -937,6 +939,86 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         area: ToolArea::Model,
     },
     ToolPolicy {
+        tool: "describe_entity",
+        rpcs: &[
+            "GetEntity",
+            "GetLatestVersion",
+            "GetOutgoingReferences",
+            "GetIncomingReferences",
+            "GetServerInfo",
+            "GetTypeLibraryDescriptorSet",
+        ],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "get_entity_manifest",
+        rpcs: &[
+            "GetEntity",
+            "GetLatestVersion",
+            "GetServerInfo",
+            "GetTypeLibraryDescriptorSet",
+        ],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "get_namespace_tree",
+        rpcs: &["ListNamespaces", "ListEntities"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::EventModel,
+    },
+    // Offline: no server call.
+    ToolPolicy {
+        tool: "format_manifests",
+        rpcs: &[],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "render_decision_records",
+        rpcs: &["ListEntities", "BatchGetEntities", "GetSnapshotId"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Decision,
+    },
+    // The digest to approve comes from a merge dry run, which a reader may not ask for.
+    ToolPolicy {
+        tool: "prepare_decision_approval",
+        rpcs: &[
+            "ListEntities",
+            "BatchGetEntities",
+            "GetSnapshotId",
+            "GetServerInfo",
+            "MergeBranch",
+        ],
+        min_role: ToolRole::Writer,
+        area: ToolArea::Decision,
+    },
+    ToolPolicy {
+        tool: "compare_event_model",
+        rpcs: &[
+            "GetSnapshotId",
+            "DiffBranch",
+            "ListBranches",
+            "ListEntitiesByDomain",
+            "GetEventModelProjection",
+        ],
+        min_role: ToolRole::Reader,
+        area: ToolArea::EventModel,
+    },
+    ToolPolicy {
+        tool: "render_change_assessment",
+        rpcs: &[
+            "GetServerInfo",
+            "GetSnapshotId",
+            "DiffBranch",
+            "ListBranches",
+            "MergeBranch",
+        ],
+        min_role: ToolRole::Writer,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
         tool: "export_event_model_manifests",
         rpcs: &["ExportEventModelManifests"],
         min_role: ToolRole::Reader,
@@ -1061,12 +1143,79 @@ fn tool_allowed_for(tool: &str, role: ToolRole) -> bool {
     policy.min_role <= role
 }
 
+const BRANCH_ARGUMENT: &str = "branch";
+
+/// Whether a call to `tool` may name the branch it acts on. Tools that manage
+/// branches, work on baseline only or never reach the server may not, and one
+/// that already has a parameter by this name keeps its own meaning.
+fn takes_branch(tool: &rmcp::model::Tool) -> bool {
+    let declares_its_own = tool
+        .input_schema
+        .get("properties")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|properties| properties.contains_key(BRANCH_ARGUMENT));
+    !declares_its_own
+        && policy_for(&tool.name).is_some_and(|policy| {
+            !policy.rpcs.is_empty()
+                && !matches!(policy.area, ToolArea::Branch | ToolArea::Administration)
+        })
+}
+
+/// The tool as a session sees it. An MCP host sets its headers once, so the
+/// branch header alone would leave an agent unable to work on a branch it
+/// just created.
+fn with_branch_argument(mut tool: rmcp::model::Tool) -> rmcp::model::Tool {
+    if takes_branch(&tool) {
+        let schema = std::sync::Arc::make_mut(&mut tool.input_schema);
+        let properties = schema
+            .entry("properties")
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(properties) = properties.as_object_mut() {
+            properties.insert(
+                BRANCH_ARGUMENT.to_owned(),
+                serde_json::json!({
+                    "type": "string",
+                    "description": "Act on this branch instead of baseline.",
+                }),
+            );
+        }
+    }
+    tool
+}
+
+fn take_branch_argument<S: Send + Sync + 'static>(
+    router: &ToolRouter<S>,
+    request: &mut rmcp::model::CallToolRequestParams,
+) -> Result<Option<String>, rmcp::ErrorData> {
+    if !router.get(&request.name).is_some_and(takes_branch) {
+        return Ok(None);
+    }
+    let argument = request
+        .arguments
+        .as_mut()
+        .and_then(|arguments| arguments.remove(BRANCH_ARGUMENT));
+    match argument {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(branch)) => {
+            trogon_atlas_client::branch::validate_branch_name(&branch).map_err(mcp_error_data)?;
+            Ok(Some(branch))
+        }
+        Some(_) => Err(rmcp::ErrorData::invalid_params(
+            "branch must be a string",
+            None,
+        )),
+    }
+}
+
 #[derive(Clone)]
 pub struct McpServer {
     /// Shared by every caller; each caller gets its own `Client` over it
     /// (see `for_caller`).
     transport: Transport,
     options: ConnectOptions,
+    /// The caller's own credential on a per-request copy; `None` on the
+    /// shared instance.
+    token: Option<CallerToken>,
     /// The client tool handlers call through. On the shared instance it
     /// carries no credential; `for_caller` swaps in one carrying the
     /// caller's own bearer token for the duration of a request.
@@ -1100,6 +1249,7 @@ impl McpServer {
             transport,
             branch_scoped: options.branch.is_some(),
             options,
+            token: None,
             client,
             decision_log_client,
             profile: None,
@@ -1148,9 +1298,62 @@ impl McpServer {
         })
     }
 
-    /// Every tool this adapter registers, whatever any caller's role.
+    /// Every tool this adapter registers, whatever any caller's role, as a
+    /// session sees it.
     pub fn registered_tools() -> Vec<rmcp::model::Tool> {
-        Self::tool_router().list_all()
+        Self::tool_router()
+            .list_all()
+            .into_iter()
+            .map(with_branch_argument)
+            .collect()
+    }
+
+    /// A copy acting on the branch this one call names. A branch the server
+    /// or the request's header fixed stays fixed: a call cannot leave it.
+    fn on_branch(self, requested: Option<String>) -> Result<Self, rmcp::ErrorData> {
+        let Some(requested) = requested else {
+            return Ok(self);
+        };
+        if let Some(fixed) = self.options.branch.as_ref().filter(|b| **b != requested) {
+            return Err(rmcp::ErrorData::invalid_params(
+                format!(
+                    "this session works on branch `{fixed}`; a call cannot select `{requested}`"
+                ),
+                None,
+            ));
+        }
+        let token = self.token.clone();
+        self.for_caller(Caller {
+            token,
+            branch: Some(requested),
+            profile: None,
+        })
+    }
+
+    /// A client acting as this caller on `branch`, or on baseline, for a tool
+    /// that compares the two.
+    fn client_on(&self, branch: Option<String>) -> Result<Client, rmcp::ErrorData> {
+        client_for_transport(
+            self.transport.clone(),
+            self.token.as_ref().map(CallerToken::as_str),
+            &ConnectOptions {
+                branch,
+                ..self.options.clone()
+            },
+        )
+        .map_err(|e| rmcp::ErrorData::invalid_request(e.to_string(), None))
+    }
+
+    /// Baseline and the branch under review, able to read every entity the
+    /// branch changes at once.
+    fn review_clients(&self, branch: &str) -> Result<(Client, Client), rmcp::ErrorData> {
+        trogon_atlas_client::branch::validate_branch_name(branch).map_err(mcp_error_data)?;
+        let limit = trogon_atlas_client::branch_review::MAX_MODEL_RESPONSE_BYTES;
+        Ok((
+            self.client_on(None)?.max_decoding_message_size(limit),
+            self.client_on(Some(branch.to_owned()))?
+                .max_decoding_message_size(limit),
+        ))
     }
 
     /// A copy of this server whose every gRPC call carries `caller`'s token
@@ -1178,6 +1381,7 @@ impl McpServer {
             decision_log_client,
             branch_scoped: options.branch.is_some(),
             options,
+            token: caller.token,
             profile,
             ..self.clone()
         })
@@ -1742,6 +1946,39 @@ impl ContentChunk {
             content: content_text,
         })
     }
+}
+
+fn entity_address(
+    p: EntityLookupParams,
+) -> Result<trogon_atlas_client::view::EntityAddress, rmcp::ErrorData> {
+    validate_id_component("namespace", &p.namespace)?;
+    validate_id_component("slug", &p.slug)?;
+    if p.version == Some(0) {
+        return Err(rmcp::ErrorData::invalid_params("version must be > 0", None));
+    }
+    Ok(trogon_atlas_client::view::EntityAddress {
+        kind: parse_kind(&p.kind).map_err(rmcp::ErrorData::from)?,
+        namespace: p.namespace,
+        slug: p.slug,
+        version: p.version,
+    })
+}
+
+fn rendered_file(path: &str, content: &[u8], include_content: bool) -> serde_json::Value {
+    let mut file = serde_json::json!({
+        "path": path,
+        "bytes": content.len(),
+        "sha256": trogon_atlas_client::artifacts::sha256_hex(content),
+    });
+    if include_content {
+        let (encoding, text) = match std::str::from_utf8(content) {
+            Ok(text) => ("utf8", text.to_owned()),
+            Err(_) => ("base64", B64.encode(content)),
+        };
+        file["encoding"] = encoding.into();
+        file["content"] = text.into();
+    }
+    file
 }
 
 fn change_event_json(event: &pb::ChangeEvent) -> Result<serde_json::Value, rmcp::ErrorData> {
@@ -6272,7 +6509,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Export every entity in a namespace back into native manifest YAML, one file per entity kind. Specification exports retain exact artifact text, digests, member IDs and association IDs for apply_manifests round trips.",
+        description = "Export every entity in a namespace back into native manifest YAML, one file per entity kind, or one self-contained file per slice with layout slices. Specification exports retain exact artifact text, digests, member IDs and association IDs for apply_manifests round trips.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -6286,9 +6523,16 @@ impl McpServer {
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         validate_id_component("namespace", &p.namespace)?;
         let mut client = self.client();
-        let outcome = trogon_atlas_client::export::export_namespace(&mut client, &p.namespace)
-            .await
-            .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
+        let outcome = match p.layout {
+            ExportLayout::Kinds => {
+                trogon_atlas_client::export::export_namespace(&mut client, &p.namespace).await
+            }
+            ExportLayout::Slices => {
+                trogon_atlas_client::export::export_namespace_slices(&mut client, &p.namespace)
+                    .await
+            }
+        }
+        .map_err(|e| rmcp::ErrorData::from(McpError::from(e)))?;
         let body = serde_json::json!({
             "files": outcome.files,
             "skipped": outcome.skipped,
@@ -6449,6 +6693,276 @@ impl McpServer {
             body["file_descriptor_set_base64"] = B64.encode(&response.file_descriptor_set).into();
         }
         Ok(json_result(&body))
+    }
+
+    #[tool(
+        description = "Describe one entity for reading: title, doc, schema fields, and the references it holds and receives. Omit version for the latest. Use get_entity_json to edit it.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn describe_entity(
+        &self,
+        Parameters(p): Parameters<EntityLookupParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::view;
+        let address = entity_address(p)?;
+        let mut client = self.client();
+        let described = async {
+            let entity = view::fetch_entity(&mut client, &address).await?;
+            let outgoing =
+                view::fetch_references(&mut client, &entity, view::Direction::Outgoing).await?;
+            let incoming =
+                view::fetch_references(&mut client, &entity, view::Direction::Incoming).await?;
+            let types = view::entity_types(&mut client, &entity).await?;
+            let description = view::describe(&entity, &types, &outgoing, &incoming)?;
+            Ok(serde_json::to_value(description)?)
+        }
+        .await
+        .map_err(mcp_error_data)?;
+        Ok(json_result(&described))
+    }
+
+    #[tool(
+        description = "Get one entity as the manifest YAML apply_manifests takes. Returns {manifest_yaml}. Omit version for the latest.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_entity_manifest(
+        &self,
+        Parameters(p): Parameters<EntityLookupParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::view;
+        let address = entity_address(p)?;
+        let mut client = self.client();
+        let yaml = async {
+            let entity = view::fetch_entity(&mut client, &address).await?;
+            let types = view::entity_types(&mut client, &entity).await?;
+            anyhow::Ok(view::entity_manifest(&entity, &types)?.1)
+        }
+        .await
+        .map_err(mcp_error_data)?;
+        Ok(json_result(&serde_json::json!({ "manifest_yaml": yaml })))
+    }
+
+    #[tool(
+        description = "Outline a namespace from its latest versions: domains with their subdomains, and each storyboard's slices with the commands, events, read models and processors they connect. Returns {trees}, one per namespace. Omit namespace for every namespace that holds entities.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_namespace_tree(
+        &self,
+        Parameters(p): Parameters<NamespaceTreeParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        if let Some(namespace) = &p.namespace {
+            validate_id_component("namespace", namespace)?;
+        }
+        let trees =
+            trogon_atlas_client::view::namespace_trees(&mut self.client(), p.namespace.as_deref())
+                .await
+                .map_err(mcp_error_data)?;
+        Ok(json_result(&serde_json::json!({ "trees": trees })))
+    }
+
+    #[tool(
+        description = "Rewrite manifest YAML into the canonical form the exports use, without reading the store. Returns {manifests_yaml, changed}. Refuses YAML that holds a comment, which would be lost, unless drop_comments is set. Knows the built-in types only, not a namespace's own type libraries.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn format_manifests(
+        &self,
+        Parameters(p): Parameters<FormatManifestsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let formatted = trogon_atlas_client::fmt::format_text(
+            &p.manifests_yaml,
+            "manifests_yaml",
+            p.drop_comments,
+        )
+        .map_err(mcp_error_data)?;
+        Ok(json_result(&serde_json::json!({
+            "changed": formatted != p.manifests_yaml,
+            "manifests_yaml": formatted,
+        })))
+    }
+
+    #[tool(
+        description = "Render a decision log as the Markdown files a repository keeps, one folder per record, from baseline or a branch. Returns {directory, records: [{record_id, revision, files: [{path, bytes, sha256, encoding, content}]}]}, with paths relative to the repository root. To check a repository, set include_content to false and compare each sha256; write only the files that differ. Files are generated: change the record in Atlas, not the file.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn render_decision_records(
+        &self,
+        Parameters(p): Parameters<RenderDecisionRecordsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::adr_render;
+        let layout = adr_render::Layout::parse(&p.layout_yaml).map_err(mcp_error_data)?;
+        let catalog = adr_render::fetch(&self.client(), &layout)
+            .await
+            .map_err(mcp_error_data)?;
+        let mut records = adr_render::render_log(&layout, &catalog).map_err(mcp_error_data)?;
+        if !p.record_ids.is_empty() {
+            if let Some(unknown) = p
+                .record_ids
+                .iter()
+                .find(|id| !records.iter().any(|record| record.record_id == **id))
+            {
+                return Err(rmcp::ErrorData::invalid_params(
+                    format!("the log has no record {unknown:?}"),
+                    None,
+                ));
+            }
+            records.retain(|record| p.record_ids.contains(&record.record_id));
+        }
+        let content_bytes: usize = records
+            .iter()
+            .flat_map(|record| record.files.values())
+            .map(Vec::len)
+            .sum();
+        if p.include_content && content_bytes > MAX_JSON_BYTES {
+            return Err(rmcp::ErrorData::invalid_params(
+                format!(
+                    "these files hold {content_bytes} bytes, over the 4 MiB limit; name fewer records in record_ids, or set include_content to false"
+                ),
+                None,
+            ));
+        }
+        let records: Vec<serde_json::Value> = records
+            .iter()
+            .map(|record| {
+                let files: Vec<serde_json::Value> = record
+                    .files
+                    .iter()
+                    .map(|(path, content)| {
+                        let path = format!("{}/{path}", layout.folder(&record.record_id));
+                        rendered_file(&path, content, p.include_content)
+                    })
+                    .collect();
+                serde_json::json!({
+                    "record_id": record.record_id,
+                    "revision": record.revision,
+                    "files": files,
+                })
+            })
+            .collect();
+        Ok(json_result(&serde_json::json!({
+            "directory": layout.directory,
+            "records": records,
+        })))
+    }
+
+    #[tool(
+        description = "Prepare the approval files that let a merged pull request approve the decision records on a branch. Name the branch in branch. Returns {branch, digest, records, files}: write each file next to the records render_decision_records produced from the same branch. Changes nothing in Atlas and approves nothing. To land the branch afterwards, check that the repository still matches render_decision_records, and have an approver merge the branch with this digest as its approval_digest; the merge is refused if the branch changed.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn prepare_decision_approval(
+        &self,
+        Parameters(p): Parameters<DecisionApprovalParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::adr_render;
+        let layout = adr_render::Layout::parse(&p.layout_yaml).map_err(mcp_error_data)?;
+        let (mut baseline, draft) = self.review_clients(&p.branch)?;
+        let requested = async {
+            let catalog = adr_render::fetch(&draft, &layout).await?;
+            let records = adr_render::render_log(&layout, &catalog)?;
+            adr_render::approval_of(&mut baseline, &p.branch, &records).await
+        }
+        .await
+        .map_err(mcp_error_data)?;
+        let mut body = serde_json::to_value(&requested)
+            .map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))?;
+        body["files"] = requested
+            .files(&layout)
+            .iter()
+            .map(|(path, content)| rendered_file(path, content.as_bytes(), true))
+            .collect();
+        Ok(json_result(&body))
+    }
+
+    #[tool(
+        description = "Compare one EventModel of a domain on baseline and on a branch. Returns {before, after, changes}: the model and its members on each side as proto3 JSON, with titles, fields and order only, and changes as {key, status} where status is added, changed, deleted or conflict. Refuses a model the branch does not change. Use diff_branch for every entity the branch touches.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn compare_event_model(
+        &self,
+        Parameters(p): Parameters<CompareEventModelParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let domain = validated_id_from(&p.domain.namespace, &p.domain.slug, p.domain.version)?;
+        let model = validated_id_from(
+            &p.event_model.namespace,
+            &p.event_model.slug,
+            p.event_model.version,
+        )?;
+        let (mut baseline, mut candidate) = self.review_clients(&p.branch)?;
+        let compared = trogon_atlas_client::branch_review::compare_event_model(
+            &mut baseline,
+            &mut candidate,
+            &p.branch,
+            &domain,
+            &model,
+        )
+        .await
+        .map_err(mcp_error_data)?;
+        Ok(json_result(&compared))
+    }
+
+    #[tool(
+        description = "Write the advisory Markdown report on merging a model branch, for a pull request or a reviewer. Runs the merge as a dry run and changes nothing. Returns {markdown, assessment}: markdown holds only the verdict, reason codes, counts and the two Git commits, never entity names or finding text, so it is safe to post where the model is not visible. Use merge_branch with dry_run for the findings themselves.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn render_change_assessment(
+        &self,
+        Parameters(p): Parameters<ChangeAssessmentParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        use trogon_atlas_client::branch_review::{assess, Oid};
+        let commit = |name: &str, value: &str| {
+            value
+                .parse::<Oid>()
+                .map_err(|e| rmcp::ErrorData::invalid_params(format!("{name}: {e}"), None))
+        };
+        let base = commit("git_base", &p.git_base)?;
+        let head = commit("git_head", &p.git_head)?;
+        let (mut baseline, mut candidate) = self.review_clients(&p.branch)?;
+        let report = assess(&mut baseline, &mut candidate, &p.branch, &base, &head)
+            .await
+            .map_err(mcp_error_data)?;
+        Ok(json_result(&serde_json::json!({
+            "markdown": report.markdown,
+            "assessment": report.evidence,
+        })))
     }
 
     #[tool(
@@ -6717,7 +7231,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Create a new branch (Phase 1: Isolation): a server-side overlay of copy-on-write deltas over the baseline store. Fails if a branch with this name already exists. Scope subsequent tool calls to it by sending the branch name in the x-trogon-atlas-branch HTTP header on each MCP request.",
+        description = "Create a new branch (Phase 1: Isolation): a server-side overlay of copy-on-write deltas over the baseline store. Fails if a branch with this name already exists. Work on it by passing its name as branch to the tools you call next.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -7031,7 +7545,9 @@ impl ServerHandler for McpServer {
         request: rmcp::model::CallToolRequestParams,
         context: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<CallToolResponse, rmcp::ErrorData> {
-        let caller = self.for_request(&context)?;
+        let mut request = request;
+        let branch = take_branch_argument(&self.tool_router, &mut request)?;
+        let caller = self.for_request(&context)?.on_branch(branch)?;
         if let Some(profile) = caller.profile {
             let offered = self
                 .tool_router
@@ -7069,6 +7585,7 @@ impl ServerHandler for McpServer {
             .list_all()
             .into_iter()
             .filter(|tool| session.offers(tool))
+            .map(with_branch_argument)
             .collect();
         let tools = match role {
             None => tools,
@@ -7740,7 +8257,11 @@ mod tests {
 
     /// Tools that work only on their input and never call the server, so
     /// they have no RPC to take a role from and are offered to every role.
-    const OFFLINE_TOOLS: &[&str] = &["verify_attested_bundle", "plan_decision_records"];
+    const OFFLINE_TOOLS: &[&str] = &[
+        "verify_attested_bundle",
+        "plan_decision_records",
+        "format_manifests",
+    ];
 
     /// RPCs no tool reaches, and why. Everything else a gRPC caller can do,
     /// an MCP caller can do.
@@ -7800,6 +8321,41 @@ mod tests {
         assert_eq!(chunk.encoding, "base64");
         assert_eq!(B64.decode(&chunk.content).unwrap(), [0x00]);
         assert_eq!(chunk.next_offset, Some(2));
+    }
+
+    #[test]
+    fn the_branch_argument_reaches_every_tool_that_acts_on_one() {
+        let takes = |name: &str| {
+            let tool = McpServer::registered_tools()
+                .into_iter()
+                .find(|tool| tool.name == name)
+                .unwrap();
+            tool.input_schema["properties"]
+                .as_object()
+                .is_some_and(|properties| {
+                    properties.get("branch").is_some_and(|branch| {
+                        branch["description"] == "Act on this branch instead of baseline."
+                    })
+                })
+        };
+        for name in [
+            "put_entity_json",
+            "apply_manifests",
+            "validate_project",
+            "who_am_i",
+        ] {
+            assert!(takes(name), "{name} cannot name a branch");
+        }
+        for name in [
+            "merge_branch",
+            "create_branch",
+            "delete_by_query",
+            "format_manifests",
+            "list_changesets",
+            "compare_event_model",
+        ] {
+            assert!(!takes(name), "{name} names a branch it would not act on");
+        }
     }
 
     #[test]

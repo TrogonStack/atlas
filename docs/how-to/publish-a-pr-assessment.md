@@ -184,3 +184,14 @@ trogon-atlas --format json pr-artifact view \
 
 Both formats capture a point in time. Run a new preview before relying on
 the artifact after a change to the PR or model.
+
+## Through MCP
+
+- `render_change_assessment` returns the same Markdown for a model branch and
+  the two Git commits you name. It has no preview ID, because it does not read
+  the pull request.
+- `compare_event_model` returns the data behind the interactive board: one
+  Event Model on baseline and on the branch, and what differs.
+
+Publishing and viewing stay in the CLI. They call GitHub with your own `gh`
+login, which the Atlas server does not have.
