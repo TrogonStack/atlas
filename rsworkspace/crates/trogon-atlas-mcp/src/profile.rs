@@ -237,7 +237,7 @@ mod tests {
 
     /// An agent picks worse from a longer list, so a focused profile that
     /// outgrows this needs its tools moved to a narrower area.
-    const FOCUSED_TOOL_BUDGET: usize = 32;
+    const FOCUSED_TOOL_BUDGET: usize = 35;
 
     #[test]
     fn focused_profiles_stay_small_and_within_authoring() {
@@ -259,6 +259,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A tool's text sends the agent to other tools, which a narrow profile
+    /// must then offer too.
+    #[test]
+    fn focused_profiles_offer_every_tool_their_tools_point_to() {
+        let registered = McpServer::registered_tools();
+        let mut hidden = Vec::new();
+        for profile in FOCUSED {
+            for offered in registered.iter().filter(|t| profile.admits(t)) {
+                let text = format!(
+                    "{} {}",
+                    offered.description.as_deref().unwrap_or_default(),
+                    serde_json::Value::Object((*offered.input_schema).clone()),
+                );
+                let named = crate::prompts::mentioned_tools(&text);
+                hidden.extend(
+                    registered
+                        .iter()
+                        .filter(|t| named.contains(&*t.name) && !profile.admits(t))
+                        .map(|t| format!("{profile}: {} points to {}", offered.name, t.name)),
+                );
+            }
+        }
+        assert!(hidden.is_empty(), "{hidden:#?}");
     }
 
     #[test]

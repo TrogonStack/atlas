@@ -116,13 +116,15 @@ impl ToolRole {
 /// a tool's area and its effect, so this is what places a new tool in them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolArea {
-    /// What every task starts from: who the caller is, which namespaces it
-    /// has, and which entity kinds it can write and in what shape.
+    /// What every task needs around its own tools: who the caller is, which
+    /// namespaces it has, which kinds and types it can write, and whether a
+    /// write it sent went through.
     Discovery,
     /// Reading, writing, checking and exporting entities of any kind, which
     /// every authoring task needs.
     Entity,
-    /// Event model projections, scenarios, validation and information flow.
+    /// Event model projections and the changesets to read them at, scenarios,
+    /// validation and information flow.
     EventModel,
     /// Glossary Terms: sources, review, usage and field bindings.
     Glossary,
@@ -575,7 +577,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "resolve_type",
         rpcs: &["ResolveType"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Discovery,
     },
     ToolPolicy {
         tool: "list_namespaces",
@@ -785,7 +787,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "list_changesets",
         rpcs: &["ListChangesets"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "get_changeset",
@@ -1004,7 +1006,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_operation",
         rpcs: &["GetOperation"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::Discovery,
     },
 ];
 
@@ -5337,7 +5339,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Durable changeset log, newest first: what landed together, who did it, when. Unlike list_changes these records never expire. Omit page_token for the newest page, then pass the returned next_page_token to walk backwards.",
+        description = "Durable changeset log, newest first: what landed together, who did it, when. Unlike the change feed, these records never expire. Omit page_token for the newest page, then pass the returned next_page_token to walk backwards.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

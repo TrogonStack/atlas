@@ -14,9 +14,9 @@ Each tool's policy row names its area:
 
 | Area | Holds |
 | --- | --- |
-| discovery | Who the caller is, its namespaces, and the entity kinds and their schemas. |
+| discovery | Who the caller is, its namespaces, the entity kinds, their schemas and types, and the status of an operation. |
 | entity | Reading, writing, checking and exporting entities of any kind. |
-| event model | Projections, scenarios, model validation, information flow and single-model export. |
+| event model | Projections and the changesets to read them at, scenarios, model validation, information flow and single-model export. |
 | glossary | Terms: sources, review, usage checks and field bindings. |
 | decision | Decision logs, decisions and their documents. |
 | model | The rest of the model: protobuf and batch access, changesets, responsibility, design graphs, artifacts and type libraries. |
