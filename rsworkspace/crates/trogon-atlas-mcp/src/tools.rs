@@ -1054,6 +1054,17 @@ pub struct ExportNamespaceParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ExportEventModelManifestsParams {
+    pub namespace: String,
+    pub slug: String,
+    #[schemars(
+        description = "EventModel version (>0). Call list_entities for the stored versions."
+    )]
+    pub version: u64,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WalkScenariosParams {
     #[schemars(
         description = "One or more `Specification` case documents (separated by `---`, apiVersion eventmodel.atlas.trogonstack.com/v1alpha1, kind Specification). Each spec has `given` (initial `events` with payloads and external `readModels` rows), ordered `steps` (`command`, optional `via` automation or UI slice, `answer` with the external values the command receives, and `expect` with `emit` event refs or a `reject` reason code plus `readModels` rows), and `then.readModels` rows expected at the end. Refs are `slug`, `namespace/slug` or `namespace/slug@version`."

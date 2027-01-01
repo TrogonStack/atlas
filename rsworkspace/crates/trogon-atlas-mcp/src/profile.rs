@@ -18,6 +18,9 @@ pub enum ToolProfile {
     Review,
     SourceIntegration,
     ReadOnly,
+    EventModeling,
+    Glossary,
+    Decisions,
 }
 
 impl ToolProfile {
@@ -27,6 +30,9 @@ impl ToolProfile {
         ToolProfile::Review,
         ToolProfile::SourceIntegration,
         ToolProfile::ReadOnly,
+        ToolProfile::EventModeling,
+        ToolProfile::Glossary,
+        ToolProfile::Decisions,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -36,6 +42,9 @@ impl ToolProfile {
             ToolProfile::Review => "review",
             ToolProfile::SourceIntegration => "source-integration",
             ToolProfile::ReadOnly => "read-only",
+            ToolProfile::EventModeling => "event-modeling",
+            ToolProfile::Glossary => "glossary",
+            ToolProfile::Decisions => "decisions",
         }
     }
 
@@ -48,23 +57,34 @@ impl ToolProfile {
     }
 
     fn admits_shape(self, area: ToolArea, effect: ToolEffect) -> bool {
-        use ToolArea::{Administration, Branch, Discovery, Model, Source};
+        use ToolArea::{Administration, Branch, Discovery, Source};
         let reads_the_model =
-            effect == ToolEffect::Read && matches!(area, Discovery | Model | Branch);
-        let authors =
-            reads_the_model || (effect == ToolEffect::Write && matches!(area, Model | Branch));
+            effect == ToolEffect::Read && (area.is_model() || matches!(area, Discovery | Branch));
+        let changes_the_model = area.is_model() || area == Branch;
+        let authors = reads_the_model || (effect == ToolEffect::Write && changes_the_model);
         match self {
             ToolProfile::ReadOnly => effect == ToolEffect::Read && area != Administration,
             ToolProfile::Review => reads_the_model,
             ToolProfile::Authoring => authors,
             ToolProfile::Repair => {
-                authors || (effect == ToolEffect::Destructive && matches!(area, Model | Branch))
+                authors || (effect == ToolEffect::Destructive && changes_the_model)
             }
             ToolProfile::SourceIntegration => {
-                area == Source || (effect == ToolEffect::Read && matches!(area, Discovery | Model))
+                area == Source
+                    || (effect == ToolEffect::Read && (area.is_model() || area == Discovery))
             }
+            ToolProfile::EventModeling => authors && in_focus(area, ToolArea::EventModel),
+            ToolProfile::Glossary => authors && in_focus(area, ToolArea::Glossary),
+            ToolProfile::Decisions => authors && in_focus(area, ToolArea::Decision),
         }
     }
+}
+
+/// Whether `area` is the one a focused profile is for, or one every authoring
+/// task needs.
+fn in_focus(area: ToolArea, focus: ToolArea) -> bool {
+    use ToolArea::{Branch, Discovery, Entity};
+    area == focus || matches!(area, Discovery | Entity | Branch)
 }
 
 impl fmt::Display for ToolProfile {
@@ -206,6 +226,89 @@ mod tests {
         for &profile in ToolProfile::ALL {
             assert!(!profile.admits(&tool("delete_by_query")), "{profile}");
             assert!(profile.admits(&tool("who_am_i")), "{profile}");
+        }
+    }
+
+    const FOCUSED: [ToolProfile; 3] = [
+        ToolProfile::EventModeling,
+        ToolProfile::Glossary,
+        ToolProfile::Decisions,
+    ];
+
+    /// An agent picks worse from a longer list, so a focused profile that
+    /// outgrows this needs its tools moved to a narrower area.
+    const FOCUSED_TOOL_BUDGET: usize = 35;
+
+    #[test]
+    fn focused_profiles_stay_small_and_within_authoring() {
+        for profile in FOCUSED {
+            let offered: Vec<Tool> = McpServer::registered_tools()
+                .into_iter()
+                .filter(|t| profile.admits(t))
+                .collect();
+            assert!(
+                offered.len() <= FOCUSED_TOOL_BUDGET,
+                "{profile} offers {} tools",
+                offered.len()
+            );
+            for tool in offered {
+                assert!(
+                    ToolProfile::Authoring.admits(&tool),
+                    "{profile} offers {}, which authoring does not",
+                    tool.name
+                );
+            }
+        }
+    }
+
+    /// A tool's text sends the agent to other tools, which a narrow profile
+    /// must then offer too.
+    #[test]
+    fn focused_profiles_offer_every_tool_their_tools_point_to() {
+        let registered = McpServer::registered_tools();
+        let mut hidden = Vec::new();
+        for profile in FOCUSED {
+            for offered in registered.iter().filter(|t| profile.admits(t)) {
+                let text = format!(
+                    "{} {}",
+                    offered.description.as_deref().unwrap_or_default(),
+                    serde_json::Value::Object((*offered.input_schema).clone()),
+                );
+                let named = crate::prompts::mentioned_tools(&text);
+                hidden.extend(
+                    registered
+                        .iter()
+                        .filter(|t| named.contains(&*t.name) && !profile.admits(t))
+                        .map(|t| format!("{profile}: {} points to {}", offered.name, t.name)),
+                );
+            }
+        }
+        assert!(hidden.is_empty(), "{hidden:#?}");
+    }
+
+    #[test]
+    fn focused_profiles_share_the_entity_tools_and_keep_to_their_subject() {
+        for (own, name) in [
+            (ToolProfile::EventModeling, "export_event_model_manifests"),
+            (ToolProfile::EventModeling, "get_storyboard_projection"),
+            (ToolProfile::Glossary, "review_glossary_term"),
+            (ToolProfile::Decisions, "plan_decision_records"),
+        ] {
+            for profile in FOCUSED {
+                assert_eq!(
+                    profile.admits(&tool(name)),
+                    profile == own,
+                    "{profile}: {name}"
+                );
+            }
+        }
+        for profile in FOCUSED {
+            for name in ["put_entity_json", "apply_manifests", "create_branch"] {
+                assert!(profile.admits(&tool(name)), "{profile} hides {name}");
+            }
+            for name in ["merge_branch", "batch_get_entities", "list_source_runs"] {
+                assert!(!profile.admits(&tool(name)), "{profile} offers {name}");
+            }
         }
     }
 }

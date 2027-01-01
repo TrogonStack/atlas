@@ -86,6 +86,9 @@ change the profile header:
 "x-trogon-atlas-profile": "authoring"
 ```
 
+When the session has one subject, `event-modeling`, `glossary` or `decisions`
+offers a much shorter tool list that still reads and writes entities.
+
 The session then lists the authoring task prompts, such as the storyboard
 rules, and fetches the one for its task before it starts. The
 [tool profiles reference](../reference/mcp-tool-profiles.md) lists every

@@ -452,6 +452,109 @@ spec: { title: Order placed }
     let _ = grpc_endpoint;
 }
 
+// export_event_model_manifests: one model out of a namespace that holds more,
+// in a shape apply_manifests takes back unchanged.
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_exports_one_event_model_as_manifests_that_apply_unchanged() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+    let call = async |name: &'static str, pairs: &[(&str, serde_json::Value)]| {
+        client
+            .call_tool(
+                rmcp::model::CallToolRequestParams::new(name).with_arguments(args_obj(pairs)),
+            )
+            .await
+    };
+
+    for manifests in [
+        r"
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Event
+metadata: { namespace: mcp-board-pay, name: payment.captured }
+spec: { title: Payment captured }
+",
+        r"
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: ReadModel
+metadata: { namespace: mcp-board, name: paid-orders }
+spec: { title: Paid orders, sourceEvents: [mcp-board-pay/payment.captured] }
+---
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Event
+metadata: { namespace: mcp-board, name: not-on-the-board }
+spec: { title: Not on the board }
+---
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: EventModel
+metadata: { namespace: mcp-board, name: shop }
+spec:
+  title: Shop
+  members:
+    - { kind: read_model, id: paid-orders }
+",
+    ] {
+        let applied = call(
+            "apply_manifests",
+            &[("manifests_yaml", serde_json::json!(manifests))],
+        )
+        .await
+        .unwrap();
+        assert!(!applied.is_error.unwrap_or(false), "{applied:?}");
+    }
+
+    let exported = call(
+        "export_event_model_manifests",
+        &[
+            ("namespace", serde_json::json!("mcp-board")),
+            ("slug", serde_json::json!("shop")),
+            ("version", serde_json::json!(1)),
+        ],
+    )
+    .await
+    .unwrap();
+    let body = call_tool_result_text(&exported);
+    let manifests = body["manifests"].as_str().unwrap();
+    assert!(manifests.contains("name: shop"), "{manifests}");
+    assert!(manifests.contains("name: paid-orders"), "{manifests}");
+    assert!(!manifests.contains("not-on-the-board"), "{manifests}");
+    assert!(!manifests.contains("name: payment.captured"), "{manifests}");
+    let external = body["external_manifests"].as_str().unwrap();
+    assert!(external.contains("name: payment.captured"), "{external}");
+    assert_eq!(body["skipped"], serde_json::json!([]));
+    assert_eq!(body["truncated"], serde_json::json!(false));
+
+    let diff = call(
+        "diff_manifests",
+        &[("manifests_yaml", serde_json::json!(manifests))],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        call_tool_result_text(&diff)["changed"],
+        serde_json::json!(false)
+    );
+
+    let missing = call(
+        "export_event_model_manifests",
+        &[
+            ("namespace", serde_json::json!("mcp-board")),
+            ("slug", serde_json::json!("absent")),
+            ("version", serde_json::json!(1)),
+        ],
+    )
+    .await
+    .unwrap_err();
+    let rmcp::ServiceError::McpError(missing) = missing else {
+        panic!("expected McpError, got {missing:?}");
+    };
+    assert_eq!(
+        missing.data.as_ref().unwrap()["category"],
+        "not_found",
+        "{missing:?}"
+    );
+
+    mcp_service.cancel().await.unwrap();
+}
+
 // validate_event_model: happy path (no issues on an empty-membership model)
 // via the tool surface, requesting JSON rendering.
 #[tokio::test(flavor = "multi_thread")]

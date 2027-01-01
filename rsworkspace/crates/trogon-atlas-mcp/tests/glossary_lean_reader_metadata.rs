@@ -29,8 +29,14 @@ fn lean_glossary_readers_are_discoverable_in_equivalent_profiles_and_generation_
         assert_eq!(annotations.read_only_hint, Some(true));
         assert_eq!(annotations.destructive_hint, Some(false));
         assert_eq!(annotations.idempotent_hint, Some(true));
-        for profile in ToolProfile::ALL {
-            assert!(profile.admits(tool), "{profile}: {name}");
+        for &profile in ToolProfile::ALL {
+            let for_another_subject =
+                matches!(profile, ToolProfile::EventModeling | ToolProfile::Decisions);
+            assert_eq!(
+                profile.admits(tool),
+                !for_another_subject,
+                "{profile}: {name}"
+            );
         }
         assert!(prompt.tools.contains(&name));
     }

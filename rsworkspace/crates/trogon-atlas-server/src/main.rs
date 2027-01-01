@@ -146,9 +146,10 @@ struct Args {
     )]
     mcp_allowed_hosts: trogon_atlas_server::mcp::AllowedHosts,
     /// Fix every MCP session to one tool profile: authoring, repair,
-    /// review, source-integration or read-only. Unset, a request may pick
-    /// its own with `x-trogon-atlas-profile`; set, a request naming another
-    /// profile is refused.
+    /// review, source-integration, read-only, event-modeling, glossary or
+    /// decisions. Unset, a request may pick its own with
+    /// `x-trogon-atlas-profile`; set, a request naming another profile is
+    /// refused.
     #[arg(long, env = "TROGON_ATLAS_MCP_PROFILE")]
     mcp_profile: Option<trogon_atlas_server::mcp::ToolProfile>,
     /// Shared bearer token required on every RPC. Deprecated in favor of
