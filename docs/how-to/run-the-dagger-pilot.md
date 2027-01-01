@@ -82,8 +82,9 @@ Size the engine like one runner pod. The baseline arm gets 4 cores for the
 runner and 2 for the Docker sidecar, so the engine must offer the same 6
 cores in total. Its memory must cover the test services, which are NATS
 instances, SpiceDB and RustFS. A smaller engine penalizes Dagger and a
-larger one favors it. The dagger matrix sets `max-parallel: 1` so the two
-suites never share the engine at once.
+larger one favors it. The two suites run on the engine at the same time,
+each with its own target volume, so each suite's timing includes the
+other's load.
 
 ## Evaluate a run
 

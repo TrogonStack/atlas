@@ -14,7 +14,7 @@ type Atlas {
       .withExec(["bash", "/install.sh"], disableDaggerInDagger: true)
   }
 
-  let workspace(ws: Workspace!): Container! {
+  let workspace(ws: Workspace!, suite: String!): Container! {
     let source = ws.directory("/", include: [
       ".config/mise/tasks/pilot", "rsworkspace", "proto", "examples/manifests", "examples/specifications",
       "examples/glossary", "examples/mcp-client.json", "docs/reference/mcp-tools.md",
@@ -28,7 +28,7 @@ type Atlas {
       .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "none")
       .withMountedCache("/usr/local/cargo/registry", cacheVolume("atlas-registry"))
       .withMountedCache("/usr/local/cargo/git", cacheVolume("atlas-git"))
-      .withMountedCache("target", cacheVolume("atlas-target"), sharing: CacheSharingMode.LOCKED)
+      .withMountedCache("target", cacheVolume("atlas-target-" + suite), sharing: CacheSharingMode.LOCKED)
   }
 
   let nats(ws: Workspace!, name: String!, outage: Boolean! = false): Service! {
@@ -68,7 +68,7 @@ type Atlas {
       .withEnvVariable("RUSTFS_CONSOLE_ENABLE", "false")
       .asService(args: ["/data"], useEntrypoint: true, disableDaggerInDagger: true)
 
-    workspace(ws)
+    workspace(ws, task)
       .withServiceBinding("nats", nats(ws, "shared"))
       .withEnvVariable("TROGON_ATLAS_TEST_NATS_URL", "nats://nats:4222")
       .withServiceBinding("publication", artifact.asService(args: args, useEntrypoint: true, disableDaggerInDagger: true))

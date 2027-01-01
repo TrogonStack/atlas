@@ -71,10 +71,9 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      # Both suites use the one engine, so they run one at a time to keep each
-      # suite's timing free of the other. The second suite waits about as long
-      # as the first runs; that wait is queue time, not Dagger time.
-      max-parallel: 1
+      # Both suites share the one engine at once, as the baseline suites share
+      # the runner pool. Each has its own target volume, so neither waits for
+      # the other's lock.
       matrix:
         suite: [test, coverage]
     env:
