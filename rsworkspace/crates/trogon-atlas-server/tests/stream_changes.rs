@@ -302,3 +302,38 @@ async fn single_entity_rpcs_record_change_events() {
         "put_entity and delete_entity must each record a change event"
     );
 }
+
+/// A caller that leaves while nothing matching is written must give its slot
+/// back, or repeated short waits would use up the subscriber limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_departed_subscriber_frees_its_slot_without_another_write() {
+    use trogon_atlas_server::service::MAX_STREAM_CHANGES_SUBSCRIBERS;
+
+    let svc = svc().await;
+    let open = || async {
+        svc.stream_changes(Request::new(pb::StreamChangesRequest {
+            after_token: "0".into(),
+            namespace: String::new(),
+            kind: 0,
+        }))
+        .await
+        .map(tonic::Response::into_inner)
+    };
+    let mut held = Vec::new();
+    for _ in 0..MAX_STREAM_CHANGES_SUBSCRIBERS {
+        held.push(open().await.unwrap());
+    }
+    assert_eq!(
+        open().await.err().map(|status| status.code()),
+        Some(tonic::Code::ResourceExhausted)
+    );
+
+    drop(held);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while open().await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("departed subscribers still hold their slots");
+}

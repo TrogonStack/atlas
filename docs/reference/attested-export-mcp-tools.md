@@ -36,7 +36,7 @@ calls only need its digest and completeness.
 | `complete` | `true` only for a bundle that covers its whole scope. |
 | `incomplete_reasons` | The bundle's [incomplete reasons](attested-bundle-format.md#incomplete-reasons). Empty when complete. |
 | `unresolved` | One object per entity the export could not attest: `key` (storage key), `entity` (canonical id, or `null` when the bundle names none) and `cause`, one of the [unresolved causes](attested-bundle-format.md#unresolved-causes). |
-| `authenticity` | `unsigned` or `signature_unchecked`. The tool holds no trusted keys, so it never reports `authenticated`; see [authenticity outcomes](attested-bundle-format.md#authenticity-outcomes). |
+| `authenticity` | `unsigned` or `signature_unchecked`. An export is not checked against trusted keys, so it never reports `authenticated`; see [authenticity outcomes](attested-bundle-format.md#authenticity-outcomes). |
 | `signing_key_id` | The key id a signed bundle names, or `null` when it is unsigned. |
 | `state` | `mode`, `snapshot_id`, `closure_id`, `baseline_changeset_id` and `branch_changeset_id`, as in the bundle. |
 | `bundle_bytes` | Size of the bundle's proto3 JSON. |
@@ -60,14 +60,15 @@ with `data.code` `EXPORT_INCOMPLETE` and the reasons in
 | Parameter | Meaning |
 | --- | --- |
 | `bundle_json` | The bundle's proto3 JSON, at most 4 MiB. |
+| `trusted_public_keys_pem` | Optional SPKI PEM Ed25519 public keys whose signature to accept. With any given, an unsigned bundle or one signed by another key fails. |
 
 ### Verify result
 
 An intact bundle returns a result with `verified` set to `true` and the
 same `bundle_digest`, `complete`, `incomplete_reasons`, `unresolved`,
-`authenticity` and `signing_key_id` fields as an export. It checks
-integrity only, so to authenticate a signature use the CLI's
-`verify --trusted-key`.
+`authenticity` and `signing_key_id` fields as an export. Without
+`trusted_public_keys_pem` it checks integrity only. With keys,
+`authenticity` is `authenticated` when one of them made the signature.
 
 A malformed or altered bundle returns a tool error whose body has
 `verified` set to `false` and `error` naming the first

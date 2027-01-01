@@ -56,9 +56,6 @@ pub async fn export_attested_model(
 /// Read SPKI PEM Ed25519 public keys a verifier trusts. `None` when no
 /// path is given, so verification checks integrity only.
 pub fn read_trusted_keys(paths: &[impl AsRef<Path>]) -> Result<Option<TrustedKeys>> {
-    if paths.is_empty() {
-        return Ok(None);
-    }
     let keys = paths
         .iter()
         .map(|path| {
@@ -66,19 +63,55 @@ pub fn read_trusted_keys(paths: &[impl AsRef<Path>]) -> Result<Option<TrustedKey
             let pem = std::fs::read_to_string(path).map_err(|e| {
                 crate::failure::invalid_input(format!("reading {}: {e}", path.display()))
             })?;
-            TrustedKey::from_public_key_pem(&pem)
-                .map_err(|e| crate::failure::invalid_input(format!("{}: {e}", path.display())))
+            Ok((path.display().to_string(), pem))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    trusted_keys(&keys)
+}
+
+/// [`read_trusted_keys`] for a caller that already holds the PEM text.
+pub fn parse_trusted_keys(pems: &[String]) -> Result<Option<TrustedKeys>> {
+    let keys: Vec<(String, String)> = pems
+        .iter()
+        .enumerate()
+        .map(|(i, pem)| (format!("trusted key {}", i + 1), pem.clone()))
+        .collect();
+    trusted_keys(&keys)
+}
+
+fn trusted_keys(named_pems: &[(String, String)]) -> Result<Option<TrustedKeys>> {
+    if named_pems.is_empty() {
+        return Ok(None);
+    }
+    let keys = named_pems
+        .iter()
+        .map(|(name, pem)| {
+            TrustedKey::from_public_key_pem(pem)
+                .map_err(|e| crate::failure::invalid_input(format!("{name}: {e}")))
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(Some(TrustedKeys::new(keys)?))
 }
 
+fn verify_bundle(
+    bundle: &pb::AttestedModelBundle,
+    trusted: Option<&TrustedKeys>,
+) -> Result<VerifiedBundle, BundleError> {
+    match trusted {
+        Some(trusted) => attested_bundle::verify_trusted(bundle, trusted),
+        None => attested_bundle::verify(bundle),
+    }
+}
+
 /// Parse a bundle's saved proto3 JSON and verify it, without a server.
-/// This checks integrity only: it has no trusted keys, so a signature on
-/// the bundle is reported as present and not checked.
-pub fn verify_json(json: &str) -> Result<(pb::AttestedModelBundle, VerifiedBundle), BundleError> {
+/// Without `trusted` keys this checks integrity only, and a signature on the
+/// bundle is reported as present and not checked.
+pub fn verify_json(
+    json: &str,
+    trusted: Option<&TrustedKeys>,
+) -> Result<(pb::AttestedModelBundle, VerifiedBundle), BundleError> {
     let bundle = attested_bundle::bundle_from_json(json)?;
-    let verified = attested_bundle::verify(&bundle)?;
+    let verified = verify_bundle(&bundle, trusted)?;
     Ok((bundle, verified))
 }
 
@@ -93,11 +126,7 @@ pub fn verify_file(
     let bundle = attested_bundle::bundle_from_json(&json).map_err(|e| {
         crate::failure::invalid_input(format!("{} is not an attested bundle: {e}", path.display()))
     })?;
-    let verified = match trusted {
-        Some(trusted) => attested_bundle::verify_trusted(&bundle, trusted),
-        None => attested_bundle::verify(&bundle),
-    }
-    .map_err(|e| {
+    let verified = verify_bundle(&bundle, trusted).map_err(|e| {
         crate::failure::invalid_input(format!("{} failed verification: {e}", path.display()))
     })?;
     Ok((bundle, verified))

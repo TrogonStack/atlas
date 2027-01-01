@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::Result;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use prost::Message;
@@ -27,25 +29,26 @@ use crate::{
     profile::ToolProfile,
     prompts::{TaskPrompt, TASK_PROMPTS},
     tools::{
-        AnalysisScopeParams, ApplyManifestsParams, ArtifactRequestParams, BatchGetParams,
-        BatchMutateJsonParams, BatchMutateParams, CatalogQueryParams, ClassifyImpactParams,
-        CompileTypeLibraryParams, CreateBranchParams, DeleteBranchParams, DeleteByQueryParams,
-        DeleteEntityParams, DeleteNamespaceParams, DetectLatentTypeCouplingsParams,
-        DiffBranchParams, DiffEntitiesParams, DiffManifestsParams, EmptyParams, EntitySchemaParams,
-        EntitySpec, EventModelProjectionParams, ExploreVocabulariesParams,
-        ExportAttestedModelParams, ExportEventModelManifestsParams, ExportNamespaceParams,
-        ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams,
-        GetEntityHistoryParams, GetEntityProtectionParams, GetLatestVersionParams,
-        GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
-        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
-        ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
+        AnalysisScopeParams, ApplyManifestsParams, ArtifactContentParams, ArtifactRequestParams,
+        BatchGetParams, BatchMutateJsonParams, BatchMutateParams, CatalogQueryParams,
+        ClassifyImpactParams, CompileTypeLibraryParams, CreateBranchParams, DeleteBranchParams,
+        DeleteByQueryParams, DeleteEntityParams, DeleteNamespaceParams,
+        DetectLatentTypeCouplingsParams, DiffBranchParams, DiffEntitiesParams, DiffManifestsParams,
+        EmptyParams, EntitySchemaParams, EntitySpec, EventModelProjectionParams,
+        ExploreVocabulariesParams, ExportAttestedModelParams, ExportEventModelManifestsParams,
+        ExportNamespaceParams, ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams,
+        GetChangesetParams, GetEntityHistoryParams, GetEntityProtectionParams,
+        GetLatestVersionParams, GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams,
+        ImpactParams, JsonOpts, ListChangesParams, ListChangesetsParams,
+        ListEntitiesByDomainParams, ListEntitiesParams, ListEntityProtectionsParams,
+        ListTypeLibraryMessagesParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
         PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
         PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
         ResolveBranchEntryParams, ResolveTypeParams, ResponsibilityQueryParams,
         RetargetReferencesParams, RevertChangesetParams, SearchParams, SliceProjectionParams,
         SourceRequestParams, SupersessionChainParams, UnprotectEntityParams, UpdateBranchParams,
         ValidateEventModelParams, ValidateProjectParams, VerifyAttestedBundleParams,
-        WalkScenariosParams,
+        WaitForChangesParams, WalkScenariosParams,
     },
 };
 
@@ -53,6 +56,14 @@ use crate::{
 pub const PROFILE_META_KEY: &str = "trogon-atlas/tool-profile";
 
 pub const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
+
+/// Short of the minute after which proxies commonly drop an idle response.
+const MAX_WAIT_SECONDS: u32 = 50;
+const MAX_WAIT_EVENTS: usize = 500;
+const CHANGE_SETTLE: Duration = Duration::from_millis(100);
+
+const DEFAULT_CONTENT_BYTES: usize = 256 * 1024;
+const VIEWABLE_IMAGES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /// Must match `trogon-atlas-server` `search_entities` MAX_QUERY_BYTES (2048).
 pub const MAX_SEARCH_QUERY_BYTES: usize = 2048;
@@ -905,6 +916,26 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         min_role: ToolRole::Reader,
         area: ToolArea::Entity,
     },
+    // wait_for_changes opens the feed at the caller's cursor, or at one
+    // ListChanges reports when the caller has none.
+    ToolPolicy {
+        tool: "wait_for_changes",
+        rpcs: &["ListChanges", "StreamChanges"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "get_artifact_content",
+        rpcs: &["GetArtifactContent"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
+    ToolPolicy {
+        tool: "list_type_library_messages",
+        rpcs: &["GetTypeLibraryDescriptorSet"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::Model,
+    },
     ToolPolicy {
         tool: "export_event_model_manifests",
         rpcs: &["ExportEventModelManifests"],
@@ -1644,6 +1675,81 @@ fn issues_json(issues: &[pb::ValidationIssue]) -> Vec<serde_json::Value> {
     issues.iter().map(issue_json).collect()
 }
 
+/// A page size the caller may leave out, where 0 asks for the server's own.
+fn optional_page_size(page_size: Option<u32>) -> Result<i32, rmcp::ErrorData> {
+    i32::try_from(page_size.unwrap_or_default())
+        .map_err(|_| rmcp::ErrorData::invalid_params("page_size overflows i32", None))
+}
+
+fn landing_claim(
+    approval_digest: Option<&str>,
+    bypass_reason: Option<&str>,
+) -> Result<Option<trogon_atlas_client::branch::ApprovalClaim>, rmcp::ErrorData> {
+    use trogon_atlas_client::branch::ApprovalClaim;
+    match (approval_digest, bypass_reason) {
+        (Some(_), Some(_)) => Err(rmcp::ErrorData::invalid_params(
+            "set approval_digest or approval_bypass_reason, not both",
+            None,
+        )),
+        (Some(digest), None) => ApprovalClaim::approve(digest)
+            .map(Some)
+            .map_err(mcp_error_data),
+        (None, Some(reason)) => ApprovalClaim::bypass(reason)
+            .map(Some)
+            .map_err(mcp_error_data),
+        (None, None) => Ok(None),
+    }
+}
+
+/// Part of an artifact, as text when the whole artifact is text.
+#[derive(Debug, PartialEq, Eq)]
+struct ContentChunk {
+    offset: usize,
+    returned_bytes: usize,
+    next_offset: Option<usize>,
+    encoding: &'static str,
+    content: String,
+}
+
+impl ContentChunk {
+    fn of(content: &[u8], offset: usize, max_bytes: usize) -> Result<Self, rmcp::ErrorData> {
+        if offset >= content.len() {
+            return Err(rmcp::ErrorData::invalid_params(
+                format!(
+                    "offset {offset} is past the end of the artifact ({} bytes)",
+                    content.len()
+                ),
+                None,
+            ));
+        }
+        let end = offset.saturating_add(max_bytes).min(content.len());
+        // Cut between characters, so every part of a text stays readable. A
+        // limit smaller than one character leaves nothing to return as text.
+        let text = std::str::from_utf8(content).ok().and_then(|text| {
+            let end = (offset..=end).rev().find(|at| text.is_char_boundary(*at))?;
+            text.get(offset..end).filter(|part| !part.is_empty())
+        });
+        let (returned_bytes, encoding, content_text) = match text {
+            Some(part) => (part.len(), "utf8", part.to_owned()),
+            None => (end - offset, "base64", B64.encode(&content[offset..end])),
+        };
+        let next = offset + returned_bytes;
+        Ok(Self {
+            offset,
+            returned_bytes,
+            next_offset: (next < content.len()).then_some(next),
+            encoding,
+            content: content_text,
+        })
+    }
+}
+
+fn change_event_json(event: &pb::ChangeEvent) -> Result<serde_json::Value, rmcp::ErrorData> {
+    let json = message_to_json("trogonatlas.catalog.v1alpha1.ChangeEvent", event)
+        .map_err(mcp_error_data)?;
+    serde_json::from_str(&json).map_err(|e| rmcp::ErrorData::internal_error(e.to_string(), None))
+}
+
 fn entity_ref_id(entity: &pb::EntityRef) -> Option<String> {
     let kind = pb::EntityKind::try_from(entity.kind).ok()?;
     Some(pb::canonical::id_string(kind, entity.id.as_ref()?))
@@ -2263,13 +2369,15 @@ impl McpServer {
         &self,
         Parameters(p): Parameters<ListEntitiesParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
-        let kinds = match p.kind.as_deref() {
-            Some(k) if !k.is_empty() => {
-                vec![parse_kind(k).map_err(rmcp::ErrorData::from)? as i32]
-            }
-            _ => Vec::new(),
-        };
-        let namespaces = p.namespace.into_iter().collect::<Vec<_>>();
+        let kinds = p
+            .kind
+            .iter()
+            .filter(|kind| !kind.is_empty())
+            .chain(&p.kinds)
+            .map(|kind| parse_kind(kind).map(|kind| kind as i32))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(rmcp::ErrorData::from)?;
+        let namespaces = p.namespace.into_iter().chain(p.namespaces).collect();
         let page_size = i32::try_from(p.page_size.clamp(1, 500))
             .map_err(|_| rmcp::ErrorData::invalid_params("page_size overflows i32", None))?;
         let req = pb::ListEntitiesRequest {
@@ -4079,7 +4187,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Inspect accepted artifact metadata over gRPC: artifactId, digest, namespace, filename, size and media type. No Atlas HTTP content URL is returned. Use GetArtifactContent gRPC through an SDK or the Atlas CLI artifacts download command to recover bytes. Missing or hidden artifacts are unavailable.",
+        description = "Inspect accepted artifact metadata over gRPC: artifactId, digest, namespace, filename, size and media type. No Atlas HTTP content URL is returned. Use get_artifact_content to read the bytes. Missing or hidden artifacts are unavailable.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -4101,7 +4209,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Request a direct S3 presigned download URL over gRPC for an accepted artifact. NATS storage refuses this operation with FailedPrecondition: recover NATS bytes using authenticated GetArtifactContent gRPC through an SDK or the Atlas CLI artifacts download command. No Atlas HTTP fallback is provided. A presigned S3 URL is temporary access, not durable model identity; retain the artifact reference instead.",
+        description = "Request a direct S3 presigned download URL over gRPC for an accepted artifact. NATS storage refuses this operation with FailedPrecondition: read those bytes with get_artifact_content. No Atlas HTTP fallback is provided. A presigned S3 URL is temporary access, not durable model identity; retain the artifact reference instead.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -4433,7 +4541,10 @@ impl McpServer {
                 id: Some(validated_id_from(&r.namespace, &r.slug, r.version)?),
             });
         }
-        let req = pb::BatchGetEntitiesRequest { keys, dense: false };
+        let req = pb::BatchGetEntitiesRequest {
+            keys,
+            dense: p.dense,
+        };
         let mut client = self.client();
         let resp = client
             .batch_get_entities(req)
@@ -4503,8 +4614,8 @@ impl McpServer {
             kind: kind as i32,
             namespace: p.namespace,
             slug: p.slug,
-            page_size: 0,
-            page_token: String::new(),
+            page_size: optional_page_size(p.page_size)?,
+            page_token: p.page_token.unwrap_or_default(),
         };
         let mut client = self.client();
         let resp = client
@@ -4559,17 +4670,23 @@ impl McpServer {
         Parameters(p): Parameters<SupersessionChainParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let kind = parse_kind(&p.kind).map_err(rmcp::ErrorData::from)?;
-        let direction = if p.include_descendants {
-            pb::get_supersession_chain_request::Direction::Both
-        } else {
-            pb::get_supersession_chain_request::Direction::Ancestors
+        let direction = match (p.direction, p.include_descendants) {
+            (Some(_), true) => {
+                return Err(rmcp::ErrorData::invalid_params(
+                    "set direction or include_descendants, not both",
+                    None,
+                ));
+            }
+            (Some(direction), false) => direction.into(),
+            (None, true) => pb::get_supersession_chain_request::Direction::Both,
+            (None, false) => pb::get_supersession_chain_request::Direction::Ancestors,
         };
         let req = pb::GetSupersessionChainRequest {
             kind: kind as i32,
             id: Some(validated_id_from(&p.namespace, &p.slug, p.version)?),
             direction: direction as i32,
-            page_size: 0,
-            page_token: String::new(),
+            page_size: optional_page_size(p.page_size)?,
+            page_token: p.page_token.unwrap_or_default(),
         };
         let mut client = self.client();
         let resp = client
@@ -4672,8 +4789,8 @@ impl McpServer {
             }),
             max_depth: p.max_depth,
             filter_kinds,
-            page_size: 0,
-            page_token: String::new(),
+            page_size: optional_page_size(p.page_size)?,
+            page_token: p.page_token.unwrap_or_default(),
             include_containers: p.include_containers,
         };
         let mut client = self.client();
@@ -4889,8 +5006,11 @@ impl McpServer {
         .map_err(rmcp::ErrorData::from)?;
         let req = pb::ExtractSubgraphRequest {
             scope: Some(scope),
-            new_event_model_id: None,
-            include_cross_model: false,
+            new_event_model_id: p
+                .new_event_model
+                .map(|id| validated_id_from(&id.namespace, &id.slug, id.version))
+                .transpose()?,
+            include_cross_model: p.include_cross_model,
         };
         let mut client = self.client();
         let resp = client
@@ -5324,9 +5444,15 @@ impl McpServer {
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let page_size = i32::try_from(p.page_size.clamp(1, 500))
             .map_err(|_| rmcp::ErrorData::invalid_params("page_size overflows i32", None))?;
+        let scopes = p
+            .scopes
+            .iter()
+            .map(|e| scope_from(&e.kind, &e.namespace, &e.slug, e.version))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(rmcp::ErrorData::from)?;
         let req = pb::ListChangesRequest {
             since_token: p.since_token.unwrap_or_default(),
-            scopes: Vec::new(),
+            scopes,
             page_size,
         };
         let mut client = self.client();
@@ -6172,6 +6298,160 @@ impl McpServer {
     }
 
     #[tool(
+        description = "Wait for model changes instead of polling list_changes. Returns as soon as a matching change lands, or after wait_seconds with events empty. Returns {events, next_token}; pass next_token as since_token on the next call and no change is missed between calls. Omit since_token to wait from now. namespace and kind narrow the feed. Use list_changes to page through history.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn wait_for_changes(
+        &self,
+        Parameters(p): Parameters<WaitForChangesParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let kind = p
+            .kind
+            .as_deref()
+            .map(parse_kind)
+            .transpose()
+            .map_err(rmcp::ErrorData::from)?
+            .unwrap_or_default();
+        let mut client = self.client();
+        // The feed names no cursor until something changes, so a caller
+        // without one would have nothing to resume from after a quiet wait.
+        let mut next_token = match p.since_token.filter(|token| !token.is_empty()) {
+            Some(token) => token,
+            None => {
+                client
+                    .list_changes(pb::ListChangesRequest::default())
+                    .await
+                    .map_err(tool_err("wait_for_changes"))?
+                    .into_inner()
+                    .next_token
+            }
+        };
+        let deadline = tokio::time::Instant::now()
+            + Duration::from_secs(p.wait_seconds.clamp(1, MAX_WAIT_SECONDS).into());
+        let mut feed = client
+            .stream_changes(pb::StreamChangesRequest {
+                after_token: next_token.clone(),
+                namespace: p.namespace.unwrap_or_default(),
+                kind: kind as i32,
+            })
+            .await
+            .map_err(tool_err("wait_for_changes"))?
+            .into_inner();
+        let mut events = Vec::new();
+        let mut until = deadline;
+        while events.len() < MAX_WAIT_EVENTS {
+            let Ok(next) = tokio::time::timeout_at(until, feed.message()).await else {
+                break;
+            };
+            let Some(event) = next.map_err(tool_err("wait_for_changes"))? else {
+                break;
+            };
+            events.push(change_event_json(&event)?);
+            next_token = event.token;
+            // One write can change several entities; give the rest a moment.
+            until = deadline.min(tokio::time::Instant::now() + CHANGE_SETTLE);
+        }
+        Ok(json_result(&serde_json::json!({
+            "events": events,
+            "next_token": next_token,
+        })))
+    }
+
+    #[tool(
+        description = "Read an accepted artifact's bytes, checked against its recorded size and sha256. Works with every storage backend. Returns {artifact, offset, returned_bytes, next_offset, encoding, content}: encoding is utf8 for text and base64 otherwise, and next_offset is null at the end of the file. A PNG, JPEG, GIF or WebP image of at most 4 MiB comes back as an image to look at unless offset or max_bytes is set. Large files cost a lot of context: check the size with get_artifact first, and prefer get_artifact_download where the storage supports it.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_artifact_content(
+        &self,
+        Parameters(p): Parameters<ArtifactContentParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let (artifact, content) = trogon_atlas_client::artifacts::fetch_content(
+            &self.client(),
+            &p.namespace,
+            &p.artifact_id,
+        )
+        .await
+        .map_err(mcp_error_data)?;
+        let metadata =
+            trogon_atlas_client::artifacts::artifact_json(&artifact).map_err(mcp_error_data)?;
+        let whole = p.offset.is_none() && p.max_bytes.is_none();
+        if whole
+            && content.len() <= MAX_JSON_BYTES
+            && VIEWABLE_IMAGES.contains(&artifact.media_type.as_str())
+        {
+            return Ok(CallToolResult::success(vec![
+                ContentBlock::text(serde_json::json!({ "artifact": metadata }).to_string()),
+                ContentBlock::image(B64.encode(&content), artifact.media_type),
+            ]));
+        }
+        let max_bytes = p
+            .max_bytes
+            .unwrap_or(DEFAULT_CONTENT_BYTES)
+            .clamp(1, MAX_JSON_BYTES);
+        let chunk = ContentChunk::of(&content, p.offset.unwrap_or(0), max_bytes)?;
+        Ok(json_result(&serde_json::json!({
+            "artifact": metadata,
+            "offset": chunk.offset,
+            "returned_bytes": chunk.returned_bytes,
+            "next_offset": chunk.next_offset,
+            "encoding": chunk.encoding,
+            "content": chunk.content,
+        })))
+    }
+
+    #[tool(
+        description = "List every protobuf message a namespace's live type libraries declare, as {messages: [{full_name, library}]}. Set include_descriptor_set to also receive file_descriptor_set_base64, an encoded google.protobuf.FileDescriptorSet with every file they declare or import, enough to decode any of these payloads. Use resolve_type for one message.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_type_library_messages(
+        &self,
+        Parameters(p): Parameters<ListTypeLibraryMessagesParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        validate_id_component("namespace", &p.namespace)?;
+        let response = self
+            .client()
+            .get_type_library_descriptor_set(pb::GetTypeLibraryDescriptorSetRequest {
+                namespace: p.namespace,
+            })
+            .await
+            .map_err(tool_err("list_type_library_messages"))?
+            .into_inner();
+        let messages: Vec<serde_json::Value> = response
+            .messages
+            .iter()
+            .map(|message| {
+                serde_json::json!({
+                    "full_name": message.full_name,
+                    "library": message
+                        .library
+                        .as_ref()
+                        .map(|id| pb::canonical::id_string(pb::EntityKind::TypeLibrary, id)),
+                })
+            })
+            .collect();
+        let mut body = serde_json::json!({ "messages": messages });
+        if p.include_descriptor_set {
+            body["file_descriptor_set_base64"] = B64.encode(&response.file_descriptor_set).into();
+        }
+        Ok(json_result(&body))
+    }
+
+    #[tool(
         description = "Export one EventModel as apply-ready manifest YAML. Returns {manifests, external_manifests, skipped, truncated}. manifests holds the model and every entity it reaches in its own namespace; pass it to apply_manifests. external_manifests holds the entities in other namespaces that it references directly, for reading or for creating where they are missing. skipped lists the entities that could not be rendered as {entity, reason}, where entity is a canonical id. Do not treat the export as the whole model when truncated is true or skipped is not empty. Use export_namespace for a whole namespace.",
         annotations(
             read_only_hint = true,
@@ -6341,7 +6621,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Check an attested bundle offline, without reading the store: its digest, and that what it says about its own completeness holds. An intact bundle returns verified true with complete, incomplete_reasons and unresolved; a malformed or altered one returns a tool error with verified false and the first check that failed. Proves integrity only, not which server sealed it: authenticity is unsigned or signature_unchecked, never authenticated, because this tool holds no trusted keys.",
+        description = "Check an attested bundle offline, without reading the store: its digest, and that what it says about its own completeness holds. An intact bundle returns verified true with complete, incomplete_reasons and unresolved; a malformed or altered one returns a tool error with verified false and the first check that failed. Without trusted_public_keys_pem this proves integrity only, not which server sealed it: authenticity is then unsigned or signature_unchecked. With keys, an unsigned bundle or one signed by any other key fails.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -6362,19 +6642,22 @@ impl McpServer {
                 None,
             ));
         }
-        let body = match trogon_atlas_client::attested::verify_json(&p.bundle_json) {
-            Ok((bundle, verified)) => {
-                let mut body = trogon_atlas_client::attested::outcome_json(&bundle, &verified);
-                body["verified"] = true.into();
-                body
-            }
-            Err(e) => {
-                let body = serde_json::json!({ "verified": false, "error": e.to_string() });
-                return Ok(CallToolResult::error(vec![ContentBlock::text(
-                    body.to_string(),
-                )]));
-            }
-        };
+        let trusted = trogon_atlas_client::attested::parse_trusted_keys(&p.trusted_public_keys_pem)
+            .map_err(mcp_error_data)?;
+        let body =
+            match trogon_atlas_client::attested::verify_json(&p.bundle_json, trusted.as_ref()) {
+                Ok((bundle, verified)) => {
+                    let mut body = trogon_atlas_client::attested::outcome_json(&bundle, &verified);
+                    body["verified"] = true.into();
+                    body
+                }
+                Err(e) => {
+                    let body = serde_json::json!({ "verified": false, "error": e.to_string() });
+                    return Ok(CallToolResult::error(vec![ContentBlock::text(
+                        body.to_string(),
+                    )]));
+                }
+            };
         Ok(CallToolResult::success(vec![ContentBlock::text(
             body.to_string(),
         )]))
@@ -6529,7 +6812,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: this tool cannot approve them, and a real merge is refused with APPROVAL_REQUIRED. Leave the branch in place and ask a person to approve it. A merge refused with RECORD_HISTORY_BROKEN would leave a decision record whose revisions no longer say what applied when: `rule` and `entity` say what to change on the branch. Never invent a decided_on to get past it; ask for the day. When `caller_may_bypass` is true and the user asked to skip approval, pass approval_bypass_reason instead.",
+        description = "Merge a branch onto baseline (Phase 2: Review and merge). All-or-nothing: any conflict (see conflicts) or post-merge validation Error (see validation) persists nothing. Set dry_run to run full detection and validation without persisting even on success; the result splits the landable entries into added_count, changed_count and deleted_count and lists the post-merge findings, strategic ones included, in validation and, as JSON, in `issues` (Warning and Info findings are non-blocking; fix them). keep_branch controls whether a successful, non-dry-run merge deletes the branch afterward (default: deletes it). Set auto_merge to land the combined result for edit/edit conflicts whose two sides changed different fields. A dry run that reaches validation also returns `consequence_delta`: which findings the change would introduce, resolve or leave unknown (advisory, never a refusal); it is absent when the merge has conflicts or when the server could not compute it, and an absent delta never means no findings changed. Every dry run also returns `change_assessment`: the server's advisory verdict (`land`, `needs_review` or `reject`) with stable reason codes and the snapshot ids, entry etags, scope and catalogue revision it is bound to. A verdict never changes what the merge itself does; assess again if any bound input moves. A dry run that returns `approval` would land decision records that need an approver: without that approval a real merge is refused with APPROVAL_REQUIRED. An agent principal can never approve: leave the branch in place and ask a person. When you act as a user who_am_i lists as an approver, and they have read what lands and told you to approve it, pass the digest from `approval` as approval_digest. A merge refused with RECORD_HISTORY_BROKEN would leave a decision record whose revisions no longer say what applied when: `rule` and `entity` say what to change on the branch. Never invent a decided_on to get past it; ask for the day. When `caller_may_bypass` is true and the user asked to skip approval, pass approval_bypass_reason instead.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -6542,18 +6825,16 @@ impl McpServer {
         Parameters(p): Parameters<MergeBranchParams>,
     ) -> Result<CallToolResult, rmcp::ErrorData> {
         let operation_id = resolve_operation_id(p.operation_id, p.dry_run)?;
-        let claim = p
-            .approval_bypass_reason
-            .as_deref()
-            .map(trogon_atlas_client::branch::ApprovalClaim::bypass)
-            .transpose()
-            .map_err(mcp_error_data)?;
-        let claims_bypass = claim.is_some();
+        let claim = landing_claim(
+            p.approval_digest.as_deref(),
+            p.approval_bypass_reason.as_deref(),
+        )?;
+        let claims_landing = claim.is_some();
         let (approval_digest, approval_bypass_reason) =
             trogon_atlas_client::branch::ApprovalClaim::into_fields(claim);
         let mut client = self.client();
         self.ensure_can_mutate(&mut client, p.dry_run).await?;
-        if claims_bypass {
+        if claims_landing {
             compat::ensure_can_mutate_requiring(
                 &mut client,
                 MutationIntent {
@@ -7460,6 +7741,76 @@ mod tests {
     /// Tools that work only on their input and never call the server, so
     /// they have no RPC to take a role from and are offered to every role.
     const OFFLINE_TOOLS: &[&str] = &["verify_attested_bundle", "plan_decision_records"];
+
+    /// RPCs no tool reaches, and why. Everything else a gRPC caller can do,
+    /// an MCP caller can do.
+    const RPCS_WITHOUT_A_TOOL: &[(&str, &str)] = &[(
+        "UploadArtifactContent",
+        "a tool call would make the model write the file out; begin_artifact_upload and \
+         complete_artifact_upload surround an upload sent outside MCP",
+    )];
+
+    #[test]
+    fn every_rpc_has_a_tool() {
+        let files = prost_types::FileDescriptorSet::decode(pb::FILE_DESCRIPTOR_SET).unwrap();
+        let rpcs: HashSet<String> = files
+            .file
+            .iter()
+            .flat_map(|file| &file.service)
+            .flat_map(|service| &service.method)
+            .map(|method| method.name().to_owned())
+            .collect();
+        assert!(rpcs.contains("GetEntity"), "{rpcs:?}");
+        let reached: HashSet<&str> = TOOL_POLICIES
+            .iter()
+            .flat_map(|policy| policy.rpcs)
+            .copied()
+            .collect();
+        let mut missing: Vec<&str> = rpcs
+            .iter()
+            .map(String::as_str)
+            .filter(|rpc| !reached.contains(rpc))
+            .collect();
+        missing.sort_unstable();
+        let excused: Vec<&str> = RPCS_WITHOUT_A_TOOL.iter().map(|(rpc, _)| *rpc).collect();
+        assert_eq!(
+            missing, excused,
+            "add a tool, or excuse the RPC with a reason"
+        );
+    }
+
+    #[test]
+    fn artifact_text_is_cut_between_characters_and_read_to_the_end() {
+        let text = "a\u{e9}b".as_bytes();
+        let first = ContentChunk::of(text, 0, 2).unwrap();
+        assert_eq!((first.content.as_str(), first.next_offset), ("a", Some(1)));
+        let rest = ContentChunk::of(text, 1, 100).unwrap();
+        assert_eq!(
+            (rest.content.as_str(), rest.next_offset, rest.encoding),
+            ("\u{e9}b", None, "utf8")
+        );
+        let split = ContentChunk::of(text, 1, 1).unwrap();
+        assert_eq!((split.encoding, split.next_offset), ("base64", Some(2)));
+        assert!(ContentChunk::of(text, 4, 1).is_err());
+    }
+
+    #[test]
+    fn artifact_bytes_that_are_not_text_come_back_as_base64() {
+        let chunk = ContentChunk::of(&[0xff, 0x00, 0x01], 1, 1).unwrap();
+        assert_eq!(chunk.encoding, "base64");
+        assert_eq!(B64.decode(&chunk.content).unwrap(), [0x00]);
+        assert_eq!(chunk.next_offset, Some(2));
+    }
+
+    #[test]
+    fn a_merge_claims_an_approval_or_a_bypass_but_not_both() {
+        let digest = "ab".repeat(32);
+        assert!(landing_claim(None, None).unwrap().is_none());
+        assert!(landing_claim(Some(&digest), None).unwrap().is_some());
+        assert!(landing_claim(None, Some("bulk load")).unwrap().is_some());
+        assert!(landing_claim(Some(&digest), Some("bulk load")).is_err());
+        assert!(landing_claim(Some("not-a-digest"), None).is_err());
+    }
 
     #[test]
     fn tool_policy_names_are_unique() {

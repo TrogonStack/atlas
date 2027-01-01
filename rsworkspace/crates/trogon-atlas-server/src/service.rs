@@ -2213,6 +2213,32 @@ impl AtlasServiceImpl {
         self.change_cursor_seal.seal(vis.principal(), next)
     }
 
+    /// The sequence a change cursor stands for, whether it is plain or was
+    /// sealed for this caller by [`Self::list_changes_next_token`]. `field`
+    /// names the request field in the error.
+    fn resolve_change_cursor(
+        &self,
+        vis: &Visibility,
+        token: &str,
+        field: &str,
+    ) -> Result<u64, Status> {
+        if let Ok(seq) = token.parse::<u64>() {
+            return Ok(seq);
+        }
+        self.change_cursor_seal
+            .resolve(vis.principal(), token)
+            .map_err(|err| match err {
+                crate::change_cursor::ResolveError::NotSealed => {
+                    Status::invalid_argument(format!("invalid {field}"))
+                }
+                crate::change_cursor::ResolveError::FailedToOpen => {
+                    crate::conv::cursor_rejected_err(format!(
+                        "{field} could not be verified; restart the listing with an empty {field}"
+                    ))
+                }
+            })
+    }
+
     /// Whether `principal` may see a branch literally named `branch`.
     ///
     /// `None` (no auth stack mounted) and an unrestricted principal (no
@@ -10129,23 +10155,16 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         );
         let since = if req.since_token.is_empty() {
             self.store.current_change_seq().await.map_err(store_err)?
-        } else if let Ok(seq) = req.since_token.parse::<u64>() {
-            seq
         } else {
-            match self
-                .change_cursor_seal
-                .resolve(vis.principal(), &req.since_token)
-            {
-                Ok(seq) => seq,
-                Err(crate::change_cursor::ResolveError::NotSealed) => {
-                    return Err(Status::invalid_argument("invalid since_token"));
-                }
-                Err(crate::change_cursor::ResolveError::FailedToOpen) => {
-                    return Err(crate::conv::cursor_rejected_err(
-                        "since_token could not be verified; restart the listing with an empty since_token",
-                    ));
-                }
-            }
+            self.resolve_change_cursor(&vis, &req.since_token, "since_token")?
+        };
+        // An empty token asks where the feed is now. Reading on from there
+        // would return a write that landed in between, which a caller that
+        // expects only a cursor would lose.
+        let lookahead = if req.since_token.is_empty() {
+            0
+        } else {
+            LIST_CHANGES_MAX_LOOKAHEAD
         };
 
         if req.scopes.is_empty() {
@@ -10163,7 +10182,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             let mut events: Vec<pb::ChangeEvent> = Vec::new();
             let mut next = since;
 
-            for _ in 0..LIST_CHANGES_MAX_LOOKAHEAD {
+            for _ in 0..lookahead {
                 let records = self
                     .store
                     .read_changes(cursor, page_size)
@@ -10222,7 +10241,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         let mut matched: Vec<pb::ChangeEvent> = Vec::new();
         let mut next = since;
 
-        for _ in 0..LIST_CHANGES_MAX_LOOKAHEAD {
+        for _ in 0..lookahead {
             let records = self
                 .store
                 .read_changes(cursor, page_size)
@@ -10823,9 +10842,7 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
         let after_seq = if req.after_token.is_empty() {
             self.store.current_change_seq().await.map_err(store_err)?
         } else {
-            req.after_token
-                .parse::<u64>()
-                .map_err(|_| Status::invalid_argument("invalid after_token"))?
+            self.resolve_change_cursor(&vis, &req.after_token, "after_token")?
         };
         let namespace_filter = req.namespace.clone();
         // `Unspecified` (0) is the documented "no filter" sentinel; any
@@ -10885,6 +10902,11 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             // Drain the backlog one page at a time. A page that returns
             // fewer than BACKLOG_PAGE records is the end of the backlog.
             loop {
+                // A page with nothing to send never notices a departed caller.
+                if tx.is_closed() {
+                    termination.mark(attribute::StreamOutcome::ClientDisconnectedBacklog);
+                    return;
+                }
                 let page = match store_for_backlog
                     .read_changes(last_sent, BACKLOG_PAGE)
                     .await
@@ -10916,7 +10938,13 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
                 }
             }
             loop {
-                match subscriber.recv().await {
+                // Nothing is sent while no matching change lands, so a failed
+                // send alone would keep a departed caller's slot until then.
+                let received = tokio::select! {
+                    () = tx.closed() => return,
+                    received = subscriber.recv() => received,
+                };
+                match received {
                     Ok(record) => {
                         if record.seq <= last_sent {
                             continue;

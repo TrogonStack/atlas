@@ -784,6 +784,78 @@ async fn list_changes_reaches_the_end_past_a_page_of_only_another_tenants_record
     );
 }
 
+/// `StreamChanges` resumes from a `ListChanges` cursor, so it has to accept a
+/// sealed one, and only from the principal it was sealed for.
+#[tokio::test(flavor = "multi_thread")]
+async fn stream_changes_resumes_from_a_sealed_list_changes_cursor() {
+    let mut w = world().await;
+    let cursor = w
+        .client
+        .list_changes(authed(pb::ListChangesRequest::default(), ACME_TOKEN))
+        .await
+        .expect("list_changes")
+        .into_inner()
+        .next_token;
+    assert!(cursor.parse::<u64>().is_err(), "the cursor must be sealed");
+    let request = || pb::StreamChangesRequest {
+        after_token: cursor.clone(),
+        namespace: String::new(),
+        kind: 0,
+    };
+
+    let mut feed = w
+        .client
+        .stream_changes(authed(request(), ACME_TOKEN))
+        .await
+        .expect("a sealed cursor must resolve for the principal it was minted for")
+        .into_inner();
+    w.client
+        .put_entity(authed(
+            put_req(event_entity(&w.acme_ns, "after-the-cursor", "acme")),
+            ACME_TOKEN,
+        ))
+        .await
+        .expect("put_entity");
+    let event = tokio::time::timeout(std::time::Duration::from_secs(10), feed.message())
+        .await
+        .expect("the write after the cursor must arrive")
+        .expect("feed")
+        .expect("feed ended");
+    assert_eq!(
+        event.entity.and_then(|e| e.id).map(|id| id.slug).as_deref(),
+        Some("after-the-cursor")
+    );
+
+    // A quiet wait hands the same cursor back, so a write made between two
+    // waits has to reach the second one.
+    let mut resumed = w
+        .client
+        .stream_changes(authed(request(), ACME_TOKEN))
+        .await
+        .expect("the same cursor resolves again")
+        .into_inner();
+    let replayed = tokio::time::timeout(std::time::Duration::from_secs(10), resumed.message())
+        .await
+        .expect("a write made between two waits must arrive")
+        .expect("feed")
+        .expect("feed ended");
+    assert_eq!(
+        replayed
+            .entity
+            .and_then(|e| e.id)
+            .map(|id| id.slug)
+            .as_deref(),
+        Some("after-the-cursor")
+    );
+
+    let refused = w
+        .client
+        .stream_changes(authed(request(), BETA_TOKEN))
+        .await
+        .expect_err("another principal's cursor must not resolve");
+    assert_eq!(refused.code(), Code::InvalidArgument);
+}
+
 // ---------------------------------------------------------------------------
 // C6: search must not starve on a filter, and a tenant's own score must not
 // move when another tenant writes more matching content

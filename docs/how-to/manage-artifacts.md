@@ -192,6 +192,7 @@ control tools are:
   SHA-256 digest.
 - `complete_artifact_upload` with the namespace and returned upload ID.
 - `get_artifact` for accepted metadata.
+- `get_artifact_content` to read the bytes, with either backend.
 - `get_artifact_download` to create a direct S3 GET grant.
 
 The begin response identifies the transfer method. For NATS,
@@ -229,6 +230,13 @@ checks the downloaded size and digest before publishing the output file.
 Reads require access to the artifact's namespace. Use `GetArtifact`
 for metadata and `GetArtifactContent` for bytes, passing the namespace and
 artifact ID. Each RPC checks current Atlas authorization.
+
+An MCP session reads the same bytes with `get_artifact_content`. It returns
+text as text, a PNG, JPEG, GIF or WebP image as an image the model can look at,
+and anything else as base64. The bytes enter the model's context, so check the
+size with `get_artifact` first, and read a large file in parts with `offset`
+and `max_bytes`. Sending a file is the one transfer MCP does not offer, because
+the model would have to write the file out.
 
 `get_artifact_download` can return a short-lived S3 GET URL. A signed URL is a
 temporary capability and remains usable until it expires, even if the

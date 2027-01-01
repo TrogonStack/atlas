@@ -193,6 +193,23 @@ async fn complete_export_round_trips_through_verify() {
         bundle_json.len() as u64
     );
 
+    let with_key = async |pem: &str| {
+        call(
+            &client,
+            "verify_attested_bundle",
+            json!({"bundle_json": bundle_json, "trusted_public_keys_pem": [pem]}),
+        )
+        .await
+    };
+    let unsigned = with_key(
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEArSKl14XMxEdgTARb3TWt4UdZ8vIiX0JtCRoQo34l0Rc=\n-----END PUBLIC KEY-----\n",
+    )
+    .await
+    .unwrap();
+    assert_eq!(unsigned.is_error, Some(true), "{unsigned:?}");
+    assert_eq!(body(&unsigned)["verified"], false);
+    assert!(with_key("not a key").await.is_err());
+
     let verified = verify(&client, bundle_json).await;
     assert!(!verified.is_error.unwrap_or(false), "{verified:?}");
     let verified = body(&verified);
