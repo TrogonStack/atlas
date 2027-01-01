@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 
 interface Profile {
   name: string | null;
@@ -32,10 +33,12 @@ function Avatar({ label, url }: { label?: string; url?: string | null }) {
 
 export function AccountMenu({
   onSignedOut,
+  collapsed = false,
   ref,
   children,
 }: {
   onSignedOut: () => void;
+  collapsed?: boolean;
   ref?: Ref<HTMLButtonElement>;
   children?: ReactNode;
 }) {
@@ -99,17 +102,23 @@ export function AccountMenu({
           ref={ref}
           render={
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
               aria-label={label ? `Account: ${label}` : 'Account'}
               title={label ?? 'Account'}
-              className="shrink-0 overflow-hidden rounded-full text-xs font-semibold"
+              className={cn(
+                'shrink-0 rounded-full hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted',
+                !collapsed && 'lg:h-10 lg:w-full lg:justify-start lg:rounded-lg lg:px-1',
+              )}
             />
           }
         >
-          <Avatar key={profile?.avatar_url} label={label} url={profile?.avatar_url} />
+          <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input bg-card text-xs font-semibold text-card-foreground">
+            <Avatar key={profile?.avatar_url} label={label} url={profile?.avatar_url} />
+          </span>
+          {!collapsed && <span className="hidden min-w-0 truncate lg:block">{label ?? 'Account'}</span>}
         </DropdownMenuTrigger>
-        <DropdownMenuContent>
+        <DropdownMenuContent align="start" className="min-w-[max(11rem,var(--anchor-width))]">
           {label && (
             <>
               <div className="max-w-64 px-2 py-1.5">

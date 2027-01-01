@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccountMenu } from './AccountMenu';
 
@@ -31,14 +31,24 @@ describe('AccountMenu', () => {
     render(<AccountMenu onSignedOut={vi.fn()} />);
     const trigger = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
     expect(trigger.querySelector('img')?.getAttribute('src')).toBe(ADA.avatar_url);
+    expect(trigger.textContent).toBe('Ada Viewer');
     fireEvent.click(trigger);
-    expect(await screen.findByText('Ada Viewer')).toBeTruthy();
-    expect(screen.getByText('ada@example.org')).toBeTruthy();
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByText('Ada Viewer')).toBeTruthy();
+    expect(menu.getByText('ada@example.org')).toBeTruthy();
+  });
+
+  it('shows only the picture when there is no room for a name', async () => {
+    stubStudio(() => Response.json(ADA));
+    render(<AccountMenu collapsed onSignedOut={vi.fn()} />);
+    const trigger = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
+    expect(trigger.querySelector('img')).toBeTruthy();
+    expect(trigger.textContent).toBe('');
   });
 
   it('falls back to initials when the picture does not load', async () => {
     stubStudio(() => Response.json(ADA));
-    render(<AccountMenu onSignedOut={vi.fn()} />);
+    render(<AccountMenu collapsed onSignedOut={vi.fn()} />);
     const trigger = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
     const picture = trigger.querySelector('img');
     if (!picture) throw new Error('expected a picture');

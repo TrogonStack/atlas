@@ -308,8 +308,8 @@ function StudioNavigation({
         <Destinations {...destinations} collapsed={collapsed} />
       </div>
       {onSignedOut && (
-        <div className="flex flex-wrap items-center gap-2 lg:mx-4 lg:mb-4">
-          <AccountMenu ref={previewTrigger} onSignedOut={onSignedOut}>
+        <div className="flex flex-wrap items-center gap-2 lg:justify-center lg:p-3">
+          <AccountMenu ref={previewTrigger} onSignedOut={onSignedOut} collapsed={collapsed}>
             {previewItem}
           </AccountMenu>
         </div>
