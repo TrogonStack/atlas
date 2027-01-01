@@ -30,6 +30,31 @@ test('signed-in users open Feature Preview from Account and return to it with Es
   await expect(account).toBeFocused();
 });
 
+test('a long account name stays inside the sidebar and gives way when there is no room', async ({ page }) => {
+  const name = 'Wilhelmina Featherstonehaugh-Cholmondeley of Atlas';
+  await page.route('/auth/session', (route) =>
+    route.fulfill({ json: { name, username: null, email: null, avatar_url: null } }),
+  );
+  await page.goto('/');
+  const account = page.getByRole('button', { name: `Account: ${name}` });
+  const shown = account.getByText(name);
+  const sidebar = page.getByRole('banner');
+  await expect(shown).toBeVisible();
+  await expect(account).toHaveAttribute('title', name);
+  expect(await shown.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await sidebar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(account).toBeVisible();
+  await expect(shown).toHaveCount(0);
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(shown).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(account).toBeVisible();
+  await expect(shown).toBeHidden();
+});
+
 test('OIDC sign out sends the Studio origin under the shipped no-referrer policy', async ({ page }) => {
   await page.route('/auth/logout', async (route) => {
     const request = route.request();
