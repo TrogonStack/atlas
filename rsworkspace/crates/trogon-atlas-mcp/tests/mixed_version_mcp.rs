@@ -109,28 +109,30 @@ async fn put_entity_json_refuses_server_that_predates_contract_revisions() {
     service.cancel().await.unwrap();
 }
 
+/// Such a server would write to baseline, however the branch was named.
 #[tokio::test(flavor = "multi_thread")]
-async fn branch_scoped_adapter_refuses_server_that_ignores_branch_header() {
+async fn a_branch_write_is_refused_on_a_server_that_ignores_branches() {
     let mut info = current_server_info();
     info.features.as_mut().unwrap().branch_scoped_requests = false;
-    let server = DiscoveryOnlyServer::start(info).await.unwrap();
-    let (client, service) = start_mcp(&server.endpoint, Some("feature-x".into())).await;
+    let on_branch = serde_json::json!({"entity_json": EVENT_JSON, "branch": "feature-x"});
+    let plain = serde_json::json!({"entity_json": EVENT_JSON});
+    for (session_branch, args) in [(Some("feature-x".to_owned()), plain), (None, on_branch)] {
+        let server = DiscoveryOnlyServer::start(info.clone()).await.unwrap();
+        let (client, service) = start_mcp(&server.endpoint, session_branch.clone()).await;
 
-    let err = client
-        .call_tool(tool(
-            "put_entity_json",
-            serde_json::json!({ "entity_json": EVENT_JSON }),
-        ))
-        .await
-        .unwrap_err();
-    let message = refusal_message(err);
-    assert!(
-        message.contains("branch_scoped_requests"),
-        "refusal must name the missing capability: {message}"
-    );
-    assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
+        let err = client
+            .call_tool(tool("put_entity_json", args))
+            .await
+            .unwrap_err();
+        let message = refusal_message(err);
+        assert!(
+            message.contains("branch_scoped_requests"),
+            "{session_branch:?}: refusal must name the missing capability: {message}"
+        );
+        assert_eq!(server.calls_other_than_discovery(), Vec::<String>::new());
 
-    service.cancel().await.unwrap();
+        service.cancel().await.unwrap();
+    }
 }
 
 /// Such a server drops the reason as an unknown field and merges anyway.
