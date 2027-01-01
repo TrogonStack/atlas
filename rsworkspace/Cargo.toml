@@ -135,6 +135,11 @@ result_large_err = "allow"
 # boxing every gRPC client call in internal code and test fixtures fights tonic's API.
 large_futures = "allow"
 
+# The slowest tests spend most of their time on CPU inside dependencies.
+# Caches keep dependencies built, so only the first build pays for this.
+[profile.dev.package."*"]
+opt-level = 1
+
 [profile.release]
 lto = "thin"
 strip = "symbols"

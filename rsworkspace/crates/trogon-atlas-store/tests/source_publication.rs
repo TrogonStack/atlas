@@ -38,7 +38,8 @@ fn config(url: &str) -> NatsStoreConfig {
     c.lease_bucket = format!("source-l-{suffix}");
     c.stream = format!("SOURCE_{}", suffix.replace('-', "_"));
     c.subject_root = format!("source.{suffix}");
-    c.lease_duration = std::time::Duration::from_millis(300);
+    // Keep the production lease duration: a shorter one lapses whenever a busy
+    // runner stalls for longer than it. Restarts use `expire_writer_lease`.
     c.lease_renew_interval = std::time::Duration::from_millis(50);
     c
 }
@@ -162,17 +163,7 @@ async fn case(point: SourcePublicationPoint, branch: Option<&str>) {
     }
     drop(faulty);
     drop(store);
-    let store = NatsStore::connect_with(configuration).await.unwrap();
-    for _ in 0..30 {
-        if store.is_writer() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    assert!(
-        store.is_writer(),
-        "restarted writer must acquire a new lease epoch"
-    );
+    let store = Box::pin(reopen(configuration)).await;
     let outcome = store
         .source_recover(&registration, "run", "digest")
         .await
@@ -700,15 +691,45 @@ async fn control_cas_cannot_overlap_publication_guard_and_reserved_storage() {
     assert!(source_usage(&configuration).await <= publication.storage_limit);
 }
 
-async fn reopen(configuration: NatsStoreConfig) -> NatsStore {
-    let store = NatsStore::connect_with(configuration).await.unwrap();
-    for _ in 0..30 {
-        if store.is_writer() {
-            return store;
+/// Expire the lease a dropped store left behind, so its successor takes over
+/// without waiting out the lease duration.
+async fn expire_writer_lease(configuration: &NatsStoreConfig) {
+    use async_nats::jetstream::kv::UpdateErrorKind;
+
+    const LEASE_KEY: &str = "writer-lease";
+    // `expires_at_micros` (field 3) set to 1. Protobuf keeps the last value of
+    // a repeated scalar field, so appending it overrides the stored expiry.
+    const EXPIRED: [u8; 2] = [0x18, 0x01];
+
+    let client = source_store_review_nats_client(configuration).await;
+    let kv = async_nats::jetstream::new(client)
+        .get_key_value(&configuration.lease_bucket)
+        .await
+        .unwrap();
+    loop {
+        let entry = kv.entry(LEASE_KEY).await.unwrap().unwrap();
+        let mut row = entry.value.to_vec();
+        row.extend(EXPIRED);
+        match kv.update(LEASE_KEY, row.into(), entry.revision).await {
+            Ok(_) => return,
+            // The dropped store's last renewal was still in flight.
+            Err(error) if error.kind() == UpdateErrorKind::WrongLastRevision => {}
+            Err(error) => panic!("expire writer lease: {error}"),
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    panic!("writer takeover");
+}
+
+async fn reopen(configuration: NatsStoreConfig) -> NatsStore {
+    expire_writer_lease(&configuration).await;
+    let store = NatsStore::connect_with(configuration).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !store.is_writer() {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("restarted writer must acquire a new lease epoch");
+    store
 }
 
 #[tokio::test]
@@ -1257,8 +1278,7 @@ async fn registration_storage_usage(
 async fn publication_accounts_for_encoded_transaction_chunk_references_within_registration_quota() {
     use prost::Message;
 
-    let mut configuration = config(&trogon_atlas_testsupport::shared().await.url);
-    configuration.lease_duration = std::time::Duration::from_secs(5);
+    let configuration = config(&trogon_atlas_testsupport::shared().await.url);
     let store = NatsStore::connect_with(configuration.clone())
         .await
         .unwrap();
