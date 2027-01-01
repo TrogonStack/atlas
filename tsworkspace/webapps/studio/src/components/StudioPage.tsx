@@ -8,8 +8,6 @@ import {
   FolderTree,
   LayoutGrid,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   ScrollText,
   X,
@@ -55,6 +53,15 @@ type Section = keyof typeof sections;
 
 const pageColumn = 'mx-auto w-full max-w-7xl px-4 sm:px-6';
 
+// Icons never shift: labels are gone before the sidebar edge reaches them, and
+// return once it has passed.
+function sidebarFade(collapsed = false) {
+  return cn(
+    'motion-safe:lg:transition-[opacity,visibility]',
+    collapsed ? 'lg:opacity-0 motion-safe:lg:duration-75' : 'motion-safe:lg:delay-100 motion-safe:lg:duration-150',
+  );
+}
+
 interface StudioShellProps {
   section: Section;
   detail: boolean;
@@ -96,11 +103,12 @@ interface StudioLinkProps {
   className?: string;
   title?: string;
   tooltip?: string;
+  tooltipDisabled?: boolean;
   onNavigate?: () => void;
   'aria-current'?: 'page' | 'location';
 }
 
-export function StudioLink({ href, children, onNavigate, tooltip, ...props }: StudioLinkProps) {
+export function StudioLink({ href, children, onNavigate, tooltip, tooltipDisabled, ...props }: StudioLinkProps) {
   const navigate = useContext(Navigate);
   function followLink(event: MouseEvent<HTMLAnchorElement>) {
     if (
@@ -126,7 +134,7 @@ export function StudioLink({ href, children, onNavigate, tooltip, ...props }: St
   );
   if (!tooltip) return link;
   return (
-    <Tooltip.Root>
+    <Tooltip.Root disabled={tooltipDisabled}>
       <Tooltip.Trigger render={link} delay={200} />
       <Tooltip.Portal>
         <Tooltip.Positioner side="right" sideOffset={8} className="z-20">
@@ -160,22 +168,42 @@ function Destinations({ section, detail, showExplorer, collapsed, onNavigate }: 
             key={key}
             href={withBranchQuery(href, branch)}
             onNavigate={onNavigate}
-            tooltip={collapsed ? label : undefined}
+            tooltip={label}
+            tooltipDisabled={!collapsed}
             aria-current={active ? (detail ? 'location' : 'page') : undefined}
             className={cn(
-              'flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-sm font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10',
+              'flex min-h-11 shrink-0 items-center gap-3 overflow-hidden rounded-lg px-3 text-sm whitespace-nowrap font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10 lg:px-[11px]',
               active
                 ? 'bg-card text-foreground shadow-xs ring-1 ring-border [&_svg]:text-primary'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              collapsed && 'justify-center px-0',
             )}
           >
             <Icon className="size-4.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
+            <span className={sidebarFade(collapsed)}>{label}</span>
           </StudioLink>
         );
       })}
     </nav>
+  );
+}
+
+// The filled pane stands for the sidebar, so it narrows and widens with it.
+function SidebarIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="2.25" y="3.25" width="15.5" height="13.5" rx="3.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect
+        x="4.75"
+        y="5.75"
+        width="5"
+        height="8.5"
+        rx="1.25"
+        className={cn(
+          'origin-[4.75px_10px] fill-primary motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-in-out',
+          collapsed && 'scale-x-40',
+        )}
+      />
+    </svg>
   );
 }
 
@@ -213,8 +241,8 @@ function MobileNavigation(props: DestinationsProps) {
         <Menu aria-hidden />
       </Dialog.Trigger>
       <Dialog.Portal className={props.section === 'vocabularies' ? 'vocabulary-workspace' : undefined}>
-        <Dialog.Backdrop className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[2px] motion-safe:transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Popup className="fixed inset-y-0 left-0 z-40 flex w-[min(18rem,calc(100vw-3rem))] flex-col bg-background text-foreground shadow-xl outline-none motion-safe:transition-transform motion-safe:ease-out data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full">
+        <Dialog.Backdrop className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[2px] motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[ending-style]:duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup className="fixed inset-y-0 left-0 z-40 flex w-[min(18rem,calc(100vw-3rem))] flex-col bg-background text-foreground shadow-xl outline-none motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-(--ease-drawer) data-[ending-style]:-translate-x-full motion-safe:data-[ending-style]:duration-200 data-[starting-style]:-translate-x-full">
           <Dialog.Title className="sr-only">Studio navigation</Dialog.Title>
           <div className="flex h-17 shrink-0 items-center gap-2 pr-2 pl-5">
             <StudioBrand />
@@ -253,16 +281,15 @@ function StudioNavigation({
   return (
     <header
       className={cn(
-        'sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-background pr-3 pl-1.5 lg:h-dvh lg:flex-col lg:items-stretch lg:border-r lg:border-b-0 lg:px-0',
+        'sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-background pr-3 pl-1.5 lg:h-dvh lg:flex-col lg:items-stretch lg:overflow-x-clip lg:border-r lg:border-b-0 lg:px-0',
+        'motion-safe:lg:transition-[width] motion-safe:lg:duration-250 motion-safe:lg:ease-in-out',
         collapsed ? 'lg:w-16' : 'lg:w-60',
       )}
     >
-      <div
-        className={cn('flex h-14 shrink-0 items-center gap-1 lg:h-17', collapsed ? 'lg:contents' : 'lg:pr-3 lg:pl-5')}
-      >
+      <div className="flex h-14 shrink-0 items-center gap-1 lg:h-17 lg:pl-5">
         <MobileNavigation {...destinations} />
         {onSignedOut ? (
-          <div className={collapsed ? 'lg:sr-only' : undefined}>
+          <div className={cn(sidebarFade(collapsed), collapsed && 'lg:invisible')}>
             <StudioBrand />
           </div>
         ) : (
@@ -276,7 +303,8 @@ function StudioNavigation({
                   variant="ghost"
                   className={cn(
                     '-mx-1.5 h-11 gap-1.5 px-1.5 hover:bg-muted data-[popup-open]:bg-muted',
-                    collapsed && 'lg:order-last lg:mb-3 lg:size-10 lg:self-center',
+                    collapsed &&
+                      'lg:absolute lg:bottom-3 lg:left-3 lg:mx-0 lg:size-10 motion-safe:lg:animate-[fade-in_300ms_ease-out]',
                   )}
                 />
               }
@@ -292,23 +320,20 @@ function StudioNavigation({
         <Button
           variant="ghost"
           size="icon"
-          className={cn(
-            'hidden text-muted-foreground lg:inline-flex [&_svg]:size-4.5',
-            collapsed ? 'lg:mx-auto lg:my-4.5' : 'ml-auto',
-          )}
+          className="hidden text-muted-foreground lg:absolute lg:top-4.5 lg:right-3.75 lg:inline-flex [&_svg]:size-5"
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
           title={toggleLabel}
           onClick={() => setCollapsed(!collapsed)}
         >
-          {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+          <SidebarIcon collapsed={collapsed} />
         </Button>
       </div>
-      <div className="hidden min-h-0 flex-1 lg:flex">
+      <div className={cn('hidden min-h-0 flex-1 lg:flex', collapsed && !onSignedOut && 'lg:mb-16')}>
         <Destinations {...destinations} collapsed={collapsed} />
       </div>
       {onSignedOut && (
-        <div className="flex flex-wrap items-center gap-2 lg:justify-center lg:p-3">
+        <div className="flex flex-wrap items-center gap-2 lg:p-3">
           <AccountMenu ref={previewTrigger} onSignedOut={onSignedOut} collapsed={collapsed}>
             {previewItem}
           </AccountMenu>
@@ -335,6 +360,7 @@ interface StudioPageProps {
   breadcrumb?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  search?: ReactNode;
   onRefresh?: () => void;
   filters?: ReactNode;
   canvas?: boolean;
@@ -348,6 +374,7 @@ export function StudioPage({
   breadcrumb,
   description,
   actions,
+  search,
   onRefresh,
   filters,
   canvas = false,
@@ -359,7 +386,13 @@ export function StudioPage({
       <div className="shrink-0 border-b border-border bg-card">
         <div className={cn(pageColumn, '@container flex flex-col gap-3 py-3 sm:py-4')}>
           {breadcrumb}
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:min-h-9 @2xl:flex">
+          <div
+            className={cn(
+              'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:min-h-9 @2xl:flex',
+              section === 'overview' &&
+                '@4xl:grid @4xl:grid-cols-[minmax(19.5rem,1fr)_minmax(0,26rem)_minmax(19.5rem,1fr)]',
+            )}
+          >
             <div className="contents wrap-anywhere @2xl:flex @2xl:min-w-0 @2xl:flex-1 @2xl:flex-col @2xl:gap-1">
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight">
                 {title ?? sections[section].label}
@@ -372,10 +405,17 @@ export function StudioPage({
               <div
                 className={cn(
                   'col-span-full row-start-3 flex min-w-0 flex-wrap items-center gap-2.5 pt-2 @2xl:pt-0',
-                  section === 'overview' ? 'sm:flex-nowrap @2xl:max-w-[calc(100%-7rem)]' : '@2xl:max-w-2/3',
+                  section === 'overview'
+                    ? 'sm:flex-nowrap @2xl:max-w-[calc(100%-7rem)] @4xl:contents'
+                    : '@2xl:max-w-2/3',
                 )}
               >
-                {actions}
+                {search && <div className="order-last w-full sm:w-64 @2xl:order-none @4xl:w-full">{search}</div>}
+                {section === 'overview' ? (
+                  <div className="w-full sm:w-auto @4xl:col-start-3 @4xl:justify-self-end">{actions}</div>
+                ) : (
+                  actions
+                )}
               </div>
             )}
             {onRefresh && (

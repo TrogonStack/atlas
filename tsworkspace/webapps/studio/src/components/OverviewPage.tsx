@@ -379,41 +379,48 @@ export function OverviewPage() {
   );
   const query = searchQuery.trim();
   const searchOpen = query.length >= 2;
+  // Search covers every kind of entity, and a branch can hold some the registry
+  // does not count. Hide it only when nothing could match.
+  const nothingToSearch =
+    !branch && !searchQuery && chart?.entities.length === 0 && !!registry?.every((row) => row.entityCount === 0);
 
   return (
     <StudioPage
       section="overview"
       canvas={!!chart && !searchOpen && mode !== 'models'}
-      actions={
-        <>
-          <Tabs
-            className="w-full sm:w-auto"
-            value={mode}
-            onValueChange={(next) => {
-              if (isOverviewMode(next)) selectMode(next);
-            }}
-          >
-            <TabsList aria-label="Overview view" className="h-11 w-full sm:h-9 sm:w-fit">
-              {OVERVIEW_MODES.map((view) => {
-                const { label, icon: Icon } = overviewViews[view];
-                return (
-                  <TabsTab key={view} value={view} className="flex-auto px-1.5 text-[13px] sm:flex-none sm:px-2.5">
-                    <Icon aria-hidden className="hidden min-[400px]:block" />
-                    {label}
-                  </TabsTab>
-                );
-              })}
-            </TabsList>
-          </Tabs>
+      search={
+        nothingToSearch ? undefined : (
           <SearchInput
             ref={searchInput}
+            containerClassName="sm:w-full"
             className="h-11 sm:h-9"
             aria-label="Search models and entities"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search models and entities"
           />
-        </>
+        )
+      }
+      actions={
+        <Tabs
+          className="w-full sm:w-auto"
+          value={mode}
+          onValueChange={(next) => {
+            if (isOverviewMode(next)) selectMode(next);
+          }}
+        >
+          <TabsList aria-label="Overview view" className="h-11 w-full sm:h-9 sm:w-fit">
+            {OVERVIEW_MODES.map((view) => {
+              const { label, icon: Icon } = overviewViews[view];
+              return (
+                <TabsTab key={view} value={view} className="flex-auto px-1.5 text-[13px] sm:flex-none sm:px-2.5">
+                  <Icon aria-hidden className="hidden min-[400px]:block" />
+                  {label}
+                </TabsTab>
+              );
+            })}
+          </TabsList>
+        </Tabs>
       }
       filters={
         !searchOpen && (availableDomains.length > 1 || selectedDomains.length > 0) ? (

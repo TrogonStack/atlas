@@ -46,7 +46,7 @@ test('a long account name stays inside the sidebar and gives way when there is n
 
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await expect(account).toBeVisible();
-  await expect(shown).toHaveCount(0);
+  await expect(shown).toBeHidden();
   await page.getByRole('button', { name: 'Expand sidebar' }).click();
   await expect(shown).toBeVisible();
 

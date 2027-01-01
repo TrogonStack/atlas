@@ -106,17 +106,23 @@ export function AccountMenu({
               size="icon"
               aria-label={label ? `Account: ${label}` : 'Account'}
               title={label ?? 'Account'}
-              className={cn(
-                'shrink-0 rounded-full hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted',
-                !collapsed && 'lg:h-10 lg:w-full lg:justify-start lg:rounded-lg lg:px-1',
-              )}
+              className="shrink-0 rounded-full hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted lg:h-10 lg:w-full lg:justify-start lg:rounded-lg lg:px-1"
             />
           }
         >
           <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input bg-card text-xs font-semibold text-card-foreground">
             <Avatar key={profile?.avatar_url} label={label} url={profile?.avatar_url} />
           </span>
-          {!collapsed && <span className="hidden min-w-0 truncate lg:block">{label ?? 'Account'}</span>}
+          <span
+            className={cn(
+              'hidden min-w-0 truncate lg:block motion-safe:lg:transition-[opacity,visibility]',
+              collapsed
+                ? 'lg:invisible lg:opacity-0 motion-safe:lg:duration-75'
+                : 'motion-safe:lg:delay-100 motion-safe:lg:duration-150',
+            )}
+          >
+            {label ?? 'Account'}
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-[max(11rem,var(--anchor-width))]">
           {label && (
