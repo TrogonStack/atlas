@@ -10,20 +10,42 @@ authorizes every call. The
 
 ## Profiles
 
-Each tool's policy row names its area: discovery (server identity,
-catalogues, type resolution), model (entities, references, projections,
-validation, history, namespace registration), branch, source, or
-administration. Its registry annotations give its effect: read, write or
-destructive. A profile is a rule over area and effect, so a new tool joins
-the profiles its row and annotations imply.
+Each tool's policy row names its area:
+
+| Area | Holds |
+| --- | --- |
+| discovery | Who the caller is, its namespaces, and the entity kinds and their schemas. |
+| entity | Reading, writing, checking and exporting entities of any kind. |
+| event model | Projections, scenarios, model validation, information flow and single-model export. |
+| glossary | Terms: sources, review, usage checks and field bindings. |
+| decision | Decision logs, decisions and their documents. |
+| model | The rest of the model: protobuf and batch access, changesets, responsibility, design graphs, artifacts and type libraries. |
+| branch, source, administration | Branches, source runs, and bulk or cross-namespace operations. |
+
+Its registry annotations give its effect: read, write or destructive. A
+profile is a rule over area and effect, so a new tool joins the profiles its
+row and annotations imply. Below, "any model area" means entity, event model,
+glossary, decision or model.
 
 | Profile | Admits |
 | --- | --- |
-| `authoring` | Reads in discovery, model and branch; non-destructive writes in model and branch. |
+| `authoring` | Reads in discovery, branch and any model area; non-destructive writes in branch and any model area. |
 | `repair` | Everything `authoring` admits, plus destructive model and branch writes such as deleting an entity, a batch mutation or merging the branch a repair was validated on. |
-| `review` | Reads in discovery, model and branch. |
-| `source-integration` | Every source tool, plus reads in discovery and model. |
+| `review` | Reads in discovery, branch and any model area. |
+| `source-integration` | Every source tool, plus reads in discovery and any model area. |
 | `read-only` | Every read outside administration. |
+| `event-modeling` | What `authoring` admits in discovery, entity, branch and event model. |
+| `glossary` | What `authoring` admits in discovery, entity, branch and glossary. |
+| `decisions` | What `authoring` admits in discovery, entity, branch and decision. |
+
+The last three are focused profiles. Each offers about a quarter of the
+registry, and a crate test caps its size, because an agent chooses better
+from a short list. Prefer one when a session has a single subject, and
+`authoring` when it crosses subjects.
+
+A focused profile limits tools, not entity kinds: `put_entity_json` and
+`apply_manifests` still write any kind the caller's role permits. A reader
+key under a focused profile sees only its reads.
 
 Administration tools (`delete_by_query`, `delete_namespace`, `move_namespace`,
 `protect_entity`, `unprotect_entity`) belong to no profile. They are offered

@@ -143,7 +143,7 @@ namespace or project scope, since there may be no EventModel to validate.
 
 Tools built on `trogon-atlas-client` rather than a single RPC
 (`apply_manifests`, `diff_manifests`, `export_namespace`, `export_openslo`,
-`walk_scenarios`) return plain JSON instead. `walk_scenarios` returns the
+`walk_scenarios`) return plain JSON instead. So does `export_event_model_manifests`. `walk_scenarios` returns the
 walk report: `cases`, `findings` in the validation finding shape, and
 `coverage` (see `../../../docs/reference/walk-scenarios.md`).
 

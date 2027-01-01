@@ -671,6 +671,7 @@ async fn http_mcp_lean_readers_preserve_profiles_branch_scope_and_code_spans() {
         "review",
         "source-integration",
         "read-only",
+        "glossary",
     ] {
         let client = connect(&endpoint, profile, None).await;
         let tools = client.list_all_tools().await.unwrap();

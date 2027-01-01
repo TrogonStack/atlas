@@ -244,6 +244,8 @@ mod tests {
                 "authoring hides {name}"
             );
         }
+        assert!(offers(ToolProfile::EventModeling, "author-storyboard"));
+        assert!(offers(ToolProfile::Glossary, "generate-glossary"));
         for prompt in TASK_PROMPTS {
             assert!(
                 offers(ToolProfile::Repair, prompt.name),

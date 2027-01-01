@@ -33,11 +33,11 @@ use crate::{
         DeleteEntityParams, DeleteNamespaceParams, DetectLatentTypeCouplingsParams,
         DiffBranchParams, DiffEntitiesParams, DiffManifestsParams, EmptyParams, EntitySchemaParams,
         EntitySpec, EventModelProjectionParams, ExploreVocabulariesParams,
-        ExportAttestedModelParams, ExportNamespaceParams, ExportOpensloParams,
-        ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams, GetEntityHistoryParams,
-        GetEntityProtectionParams, GetLatestVersionParams, GetOperationParams,
-        GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts, ListChangesParams,
-        ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
+        ExportAttestedModelParams, ExportEventModelManifestsParams, ExportNamespaceParams,
+        ExportOpensloParams, ExtractSubgraphParams, GetBackingReportParams, GetChangesetParams,
+        GetEntityHistoryParams, GetEntityProtectionParams, GetLatestVersionParams,
+        GetOperationParams, GetReferenceHistoryParams, GetSnapshotIdParams, ImpactParams, JsonOpts,
+        ListChangesParams, ListChangesetsParams, ListEntitiesByDomainParams, ListEntitiesParams,
         ListEntityProtectionsParams, ListVersionsParams, MergeBranchParams, MoveNamespaceParams,
         PlanDecisionRecordsParams, ProjectionParams, ProtectEntityParams, PruneManifestsParams,
         PutEntityJsonParams, PutEntityParams, ReferencesParams, RegisterNamespaceParams,
@@ -116,14 +116,36 @@ impl ToolRole {
 /// a tool's area and its effect, so this is what places a new tool in them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolArea {
-    /// Server identity, catalogues and type resolution every task needs.
+    /// What every task starts from: who the caller is, which namespaces it
+    /// has, and which entity kinds it can write and in what shape.
     Discovery,
-    /// Entities, their references, projections, validation and history.
+    /// Reading, writing, checking and exporting entities of any kind, which
+    /// every authoring task needs.
+    Entity,
+    /// Event model projections, scenarios, validation and information flow.
+    EventModel,
+    /// Glossary Terms: sources, review, usage and field bindings.
+    Glossary,
+    /// Decision logs, decisions and the documents behind them.
+    Decision,
+    /// The rest of the model: protobuf and batch access, changesets,
+    /// responsibility, design graphs, artifacts and type libraries.
     Model,
     Branch,
     Source,
     /// Bulk or cross-namespace operations no task profile offers.
     Administration,
+}
+
+impl ToolArea {
+    /// Whether the area holds the model itself, as opposed to the branches,
+    /// source runs and administration around it.
+    pub fn is_model(self) -> bool {
+        match self {
+            Self::Entity | Self::EventModel | Self::Glossary | Self::Decision | Self::Model => true,
+            Self::Discovery | Self::Branch | Self::Source | Self::Administration => false,
+        }
+    }
 }
 
 impl From<pb::Role> for ToolRole {
@@ -159,7 +181,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_artifact_storage_info",
         rpcs: &["GetArtifactStorageInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "begin_artifact_upload",
@@ -321,139 +343,139 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "list_decision_amendments",
         rpcs: &["ListDecisionAmendments"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_subject_decisions",
         rpcs: &["ListSubjectDecisions"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_subject_documents",
         rpcs: &["ListSubjectDocuments"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "get_decision_detail",
         rpcs: &["GetDecisionDetail"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_decision_logs",
         rpcs: &["ListDecisionLogs"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_decision_records",
         rpcs: &["ListDecisionRecords"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "get_decision_record",
         rpcs: &["GetDecisionRecord"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_decision_revisions",
         rpcs: &["ListDecisionRevisions"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "get_document_detail",
         rpcs: &["GetDocumentDetail"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_incoming_decision_declarations",
         rpcs: &["ListIncomingDecisionDeclarations"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "list_term_domain_declarations",
         rpcs: &["ListTermDomainDeclarations"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "list_glossary_entries",
         rpcs: &["ListGlossaryEntries", "GetServerInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "list_glossary_pointers",
         rpcs: &["ListGlossaryPointers", "GetServerInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "get_glossary_term",
         rpcs: &["GetGlossaryTerm"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "get_glossary_definition",
         rpcs: &["GetGlossaryDefinition"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "inspect_glossary_sources",
         rpcs: &["InspectGlossarySources"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "review_glossary_term",
         rpcs: &["ReviewGlossaryTerm"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "compare_glossaries",
         rpcs: &["CompareGlossaries"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "check_glossary_usage",
         rpcs: &["CheckGlossaryUsage"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "check_glossary_code_usage",
         rpcs: &["CheckGlossaryCodeUsage"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "inspect_glossary_refresh",
         rpcs: &["InspectGlossaryRefresh"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "prepare_term_property_binding",
         rpcs: &["GetEntity", "GetServerInfo", "GetTypeLibraryDescriptorSet"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Glossary,
     },
     ToolPolicy {
         tool: "list_incoming_document_declarations",
         rpcs: &["ListIncomingDocumentDeclarations"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     ToolPolicy {
         tool: "inspect_human_interaction",
@@ -535,7 +557,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_server_info",
         rpcs: &["GetServerInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "who_am_i",
@@ -547,13 +569,13 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "compile_type_library",
         rpcs: &["CompileTypeLibrary"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "resolve_type",
         rpcs: &["ResolveType"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "list_namespaces",
@@ -607,7 +629,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_snapshot_id",
         rpcs: &["GetSnapshotId"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "get_backing_report",
@@ -619,7 +641,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "list_entities",
         rpcs: &["ListEntities"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "get_entity",
@@ -637,7 +659,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "search_entities",
         rpcs: &["SearchEntities"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "list_versions",
@@ -661,13 +683,13 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_incoming_references",
         rpcs: &["GetIncomingReferences"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "get_outgoing_references",
         rpcs: &["GetOutgoingReferences"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "get_impact",
@@ -691,25 +713,25 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_slice_projection",
         rpcs: &["GetSliceProjection"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "get_storyboard_projection",
         rpcs: &["GetStoryboardProjection"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "get_event_model_projection",
         rpcs: &["GetEventModelProjection", "GetServerInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "extract_subgraph",
         rpcs: &["ExtractSubgraph"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "diff_entities",
@@ -727,13 +749,13 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_entity_json",
         rpcs: &["GetEntity"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "put_entity_json",
         rpcs: &["PutEntity"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "batch_mutate_json",
@@ -775,7 +797,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_entity_history",
         rpcs: &["GetEntityHistory"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "get_reference_history",
@@ -793,19 +815,19 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "validate_event_model",
         rpcs: &["ValidateEventModel"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "list_validation_rules",
         rpcs: &["ListValidationRules"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "validate_project",
         rpcs: &["ValidateProject"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     ToolPolicy {
         tool: "delete_by_query",
@@ -817,7 +839,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "explore_vocabularies",
         rpcs: &["ExploreVocabularies", "GetServerInfo"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
     ToolPolicy {
         tool: "list_entity_kinds",
@@ -835,19 +857,19 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "infer_data_flow",
         rpcs: &["InferDataFlow"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "check_information_completeness",
         rpcs: &["CheckInformationCompleteness"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "detect_latent_type_couplings",
         rpcs: &["DetectLatentTypeCouplings"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     // apply_manifests plans with BatchGetEntities, then writes through
     // BatchMutate (trogon_atlas_client::apply::plan_with_prune / apply).
@@ -855,7 +877,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "apply_manifests",
         rpcs: &["BatchGetEntities", "BatchMutate"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
     },
     // prune_manifests plans with BatchGetEntities and lists the covered
     // namespaces with ListEntities before applying and pruning in one
@@ -879,7 +901,13 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "export_namespace",
         rpcs: &["ListEntities"],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Entity,
+    },
+    ToolPolicy {
+        tool: "export_event_model_manifests",
+        rpcs: &["ExportEventModelManifests"],
+        min_role: ToolRole::Reader,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "export_attested_model",
@@ -902,7 +930,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "plan_decision_records",
         rpcs: &[],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::Decision,
     },
     // walk_scenarios lists the namespaces' entities (or takes supplied
     // manifests) and resolves their tenant types (GetServerInfo for the
@@ -916,7 +944,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
             "GetTypeLibraryDescriptorSet",
         ],
         min_role: ToolRole::Reader,
-        area: ToolArea::Model,
+        area: ToolArea::EventModel,
     },
     ToolPolicy {
         tool: "export_openslo",
@@ -976,7 +1004,7 @@ pub const TOOL_POLICIES: &[ToolPolicy] = &[
         tool: "get_operation",
         rpcs: &["GetOperation"],
         min_role: ToolRole::Writer,
-        area: ToolArea::Discovery,
+        area: ToolArea::Model,
     },
 ];
 
@@ -1612,6 +1640,11 @@ fn issue_json(issue: &pb::ValidationIssue) -> serde_json::Value {
 
 fn issues_json(issues: &[pb::ValidationIssue]) -> Vec<serde_json::Value> {
     issues.iter().map(issue_json).collect()
+}
+
+fn entity_ref_id(entity: &pb::EntityRef) -> Option<String> {
+    let kind = pb::EntityKind::try_from(entity.kind).ok()?;
+    Some(pb::canonical::id_string(kind, entity.id.as_ref()?))
 }
 
 /// Canonical id of the entity each batch op writes or deletes, in op order.
@@ -6127,6 +6160,44 @@ impl McpServer {
         })
         .to_string();
         Ok(CallToolResult::success(vec![ContentBlock::text(body)]))
+    }
+
+    #[tool(
+        description = "Export one EventModel as apply-ready manifest YAML. Returns {manifests, external_manifests, skipped, truncated}. manifests holds the model and every entity it reaches in its own namespace; pass it to apply_manifests. external_manifests holds the entities in other namespaces that it references directly, for reading or for creating where they are missing. skipped lists entities that could not be rendered. Do not treat the export as the whole model when truncated is true or skipped is not empty. Use export_namespace for a whole namespace.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn export_event_model_manifests(
+        &self,
+        Parameters(p): Parameters<ExportEventModelManifestsParams>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let id = validated_id_from(&p.namespace, &p.slug, p.version)?;
+        let exported = self
+            .client()
+            .export_event_model_manifests(pb::ExportEventModelManifestsRequest { id: Some(id) })
+            .await
+            .map_err(tool_err("export_event_model_manifests"))?
+            .into_inner();
+        let skipped: Vec<serde_json::Value> = exported
+            .skipped
+            .iter()
+            .map(|s| {
+                serde_json::json!({
+                    "entity": s.entity.as_ref().and_then(entity_ref_id),
+                    "reason": s.reason,
+                })
+            })
+            .collect();
+        Ok(json_result(&serde_json::json!({
+            "manifests": exported.manifests,
+            "external_manifests": exported.external_manifests,
+            "skipped": skipped,
+            "truncated": exported.truncated,
+        })))
     }
 
     #[tool(
