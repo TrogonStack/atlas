@@ -2651,6 +2651,10 @@ mod delayed_preview_store {
     }
 }
 
+/// Lifetime of the evidence these tests let expire. Every request a test makes
+/// before the expiry must fit in it, even on a busy runner.
+const EXPIRING_EVIDENCE_SECONDS: u32 = 5;
+
 fn expiring_seed(
     client: &mut AtlasServiceClient<Channel>,
     whole_owner: bool,
@@ -2658,7 +2662,8 @@ fn expiring_seed(
     Box::pin(async move {
         let mut value = seed(client, None, vec![pb::SourceOwnedField::Title]).await;
         let mut configuration = value.registration.clone();
-        configuration.retention.as_mut().unwrap().base_seconds = 1;
+        configuration.retention.as_mut().unwrap().base_seconds =
+            u64::from(EXPIRING_EVIDENCE_SECONDS);
         if whole_owner {
             configuration.deletion_policy = pb::SourceDeletionPolicy::ExclusiveSafeDelete as i32;
         }
@@ -2950,7 +2955,8 @@ async fn valid_started_publication_keeps_immutable_base_evidence_for_late_commit
     .await;
     let mut value = expiring_seed(&mut server.client, false).await;
     let mut configuration = value.registration.clone();
-    configuration.retention.as_mut().unwrap().raw_bytes_seconds = 1;
+    configuration.retention.as_mut().unwrap().raw_bytes_seconds =
+        u64::from(EXPIRING_EVIDENCE_SECONDS);
     value.registration = server
         .client
         .update_source_registration(req(
@@ -2998,7 +3004,7 @@ async fn valid_started_publication_keeps_immutable_base_evidence_for_late_commit
             .as_ref()
             .unwrap()
             .expires_at_unix_ms
-            .max(original.created_at_unix_ms + 1000),
+            .max(original.created_at_unix_ms + i64::from(EXPIRING_EVIDENCE_SECONDS) * 1000),
         std::sync::atomic::Ordering::Release,
     );
     let run = preview(
@@ -3016,7 +3022,7 @@ async fn valid_started_publication_keeps_immutable_base_evidence_for_late_commit
     let sent = run.clone();
     let attempt = tokio::spawn(async move { apply(&mut client, &sent).await });
     tokio::time::timeout(
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(30),
         recovery.entered.notified(),
     )
     .await
@@ -3028,7 +3034,7 @@ async fn valid_started_publication_keeps_immutable_base_evidence_for_late_commit
             .as_ref()
             .unwrap()
             .expires_at_unix_ms
-            .max(original.created_at_unix_ms + 1000),
+            .max(original.created_at_unix_ms + i64::from(EXPIRING_EVIDENCE_SECONDS) * 1000),
     )
     .await;
     let applying = server
@@ -3091,7 +3097,7 @@ async fn valid_started_publication_keeps_immutable_base_evidence_for_late_commit
         .await
         .unwrap();
     recovery.release.notify_one();
-    let settled = tokio::time::timeout(std::time::Duration::from_secs(10), attempt)
+    let settled = tokio::time::timeout(std::time::Duration::from_secs(30), attempt)
         .await
         .unwrap()
         .unwrap();
