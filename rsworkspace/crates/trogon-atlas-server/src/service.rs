@@ -10902,6 +10902,11 @@ impl pb::atlas_service_server::AtlasService for AtlasServiceImpl {
             // Drain the backlog one page at a time. A page that returns
             // fewer than BACKLOG_PAGE records is the end of the backlog.
             loop {
+                // A page with nothing to send never notices a departed caller.
+                if tx.is_closed() {
+                    termination.mark(attribute::StreamOutcome::ClientDisconnectedBacklog);
+                    return;
+                }
                 let page = match store_for_backlog
                     .read_changes(last_sent, BACKLOG_PAGE)
                     .await

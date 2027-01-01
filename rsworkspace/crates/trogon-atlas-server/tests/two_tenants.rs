@@ -826,6 +826,28 @@ async fn stream_changes_resumes_from_a_sealed_list_changes_cursor() {
         Some("after-the-cursor")
     );
 
+    // A quiet wait hands the same cursor back, so a write made between two
+    // waits has to reach the second one.
+    let mut resumed = w
+        .client
+        .stream_changes(authed(request(), ACME_TOKEN))
+        .await
+        .expect("the same cursor resolves again")
+        .into_inner();
+    let replayed = tokio::time::timeout(std::time::Duration::from_secs(10), resumed.message())
+        .await
+        .expect("a write made between two waits must arrive")
+        .expect("feed")
+        .expect("feed ended");
+    assert_eq!(
+        replayed
+            .entity
+            .and_then(|e| e.id)
+            .map(|id| id.slug)
+            .as_deref(),
+        Some("after-the-cursor")
+    );
+
     let refused = w
         .client
         .stream_changes(authed(request(), BETA_TOKEN))
