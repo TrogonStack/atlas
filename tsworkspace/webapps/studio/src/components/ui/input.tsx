@@ -23,9 +23,13 @@ export function Textarea({ className, ...props }: React.ComponentProps<'textarea
   );
 }
 
-export function SearchInput({ className, ...props }: React.ComponentProps<'input'>) {
+export function SearchInput({
+  className,
+  containerClassName,
+  ...props
+}: React.ComponentProps<'input'> & { containerClassName?: string }) {
   return (
-    <div className="group/search relative w-full sm:w-64">
+    <div className={cn('group/search relative w-full sm:w-64', containerClassName)}>
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground group-focus-within/search:text-primary motion-safe:transition-colors"

@@ -36,6 +36,10 @@ import { OverviewPage } from './OverviewPage';
 
 const EMPTY_OVERVIEW = { entities: [] };
 
+const registryWith = (entityCount: number) => ({
+  namespaces: [{ id: '', name: 'shop', parent: '', entityCount, registered: false }],
+});
+
 const TWO_DOMAINS_OVERVIEW = {
   entities: [
     {
@@ -80,7 +84,7 @@ describe('OverviewPage', () => {
     window.history.replaceState(null, '', '/');
     (api.overview as ReturnType<typeof vi.fn>).mockResolvedValue(EMPTY_OVERVIEW);
     (api.search as ReturnType<typeof vi.fn>).mockResolvedValue({ results: [] });
-    (api.namespaceRegistry as ReturnType<typeof vi.fn>).mockResolvedValue({ namespaces: [] });
+    (api.namespaceRegistry as ReturnType<typeof vi.fn>).mockResolvedValue(registryWith(1));
     (api.validateProject as ReturnType<typeof vi.fn>).mockResolvedValue({ reports: [] });
   });
 
@@ -89,6 +93,37 @@ describe('OverviewPage', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     cleanup();
+  });
+
+  describe('search with nothing to find', () => {
+    const search = () => screen.queryByPlaceholderText('Search models and entities');
+
+    it('hides search when no namespace holds an entity', async () => {
+      vi.mocked(api.namespaceRegistry).mockResolvedValue(registryWith(0));
+      render(<OverviewPage />);
+      await screen.findByText('No event models yet');
+      await waitFor(() => expect(search()).toBeNull());
+    });
+
+    it('offers search for entities the overview does not list', async () => {
+      render(<OverviewPage />);
+      await screen.findByText('No event models yet');
+      expect(search()).not.toBeNull();
+    });
+
+    it('keeps search when the counts cannot be read or belong to another branch', async () => {
+      vi.mocked(api.namespaceRegistry).mockRejectedValue(new Error('forbidden'));
+      render(<OverviewPage />);
+      await screen.findByText('No event models yet');
+      expect(search()).not.toBeNull();
+      cleanup();
+
+      vi.mocked(api.namespaceRegistry).mockResolvedValue(registryWith(0));
+      window.history.replaceState(null, '', '/?branch=review');
+      render(<OverviewPage />);
+      await screen.findByText('No event models yet');
+      expect(search()).not.toBeNull();
+    });
   });
 
   describe('search debounce', () => {

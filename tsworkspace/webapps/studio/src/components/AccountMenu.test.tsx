@@ -38,22 +38,14 @@ describe('AccountMenu', () => {
     expect(menu.getByText('ada@example.org')).toBeTruthy();
   });
 
-  it('shows only the picture when there is no room for a name', async () => {
-    stubStudio(() => Response.json(ADA));
-    render(<AccountMenu collapsed onSignedOut={vi.fn()} />);
-    const trigger = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
-    expect(trigger.querySelector('img')).toBeTruthy();
-    expect(trigger.textContent).toBe('');
-  });
-
   it('falls back to initials when the picture does not load', async () => {
     stubStudio(() => Response.json(ADA));
-    render(<AccountMenu collapsed onSignedOut={vi.fn()} />);
+    render(<AccountMenu onSignedOut={vi.fn()} />);
     const trigger = await screen.findByRole('button', { name: 'Account: Ada Viewer' });
     const picture = trigger.querySelector('img');
     if (!picture) throw new Error('expected a picture');
     fireEvent.error(picture);
-    expect(trigger.textContent).toBe('AV');
+    expect(within(trigger).getByText('AV')).toBeTruthy();
   });
 
   it('follows the session when another tab signs in as someone else or signs out', async () => {

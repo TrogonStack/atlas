@@ -403,6 +403,49 @@ test('collapsing the desktop sidebar gives the page more room and keeps every de
   await expect.poll(width).toBe(original);
 });
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`the sidebar ${reducedMotion === 'reduce' ? 'jumps' : 'slides'} to its new width with ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await page.goto('/namespaces');
+    const banner = page.getByRole('banner');
+    const label = page.getByRole('link', { name: 'Glossary' }).getByText('Glossary');
+    for (const toggle of ['Collapse sidebar', 'Expand sidebar']) {
+      const moving = await page.getByRole('button', { name: toggle }).evaluate(async (button: HTMLButtonElement) => {
+        button.click();
+        await new Promise(requestAnimationFrame);
+        const running = (element: Element | null | undefined) => element?.getAnimations().length ?? 0;
+        const glossary = [...document.querySelectorAll('nav a')].find((link) => link.textContent === 'Glossary');
+        return { edge: running(button.closest('header')), label: running(glossary?.querySelector('span')) };
+      });
+      expect(moving.edge > 0).toBe(reducedMotion === 'no-preference');
+      expect(moving.label > 0).toBe(reducedMotion === 'no-preference');
+      const collapsed = toggle === 'Collapse sidebar';
+      await expect(banner).toHaveCSS('width', collapsed ? '64px' : '240px');
+      await expect(label).toHaveCSS('opacity', collapsed ? '0' : '1');
+    }
+  });
+}
+
+test('Overview search sits in the middle and never meets the view tabs', async ({ page }) => {
+  await page.goto('/');
+  const search = page.getByRole('textbox', { name: 'Search models and entities' });
+  const tabs = page.getByRole('tablist', { name: 'Overview view' });
+  for (const width of [1024, 1200, 1300, 2000]) {
+    await page.setViewportSize({ width, height: 844 });
+    const column = await page.getByRole('main').boundingBox();
+    const field = await search.boundingBox();
+    const views = await tabs.boundingBox();
+    if (!column || !field || !views) throw new Error(`Missing header bounds at ${width}px`);
+    expect(field.x + field.width).toBeLessThan(views.x);
+    if (width >= 1200) {
+      expect(Math.abs(field.x + field.width / 2 - (column.x + column.width / 2))).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 for (const width of [320, 390, 1440]) {
   test(`Studio navigation stays in place and empty states center in the available space at ${width}px`, async ({
     page,
