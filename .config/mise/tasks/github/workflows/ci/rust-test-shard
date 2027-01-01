@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Run one shard of the Rust workspace tests (reads SHARD and SHARDS)"
+set -euo pipefail
+
+cd "$MISE_PROJECT_ROOT/rsworkspace"
+export NEXTEST_PROFILE=ci
+exec bash "$MISE_PROJECT_ROOT/.config/mise/lib/rust-tests/with-services.sh" \
+  cargo nextest run --workspace --no-fail-fast --partition "slice:$SHARD/$SHARDS"
