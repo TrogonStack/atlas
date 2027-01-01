@@ -26,8 +26,6 @@ type Atlas {
       .withEnvVariable("CARGO_INCREMENTAL", "0")
       .withEnvVariable("CARGO_PROFILE_TEST_DEBUG", "none")
       .withEnvVariable("CARGO_PROFILE_DEV_DEBUG", "none")
-      .withEnvVariable("CARGO_PROFILE_TEST_OPT_LEVEL", "1")
-      .withEnvVariable("CARGO_PROFILE_DEV_OPT_LEVEL", "1")
       .withMountedCache("/usr/local/cargo/registry", cacheVolume("atlas-registry"))
       .withMountedCache("/usr/local/cargo/git", cacheVolume("atlas-git"))
       .withMountedCache("target", cacheVolume("atlas-target"), sharing: CacheSharingMode.LOCKED)
