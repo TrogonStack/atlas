@@ -457,7 +457,7 @@ async fn clock_failure_does_not_hide_an_observed_lease_takeover() {
     let nats = NatsFixture::start().await;
     let gate = PublishGate::start(&nats.url).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(120);
     config.lease_renew_interval = Duration::from_millis(100);
     let owner = NatsStore::connect_with(config.clone()).await.unwrap();
@@ -502,7 +502,7 @@ async fn publish_with_server_clock_offset(offset_seconds: i64) {
     let nats = NatsFixture::start().await;
     let gate = PublishGate::with_clock_offset(&nats.url, offset_seconds).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(120);
     config.lease_renew_interval = Duration::from_secs(60);
     let store = NatsStore::connect_with(config).await.unwrap();
@@ -534,7 +534,7 @@ async fn server_clock_behind_still_rejects_publication_after_lease_expiry() {
     let nats = NatsFixture::start().await;
     let gate = PublishGate::with_clock_offset(&nats.url, -300).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(2);
     config.lease_renew_interval = Duration::from_secs(1);
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
@@ -584,7 +584,7 @@ async fn lost_publication_ack_recovers_the_exact_immutable_receipt() {
     let nats = NatsFixture::start().await;
     let gate = PublishGate::start(&nats.url).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(120);
     config.lease_renew_interval = Duration::from_secs(60);
     let store = NatsStore::connect_with(config).await.unwrap();
@@ -618,7 +618,7 @@ async fn server_timestamp_rejects_a_stored_receipt_after_expiry_without_takeover
     let nats = NatsFixture::start().await;
     let gate = PublishGate::start(&nats.url).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(2);
     config.lease_renew_interval = Duration::from_secs(1);
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
@@ -680,7 +680,7 @@ async fn global_sequence_fences_takeover_after_snapshot_before_actual_publish() 
     let nats = NatsFixture::start().await;
     let gate = PublishGate::start(&nats.url).await;
     let mut config = nats.store_config();
-    config.url = gate.url.clone();
+    config.connection.servers = vec![gate.url.as_str().into()];
     config.lease_duration = Duration::from_secs(120);
     config.lease_renew_interval = Duration::from_secs(60);
     let store = NatsStore::connect_with(config.clone()).await.unwrap();
@@ -698,7 +698,7 @@ async fn global_sequence_fences_takeover_after_snapshot_before_actual_publish() 
         .unwrap();
     let context = jetstream::new(async_nats::connect(&nats.url).await.unwrap());
     expire(&context, &config.lease_bucket).await;
-    config.url = nats.url.clone();
+    config.connection.servers = vec![nats.url.as_str().into()];
     config.role = WriterRole::Standby;
     let standby = NatsStore::connect_with(config.clone()).await.unwrap();
     assert!(standby.writer_status().epoch > store.writer_status().epoch);

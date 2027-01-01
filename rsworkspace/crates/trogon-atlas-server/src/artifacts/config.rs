@@ -113,9 +113,10 @@ impl ArtifactConfig {
         authority.validate().await?;
         let client = nats
             .connection_options()
+            .await
             .map_err(|_| anyhow::anyhow!("invalid artifact NATS connection configuration"))?
             .connection_timeout(Duration::from_secs(10))
-            .connect(&nats.url)
+            .connect(&nats.connection.servers)
             .await
             .map_err(|_| anyhow::anyhow!("artifact NATS connection failed"))?;
         let js = async_nats::jetstream::new(client);

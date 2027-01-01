@@ -19,7 +19,7 @@ pub use error::{StoreError, StoreResult};
 pub use metrics::StoreMetrics;
 pub use nats::{
     ConflictResolution, LegacyFieldsFinding, LegacyFieldsLocation, LegacyFieldsReport,
-    LegacyFieldsShape, MigrationMode, NatsCredentials, NatsStore, NatsStoreConfig, StoreOpenMode,
+    LegacyFieldsShape, MigrationMode, NatsStore, NatsStoreConfig, StoreOpenMode,
     LEGACY_FIELDS_MARKER, PRE_SPLIT_STORE_SCHEMA_MARKER, STORE_SCHEMA_MARKER,
 };
 pub use protection::{

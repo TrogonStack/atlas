@@ -35,8 +35,6 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fmt,
-    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -64,6 +62,7 @@ use trogon_atlas_core::{
 use trogon_atlas_proto::{
     canonical::ALL_KINDS, Entity, EntityKey, EntityKind, EntityRef, Id, IdKey,
 };
+use trogon_nats::{NatsAuth, NatsConfig, NatsTls, SystemEnv};
 
 use crate::{
     approval::LandingApproval,
@@ -227,121 +226,6 @@ const LIVE_TAIL_RETRY_DELAY_MIN: Duration = Duration::from_millis(100);
 /// Maximum reconnect delay for the change tail loop.
 const LIVE_TAIL_RETRY_DELAY_MAX: Duration = Duration::from_secs(30);
 
-/// Credentials for a NATS server that requires authentication.
-///
-/// Kept apart from the URL because every error and trace in this module
-/// interpolates [`NatsStoreConfig::url`], and a secret embedded there would
-/// end up in the operator's logs.
-#[derive(Clone, PartialEq, Eq)]
-pub struct NatsCredentials(Credentials);
-
-#[derive(Clone, PartialEq, Eq)]
-enum Credentials {
-    UserPassword {
-        user: String,
-        /// async-nats cannot send a user without a password, so
-        /// [`NatsCredentials::apply`] sends an empty one when this is `None`.
-        password: Option<String>,
-    },
-    /// The contents of a `.creds` file: a user JWT and the nkey seed that
-    /// signs the server's nonce.
-    CredsFile(String),
-}
-
-impl NatsCredentials {
-    pub fn new(user: impl Into<String>, password: Option<impl Into<String>>) -> Self {
-        Self(Credentials::UserPassword {
-            user: user.into(),
-            password: password.map(Into::into),
-        })
-    }
-
-    /// The username, or `None` for a `.creds` file, whose identity is its JWT.
-    #[must_use]
-    pub fn user(&self) -> Option<&str> {
-        match &self.0 {
-            Credentials::UserPassword { user, .. } => Some(user),
-            Credentials::CredsFile(_) => None,
-        }
-    }
-
-    /// Read a `.creds` file, as issued by `nsc` for a server in operator
-    /// mode. A file without a usable JWT and seed is refused here rather
-    /// than as an authorization failure at connect time.
-    pub fn from_creds_file(path: &Path) -> StoreResult<Self> {
-        let contents = std::fs::read_to_string(path).map_err(|e| {
-            StoreError::InvalidArgument(format!("NATS creds file {}: {e}", path.display()))
-        })?;
-        // The parse error is dropped because it can quote the file.
-        if async_nats::ConnectOptions::with_credentials(&contents).is_err() {
-            return Err(StoreError::InvalidArgument(format!(
-                "NATS creds file {} does not hold a user JWT and an nkey seed",
-                path.display()
-            )));
-        }
-        Ok(Self(Credentials::CredsFile(contents)))
-    }
-
-    fn apply(
-        &self,
-        options: async_nats::ConnectOptions,
-    ) -> StoreResult<async_nats::ConnectOptions> {
-        match &self.0 {
-            Credentials::UserPassword { user, password } => {
-                Ok(options.user_and_password(user.clone(), password.clone().unwrap_or_default()))
-            }
-            Credentials::CredsFile(contents) => options
-                .credentials(contents)
-                .map_err(|_| StoreError::InvalidArgument("invalid NATS creds".into())),
-        }
-    }
-}
-
-impl fmt::Debug for NatsCredentials {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.0 {
-            Credentials::UserPassword { user, password } => f
-                .debug_struct("NatsCredentials")
-                .field("user", user)
-                .field("password", &password.as_ref().map(|_| "<redacted>"))
-                .finish(),
-            Credentials::CredsFile(_) => f
-                .debug_struct("NatsCredentials")
-                .field("creds", &"<redacted>")
-                .finish(),
-        }
-    }
-}
-
-/// Split `scheme://user:pass@host` into a credential-free URL and the
-/// credentials it carried.
-///
-/// async-nats parses userinfo out of a server address but never sends it:
-/// `ConnectOptions` is the only source of the CONNECT username and password.
-/// A URL that carries credentials therefore fails authentication with nothing
-/// in the error explaining why, so they are lifted out here rather than
-/// silently dropped. The password is taken literally, so one containing `/`
-/// has to be supplied through [`NatsStoreConfig::credentials`] instead.
-fn split_url_credentials(url: &str) -> (String, Option<NatsCredentials>) {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return (url.to_owned(), None);
-    };
-    let authority_end = rest.find('/').unwrap_or(rest.len());
-    let Some(at) = rest[..authority_end].rfind('@') else {
-        return (url.to_owned(), None);
-    };
-    let userinfo = &rest[..at];
-    let stripped = format!("{scheme}://{}", &rest[at + 1..]);
-    let (user, password) = match userinfo.split_once(':') {
-        Some((user, password)) => (user, Some(password)),
-        None => (userinfo, None),
-    };
-    if user.is_empty() {
-        return (stripped, None);
-    }
-    (stripped, Some(NatsCredentials::new(user, password)))
-}
-
 /// The NATS default. Ordinary records are far below it.
 const MIN_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
@@ -364,19 +248,8 @@ const fn max_entity_bytes(max_payload: usize) -> usize {
 /// Connection and resource configuration for [`NatsStore`].
 #[derive(Debug, Clone)]
 pub struct NatsStoreConfig {
-    pub url: String,
-    /// Credentials for a server with authentication enabled. Populated from
-    /// the URL's userinfo when `url` carries one; set it directly to keep the
-    /// secret out of the URL entirely, or to use a `.creds` file.
-    pub credentials: Option<NatsCredentials>,
-    /// CA bundle used to verify the NATS server. Setting this enables TLS and
-    /// replaces the platform root store with the supplied bundle.
-    pub tls_root_cert: Option<PathBuf>,
-    /// Client certificate used for NATS mutual TLS. Must be supplied together
-    /// with [`Self::tls_client_key`].
-    pub tls_client_cert: Option<PathBuf>,
-    /// Private key for [`Self::tls_client_cert`].
-    pub tls_client_key: Option<PathBuf>,
+    /// Servers, authentication and TLS.
+    pub connection: NatsConfig,
     /// KV bucket holding entities.
     pub bucket: String,
     /// KV bucket holding branch overlays (metadata rows and copy-on-write
@@ -435,35 +308,25 @@ pub struct NatsStoreConfig {
 }
 
 impl NatsStoreConfig {
-    pub fn connection_options(&self) -> StoreResult<async_nats::ConnectOptions> {
-        self.validate_tls()?;
-        let mut options = async_nats::ConnectOptions::new();
-        if let Some(credentials) = &self.credentials {
-            options = credentials.apply(options)?;
-        }
-        if let Some(root_cert) = &self.tls_root_cert {
-            options = options.add_root_certificates(root_cert.clone());
-        }
-        if let (Some(client_cert), Some(client_key)) = (&self.tls_client_cert, &self.tls_client_key)
-        {
-            options = options.add_client_certificate(client_cert.clone(), client_key.clone());
-        }
-        if self.tls_root_cert.is_some()
-            || self.tls_client_cert.is_some()
-            || self.tls_client_key.is_some()
-        {
-            options = options.require_tls(true);
-        }
-        Ok(options)
+    /// The authentication and TLS of [`Self::connection`], ready for the
+    /// caller's own timeouts and callbacks.
+    pub async fn connection_options(&self) -> StoreResult<async_nats::ConnectOptions> {
+        trogon_nats::connect_options(&self.connection, &SystemEnv)
+            .await
+            .map_err(|e| StoreError::InvalidArgument(format!("NATS connection: {e}")))
     }
-    pub fn new(url: impl Into<String>, metrics: StoreMetrics) -> Self {
-        let (url, credentials) = split_url_credentials(&url.into());
+
+    /// Defaults for the comma-separated servers in `url`, whose userinfo
+    /// becomes the authentication. TLS is left to the server to ask for; set
+    /// [`Self::connection`] to require it.
+    pub fn new(url: impl AsRef<str>, metrics: StoreMetrics) -> Self {
+        let servers = url
+            .as_ref()
+            .split(',')
+            .map(|server| server.trim().to_owned())
+            .collect();
         Self {
-            url,
-            credentials,
-            tls_root_cert: None,
-            tls_client_cert: None,
-            tls_client_key: None,
+            connection: NatsConfig::new(servers, NatsAuth::none()).with_tls(NatsTls::Disabled),
             bucket: DEFAULT_KV_BUCKET.into(),
             branches_bucket: DEFAULT_BRANCHES_KV_BUCKET.into(),
             changesets_bucket: DEFAULT_CHANGESETS_KV_BUCKET.into(),
@@ -486,24 +349,11 @@ impl NatsStoreConfig {
         }
     }
 
-    /// Move any credentials still embedded in `url` into `credentials`,
-    /// leaving a URL that is safe to log. Explicit credentials win, and the
-    /// URL is stripped either way. Needed because `url` is a public field, so
-    /// a caller can put a secret there after [`Self::new`] has run.
-    fn take_url_credentials(&mut self) {
-        let (url, credentials) = split_url_credentials(&self.url);
-        self.url = url;
-        if self.credentials.is_none() {
-            self.credentials = credentials;
-        }
-    }
-
     fn subject_wildcard(&self) -> String {
         format!("{}.>", self.subject_root)
     }
 
     fn validate(&self) -> StoreResult<()> {
-        self.validate_tls()?;
         validate_nats_name("bucket", &self.bucket)?;
         validate_nats_name("branches_bucket", &self.branches_bucket)?;
         validate_nats_name("changesets_bucket", &self.changesets_bucket)?;
@@ -527,16 +377,6 @@ impl NatsStoreConfig {
         if self.lease_renew_interval >= self.lease_duration {
             return Err(StoreError::InvalidArgument(
                 "NatsStoreConfig.lease_renew_interval must be shorter than lease_duration".into(),
-            ));
-        }
-        Ok(())
-    }
-
-    fn validate_tls(&self) -> StoreResult<()> {
-        if self.tls_client_cert.is_some() != self.tls_client_key.is_some() {
-            return Err(StoreError::InvalidArgument(
-                "NatsStoreConfig.tls_client_cert and tls_client_key must be supplied together"
-                    .into(),
             ));
         }
         Ok(())
@@ -742,12 +582,12 @@ impl NatsStore {
         Box::pin(Self::connect_with_unboxed(config)).await
     }
 
-    async fn connect_with_unboxed(mut config: NatsStoreConfig) -> StoreResult<Self> {
-        config.take_url_credentials();
+    async fn connect_with_unboxed(config: NatsStoreConfig) -> StoreResult<Self> {
         config.validate()?;
         let metrics = config.metrics.clone();
         let connect_options = config
-            .connection_options()?
+            .connection_options()
+            .await?
             .connection_timeout(Duration::from_secs(10))
             .retry_on_initial_connect()
             .event_callback(move |event| {
@@ -766,9 +606,19 @@ impl NatsStore {
                     }
                 }
             });
-        let client = connect_options.connect(&config.url).await.map_err(|e| {
-            StoreError::Unavailable(format!("nats connect {url}: {e}", url = config.url))
-        })?;
+        let client = connect_options
+            .connect(&config.connection.servers)
+            .await
+            // The address stays out: a password that should have been
+            // percent-encoded is still part of it, and the source of a parse
+            // error can quote a piece of it.
+            .map_err(|e| {
+                let reason = match e.kind() {
+                    kind @ async_nats::ConnectErrorKind::ServerParse => kind.to_string(),
+                    _ => e.to_string(),
+                };
+                StoreError::Unavailable(format!("nats connect: {reason}"))
+            })?;
         client
             .flush()
             .await
@@ -6522,26 +6372,6 @@ mod tests {
     }
 
     #[test]
-    fn nats_tls_paths_require_a_complete_client_certificate_pair() {
-        let mut config = NatsStoreConfig::new("nats://example:4222", StoreMetrics::default());
-        assert!(config.connection_options().is_ok());
-
-        config.tls_root_cert = Some(PathBuf::from("ca.pem"));
-        assert!(config.connection_options().is_ok());
-
-        config.tls_client_cert = Some(PathBuf::from("client.pem"));
-        let Err(error) = config.connection_options() else {
-            panic!("missing key must be rejected");
-        };
-        assert!(
-            matches!(error, StoreError::InvalidArgument(message) if message.contains("tls_client_cert") && message.contains("tls_client_key"))
-        );
-
-        config.tls_client_key = Some(PathBuf::from("client-key.pem"));
-        assert!(config.connection_options().is_ok());
-    }
-
-    #[test]
     fn decode_change_record_unknown_kind_errors() {
         use prost::Message as _;
         let event = trogon_atlas_proto::ChangeEvent {
@@ -6732,71 +6562,39 @@ mod tests {
         }
     }
     #[test]
-    fn a_plain_url_carries_no_credentials() {
+    fn url_userinfo_becomes_the_authentication_of_every_server() {
+        let config = NatsStoreConfig::new(
+            "nats://service:s3cr3t@a:4222, nats://service:s3cr3t@b:4222",
+            StoreMetrics::default(),
+        );
+        assert_eq!(
+            config.connection.servers,
+            ["nats://a:4222", "nats://b:4222"]
+        );
+        assert_eq!(config.connection.auth_description(), "user/password");
+        assert!(!format!("{config:?}").contains("s3cr3t"));
+    }
+
+    #[tokio::test]
+    async fn a_password_left_unencoded_is_not_quoted_in_the_connect_error() {
+        for url in [
+            "nats://service:s3cr3t/x@127.0.0.1:1",
+            "nats://service:s3cr3t,x@127.0.0.1:1",
+            "nats://service:4222,s3cr3t://x@127.0.0.1:1",
+        ] {
+            let error = NatsStore::connect(url, StoreMetrics::default())
+                .await
+                .err()
+                .expect("the server address is unusable");
+            assert!(!error.to_string().contains("s3cr3t"), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plain_url_does_not_require_tls() {
         let config = NatsStoreConfig::new("nats://nats:4222", StoreMetrics::default());
-        assert_eq!(config.url, "nats://nats:4222");
-        assert!(config.credentials.is_none());
-    }
-
-    #[test]
-    fn userinfo_is_lifted_out_of_the_url() {
-        let config =
-            NatsStoreConfig::new("nats://service:s3cr3t@nats:4222", StoreMetrics::default());
-        assert_eq!(config.url, "nats://nats:4222");
-        let credentials = config.credentials.expect("credentials");
-        assert_eq!(credentials, NatsCredentials::new("service", Some("s3cr3t")));
-    }
-
-    #[test]
-    fn a_user_without_a_password_has_no_password() {
-        let (url, credentials) = split_url_credentials("nats://service@nats:4222");
-        assert_eq!(url, "nats://nats:4222");
-        assert_eq!(
-            credentials.expect("credentials"),
-            NatsCredentials::new("service", None::<String>)
-        );
-    }
-
-    #[test]
-    fn a_password_may_contain_an_at_sign() {
-        let (url, credentials) = split_url_credentials("nats://service:p@ss@nats:4222");
-        assert_eq!(url, "nats://nats:4222");
-        assert_eq!(
-            credentials.expect("credentials"),
-            NatsCredentials::new("service", Some("p@ss"))
-        );
-    }
-
-    #[test]
-    fn a_url_path_is_not_mistaken_for_userinfo() {
-        let (url, credentials) = split_url_credentials("nats://nats:4222/a@b");
-        assert_eq!(url, "nats://nats:4222/a@b");
-        assert!(credentials.is_none());
-    }
-
-    #[test]
-    fn explicit_credentials_win_over_the_url() {
-        let mut config = NatsStoreConfig::new("nats://nats:4222", StoreMetrics::default());
-        config.url = "nats://fromurl:pw@nats:4222".into();
-        config.credentials = Some(NatsCredentials::new("explicit", Some("pw")));
-        config.take_url_credentials();
-        assert_eq!(config.url, "nats://nats:4222");
-        assert_eq!(
-            config.credentials.expect("credentials"),
-            NatsCredentials::new("explicit", Some("pw"))
-        );
-    }
-
-    #[test]
-    fn a_password_is_never_printed() {
-        let rendered = format!("{:?}", NatsCredentials::new("service", Some("s3cr3t")));
-        assert!(rendered.contains("service"), "{rendered}");
-        assert!(!rendered.contains("s3cr3t"), "{rendered}");
-    }
-
-    #[test]
-    fn a_missing_password_is_shown_as_absent_in_debug() {
-        let rendered = format!("{:?}", NatsCredentials::new("service", None::<String>));
-        assert!(rendered.contains("password: None"), "{rendered}");
+        assert_eq!(config.connection.auth_description(), "none");
+        assert_eq!(config.connection.tls, Ok(NatsTls::Disabled));
+        assert!(config.connection_options().await.is_ok());
     }
 }
