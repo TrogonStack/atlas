@@ -76,71 +76,54 @@ pub fn format_paths(paths: &[PathBuf], force: bool) -> Result<Vec<FileOutcome>> 
     Ok(outcomes)
 }
 
-#[derive(PartialEq, Eq)]
-enum Quote {
-    None,
-    Single,
-    Double,
-}
-
-/// Over-eager by design: block-scalar bodies are not tracked, so a literal
-/// `#` there is a false refusal (fixed with `--force`), never a dropped comment.
+/// The line of the first comment. Every `#` gets a marker and the YAML parser
+/// decides: a marker missing from the parsed values was inside a comment.
+/// Anything else that hides one counts as a comment too, so the mistake left
+/// is a false refusal, never a dropped comment.
 fn find_comment(text: &str) -> Option<usize> {
-    let mut quote = Quote::None;
-    let mut line = 1usize;
-    let mut at_boundary = true;
-    let mut scalar_start = true;
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match quote {
-            Quote::Single => {
-                if c == '\'' {
-                    if chars.peek() == Some(&'\'') {
-                        chars.next();
-                    } else {
-                        quote = Quote::None;
-                    }
-                } else if c == '\n' {
-                    line += 1;
-                }
-                at_boundary = false;
-                scalar_start = false;
-            }
-            Quote::Double => {
-                if c == '\\' {
-                    if chars.next() == Some('\n') {
-                        line += 1;
-                    }
-                } else if c == '"' {
-                    quote = Quote::None;
-                } else if c == '\n' {
-                    line += 1;
-                }
-                at_boundary = false;
-                scalar_start = false;
-            }
-            Quote::None => match c {
-                '\'' if scalar_start => quote = Quote::Single,
-                '"' if scalar_start => quote = Quote::Double,
-                '#' if at_boundary => return Some(line),
-                '\n' => {
-                    line += 1;
-                    at_boundary = true;
-                    scalar_start = true;
-                }
-                ' ' | '\t' => at_boundary = true,
-                ':' | '-' | ',' | '[' | '{' | '?' => {
-                    at_boundary = false;
-                    scalar_start = true;
-                }
-                _ => {
-                    at_boundary = false;
-                    scalar_start = false;
-                }
-            },
+    let first = text.find('#')?;
+    let line_at = |offset: usize| text[..offset].matches('\n').count() + 1;
+    let mut marker = "mark".to_owned();
+    while text.contains(&marker) {
+        marker.push('k');
+    }
+    let mut marked = String::with_capacity(text.len());
+    let mut offsets = Vec::new();
+    for (offset, c) in text.char_indices() {
+        marked.push(c);
+        if c == '#' {
+            marked.push_str(&marker);
+            marked.push_str(&offsets.len().to_string());
+            marked.push('x');
+            offsets.push(offset);
         }
     }
-    None
+    let Some(values) = parsed_values(&marked) else {
+        // Text that is invalid without the markers too is the parser's error
+        // to report, not a comment.
+        return parsed_values(text).map(|_| line_at(first));
+    };
+    let kept: std::collections::HashSet<usize> = values
+        .split(&marker)
+        .skip(1)
+        .filter_map(|rest| rest.split('x').next()?.parse().ok())
+        .collect();
+    offsets
+        .iter()
+        .enumerate()
+        .find(|(index, _)| !kept.contains(index))
+        .map(|(_, offset)| line_at(*offset))
+}
+
+/// Every value of every document in `text`, as JSON, or `None` when it is not
+/// valid YAML.
+fn parsed_values(text: &str) -> Option<String> {
+    use serde::Deserialize as _;
+    let mut values = String::new();
+    for document in serde_norway::Deserializer::from_str(text) {
+        values.push_str(&serde_json::Value::deserialize(document).ok()?.to_string());
+    }
+    Some(values)
 }
 
 #[cfg(test)]
@@ -191,6 +174,40 @@ mod tests {
     #[test]
     fn ignores_hash_inside_quoted_list_item() {
         assert_eq!(find_comment("- 'a # b'\n- [\"c # d\"]\n"), None);
+    }
+
+    #[test]
+    fn finds_a_comment_after_a_quote_in_a_block_scalar() {
+        assert_eq!(find_comment("doc: |\n  \"\n# real comment\n"), Some(3));
+        assert_eq!(find_comment("doc: >-\n  - 'tis\nkey: v # note\n"), Some(3));
+    }
+
+    #[test]
+    fn finds_a_comment_after_a_quote_inside_a_plain_scalar() {
+        assert_eq!(find_comment("title: rock -'n roll # note\n"), Some(1));
+        assert_eq!(find_comment("title: it is\n  'tis\n# note\n"), Some(3));
+    }
+
+    #[test]
+    fn ignores_hash_inside_a_block_scalar() {
+        assert_eq!(
+            find_comment("doc: |\n  # Heading\n\n  text # more\nkey: v\n"),
+            None
+        );
+        assert_eq!(
+            find_comment("doc: |\n  # Heading\n# real\nkey: v\n"),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn finds_a_comment_in_a_later_document() {
+        assert_eq!(find_comment("a: '#'\n---\nb: 1 # note\n"), Some(3));
+    }
+
+    #[test]
+    fn leaves_invalid_yaml_to_the_parser() {
+        assert_eq!(find_comment("a: [\n# note\n"), None);
     }
 
     #[test]

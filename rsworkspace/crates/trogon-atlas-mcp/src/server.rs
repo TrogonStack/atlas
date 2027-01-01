@@ -1154,9 +1154,54 @@ fn tool_allowed_for(tool: &str, role: ToolRole) -> bool {
 
 const BRANCH_ARGUMENT: &str = "branch";
 
-/// Whether a call to `tool` may name the branch it acts on. Tools that manage
-/// branches, work on baseline only or never reach the server may not, and one
-/// that already has a parameter by this name keeps its own meaning.
+/// Methods that answer the same on every branch: they ignore the branch
+/// header, refuse it, or name the branch in the request itself. A tool that
+/// calls nothing else must not offer a branch, or a caller would believe a
+/// global change was staged for review.
+const BRANCH_BLIND_RPCS: &[&str] = &[
+    "AcceptSourceSnapshot",
+    "BeginArtifactUpload",
+    "CompleteArtifactUpload",
+    "CreateBranch",
+    "CreateSourceRegistration",
+    "DeleteBranch",
+    "DeleteNamespace",
+    "DeleteSourceRegistration",
+    "DiffBranch",
+    "ExploreVocabularies",
+    "GetArtifact",
+    "GetArtifactContent",
+    "GetArtifactDownload",
+    "GetArtifactStorageInfo",
+    "GetChangeset",
+    "GetEntityProtection",
+    "GetOperation",
+    "GetReferenceHistory",
+    "GetServerInfo",
+    "GetSourceRegistration",
+    "GetSourceSnapshot",
+    "ListBranches",
+    "ListChanges",
+    "ListChangesets",
+    "ListEntityKinds",
+    "ListEntityProtections",
+    "ListSourceRegistrations",
+    "ListSourceSnapshots",
+    "ListValidationRules",
+    "MergeBranch",
+    "MoveNamespace",
+    "ProtectEntity",
+    "RegisterNamespace",
+    "ResolveBranchEntry",
+    "StreamChanges",
+    "UnprotectEntity",
+    "UpdateBranch",
+    "UpdateSourceRegistration",
+    "WhoAmI",
+];
+
+/// Whether a call to `tool` may name the branch it acts on. A tool that
+/// already has a parameter by this name keeps its own meaning.
 fn takes_branch(tool: &rmcp::model::Tool) -> bool {
     let declares_its_own = tool
         .input_schema
@@ -1165,8 +1210,10 @@ fn takes_branch(tool: &rmcp::model::Tool) -> bool {
         .is_some_and(|properties| properties.contains_key(BRANCH_ARGUMENT));
     !declares_its_own
         && policy_for(&tool.name).is_some_and(|policy| {
-            !policy.rpcs.is_empty()
-                && !matches!(policy.area, ToolArea::Branch | ToolArea::Administration)
+            policy
+                .rpcs
+                .iter()
+                .any(|rpc| !BRANCH_BLIND_RPCS.contains(rpc))
         })
 }
 
@@ -1323,20 +1370,23 @@ impl McpServer {
         let Some(requested) = requested else {
             return Ok(self);
         };
-        if let Some(fixed) = self.options.branch.as_ref().filter(|b| **b != requested) {
-            return Err(rmcp::ErrorData::invalid_params(
-                format!(
-                    "this session works on branch `{fixed}`; a call cannot select `{requested}`"
-                ),
-                None,
-            ));
-        }
+        self.ensure_may_select(&requested)?;
         let token = self.token.clone();
         self.for_caller(Caller {
             token,
             branch: Some(requested),
             profile: None,
         })
+    }
+
+    fn ensure_may_select(&self, branch: &str) -> Result<(), rmcp::ErrorData> {
+        match self.options.branch.as_deref() {
+            Some(fixed) if fixed != branch => Err(rmcp::ErrorData::invalid_params(
+                format!("this session works on branch `{fixed}`; a call cannot select `{branch}`"),
+                None,
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// A client acting as this caller on `branch`, or on baseline, for a tool
@@ -1357,6 +1407,7 @@ impl McpServer {
     /// branch changes at once.
     fn review_clients(&self, branch: &str) -> Result<(Client, Client), rmcp::ErrorData> {
         trogon_atlas_client::branch::validate_branch_name(branch).map_err(mcp_error_data)?;
+        self.ensure_may_select(branch)?;
         let limit = trogon_atlas_client::branch_review::MAX_MODEL_RESPONSE_BYTES;
         Ok((
             self.client_on(None)?.max_decoding_message_size(limit),
@@ -8391,8 +8442,9 @@ mod tests {
                 .into_iter()
                 .find(|tool| tool.name == name)
                 .unwrap();
-            tool.input_schema["properties"]
-                .as_object()
+            tool.input_schema
+                .get("properties")
+                .and_then(serde_json::Value::as_object)
                 .is_some_and(|properties| {
                     properties.get("branch").is_some_and(|branch| {
                         branch["description"] == "Act on this branch instead of baseline."
@@ -8403,19 +8455,30 @@ mod tests {
             "put_entity_json",
             "apply_manifests",
             "validate_project",
-            "who_am_i",
+            "create_source_mapping",
+            "delete_by_query",
         ] {
             assert!(takes(name), "{name} cannot name a branch");
         }
         for name in [
             "merge_branch",
             "create_branch",
-            "delete_by_query",
+            "register_namespace",
+            "create_source_registration",
+            "get_artifact",
+            "list_changes",
+            "who_am_i",
             "format_manifests",
             "list_changesets",
             "compare_event_model",
         ] {
             assert!(!takes(name), "{name} names a branch it would not act on");
+        }
+        for rpc in BRANCH_BLIND_RPCS {
+            assert!(
+                TOOL_POLICIES.iter().any(|policy| policy.rpcs.contains(rpc)),
+                "{rpc} is not a method any tool calls"
+            );
         }
     }
 

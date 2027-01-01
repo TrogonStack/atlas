@@ -179,6 +179,36 @@ async fn one_session_reads_and_writes_a_branch_and_baseline() {
     )
     .await;
     assert!(error.contains("works on branch `draft`"), "{error}");
+    let model = |slug: &str| json!({"namespace": "parity", "slug": slug, "version": 1});
+    let commit = "a".repeat(40);
+    for (tool, args) in [
+        (
+            "compare_event_model",
+            json!({"branch": "other", "domain": model("retail"), "event_model": model("shop")}),
+        ),
+        (
+            "render_change_assessment",
+            json!({"branch": "other", "git_base": commit, "git_head": commit}),
+        ),
+    ] {
+        let error = refused(&pinned, tool, args).await;
+        assert!(error.contains("works on branch `draft`"), "{tool}: {error}");
+    }
+
+    // A namespace is registered for every branch at once.
+    let staged = json!({"name": "staged", "branch": "draft"});
+    let result = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("register_namespace")
+                .with_arguments(staged.as_object().unwrap().clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.is_error, Some(true));
+    assert!(
+        format!("{result:?}").contains("unknown field `branch`"),
+        "{result:?}"
+    );
 
     pinned_service.cancel().await.unwrap();
     service.cancel().await.unwrap();
