@@ -667,6 +667,32 @@ async fn mcp_coordinates_verified_uploads_and_enforces_reader_visibility() {
         .unwrap()
         .into_inner();
     assert_eq!(recovered.content, content);
+    let read = async |client: &McpClient, range: Value| {
+        let mut arguments = json!({"namespace": fixture.namespace, "artifact_id": id});
+        let range = range.as_object().unwrap().clone();
+        arguments.as_object_mut().unwrap().extend(range);
+        client
+            .call_tool(
+                CallToolRequestParams::new("get_artifact_content")
+                    .with_arguments(arguments.as_object().unwrap().clone()),
+            )
+            .await
+    };
+    let whole = tool_result(&read(&reader, json!({})).await.unwrap());
+    assert_eq!(whole["content"], "MCP uploaded capture");
+    assert_eq!(whole["encoding"], "utf8");
+    assert_eq!(whole["next_offset"], Value::Null);
+    assert_eq!(whole["artifact"]["sha256"], sha256_hex(content));
+    let start = tool_result(&read(&reader, json!({"max_bytes": 4})).await.unwrap());
+    assert_eq!(
+        (&start["content"], &start["next_offset"]),
+        (&json!("MCP "), &json!(4))
+    );
+    let rest = tool_result(&read(&reader, json!({"offset": 4})).await.unwrap());
+    assert_eq!(rest["content"], "uploaded capture");
+    assert!(read(&hidden, json!({}))
+        .await
+        .map_or(true, |result| result.is_error.unwrap_or(false)));
     let hidden_result = refused(
         &hidden,
         "get_artifact",

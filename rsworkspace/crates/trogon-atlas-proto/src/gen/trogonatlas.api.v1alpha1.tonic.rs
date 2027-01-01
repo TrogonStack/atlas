@@ -2907,8 +2907,8 @@ pub mod atlas_service_client {
                 );
             self.inner.unary(req, path, codec).await
         }
-        /** Server-streaming change feed for non-MCP consumers. Same data as
- ListChanges, push semantics. MCP adapters should prefer ListChanges.
+        /** Server-streaming change feed. Same data as ListChanges, push semantics.
+ MCP adapters open it only for a bounded wait.
 */
         pub async fn stream_changes(
             &mut self,
@@ -4587,8 +4587,8 @@ pub mod atlas_service_server {
             >
             + std::marker::Send
             + 'static;
-        /** Server-streaming change feed for non-MCP consumers. Same data as
- ListChanges, push semantics. MCP adapters should prefer ListChanges.
+        /** Server-streaming change feed. Same data as ListChanges, push semantics.
+ MCP adapters open it only for a bounded wait.
 */
         async fn stream_changes(
             &self,

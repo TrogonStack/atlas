@@ -258,12 +258,12 @@ pub async fn upload_to_presigned_url<S: std::hash::BuildHasher>(
     Ok(())
 }
 
-pub async fn download_file(
+/// An accepted artifact's bytes, checked against its recorded size and digest.
+pub async fn fetch_content(
     client: &Client,
     namespace: &str,
     artifact_id: &str,
-    destination: &Path,
-) -> Result<pb::Artifact> {
+) -> Result<(pb::Artifact, Vec<u8>)> {
     let mut client = transfer_client(client);
     let response = client
         .get_artifact_content(pb::GetArtifactContentRequest {
@@ -278,8 +278,29 @@ pub async fn download_file(
     if artifact.namespace != namespace || artifact.artifact_id != artifact_id {
         bail!("downloaded artifact identity does not match the request");
     }
-    write_verified_download(&artifact, &response.content, destination)?;
+    verify_content(&artifact, &response.content)?;
+    Ok((artifact, response.content))
+}
+
+pub async fn download_file(
+    client: &Client,
+    namespace: &str,
+    artifact_id: &str,
+    destination: &Path,
+) -> Result<pb::Artifact> {
+    let (artifact, content) = fetch_content(client, namespace, artifact_id).await?;
+    write_verified_download(&artifact, &content, destination)?;
     Ok(artifact)
+}
+
+fn verify_content(artifact: &pb::Artifact, content: &[u8]) -> Result<()> {
+    if content.len() > MAX_TRANSFER_BYTES
+        || content.len() as u64 != artifact.size
+        || sha256_hex(content) != artifact.sha256
+    {
+        bail!("downloaded artifact failed size or digest verification");
+    }
+    Ok(())
 }
 
 pub fn write_verified_download(
@@ -287,12 +308,7 @@ pub fn write_verified_download(
     content: &[u8],
     destination: &Path,
 ) -> Result<()> {
-    if content.len() > MAX_TRANSFER_BYTES
-        || content.len() as u64 != artifact.size
-        || sha256_hex(content) != artifact.sha256
-    {
-        bail!("downloaded artifact failed size or digest verification");
-    }
+    verify_content(artifact, content)?;
     let parent = destination
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())

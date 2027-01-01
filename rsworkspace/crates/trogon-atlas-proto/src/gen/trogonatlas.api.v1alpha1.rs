@@ -4170,10 +4170,11 @@ pub struct ListChangesResponse {
     #[prost(string, tag="2")]
     pub next_token: ::prost::alloc::string::String,
 }
-/// Server-streaming variant of ListChanges for non-MCP consumers that
-/// want push semantics instead of polling. MCP adapters should keep using
-/// ListChanges (Decision #19); this RPC exists so gRPC-native agents and
-/// dashboards can react to writes without a poll loop.
+/// Server-streaming variant of ListChanges for consumers that want push
+/// semantics instead of polling (Decision #19). gRPC-native agents and
+/// dashboards hold it open to react to writes without a poll loop. An MCP
+/// adapter cannot hold a stream across tool calls, so it opens one only for
+/// the length of a bounded wait.
 ///
 /// Resume semantics mirror ListChanges:
 ///    - empty `after_token` = start from now, replay nothing.

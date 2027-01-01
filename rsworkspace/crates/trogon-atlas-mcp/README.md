@@ -2,7 +2,8 @@
 
 Model Context Protocol (MCP) tools over Streamable HTTP that expose each
 `AtlasService` gRPC RPC as an MCP tool that an AI agent can call
-directly. This crate is a library: `trogon-atlas-server` serves it at `/mcp`
+directly. A crate test fails when an RPC has no tool; the only exception is
+`UploadArtifactContent`, because the model would have to write the file out. This crate is a library: `trogon-atlas-server` serves it at `/mcp`
 on the same listener as gRPC and runs every tool call through the same
 authentication and authorization as a gRPC caller.
 

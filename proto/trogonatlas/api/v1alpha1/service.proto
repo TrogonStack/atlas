@@ -864,10 +864,11 @@ message ListChangesResponse {
   string next_token = 2;
 }
 
-// Server-streaming variant of ListChanges for non-MCP consumers that
-// want push semantics instead of polling. MCP adapters should keep using
-// ListChanges (Decision #19); this RPC exists so gRPC-native agents and
-// dashboards can react to writes without a poll loop.
+// Server-streaming variant of ListChanges for consumers that want push
+// semantics instead of polling (Decision #19). gRPC-native agents and
+// dashboards hold it open to react to writes without a poll loop. An MCP
+// adapter cannot hold a stream across tool calls, so it opens one only for
+// the length of a bounded wait.
 //
 // Resume semantics mirror ListChanges:
 //   - empty `after_token` = start from now, replay nothing.
@@ -1609,8 +1610,8 @@ service AtlasService {
   // Poll-based change feed (Decision #19: unary, not streaming).
   rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
 
-  // Server-streaming change feed for non-MCP consumers. Same data as
-  // ListChanges, push semantics. MCP adapters should prefer ListChanges.
+  // Server-streaming change feed. Same data as ListChanges, push semantics.
+  // MCP adapters open it only for a bounded wait.
   rpc StreamChanges(StreamChangesRequest) returns (stream trogonatlas.catalog.v1alpha1.ChangeEvent);
 
   // Durable changeset log: what landed together, who did it, when. Unlike

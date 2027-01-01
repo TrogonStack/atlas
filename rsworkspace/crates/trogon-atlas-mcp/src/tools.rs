@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use trogon_atlas_proto as pb;
 
 fn default_page_size() -> u32 {
     100
@@ -97,6 +98,12 @@ pub struct ListEntitiesParams {
     )]
     #[serde(default)]
     pub lifecycle_status_not_in: Option<Vec<String>>,
+    #[schemars(description = "Further entity kinds to include, besides kind.")]
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    #[schemars(description = "Further namespaces to include, besides namespace.")]
+    #[serde(default)]
+    pub namespaces: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -104,6 +111,11 @@ pub struct ListEntitiesParams {
 pub struct BatchGetParams {
     #[schemars(description = "Entity refs to fetch. Maximum 100 refs per request.")]
     pub refs: Vec<EntitySpec>,
+    #[schemars(
+        description = "Return one entry per ref in request order, with found[i] false and an empty entity where nothing is stored. Defaults to false, which omits missing entities."
+    )]
+    #[serde(default)]
+    pub dense: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -121,6 +133,12 @@ pub struct ListVersionsParams {
     pub kind: String,
     pub namespace: String,
     pub slug: String,
+    #[schemars(description = "Results per page. Omit for the server's default.")]
+    #[serde(default)]
+    pub page_size: Option<u32>,
+    #[schemars(description = "next_page_token from the previous page.")]
+    #[serde(default)]
+    pub page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -129,6 +147,24 @@ pub struct GetLatestVersionParams {
     pub kind: String,
     pub namespace: String,
     pub slug: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupersessionDirection {
+    Ancestors,
+    Descendants,
+    Both,
+}
+
+impl From<SupersessionDirection> for pb::get_supersession_chain_request::Direction {
+    fn from(direction: SupersessionDirection) -> Self {
+        match direction {
+            SupersessionDirection::Ancestors => Self::Ancestors,
+            SupersessionDirection::Descendants => Self::Descendants,
+            SupersessionDirection::Both => Self::Both,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -140,6 +176,17 @@ pub struct SupersessionChainParams {
     pub version: u64,
     #[serde(default)]
     pub include_descendants: bool,
+    #[schemars(
+        description = "Which side of the chain to walk: ancestors (default), descendants or both. Leave include_descendants unset when you use it."
+    )]
+    #[serde(default)]
+    pub direction: Option<SupersessionDirection>,
+    #[schemars(description = "Results per page. Omit for the server's default.")]
+    #[serde(default)]
+    pub page_size: Option<u32>,
+    #[schemars(description = "next_page_token from the previous page.")]
+    #[serde(default)]
+    pub page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -175,6 +222,10 @@ struct ImpactParamsDe {
     filter_kinds: Option<Vec<String>>,
     #[serde(default)]
     include_containers: bool,
+    #[serde(default)]
+    page_size: Option<u32>,
+    #[serde(default)]
+    page_token: Option<String>,
 }
 
 #[derive(Debug, schemars::JsonSchema)]
@@ -196,6 +247,12 @@ pub struct ImpactParams {
     )]
     #[serde(default)]
     pub include_containers: bool,
+    #[schemars(description = "Results per page. Omit for the server's default.")]
+    #[serde(default)]
+    pub page_size: Option<u32>,
+    #[schemars(description = "next_page_token from the previous page.")]
+    #[serde(default)]
+    pub page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -226,6 +283,8 @@ impl<'de> Deserialize<'de> for ImpactParams {
             max_depth: raw.max_depth,
             filter_kinds: raw.filter_kinds,
             include_containers: raw.include_containers,
+            page_size: raw.page_size,
+            page_token: raw.page_token,
         })
     }
 }
@@ -285,6 +344,16 @@ pub struct ExtractSubgraphParams {
     /// The underlying RPC accepts a single `AnalysisScope`, so this tool
     /// takes a single root rather than a list.
     pub root: EntitySpec,
+    #[schemars(
+        description = "Id for the new EventModel. Omit to let the server derive one from the root."
+    )]
+    #[serde(default)]
+    pub new_event_model: Option<NewEventModel>,
+    #[schemars(
+        description = "Also pull in the entities other namespaces own that the closure references, with their own ids. Defaults to false, which leaves those references pointing outside the new model."
+    )]
+    #[serde(default)]
+    pub include_cross_model: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -316,6 +385,11 @@ pub struct ListChangesParams {
     #[schemars(description = "Page size (1-500). Defaults to 100.", range(max = 500))]
     #[serde(default = "default_page_size")]
     pub page_size: u32,
+    #[schemars(
+        description = "Only changes within these slices, storyboards or event models. Omit for every change."
+    )]
+    #[serde(default)]
+    pub scopes: Vec<EntitySpec>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -1065,6 +1139,67 @@ pub struct ExportEventModelManifestsParams {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct NewEventModel {
+    pub namespace: String,
+    pub slug: String,
+    #[schemars(description = "Version number (>0), e.g. 1")]
+    pub version: u64,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WaitForChangesParams {
+    #[schemars(
+        description = "next_token from an earlier wait_for_changes or list_changes call. Omit to wait for changes from now on."
+    )]
+    #[serde(default)]
+    pub since_token: Option<String>,
+    #[schemars(description = "Only changes in this namespace.")]
+    #[serde(default)]
+    pub namespace: Option<String>,
+    #[schemars(description = "Only changes to this entity kind, in snake_case.")]
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[schemars(
+        description = "How long to wait for the first change (1-50 seconds). Defaults to 25.",
+        range(min = 1, max = 50)
+    )]
+    #[serde(default = "default_wait_seconds")]
+    pub wait_seconds: u32,
+}
+
+fn default_wait_seconds() -> u32 {
+    25
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactContentParams {
+    pub namespace: String,
+    pub artifact_id: String,
+    #[schemars(description = "Byte to start at: next_offset from the previous call.")]
+    #[serde(default)]
+    pub offset: Option<usize>,
+    #[schemars(
+        description = "Most bytes to return (1-4194304). Defaults to 262144.",
+        range(min = 1, max = 4_194_304)
+    )]
+    #[serde(default)]
+    pub max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListTypeLibraryMessagesParams {
+    #[schemars(description = "Namespace whose live type libraries are listed.")]
+    pub namespace: String,
+    #[schemars(description = "Also return the encoded FileDescriptorSet. Defaults to false.")]
+    #[serde(default)]
+    pub include_descriptor_set: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WalkScenariosParams {
     #[schemars(
         description = "One or more `Specification` case documents (separated by `---`, apiVersion eventmodel.atlas.trogonstack.com/v1alpha1, kind Specification). Each spec has `given` (initial `events` with payloads and external `readModels` rows), ordered `steps` (`command`, optional `via` automation or UI slice, `answer` with the external values the command receives, and `expect` with `emit` event refs or a `reject` reason code plus `readModels` rows), and `then.readModels` rows expected at the end. Refs are `slug`, `namespace/slug` or `namespace/slug@version`."
@@ -1234,6 +1369,11 @@ pub struct MergeBranchParams {
     )]
     #[serde(default)]
     pub operation_id: Option<String>,
+    #[schemars(
+        description = "Approve the decision records this merge lands, by the digest a dry run returned in approval. Set it only after the user has read what lands and told you to approve it. The server accepts it only from a principal who_am_i lists as an approver, and never from an agent principal. Not together with approval_bypass_reason."
+    )]
+    #[serde(default)]
+    pub approval_digest: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -1299,17 +1439,17 @@ mod deny_unknown_params_tests {
     use super::*;
 
     // The adapter must reject parameters it does not understand instead of
-    // silently doing something else: `kinds` (the gRPC field name) passed to
-    // list_entities used to be ignored, returning unfiltered results.
+    // silently doing something else, such as returning unfiltered results for
+    // a misspelled filter.
     #[test]
     fn unknown_parameter_is_rejected() {
         let err = serde_json::from_value::<ListEntitiesParams>(serde_json::json!({
-            "kinds": ["event_model"],
+            "entity_kinds": ["event_model"],
             "page_size": 10
         }));
         assert!(
             err.is_err(),
-            "unknown field `kinds` must fail deserialization"
+            "unknown field `entity_kinds` must fail deserialization"
         );
         let msg = err.unwrap_err().to_string();
         assert!(msg.contains("unknown field"), "{msg}");
@@ -1319,6 +1459,7 @@ mod deny_unknown_params_tests {
     fn known_parameters_still_parse() {
         let ok = serde_json::from_value::<ListEntitiesParams>(serde_json::json!({
             "kind": "event_model",
+            "kinds": ["storyboard"],
             "namespace": "account-deletion",
             "page_size": 10
         }));
@@ -1731,6 +1872,11 @@ pub struct VerifyAttestedBundleParams {
         description = "The bundle's proto3 JSON, as export_attested_model returns in bundle_json or trogon-atlas export-attested saves. At most 4 MiB."
     )]
     pub bundle_json: String,
+    #[schemars(
+        description = "SPKI PEM Ed25519 public keys whose signature to accept. When given, an unsigned bundle or one signed by any other key fails. Omit to check integrity only."
+    )]
+    #[serde(default)]
+    pub trusted_public_keys_pem: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]

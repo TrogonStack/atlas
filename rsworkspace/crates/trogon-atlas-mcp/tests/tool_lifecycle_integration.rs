@@ -555,6 +555,256 @@ spec:
     mcp_service.cancel().await.unwrap();
 }
 
+async fn call_ok(
+    client: &McpClient,
+    name: &'static str,
+    args: serde_json::Value,
+) -> serde_json::Value {
+    let result = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new(name)
+                .with_arguments(args.as_object().unwrap().clone()),
+        )
+        .await
+        .unwrap();
+    assert!(!result.is_error.unwrap_or(false), "{name}: {result:?}");
+    call_tool_result_text(&result)
+}
+
+fn event_manifest(namespace: &str, name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "manifests_yaml": format!(
+            "apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1\nkind: Event\nmetadata: {{ namespace: {namespace}, name: {name} }}\nspec: {{ title: {name} }}\n"
+        )
+    })
+}
+
+// wait_for_changes: a quiet wait still hands back a cursor, a change between
+// two waits is not missed, and a write during a wait ends it early.
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_wait_for_changes_resumes_without_missing_a_write() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+
+    let quiet = call_ok(
+        &client,
+        "wait_for_changes",
+        serde_json::json!({"wait_seconds": 1}),
+    )
+    .await;
+    assert_eq!(quiet["events"], serde_json::json!([]));
+    let cursor = quiet["next_token"].as_str().unwrap().to_owned();
+    assert_ne!(cursor, "");
+
+    call_ok(
+        &client,
+        "apply_manifests",
+        event_manifest("mcp-wait", "first"),
+    )
+    .await;
+    call_ok(
+        &client,
+        "apply_manifests",
+        event_manifest("mcp-wait-other", "noise"),
+    )
+    .await;
+    let missed = call_ok(
+        &client,
+        "wait_for_changes",
+        serde_json::json!({"since_token": cursor, "namespace": "mcp-wait", "kind": "event"}),
+    )
+    .await;
+    let events = missed["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{missed}");
+    assert_eq!(events[0]["entity"]["id"]["slug"], "first", "{missed}");
+
+    let started = std::time::Instant::now();
+    let (woken, ()) = tokio::join!(
+        call_ok(
+            &client,
+            "wait_for_changes",
+            serde_json::json!({
+                "since_token": missed["next_token"], "namespace": "mcp-wait", "wait_seconds": 30,
+            }),
+        ),
+        async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            call_ok(
+                &client,
+                "apply_manifests",
+                event_manifest("mcp-wait", "second"),
+            )
+            .await;
+        }
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    assert_eq!(
+        woken["events"][0]["entity"]["id"]["slug"], "second",
+        "{woken}"
+    );
+
+    mcp_service.cancel().await.unwrap();
+}
+
+// The request fields that used to be fixed by the tool: several namespaces
+// and kinds in one listing, pages, missing entries, and a renamed subgraph.
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_tools_pass_every_request_option_through() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+    for (namespace, name) in [
+        ("mcp-opt-a", "one"),
+        ("mcp-opt-b", "two"),
+        ("mcp-opt-c", "three"),
+    ] {
+        call_ok(&client, "apply_manifests", event_manifest(namespace, name)).await;
+    }
+    call_ok(
+        &client,
+        "apply_manifests",
+        serde_json::json!({"manifests_yaml": r"
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: Event
+metadata: { namespace: mcp-opt-a, name: one, version: 2 }
+spec: { title: one }
+---
+apiVersion: eventmodel.atlas.trogonstack.com/v1alpha1
+kind: EventModel
+metadata: { namespace: mcp-opt-a, name: shop }
+spec: { title: Shop, members: [{ kind: event, id: one }] }
+"}),
+    )
+    .await;
+    let bytes = |body: serde_json::Value| base64_decode(body["binpb_base64"].as_str().unwrap());
+
+    let listed = pb::ListEntitiesResponse::decode(
+        bytes(
+            call_ok(
+                &client,
+                "list_entities",
+                serde_json::json!({
+                    "kind": "event", "kinds": ["event_model"],
+                    "namespace": "mcp-opt-a", "namespaces": ["mcp-opt-b"],
+                }),
+            )
+            .await,
+        )
+        .as_slice(),
+    )
+    .unwrap();
+    assert_eq!(listed.entities.len(), 4, "{listed:?}");
+
+    let one = serde_json::json!({"kind": "event", "namespace": "mcp-opt-a", "slug": "one"});
+    let page = |token: &str| {
+        let mut args = one.clone();
+        args["page_size"] = 1.into();
+        args["page_token"] = token.into();
+        args
+    };
+    let first = pb::ListVersionsResponse::decode(
+        bytes(call_ok(&client, "list_versions", page("")).await).as_slice(),
+    )
+    .unwrap();
+    assert_eq!(first.versions.len(), 1);
+    let second = pb::ListVersionsResponse::decode(
+        bytes(call_ok(&client, "list_versions", page(&first.next_page_token)).await).as_slice(),
+    )
+    .unwrap();
+    assert_eq!(second.versions.len(), 1);
+    assert_ne!(first.versions, second.versions);
+
+    let dense = pb::BatchGetEntitiesResponse::decode(
+        bytes(
+            call_ok(
+                &client,
+                "batch_get_entities",
+                serde_json::json!({"dense": true, "refs": [
+                    {"kind": "event", "namespace": "mcp-opt-a", "slug": "absent", "version": 1},
+                    {"kind": "event", "namespace": "mcp-opt-a", "slug": "one", "version": 1},
+                ]}),
+            )
+            .await,
+        )
+        .as_slice(),
+    )
+    .unwrap();
+    assert_eq!(dense.found, [false, true]);
+
+    let extracted = pb::ExtractSubgraphResponse::decode(
+        bytes(
+            call_ok(
+                &client,
+                "extract_subgraph",
+                serde_json::json!({
+                    "root": {"kind": "event_model", "namespace": "mcp-opt-a", "slug": "shop", "version": 1},
+                    "new_event_model": {"namespace": "mcp-opt-a", "slug": "shop-copy", "version": 3},
+                }),
+            )
+            .await,
+        )
+        .as_slice(),
+    )
+    .unwrap();
+    let id = extracted.event_model.unwrap().id.unwrap();
+    assert_eq!((id.slug.as_str(), id.version), ("shop-copy", 3));
+
+    mcp_service.cancel().await.unwrap();
+}
+
+const TYPE_LIBRARY: &str = r#"
+apiVersion: schema.atlas.trogonstack.com/v1alpha1
+kind: TypeLibrary
+metadata: { namespace: mcp-types, name: acme.orders.v1 }
+spec:
+  title: Order types
+  files:
+    - path: acme/orders/v1/orders.proto
+      content: |
+        syntax = "proto3";
+        package acme.orders.v1;
+        message OrderPlaced { string order_id = 1; }
+"#;
+
+// list_type_library_messages: the names alone by default, the descriptors on
+// request.
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_lists_the_messages_a_namespace_declares() {
+    let (client, mcp_service, _grpc_endpoint) = start_mcp_client().await;
+    call_ok(
+        &client,
+        "apply_manifests",
+        serde_json::json!({"manifests_yaml": TYPE_LIBRARY}),
+    )
+    .await;
+    let names = call_ok(
+        &client,
+        "list_type_library_messages",
+        serde_json::json!({"namespace": "mcp-types"}),
+    )
+    .await;
+    assert_eq!(
+        names,
+        serde_json::json!({"messages": [{
+            "full_name": "acme.orders.v1.OrderPlaced",
+            "library": "type_library:mcp-types/acme.orders.v1@1",
+        }]})
+    );
+    let full = call_ok(
+        &client,
+        "list_type_library_messages",
+        serde_json::json!({"namespace": "mcp-types", "include_descriptor_set": true}),
+    )
+    .await;
+    let set = prost_types::FileDescriptorSet::decode(
+        base64_decode(full["file_descriptor_set_base64"].as_str().unwrap()).as_slice(),
+    )
+    .unwrap();
+    assert!(set
+        .file
+        .iter()
+        .any(|file| file.package() == "acme.orders.v1"));
+
+    mcp_service.cancel().await.unwrap();
+}
+
 // validate_event_model: happy path (no issues on an empty-membership model)
 // via the tool surface, requesting JSON rendering.
 #[tokio::test(flavor = "multi_thread")]
