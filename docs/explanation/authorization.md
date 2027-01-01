@@ -732,11 +732,11 @@ namespace does. `branch_visible` (reads) and `authorize_branch_write`
   that scope, and nothing in the diff lands, not even the part that was in
   scope.
 
-`StreamChanges` is refused for a different reason: a subscription outlives
-the registry view it would be filtered with, so a namespace moved away
-mid-stream would keep feeding its former owner until the connection dropped.
-`ListChanges` re-reads the registry on every poll and has no such window,
-so bound callers use it instead.
+`StreamChanges` filters with the registry view it read when the subscription
+opened, so a namespace moved away mid-stream keeps feeding its former owner
+until the connection drops. `ListChanges` re-reads the registry on every poll
+and has no such window. Both accept the same cursors, including one sealed for
+a bound caller, and only from the principal it was sealed for.
 
 A changeset remains the honest answer to "not partitioned yet", not the final
 one. Giving it an owner of its own, the way an owned branch already has one,
