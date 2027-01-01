@@ -1647,6 +1647,13 @@ fn entity_ref_id(entity: &pb::EntityRef) -> Option<String> {
     Some(pb::canonical::id_string(kind, entity.id.as_ref()?))
 }
 
+fn skipped_entity_json(skipped: &pb::SkippedEntity) -> serde_json::Value {
+    serde_json::json!({
+        "entity": skipped.entity.as_ref().and_then(entity_ref_id),
+        "reason": skipped.reason,
+    })
+}
+
 /// Canonical id of the entity each batch op writes or deletes, in op order.
 /// Read from the request because a delete result names no entity.
 fn batch_op_entities(ops: &[pb::BatchMutateOp]) -> Vec<Option<String>> {
@@ -6163,7 +6170,7 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Export one EventModel as apply-ready manifest YAML. Returns {manifests, external_manifests, skipped, truncated}. manifests holds the model and every entity it reaches in its own namespace; pass it to apply_manifests. external_manifests holds the entities in other namespaces that it references directly, for reading or for creating where they are missing. skipped lists entities that could not be rendered. Do not treat the export as the whole model when truncated is true or skipped is not empty. Use export_namespace for a whole namespace.",
+        description = "Export one EventModel as apply-ready manifest YAML. Returns {manifests, external_manifests, skipped, truncated}. manifests holds the model and every entity it reaches in its own namespace; pass it to apply_manifests. external_manifests holds the entities in other namespaces that it references directly, for reading or for creating where they are missing. skipped lists the entities that could not be rendered as {entity, reason}, where entity is a canonical id. Do not treat the export as the whole model when truncated is true or skipped is not empty. Use export_namespace for a whole namespace.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -6182,16 +6189,8 @@ impl McpServer {
             .await
             .map_err(tool_err("export_event_model_manifests"))?
             .into_inner();
-        let skipped: Vec<serde_json::Value> = exported
-            .skipped
-            .iter()
-            .map(|s| {
-                serde_json::json!({
-                    "entity": s.entity.as_ref().and_then(entity_ref_id),
-                    "reason": s.reason,
-                })
-            })
-            .collect();
+        let skipped: Vec<serde_json::Value> =
+            exported.skipped.iter().map(skipped_entity_json).collect();
         Ok(json_result(&serde_json::json!({
             "manifests": exported.manifests,
             "external_manifests": exported.external_manifests,
@@ -7110,6 +7109,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_skipped_entity_is_named_by_its_canonical_id() {
+        let skipped = pb::SkippedEntity {
+            entity: Some(pb::EntityRef {
+                kind: pb::EntityKind::Event as i32,
+                id: Some(id_from("shop", "order.placed", 2)),
+            }),
+            reason: "unknown type".into(),
+        };
+        assert_eq!(
+            skipped_entity_json(&skipped),
+            serde_json::json!({"entity": "event:shop/order.placed@2", "reason": "unknown type"})
+        );
+        assert!(skipped_entity_json(&pb::SkippedEntity::default())["entity"].is_null());
     }
 
     fn strategic_issue() -> pb::ValidationIssue {
