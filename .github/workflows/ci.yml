@@ -74,8 +74,8 @@ jobs:
       os: linux
       cpus: 4
 
-  rust:
-    name: Rust
+  rust-lint:
+    name: Rust lint
     needs: [relay-rust, changes]
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ${{ needs.relay-rust.outputs.runner }}
@@ -115,28 +115,75 @@ jobs:
       - name: cargo doc
         run: mise run github:workflows:ci:rust-doc
 
-      - name: cargo test
-        env:
-          TROGON_ATLAS_TEST_NATS_URL: ""
-        run: mise run github:workflows:ci:rust-test
-
-  relay-rust-coverage:
+  # The tests run on GitHub's own runners because every shard needs one at the
+  # same moment. Each shard builds the workspace itself, so none waits for a
+  # separate build job.
+  rust-test:
+    name: Rust tests (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    uses: relayrunner/actions/.github/workflows/relay.yml@7e8bba7687219be009cea922b5f41e77f04703e6 # v1.11.0
-    with:
-      os: linux
-      cpus: 4
-
-  rust-coverage:
-    name: Coverage
-    needs: [relay-rust-coverage, changes]
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: ${{ needs.relay-rust-coverage.outputs.runner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_TEST_DEBUG: none
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: rust buf cargo-nextest
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rsworkspace
+          prefix-key: v1-no-debug
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+
+      - name: cargo nextest
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "4"
+        run: mise run github:workflows:ci:rust-test-shard
+
+  # Branch protection requires this name. It always runs, because a skipped
+  # required check counts as passed even when a shard failed.
+  rust:
+    name: Rust
+    needs: [changes, rust-lint, rust-test]
+    if: ${{ always() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every part to pass
+        env:
+          PASSED: ${{ needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' }}
+        run: test "$PASSED" = true
+
+  rust-coverage-shard:
+    name: Rust coverage (${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_TEST_DEBUG: none
     permissions:
       contents: read
       id-token: write
@@ -149,21 +196,19 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          install_args: rust buf github:taiki-e/cargo-llvm-cov
-
-      - name: Reclaim runner disk
-        uses: ./.github/actions/reclaim-disk
+          install_args: rust buf cargo-nextest github:taiki-e/cargo-llvm-cov
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rsworkspace
-          prefix-key: v1-line-tables
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          prefix-key: v1-no-debug
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       - name: cargo llvm-cov
         env:
-          TROGON_ATLAS_TEST_NATS_URL: ""
-        run: mise run github:workflows:ci:rust-coverage
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "4"
+        run: mise run github:workflows:ci:rust-coverage-shard
 
       - name: upload coverage to codecov
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
@@ -172,6 +217,20 @@ jobs:
           flags: rust
           use_oidc: true
           fail_ci_if_error: false
+
+  # Required by branch protection, like Rust above.
+  rust-coverage:
+    name: Coverage
+    needs: [changes, rust-coverage-shard]
+    if: ${{ always() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every part to pass
+        env:
+          PASSED: ${{ needs.rust-coverage-shard.result == 'success' }}
+        run: test "$PASSED" = true
 
   relay-deny:
     needs: changes

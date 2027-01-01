@@ -45,7 +45,7 @@ paths = ["rsworkspace/crates/trogon-atlas-studio/", "rsworkspace/Cargo.toml", "r
 [[rules]]
 reason = "Rust workspace and the fixtures its tests read"
 areas = ["rust"]
-paths = ["rsworkspace/", "examples/", ".config/mise/tasks/rust/"]
+paths = ["rsworkspace/", "examples/", ".config/mise/tasks/rust/", ".config/mise/lib/rust-tests/"]
 
 [[rules]]
 reason = "coverage upload settings for both coverage jobs"
